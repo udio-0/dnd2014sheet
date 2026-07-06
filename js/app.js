@@ -303,7 +303,7 @@ document.addEventListener('change', e => {
     localStorage.setItem('dnd14_font_size', id);
     document.querySelectorAll('.font-size-btn').forEach(el =>
       el.classList.toggle('active', el.dataset.size === id));
-    requestAnimationFrame(fitAll);
+    requestAnimationFrame(() => fitAll());
   }
 
   // ---- AUTO-FIT TEXT ----
