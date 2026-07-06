@@ -41,6 +41,9 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* Ensure the hidden attribute always wins, regardless of other display rules. */
+[hidden] { display: none !important; }
+
 body {
   font-family: var(--font-body);
   background: var(--body-bg);
