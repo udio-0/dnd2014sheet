@@ -15,6 +15,14 @@ const _SKILL_DEFS = [
   {key:'religion',      l:'religion'},      {key:'sleightOfHand',  l:'sleight of hand'},
   {key:'stealth',       l:'stealth'},       {key:'survival',       l:'survival'},
 ];
+// Subclass features that grant skill proficiencies — used to warn during character creation
+// so the player doesn't waste a class skill pick on a skill they'll get later.
+const _SUBCLASS_SKILL_WARNINGS = {
+  'Fighter': [
+    { skill: 'athletics', subclass: 'Champion', feature: 'Remarkable Athlete', level: 3 },
+  ],
+};
+
 // Convert any skill key format (spaces/camelCase) to the canonical camelCase key the sheet uses
 function _normalizeSkillKey(sk) {
   if (!sk) return sk;
@@ -225,7 +233,7 @@ window.Wizard = {
       const _nonRacial = (d.charSpells || []).filter(s => !s.racial);
       const _cantripsSel = _nonRacial.filter(s => s.level === 0).length;
       const _prepSel = _nonRacial.filter(s => s.level === 1).length;
-      const _maxC = _ci?.cantripCount ?? null;
+      let _maxC = _ci?.cantripCount ?? null;
       // Spellbook casters: use spellbook count (6); otherwise known or prepared count
       let _maxP;
       if (_ci?.spellbookSpellsAtL1 != null) {
@@ -1485,6 +1493,8 @@ window.Wizard = {
           });
         };
 
+        const _scSkillWarnings = _SUBCLASS_SKILL_WARNINGS[d.charClass] || [];
+
         from.forEach(sk => {
           const normSk = _normalizeSkillKey(sk);
           const labelText = _skillLabel(normSk);
@@ -1494,9 +1504,11 @@ window.Wizard = {
           const checked = d._classSkillChoices.includes(normSk);
           const div = document.createElement('label');
           const grantTag = fromBg ? 'background' : 'race';
+          const scWarn = _scSkillWarnings.find(w => w.skill === normSk);
+          const scWarnBadge = scWarn ? ` <span class="wiz-bg-tag wiz-sc-warn-tag" title="${scWarn.subclass} grants this via ${scWarn.feature} at level ${scWarn.level}">⚠ ${scWarn.subclass}</span>` : '';
           div.className = 'wiz-checkbox-label' + (isGranted ? ' bg-granted disabled' : (checked ? ' selected' : ''));
           div.title = isGranted ? `Already granted by your ${grantTag}` : '';
-          div.innerHTML = `<input type="checkbox" value="${normSk}" ${isGranted ? 'disabled' : (checked ? 'checked' : '')}> ${labelText}${isGranted ? ` <span class="wiz-bg-tag">${grantTag}</span>` : ''}`;
+          div.innerHTML = `<input type="checkbox" value="${normSk}" ${isGranted ? 'disabled' : (checked ? 'checked' : '')}> ${labelText}${isGranted ? ` <span class="wiz-bg-tag">${grantTag}</span>` : ''}${scWarnBadge}`;
           if (!isGranted) {
             div.querySelector('input').addEventListener('change', function () {
               if (this.checked) {
@@ -1776,6 +1788,7 @@ window.Wizard = {
 
         skillDiv.appendChild(toolSection);
       }
+
 
     };
     input.addEventListener('change', () => showPreview(input.value));
@@ -2496,7 +2509,7 @@ window.Wizard = {
 
     // Determine limits from class data
     const classInfo = className ? getClassInfo(className) : null;
-    const maxCantrips = classInfo?.cantripCount ?? null;
+    let maxCantrips = classInfo?.cantripCount ?? null;
     const isSpellbook = classInfo?.spellbookSpellsAtL1 != null;
 
     // Spell limit at level 1:
@@ -2975,6 +2988,7 @@ window.Wizard = {
               });
               (d._raceSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) raceFixedSkills.add(k); });
               const allSkills = [...new Set([...bgSkills, ...classSkills, ...raceFixedSkills])].sort();
+              const _reviewScWarnings = _SUBCLASS_SKILL_WARNINGS[d.charClass] || [];
               const rows = allSkills.map(sk => {
                 const label = _skillLabel(sk);
                 const sources = [
@@ -2983,7 +2997,9 @@ window.Wizard = {
                   classSkills.has(sk) ? 'class' : null,
                 ].filter(Boolean);
                 const tag = sources.length ? ` <span class="wiz-review-skill-tag">${sources.join(' &amp; ')}</span>` : '';
-                return `<div>• ${label}${tag}</div>`;
+                const scWarn = _reviewScWarnings.find(w => w.skill === sk);
+                const warnTag = scWarn && classSkills.has(sk) ? ` <span class="wiz-review-skill-tag wiz-sc-warn-tag" title="${scWarn.subclass} grants this via ${scWarn.feature} at level ${scWarn.level}">⚠ ${scWarn.subclass} L${scWarn.level}</span>` : '';
+                return `<div>• ${label}${tag}${warnTag}</div>`;
               }).join('');
               return `<h4>Skill Proficiencies (${allSkills.length})</h4>${rows || '<div>None</div>'}`;
             })()}
