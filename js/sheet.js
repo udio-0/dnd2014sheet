@@ -121,7 +121,7 @@ window.Sheet = {
     this.initSheetButtons();
     this.initNumberSpinners();
     this.initClassSelect();
-    this.initSpeciesSelect();
+    this.initRaceSelect();
     this.initBackgroundSelect();
     this.initFeatSystem();
     this.initCharOptions();
@@ -139,7 +139,6 @@ window.Sheet = {
     this.syncXPToLevel();
     this.refreshAttackList();
     this.updateSubclassAccess();
-    this.initEquippedGear();
     if (typeof LevelUp !== 'undefined') LevelUp.init();
     if (typeof NotesManager !== 'undefined') NotesManager.init();
     this.migrateSubclassGrants();
@@ -158,7 +157,7 @@ window.Sheet = {
     this.restoreCharOptions();
     this.initPortrait();
     this.applyClassSelection(this.lv('charClass', ''));
-    this.applySpeciesSelection(this.lv('charSpecies', ''));
+    this.applyRaceSelection(this.lv('charRace', ''));
     this.applyBackgroundSelection(this.lv('charBackground', ''));
     // All init writes are done — clear the loading flag so user edits mark dirty normally
     CharStore.finishLoading();
@@ -450,7 +449,6 @@ window.Sheet = {
     this.renderCarryCapacity();
     this.qsa('#attacks-body tr').forEach(tr => tr._refreshRow?.());
     this.syncHitDice();
-    this._updateEquippedACSummary();
     this.applyConditionEffects();
   },
 
@@ -582,9 +580,7 @@ window.Sheet = {
         <button class="atk-dice-btn" title="Click to roll damage · Double-click to edit dice">—</button>
         <input type="text" class="atk-dice-edit" placeholder="1d8" value="${data.damageDice || ''}" style="display:none">
       </td>
-      <td><input type="text" class="atk-type" placeholder="Slashing" value="${data.damageType || ''}"></td>
-      <td><input type="text" class="atk-mastery" placeholder="—" value="${data.mastery || ''}"></td>
-      <td class="atk-ed-cell"><button class="atk-src-btn" title="Toggle edition"></button></td>`;
+      <td><input type="text" class="atk-type" placeholder="Slashing" value="${data.damageType || ''}"></td>`;
     tbody.appendChild(tr);
 
     // Drag handle — only allow drag when grabbing the handle
@@ -598,8 +594,6 @@ window.Sheet = {
     const bonusBtn     = tr.querySelector('.atk-bonus-btn');
     const diceBtn      = tr.querySelector('.atk-dice-btn');
     const diceEdit     = tr.querySelector('.atk-dice-edit');
-    const masteryInput = tr.querySelector('.atk-mastery');
-    const srcBtn       = tr.querySelector('.atk-src-btn');
 
     const DMG_NAMES = { S:'Slashing', P:'Piercing', B:'Bludgeoning', N:'Necrotic', R:'Radiant', F:'Fire', C:'Cold', L:'Lightning', T:'Thunder', O:'Force', A:'Acid', Y:'Psychic', I:'Poison' };
 
@@ -621,19 +615,6 @@ window.Sheet = {
         diceBtn.textContent = '—';
       }
 
-      // Mastery enabled only when edition is XPHB
-      const src = srcBtn.dataset.src || '';
-      const isXphb = /^xphb$/i.test(src);
-      masteryInput.disabled = !isXphb;
-
-      // Highlight mastery input if weapon is in character's weaponMastery list
-      const weaponName = nameInput.value.trim();
-      const charMastery = CharStore.lv('weaponMastery', []) || [];
-      const isActive = weaponName &&
-        charMastery.some(m => m.toLowerCase() === weaponName.toLowerCase()) &&
-        masteryInput.value.trim();
-      masteryInput.classList.toggle('active-mastery', !!isActive);
-      masteryInput.title = isActive ? 'Weapon Mastery active: ' + masteryInput.value.trim() : '';
     };
     tr._refreshRow = refreshRow;
 
@@ -670,29 +651,7 @@ window.Sheet = {
     // ---- change listeners ----
     abilitySelect.addEventListener('change', () => { refreshRow(); this.saveAttacks(); });
     profCb.addEventListener('click', () => { profCb.dataset.state = profCb.dataset.state === '1' ? '0' : '1'; refreshRow(); this.saveAttacks(); });
-    tr.querySelectorAll('.atk-name, .atk-type, .atk-mastery').forEach(i => i.addEventListener('input', () => this.saveAttacks()));
-
-    // ---- source/edition toggle ----
-    let variants = [];
-    let variantIdx = 0;
-    const updateSrcBtn = () => {
-      if (variants.length === 0) {
-        srcBtn.textContent = '—'; srcBtn.dataset.src = ''; srcBtn.disabled = true;
-      } else {
-        const realSrc = variants[variantIdx]._src || '';
-        srcBtn.dataset.src = realSrc;
-        srcBtn.textContent = realSrc.replace(/PHB/gi, '').trim() || '—';
-        srcBtn.disabled = variants.length <= 1;
-      }
-      refreshRow();
-    };
-    updateSrcBtn();
-    srcBtn.addEventListener('click', () => {
-      variantIdx = (variantIdx + 1) % variants.length;
-      fillFromItem(variants[variantIdx]);
-      updateSrcBtn();
-      this.saveAttacks();
-    });
+    tr.querySelectorAll('.atk-name, .atk-type').forEach(i => i.addEventListener('input', () => this.saveAttacks()));
 
     // ---- fill row from a DndData weapon item ----
     const fillFromItem = (item) => {
@@ -702,7 +661,6 @@ window.Sheet = {
       abilitySelect.value = isFinesse ? 'dex' : isRanged ? 'dex' : 'str';
       diceEdit.value = item.dmg1 || '';
       tr.querySelector('.atk-type').value = DMG_NAMES[item.dmgType] || item.dmgType || '';
-      masteryInput.value = (item.mastery || []).map(m => m.split('|')[0]).join(', ');
       refreshRow();
     };
 
@@ -714,22 +672,20 @@ window.Sheet = {
 
       if (val === 'unarmed strike') {
         abilitySelect.value = 'str'; diceEdit.value = '';
-        tr.querySelector('.atk-type').value = 'Bludgeoning'; masteryInput.value = '';
-        variants = []; updateSrcBtn(); refreshRow(); this.saveAttacks(); return;
+        tr.querySelector('.atk-type').value = 'Bludgeoning';
+        refreshRow(); this.saveAttacks(); return;
       }
       if (val === 'improvised weapon') {
         abilitySelect.value = 'str'; diceEdit.value = '1d4';
-        tr.querySelector('.atk-type').value = 'Bludgeoning'; masteryInput.value = '';
-        variants = []; updateSrcBtn(); refreshRow(); this.saveAttacks(); return;
+        tr.querySelector('.atk-type').value = 'Bludgeoning';
+        refreshRow(); this.saveAttacks(); return;
       }
 
-      variants = DndData.loaded
+      const matches = DndData.loaded
         ? DndData.allItems.filter(i => i.name.toLowerCase() === val && i.weaponCategory)
         : [];
-      variantIdx = 0;
-      if (variants.length > 0) {
-        fillFromItem(variants[0]);
-        updateSrcBtn();
+      if (matches.length > 0) {
+        fillFromItem(matches[0]);
       } else {
         const invItem = this.lv('inventory', []).find(i => i.name.toLowerCase() === val);
         if (invItem) {
@@ -742,29 +698,18 @@ window.Sheet = {
       this.saveAttacks();
     });
 
-    // ---- restore saved state on load ----
-    if (data.name) {
-      variants = (DndData.allItems || []).filter(i =>
-        i.name.toLowerCase() === data.name.toLowerCase() && i.weaponCategory
-      );
-      variantIdx = data._src ? Math.max(0, variants.findIndex(v => v._src === data._src)) : 0;
-      updateSrcBtn();
-    }
     refreshRow();
   },
 
   saveAttacks() {
     const rows = [];
     this.qsa('#attacks-body tr').forEach(tr => {
-      const srcBtn = tr.querySelector('.atk-src-btn');
       rows.push({
         name:       tr.querySelector('.atk-name')?.value || '',
         ability:    tr.querySelector('.atk-ability')?.value || 'str',
         prof:       tr.querySelector('.atk-prof-cb')?.dataset.state === '1' || false,
         damageDice: tr.querySelector('.atk-dice-edit')?.value || '',
         damageType: tr.querySelector('.atk-type')?.value || '',
-        mastery:    tr.querySelector('.atk-mastery')?.value || '',
-        _src:       srcBtn?.dataset.src || '',
       });
     });
     this.sv('attacks', rows);
@@ -1180,22 +1125,22 @@ window.Sheet = {
   },
 
   // ---- SPECIES SELECTION ----
-  initSpeciesSelect() {
-    const input = this.$('charSpecies');
+  initRaceSelect() {
+    const input = this.$('charRace');
     if (!input) return;
     input.addEventListener('change', () => {
-      this.sv('charSpecies', input.value);
-      this.applySpeciesSelection(input.value);
+      this.sv('charRace', input.value);
+      this.applyRaceSelection(input.value);
       this.populateCharOptsList();
     });
   },
 
-  applySpeciesSelection(name, subraceOverride) {
+  applyRaceSelection(name, subraceOverride) {
     if (!name || !DndData.loaded) return;
-    const info = getSpeciesInfo(name);
+    const info = getRaceInfo(name);
     if (!info) return;
 
-    // If this species has subraces and none chosen yet, show picker
+    // If this race has subraces and none chosen yet, show picker
     const savedSubrace = subraceOverride || this.lv('charSubrace', '');
     if (info.subraces.length > 0 && !savedSubrace) {
       this._showSubracePicker(info);
@@ -1234,7 +1179,7 @@ window.Sheet = {
       }
     }
 
-    this._renderSpeciesTraits(info, subraceInfo);
+    this._renderRaceTraits(info, subraceInfo);
     this.refreshFeatList();
   },
 
@@ -1318,7 +1263,7 @@ window.Sheet = {
         </div>
         <div class="levelup-body">
           <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">
-            This species requires you to choose a subrace or lineage.
+            This race requires you to choose a subrace or lineage.
           </p>
           <div class="lu-subclass-list">${opts}</div>
         </div>
@@ -1343,11 +1288,11 @@ window.Sheet = {
       if (!chosen) { alert('Please choose a lineage.'); return; }
       this.sv('charSubrace', chosen.value);
       modal.remove();
-      this.applySpeciesSelection(info.name, chosen.value);
+      this.applyRaceSelection(info.name, chosen.value);
     });
   },
 
-  _renderSpeciesTraits(info, subraceInfo) {
+  _renderRaceTraits(info, subraceInfo) {
     // Merge subrace physical stats — subrace values take priority over parent race
     const sr = subraceInfo;
     const darkvision = sr?.darkvision ?? info.darkvision;
@@ -1359,8 +1304,8 @@ window.Sheet = {
       : (r?.choose?.from ? r.choose.from.map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(', ') + ' (choose one)' : null);
     const resist = rawResist.map(formatResistEntry).filter(Boolean);
 
-    const box = this.$('species-info-box');
-    const textEl = this.$('species-traits-text');
+    const box = this.$('race-info-box');
+    const textEl = this.$('race-traits-text');
     if (box && textEl) {
       box.style.display = 'block';
       const titleEl = box.querySelector('.box-title');
@@ -1407,7 +1352,7 @@ window.Sheet = {
       textEl.innerHTML = parts.join('');
     }
 
-    const fullEl = this.$('full-species-traits');
+    const fullEl = this.$('full-race-traits');
     if (fullEl) {
       fullEl.innerHTML = '';
 
@@ -1486,12 +1431,6 @@ window.Sheet = {
         }
       }
     });
-
-    // Auto-add origin feat
-    if (info.feat) {
-      const featName = Object.keys(info.feat)[0]?.split('|')[0];
-      if (featName) this.addFeat(featName);
-    }
 
     // Store background tool & language proficiencies, then refresh display
     if (isNewBg) {
@@ -1722,9 +1661,9 @@ window.Sheet = {
     const datalist = this.$('charopt-list');
     if (!datalist) return;
     datalist.innerHTML = '';
-    const currentSpecies = (this.lv('charSpecies', '') || '').toLowerCase();
+    const currentRace = (this.lv('charRace', '') || '').toLowerCase();
     DndData.charOptions.forEach(opt => {
-      if (opt._requiresSpecies && opt._requiresSpecies.toLowerCase() !== currentSpecies) return;
+      if (opt._requiresRace && opt._requiresRace.toLowerCase() !== currentRace) return;
       const o = document.createElement('option');
       o.value = opt.name;
       o.textContent = `${opt.name} — ${opt._typeName} — ${opt._src}`;
@@ -1773,7 +1712,6 @@ window.Sheet = {
     // State
     let selectedAbility = null;
     let selectedClass = '';
-    let selectedSpellAbility = null; // for Wild Talent psionic ability choice
     const chosenSpells = [];
     const chosenCustom = [];
 
@@ -1783,7 +1721,6 @@ window.Sheet = {
     const header = document.createElement('div');
     header.className = 'feat-opts-header';
     header.innerHTML = `<div class="feat-opts-title">${featName}</div>`;
-    if (featInfo?.category) header.innerHTML += `<span class="feat-opts-cat">${featInfo.category}</span>`;
     modal.appendChild(header);
 
     if (featInfo?.description) {
@@ -1976,36 +1913,6 @@ window.Sheet = {
       buildSpellPickers(selectedClass);
     }
 
-    // --- Psionic spell ability section (Wild Talent feats) ---
-    if (customConfig && customConfig.type === 'spellAbility') {
-      const psionicSection = document.createElement('div');
-      psionicSection.className = 'feat-opts-section';
-      psionicSection.innerHTML = `<div class="feat-opts-section-title">${customConfig.label} <span class="feat-opts-section-hint">Choose one</span></div>`;
-      if (customConfig.hint) {
-        const hint = document.createElement('div');
-        hint.style.cssText = 'font-size:0.82rem;color:var(--ink-faint);margin-bottom:8px;';
-        hint.textContent = customConfig.hint;
-        psionicSection.appendChild(hint);
-      }
-      const abGrid = document.createElement('div');
-      abGrid.className = 'feat-opts-ab-grid';
-      [['int', 'INT', 'Intelligence'], ['wis', 'WIS', 'Wisdom'], ['cha', 'CHA', 'Charisma']].forEach(([key, abbr, label]) => {
-        const card = document.createElement('div');
-        card.className = 'feat-opts-ab-card';
-        card.dataset.ab = key;
-        card.innerHTML = `<div class="feat-opts-ab-name">${abbr}</div><div class="feat-opts-ab-label">${label}</div>`;
-        card.addEventListener('click', () => {
-          abGrid.querySelectorAll('.feat-opts-ab-card').forEach(c => c.classList.remove('selected'));
-          card.classList.add('selected');
-          selectedSpellAbility = key;
-          updateConfirm();
-        });
-        abGrid.appendChild(card);
-      });
-      psionicSection.appendChild(abGrid);
-      modal.appendChild(psionicSection);
-    }
-
     // --- Custom choices section (e.g. Metamagic) ---
     let customSection = null;
     if (customConfig && customConfig.type === 'metamagic') {
@@ -2124,17 +2031,6 @@ window.Sheet = {
     const feats = this.lv('feats', []);
     // De-duplicate case-insensitively
     if (feats.some(f => this._featName(f).toLowerCase() === canonical.toLowerCase())) return;
-    // Wild Talent feats are exclusive — only one allowed
-    if ((info?.category || '') === 'Wild Talent') {
-      const existing = feats.find(f => {
-        const fi = typeof getFeatInfo === 'function' ? getFeatInfo(this._featName(f)) : null;
-        return (fi?.category || '') === 'Wild Talent';
-      });
-      if (existing) {
-        alert(`You already have the ${this._featName(existing)} Wild Talent feat. A character can't have more than one Wild Talent feat.`);
-        return;
-      }
-    }
     if (isObj) {
       feats.push({ ...nameOrObj, name: canonical });
     } else {
@@ -2571,44 +2467,31 @@ window.Sheet = {
   },
 
   // ---- POPULATE DATALISTS ----
-  // Global datalists (class-list, species-list, bg-list, feat-list, charopt-list, weapon-list)
+  // Global datalists (class-list, race-list, bg-list, feat-list, charopt-list, weapon-list)
   // are populated by app.js once data loads. This is a no-op kept for compatibility.
   populateDataLists() {},
 
   // ---- FEAT LIST FILTER ----
-  // Re-populates feat-list datalist filtered by level (boons) and species (racial feats)
+  // Re-populates feat-list datalist filtered by level (boons) and race (racial feats)
   refreshFeatList() {
     const dl = document.getElementById('feat-list');
     if (!dl || !DndData?.feats?.length) return;
     const level = this.getLevel();
-    const speciesRaw = this.lv('charSpecies', '') || '';
-    const speciesLower = speciesRaw.toLowerCase();
+    const raceRaw = this.lv('charRace', '') || '';
+    const raceLower = raceRaw.toLowerCase();
     const ua      = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
     const show24f = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
     const show14f = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
 
-    // Check if character already has a Wild Talent feat
-    const currentFeats = this.lv('feats', []);
-    const hasWildTalent = currentFeats.some(cf => {
-      const cfName = this._featName(cf);
-      const cfInfo = typeof getFeatInfo === 'function' ? getFeatInfo(cfName) : null;
-      return (cfInfo?.category || '') === 'Wild Talent';
-    });
-
     const feats = DndData.feats.filter(f => {
-      if (f.source === 'UA2024') { if (!ua || !show24f) return false; }
-      else if (typeof is2024Source === 'function' && is2024Source(f.source)) { if (!show24f) return false; }
-      else { if (!show14f) return false; }
-      // Epic Boons only at level 20+
-      if (f.category === 'EB' && level < 20) return false;
-      // Wild Talent feats are exclusive — hide all if one is already chosen
-      if (f.category === 'WT' && hasWildTalent) return false;
-      // Racial prerequisite: if any prerequisite object has a `race` key,
-      // only show if character's species name contains one of those race names
+      // 2014 only — exclude 2024 and UA sources
+      if (f.source === 'UA2024') return false;
+      if (typeof is2024Source === 'function' && is2024Source(f.source)) return false;
+      // Racial prerequisite
       const prereqs = f.prerequisite || [];
       for (const p of prereqs) {
         if (p.race) {
-          const matches = p.race.some(r => speciesLower.includes(r.name.toLowerCase()));
+          const matches = p.race.some(r => raceLower.includes(r.name.toLowerCase()));
           if (!matches) return false;
         }
       }
@@ -2619,7 +2502,7 @@ window.Sheet = {
     feats.forEach(f => {
       const opt = document.createElement('option');
       opt.value = f.name;
-      opt.textContent = `${f.name} — ${f._catName || ''} — ${f._src}`;
+      opt.textContent = `${f.name} — ${f._src}`;
       dl.appendChild(opt);
     });
   },
@@ -2952,7 +2835,7 @@ window.Sheet = {
       const classAb = (this.lv('spellcastingAbility', '') || '').toLowerCase();
       const abNames = { int: 'INT', wis: 'WIS', cha: 'CHA', str: 'STR', dex: 'DEX', con: 'CON' };
       if (racialAb && classAb && racialAb !== classAb) {
-        badges += `<span class="spell-badge spell-badge-racial-ab" title="Casts with ${abNames[racialAb] || racialAb} (species) instead of ${abNames[classAb] || classAb} (class)">${abNames[racialAb] || racialAb}</span>`;
+        badges += `<span class="spell-badge spell-badge-racial-ab" title="Casts with ${abNames[racialAb] || racialAb} (race) instead of ${abNames[classAb] || classAb} (class)">${abNames[racialAb] || racialAb}</span>`;
       }
     }
     if (saved?.subclass && saved?.alwaysPrepared) {
@@ -3498,6 +3381,7 @@ window.Sheet = {
         div.innerHTML = `
           <span class="ac-item-name">${item.name} <small style="color:var(--ink-faint)">[${item._src || ''}]</small></span>
           <span class="ac-item-detail">${detail}</span>`;
+        div.addEventListener('mousedown', e => e.preventDefault());
         div.addEventListener('click', () => {
           this.addItemToInventory(item);
           input.value = '';
@@ -3545,6 +3429,7 @@ window.Sheet = {
         div.innerHTML = `
           <span class="ac-item-name">${item.name} <small style="color:var(--ink-faint)">[${item._src || ''}]</small></span>
           <span class="ac-item-detail">${detail}</span>`;
+        div.addEventListener('mousedown', e => e.preventDefault());
         div.addEventListener('click', () => {
           this.addItemToInventory(item);
           input.value = '';
@@ -3653,8 +3538,7 @@ window.Sheet = {
       name: item._scrollSpell ? `Spell Scroll (${item._scrollSpell})` : item.name,
       type: item._type,
       typeCode: (item.type || '').split('|')[0],
-      damage: item._dmgStr || '', mastery: (item.mastery || []).map(m => m.split('|')[0]).join(', '),
-      properties: item._propStr || '', weight: fullWeight,
+      damage: item._dmgStr || '', properties: item._propStr || '', weight: fullWeight,
       value: item._valueStr || '', ac: item.ac || 0,
       rarity: item.rarity || 'none', category: item._category, qty: 1,
       reqAttune: item._reqAttune || false, attuned: false,
@@ -3965,7 +3849,6 @@ window.Sheet = {
   _makeInvCard(item, draggable = false) {
     let detail = '';
     if (item.damage) detail += item.damage;
-    if (item.mastery) detail += (detail ? ' | ' : '') + item.mastery;
     if (item.properties) detail += (detail ? ' | ' : '') + item.properties;
     if (item.ac) detail += (detail ? ' | ' : '') + `AC ${item.ac}`;
     if (item.weight) detail += (detail ? ' | ' : '') + `${item.weight} lb.`;
@@ -4354,7 +4237,6 @@ window.Sheet = {
     this.refreshAttackList();
     this.renderMagicItems();
     this.renderCarryCapacity();
-    this.renderEquippedGear();
   },
 
   // ---- WEIGHT TRACKING & CARRYING CAPACITY ----
@@ -4605,10 +4487,10 @@ window.Sheet = {
     }
 
     // 2. Check race entries (base + subrace)
-    const speciesName = this.lv('charSpecies', '');
+    const raceName = this.lv('charRace', '');
     const subraceName = this.lv('charSubrace', '');
-    if (speciesName && typeof getSpeciesInfo === 'function') {
-      const info = getSpeciesInfo(speciesName);
+    if (raceName && typeof getRaceInfo === 'function') {
+      const info = getRaceInfo(raceName);
       if (info) {
         const allEntries = [...(info.traitsRaw || [])];
         if (subraceName) {
@@ -4651,7 +4533,7 @@ window.Sheet = {
     const allDefs = [
       ...(ClassResources?.CLASS_RESOURCES?.[className] || []),
       ...(ClassResources?.SUBCLASS_RESOURCES?.[`${className}:${subclassName}`] || []),
-      ...(ClassResources?.SPECIES_RESOURCES?.[subraceName] || ClassResources?.SPECIES_RESOURCES?.[speciesName] || []),
+      ...(ClassResources?.RACE_RESOURCES?.[subraceName] || ClassResources?.RACE_RESOURCES?.[raceName] || []),
     ];
     for (const def of allDefs) {
       if (def.name === resourceName && def.notes) return def.notes;
@@ -5134,30 +5016,6 @@ window.Sheet = {
       badge.offsetHeight;
       badge.style.animation = '';
     }
-  },
-
-  // ---- EQUIPPED GEAR ----
-  // Slot definitions inspired by BG3 / classic MMO slot systems
-  // "hands" section has special mutual-exclusion rules, "gear" section is 1:1
-  // Two-column layout: left column = left side of body, right column = right side
-  // Ordered top-to-bottom per column to mirror a character's body
-  EQUIP_LEFT: [
-    { key: 'head',      label: 'Head',        icon: '👑' },
-    { key: 'cloak',     label: 'Cloak',       icon: '🧣' },
-    { key: 'armor',     label: 'Armor',       icon: '🛡️' },
-    { key: 'gloves',    label: 'Gloves',      icon: '🧤' },
-    { key: 'rightHand', label: 'R. Hand',     icon: '🫱' },
-  ],
-  EQUIP_RIGHT: [
-    { key: 'necklace',  label: 'Neck',        icon: '📿' },
-    { key: 'ring1',     label: 'Ring',        icon: '💍' },
-    { key: 'ring2',     label: 'Ring',        icon: '💍' },
-    { key: 'boots',     label: 'Boots',       icon: '👢' },
-    { key: 'leftHand',  label: 'L. Hand',     icon: '🫲' },
-  ],
-  // Combined for iteration
-  get EQUIPMENT_SLOTS() {
-    return [...this.EQUIP_LEFT, ...this.EQUIP_RIGHT];
   },
 
   // Standard conditions sourced from ConditionRules
@@ -5875,41 +5733,14 @@ window.Sheet = {
 
   _buildLongRestBody(body) {
     this._pendingAttune = null;
-    const weaponMastery = this.lv('weaponMastery', []) || [];
     const charClass = this.lv('charClass', '');
     const level = parseInt(this.lv('charLevel', 1)) || 1;
-    let masterySlots = 0;
-    if (typeof ClassResources !== 'undefined') {
-      masterySlots = ClassResources.getMasterySlots(charClass, level);
-    } else {
-      const classInfo = typeof getClassInfo === 'function' ? getClassInfo(charClass) : null;
-      masterySlots = classInfo?.weaponMasteryCount || 0;
-    }
 
     const resources = this.lv('resources', []) || [];
     const lrResources = resources.filter(r => (r.refresh === 'lr' || r.refresh === 'sr') && r.used > 0);
 
     const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
     const exhaustion = this.lv('combat_exhaustion', 0);
-
-    const masteryHtml = masterySlots > 0 ? `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Weapon Mastery — Swap One Choice</div>
-        <p class="rest-modal-desc">You may swap <strong>one</strong> of your ${masterySlots} mastery weapons. Current choices: <strong>${weaponMastery.join(', ') || 'None set'}</strong></p>
-        <div class="rest-mastery-swap" id="rest-mastery-swap">
-          <label class="rest-label">Swap out:
-            <select id="rest-mastery-remove" class="rest-select">
-              <option value="">— Keep all current —</option>
-              ${weaponMastery.map(w => `<option value="${w}">${w}</option>`).join('')}
-            </select>
-          </label>
-          <label class="rest-label" id="rest-mastery-add-wrap" style="display:none">Replace with:
-            <select id="rest-mastery-add" class="rest-select">
-              <option value="">— Choose new weapon —</option>
-            </select>
-          </label>
-        </div>
-      </div>` : '';
 
     const inv = this.lv('inventory', []);
     const attunableItems = inv.filter(i => i.reqAttune);
@@ -5959,7 +5790,7 @@ window.Sheet = {
       <div class="rest-modal-section" id="rest-artificer-cantrip-section">
         <div class="rest-modal-section-title">Cantrip Swap</div>
         <p class="rest-modal-desc">As an <strong>Artificer</strong>, you may replace one of your cantrips with a different Artificer cantrip.</p>
-        <div class="rest-mastery-swap">
+        <div class="rest-swap-fields">
           <label class="rest-label">Swap out:
             <select id="rest-cantrip-remove" class="rest-select">
               <option value="">— Keep all current —</option>
@@ -5986,7 +5817,6 @@ window.Sheet = {
           ${exhaustion > 0 ? `<li>Exhaustion reduced from ${exhaustion} to ${exhaustion - 1}</li>` : ''}
         </ul>
       </div>
-      ${masteryHtml}
       ${artificerCantripHtml}
       ${lrResourcesHtml}
       ${preparedSpellHtml}
@@ -5998,28 +5828,6 @@ window.Sheet = {
       const spellsTab = document.querySelector('[data-tab="spells"]');
       if (spellsTab) spellsTab.click();
     });
-
-    if (masterySlots > 0) {
-      const removeSelect = body.querySelector('#rest-mastery-remove');
-      const addWrap = body.querySelector('#rest-mastery-add-wrap');
-      const addSelect = body.querySelector('#rest-mastery-add');
-      if (removeSelect && addSelect && addWrap) {
-        const allowRanged = typeof ClassResources !== 'undefined' && ClassResources.allowsRangedMastery(charClass);
-        const allWeapons = typeof getWeaponsForMastery === 'function' ? getWeaponsForMastery(allowRanged) : (typeof getMeleeWeaponsForMastery === 'function' ? getMeleeWeaponsForMastery() : []);
-        removeSelect.addEventListener('change', () => {
-          const swapOut = removeSelect.value;
-          if (!swapOut) { addWrap.style.display = 'none'; return; }
-          addWrap.style.display = '';
-          addSelect.innerHTML = '<option value="">— Choose new weapon —</option>';
-          allWeapons.filter(w => !weaponMastery.includes(w.name) || w.name === swapOut).forEach(w => {
-            const opt = document.createElement('option');
-            opt.value = w.name;
-            opt.textContent = `${w.name} (${w.category})`;
-            addSelect.appendChild(opt);
-          });
-        });
-      }
-    }
 
     // Bind Artificer cantrip swap selects
     if (isArtificer && knownCantrips.length) {
@@ -6207,15 +6015,6 @@ window.Sheet = {
     }
 
     if (body) {
-      const removeSelect = body.querySelector('#rest-mastery-remove');
-      const addSelect = body.querySelector('#rest-mastery-add');
-      if (removeSelect?.value && addSelect?.value) {
-        const mastery = this.lv('weaponMastery', []) || [];
-        const idx = mastery.indexOf(removeSelect.value);
-        if (idx >= 0) mastery[idx] = addSelect.value;
-        this.sv('weaponMastery', mastery);
-      }
-
       // Artificer cantrip swap
       const cantripRemove = body.querySelector('#rest-cantrip-remove');
       const cantripAdd = body.querySelector('#rest-cantrip-add');
@@ -6239,535 +6038,6 @@ window.Sheet = {
     this.resetResourcesByType(['dawn']);
   },
 
-  initEquippedGear() {
-    this.renderEquippedGear();
-  },
-
-  // ---- Main render ----
-  renderEquippedGear() {
-    const slotsEl = this.$('equipped-slots');
-    if (!slotsEl) return;
-    const inv      = this.lv('inventory', []);
-    const equipped = this.lv('equippedGear', {});
-    const active   = this.lv('equippedGearActive', {});
-    const versatileMode = this.lv('versatileMode', {}); // { slotKey: '2h' | '1h' }
-
-    // Resolve items
-    const slotItems = {};
-    this.EQUIPMENT_SLOTS.forEach(s => {
-      slotItems[s.key] = equipped[s.key] ? inv.find(i => i.itemId === equipped[s.key]) : null;
-    });
-
-    // ---- Hand-slot blocking rules ----
-    const blockedSlots = new Set();
-    const rhItem = slotItems.rightHand;
-    const lhItem = slotItems.leftHand;
-    const rhActive = !!active.rightHand;
-    const lhActive = !!active.leftHand;
-
-    // Rule: if right-hand has a two-handed weapon (or versatile in 2h mode) → block left hand
-    const rhIs2H = rhItem && (this._isTwoHanded(rhItem) ||
-      (this._isVersatile(rhItem) && (versatileMode.rightHand || '1h') === '2h'));
-    if (rhIs2H && rhActive) blockedSlots.add('leftHand');
-
-    // Symmetric: if left-hand has a two-handed weapon → block right hand
-    const lhIs2H = lhItem && (this._isTwoHanded(lhItem) ||
-      (this._isVersatile(lhItem) && (versatileMode.leftHand || '1h') === '2h'));
-    if (lhIs2H && lhActive) blockedSlots.add('rightHand');
-
-    slotsEl.innerHTML = '';
-
-    // Proficiency check helpers
-    const armorProf = this.lv('classArmorProf', []).map(p => p.toLowerCase());
-    const hasArmorProf = (item) => {
-      if (!item) return true;
-      const tc = (item.typeCode || '').toUpperCase();
-      if (tc === 'LA') return armorProf.some(p => p.includes('light'));
-      if (tc === 'MA') return armorProf.some(p => p.includes('medium'));
-      if (tc === 'HA') return armorProf.some(p => p.includes('heavy'));
-      if (tc === 'S' || this._isShieldItem(item)) return armorProf.some(p => p.includes('shield'));
-      return true;
-    };
-
-    // Helper: build a single slot row
-    const buildSlotRow = (slot) => {
-      const item     = slotItems[slot.key];
-      const isActive = !!active[slot.key];
-      const isEmpty  = !item;
-      const isBlocked = blockedSlots.has(slot.key);
-      const isHand   = slot.key === 'rightHand' || slot.key === 'leftHand';
-      const isVersatile = item && this._isVersatile(item) && isHand;
-      const vMode = versatileMode[slot.key] || '1h';
-      const isProficient = hasArmorProf(item);
-
-      const row = document.createElement('div');
-      row.className = 'equip-slot-row' + (isActive ? ' equip-slot-active' : '');
-
-      // Checkbox
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'equip-active-cb' + (isBlocked && !isActive ? ' equip-cb-blocked' : '');
-      cb.dataset.slot = slot.key;
-      cb.dataset.blocked = isBlocked ? '1' : '0';
-      cb.checked = isActive;
-      cb.disabled = isEmpty;
-      if (isBlocked && !isActive) {
-        const blockingItem = slot.key === 'leftHand' ? rhItem : lhItem;
-        const blockingHand = slot.key === 'leftHand' ? 'right hand' : 'left hand';
-        cb.dataset.tooltip = blockingItem
-          ? `Blocked — ${blockingItem.name} equipped in ${blockingHand} requires both hands`
-          : 'Blocked — other hand requires both hands';
-      }
-      row.appendChild(cb);
-
-      // Label
-      const label = document.createElement('span');
-      label.className = 'equip-slot-label';
-      label.textContent = `${slot.icon} ${slot.label}`;
-      row.appendChild(label);
-
-      if (item) {
-        let detail = '';
-        if (item.damage) {
-          if (isVersatile && vMode === '2h' && item.damage.includes('versatile')) {
-            const m = item.damage.match(/\(([^)]+)\s*versatile\)/);
-            detail += m ? m[1] : item.damage;
-          } else {
-            detail += item.damage.replace(/\s*\([^)]*versatile\)/, '');
-          }
-        }
-        if (item.ac) detail += (detail ? ' · ' : '') + `AC ${item.ac}`;
-        if (item.rarity && item.rarity !== 'none') detail += (detail ? ' · ' : '') + item.rarity;
-
-        const info = document.createElement('div');
-        info.className = 'equip-slot-item';
-        info.innerHTML = `<span class="equip-slot-name">${item.name}</span>${detail ? `<span class="equip-slot-detail">${detail}</span>` : ''}`;
-        row.appendChild(info);
-
-        if (item && isActive && !isProficient) {
-          const warn = document.createElement('span');
-          warn.className = 'equip-noprof-warn';
-          const isShield = this._isShieldItem(item);
-          warn.textContent = '⚠';
-          warn.dataset.tooltip = isShield
-            ? 'No shield training — AC bonus not applied'
-            : 'No armor training — Disadvantage on Str/Dex checks and cannot cast spells';
-          row.appendChild(warn);
-        }
-
-        if (isVersatile) {
-          const vBtn = document.createElement('button');
-          vBtn.className = 'equip-versatile-btn' + (vMode === '2h' ? ' v-two-hand' : '');
-          vBtn.title = vMode === '2h' ? 'Using two hands — click for one hand' : 'Using one hand — click for two hands';
-          vBtn.textContent = vMode === '2h' ? '2H' : '1H';
-          vBtn.dataset.slot = slot.key;
-          row.appendChild(vBtn);
-        }
-
-        if (isHand && this._isShieldItem(item)) {
-          const emblemKey = 'emblem_' + slot.key;
-          const emblId    = equipped[emblemKey];
-          const emblItem  = emblId ? inv.find(i => i.itemId === emblId) : null;
-          const emBtn = document.createElement('button');
-          emBtn.className = 'equip-versatile-btn equip-emblem-btn' + (emblItem ? ' v-two-hand' : '');
-          emBtn.dataset.slot = emblemKey;
-          emBtn.title = emblItem ? `Emblem: ${emblItem.name}` : 'Attach emblem';
-          emBtn.textContent = 'EM';
-          row.appendChild(emBtn);
-        }
-
-        const swapBtn = document.createElement('button');
-        swapBtn.className = 'equip-swap-btn';
-        swapBtn.dataset.slot = slot.key;
-        swapBtn.title = 'Swap item';
-        swapBtn.textContent = '⇄';
-        row.appendChild(swapBtn);
-
-        const del = document.createElement('button');
-        del.className = 'equip-unequip-btn';
-        del.dataset.slot = slot.key;
-        del.title = 'Remove from slot';
-        del.textContent = '✕';
-        row.appendChild(del);
-      } else {
-        const emptyBtn = document.createElement('button');
-        emptyBtn.className = 'equip-empty-btn';
-        emptyBtn.dataset.slot = slot.key;
-        emptyBtn.textContent = '— empty —';
-        row.appendChild(emptyBtn);
-      }
-      return row;
-    };
-
-    // Build two-column layout
-    const grid = document.createElement('div');
-    grid.className = 'equip-grid';
-
-    const colL = document.createElement('div');
-    colL.className = 'equip-col';
-    this.EQUIP_LEFT.forEach(slot => colL.appendChild(buildSlotRow(slot)));
-
-    const colR = document.createElement('div');
-    colR.className = 'equip-col';
-    this.EQUIP_RIGHT.forEach(slot => colR.appendChild(buildSlotRow(slot)));
-
-    grid.appendChild(colL);
-    grid.appendChild(colR);
-    slotsEl.appendChild(grid);
-
-    // ---- Event handlers ----
-
-    // Checkbox — enforce hand rules when activating
-    slotsEl.querySelectorAll('.equip-active-cb').forEach(cb => {
-      cb.addEventListener('change', () => {
-        if (cb.checked && cb.dataset.blocked === '1') { cb.checked = false; return; }
-        const slotKey = cb.dataset.slot;
-        const g = this.lv('equippedGear', {});
-        const a = this.lv('equippedGearActive', {});
-        if (cb.checked) {
-          a[slotKey] = true;
-          // Activating a hand slot → deactivate the other hand if conflict
-          if (slotKey === 'rightHand' || slotKey === 'leftHand') {
-            const item = g[slotKey] ? inv.find(i => i.itemId === g[slotKey]) : null;
-            const vm   = this.lv('versatileMode', {});
-            const is2H = item && (this._isTwoHanded(item) ||
-              (this._isVersatile(item) && (vm[slotKey] || '1h') === '2h'));
-            if (is2H) {
-              const other = slotKey === 'rightHand' ? 'leftHand' : 'rightHand';
-              delete a[other]; // deactivate only, keep the item in slot
-            }
-          }
-        } else {
-          delete a[slotKey];
-        }
-        this.sv('equippedGearActive', a);
-        this.renderEquippedGear();
-      });
-    });
-
-    // Emblem button — opens popup filtered to emblems, with a "Remove" option at top
-    slotsEl.querySelectorAll('.equip-emblem-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const emblemKey = btn.dataset.slot;
-        document.querySelector('.equip-swap-popup')?.remove();
-        const emblems   = this._getEquipOptions(emblemKey, inv);
-        const currentId = equipped[emblemKey];
-
-        const popup = document.createElement('div');
-        popup.className = 'equip-swap-popup';
-
-        // Remove option (if one is attached)
-        if (currentId) {
-          const removeRow = document.createElement('div');
-          removeRow.className = 'equip-swap-option';
-          removeRow.innerHTML = `<span class="equip-swap-opt-name" style="color:var(--red)">✕ Remove emblem</span>`;
-          removeRow.addEventListener('click', () => {
-            popup.remove();
-            const g = this.lv('equippedGear', {});
-            delete g[emblemKey];
-            this.sv('equippedGear', g);
-            this.renderEquippedGear();
-          });
-          popup.appendChild(removeRow);
-        }
-
-        emblems.forEach(opt => {
-          const isCurrent = opt.itemId === currentId;
-          const optRow = document.createElement('div');
-          optRow.className = 'equip-swap-option' + (isCurrent ? ' equip-swap-current' : '');
-          optRow.innerHTML = `<span class="equip-swap-opt-name">${isCurrent ? '✓ ' : ''}${opt.name}</span>`;
-          if (!isCurrent) {
-            optRow.addEventListener('click', () => {
-              popup.remove();
-              const g = this.lv('equippedGear', {});
-              g[emblemKey] = opt.itemId;
-              this.sv('equippedGear', g);
-              this.renderEquippedGear();
-            });
-          }
-          popup.appendChild(optRow);
-        });
-
-        if (!emblems.length && !currentId) {
-          popup.innerHTML = `<div class="equip-swap-empty">No emblems in inventory</div>`;
-        }
-
-        btn.after(popup);
-        if (popup.getBoundingClientRect().bottom > window.innerHeight) popup.style.bottom = '100%';
-        const close = (ev) => {
-          if (!popup.contains(ev.target) && ev.target !== btn) {
-            popup.remove(); document.removeEventListener('click', close, true);
-          }
-        };
-        setTimeout(() => document.addEventListener('click', close, true), 0);
-      });
-    });
-
-    // Versatile toggle
-    slotsEl.querySelectorAll('.equip-versatile-btn:not(.equip-emblem-btn)').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const vm = this.lv('versatileMode', {});
-        const slotKey = btn.dataset.slot;
-        vm[slotKey] = vm[slotKey] === '2h' ? '1h' : '2h';
-        this.sv('versatileMode', vm);
-        // If switching to 2h and other hand is active, deactivate the other hand
-        if (vm[slotKey] === '2h') {
-          const other = slotKey === 'rightHand' ? 'leftHand' : 'rightHand';
-          const a = this.lv('equippedGearActive', {});
-          if (a[other]) { delete a[other]; this.sv('equippedGearActive', a); }
-        }
-        this._syncVersatileToAttacks(slotKey, vm[slotKey]);
-        this.renderEquippedGear();
-      });
-    });
-
-    // Popup opener — shared by swap & empty buttons
-    const openEquipPopup = (anchor, slotKey) => {
-      document.querySelector('.equip-swap-popup')?.remove();
-      const currentId = equipped[slotKey];
-      const options = this._getEquipOptions(slotKey, inv);
-
-      const popup = document.createElement('div');
-      popup.className = 'equip-swap-popup';
-
-      options.forEach(opt => {
-        const isCurrent = opt.itemId === currentId;
-        const optRow = document.createElement('div');
-        optRow.className = 'equip-swap-option' + (isCurrent ? ' equip-swap-current' : '');
-        let detail = '';
-        if (opt.damage) detail += opt.damage;
-        if (opt.properties) detail += (detail ? ' · ' : '') + opt.properties;
-        if (opt.ac) detail += (detail ? ' · ' : '') + `AC ${opt.ac}`;
-        optRow.innerHTML = `
-          <span class="equip-swap-opt-name">${isCurrent ? '✓ ' : ''}${opt.name}</span>
-          ${detail ? `<span class="equip-swap-opt-detail">${detail}</span>` : ''}`;
-        if (!isCurrent) {
-          optRow.addEventListener('click', () => {
-            popup.remove();
-            this._equipItemToSlot(slotKey, opt.itemId);
-          });
-        }
-        popup.appendChild(optRow);
-      });
-
-      if (!options.length) {
-        popup.innerHTML = `<div class="equip-swap-empty">No items available in inventory</div>`;
-      }
-      anchor.after(popup);
-      if (popup.getBoundingClientRect().bottom > window.innerHeight) popup.style.bottom = '100%';
-
-      const close = (ev) => {
-        if (!popup.contains(ev.target) && ev.target !== anchor) {
-          popup.remove(); document.removeEventListener('click', close, true);
-        }
-      };
-      setTimeout(() => document.addEventListener('click', close, true), 0);
-    };
-
-    slotsEl.querySelectorAll('.equip-swap-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); openEquipPopup(btn, btn.dataset.slot); });
-    });
-    slotsEl.querySelectorAll('.equip-empty-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => { e.stopPropagation(); openEquipPopup(btn, btn.dataset.slot); });
-    });
-
-    // Remove button
-    slotsEl.querySelectorAll('.equip-unequip-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const g = this.lv('equippedGear', {});
-        const a = this.lv('equippedGearActive', {});
-        delete g[btn.dataset.slot]; delete a[btn.dataset.slot];
-        this.sv('equippedGear', g); this.sv('equippedGearActive', a);
-        this.renderEquippedGear();
-      });
-    });
-
-    this._updateEquippedACSummary();
-    this._renderConditions();
-  },
-
-  // Equip an item to a slot — applies two-handed rules
-  _equipItemToSlot(slotKey, itemId) {
-    const inv = this.lv('inventory', []);
-    const g   = this.lv('equippedGear', {});
-    const a   = this.lv('equippedGearActive', {});
-    const chosenItem = inv.find(i => i.itemId === itemId);
-
-    // Two-handed weapon in either hand → deactivate the other hand (keep item in slot)
-    if ((slotKey === 'rightHand' || slotKey === 'leftHand') && chosenItem && this._isTwoHanded(chosenItem)) {
-      const other = slotKey === 'rightHand' ? 'leftHand' : 'rightHand';
-      delete a[other];
-    }
-
-    g[slotKey] = itemId;
-    this.sv('equippedGear', g);
-    this.sv('equippedGearActive', a);
-    this.renderEquippedGear();
-  },
-
-  // ---- Slot filtering: what items can go in each slot ----
-  _getEquipOptions(slot, inv) {
-    // Emblem sub-slots (shield attachment)
-    if (slot === 'emblem_rightHand' || slot === 'emblem_leftHand') return inv.filter(i => this._isEmblemItem(i));
-    // Hand slots: weapons, shields, and held spellcasting focuses (not amulets — those are worn)
-    if (slot === 'rightHand') return inv.filter(i => i.category === 'weapon' || this._isShieldItem(i) || this._isHeldFocus(i));
-    if (slot === 'leftHand')  return inv.filter(i => i.category === 'weapon' || this._isShieldItem(i) || this._isHeldFocus(i));
-    // Body armor (no shields)
-    if (slot === 'armor')  return inv.filter(i => i.category === 'armor' && !this._isShieldItem(i) && !this._isEmblemItem(i) && (i.typeCode || '').toUpperCase() !== 'SCF');
-    // Wearable accessory slots — match by type label or wondrous items
-    if (slot === 'head')     return inv.filter(i => this._matchesWearSlot(i, 'head'));
-    if (slot === 'cloak')    return inv.filter(i => this._matchesWearSlot(i, 'cloak'));
-    if (slot === 'boots')    return inv.filter(i => this._matchesWearSlot(i, 'boots'));
-    if (slot === 'necklace') return inv.filter(i => this._matchesWearSlot(i, 'necklace'));
-    if (slot === 'ring1' || slot === 'ring2') return inv.filter(i => this._matchesWearSlot(i, 'ring'));
-    if (slot === 'gloves') return inv.filter(i => this._matchesWearSlot(i, 'gloves'));
-    return inv;
-  },
-
-  // Check if an inventory item fits a wearable slot
-  _matchesWearSlot(item, slot) {
-    const name = (item.name || '').toLowerCase();
-    const type = (item.type || '').toLowerCase();
-    const tc   = (item.typeCode || '').toUpperCase();
-    if (slot === 'ring')     return tc === 'RG' || type === 'ring';
-    // Neck: amulet (worn holy symbol), necklace-type items only — not held focuses
-    if (slot === 'necklace') return /amulet|necklace|pendant|periapt|medallion|brooch/i.test(name) || /amulet|necklace/i.test(type);
-    if (slot === 'cloak')    return /cloak|cape|mantle/i.test(name);
-    if (slot === 'head')     return /helm|hat\b|crown|circlet|headband|cap\b|hood\b|mask\b|goggles/i.test(name);
-    if (slot === 'boots')    return /boot|shoe|slipper|sandal|greaves/i.test(name);
-    if (slot === 'gloves')   return /glove|gauntlet|bracers?|vambrace/i.test(name);
-    return false;
-  },
-
-  // Returns 'disadvantage' if wearing armor without proficiency, otherwise undefined
-  _armorDisadvantageMode() {
-    const inv      = this.lv('inventory', []);
-    const equipped = this.lv('equippedGear', {});
-    const active   = this.lv('equippedGearActive', {});
-    const armorId  = equipped.armor;
-    if (!armorId || !active.armor) return undefined;
-    const armor = inv.find(i => i.itemId === armorId);
-    if (!armor) return undefined;
-    const tc = (armor.typeCode || '').toUpperCase();
-    if (tc !== 'LA' && tc !== 'MA' && tc !== 'HA') return undefined;
-    const armorProf = this.lv('classArmorProf', []).map(p => p.toLowerCase());
-    if (tc === 'LA' && armorProf.some(p => p.includes('light'))) return undefined;
-    if (tc === 'MA' && armorProf.some(p => p.includes('medium'))) return undefined;
-    if (tc === 'HA' && armorProf.some(p => p.includes('heavy'))) return undefined;
-    return 'disadvantage';
-  },
-
-  _isShieldItem(item) {
-    return /shield/i.test(item.name || '') || /shield/i.test(item.type || '');
-  },
-
-  // Spellcasting focuses that must be held in hand (arcane, druidic, reliquary)
-  // Amulets worn → Neck slot. Emblems go on shields → emblem sub-slot only.
-  _isHeldFocus(item) {
-    const tc   = (item.typeCode || '').toUpperCase();
-    const name = (item.name || '').toLowerCase();
-
-    // College of Spirits: Playing Cards, Crystal, Orb, Candle, Ink Pen as arcane focus
-    if (this.lv('charSubclass', '') === 'College of Spirits') {
-      if (/gaming set|playing card|crystal|^orb$|orb\b|candle|ink pen/i.test(item.name || '')) return true;
-    }
-
-    if (tc !== 'SCF') return false;
-    if (/amulet/i.test(name)) return false;  // worn, goes in Neck
-    if (this._isEmblemItem(item)) return false; // on shield, not hand directly
-    return true;
-  },
-
-  _isEmblemItem(item) {
-    return /emblem/i.test(item.name || '');
-  },
-
-  _isTwoHanded(item) {
-    return /two.?hand/i.test(item.properties || '');
-  },
-
-  _isVersatile(item) {
-    return /versatile/i.test(item.properties || '') || /versatile/i.test(item.damage || '');
-  },
-
-  // When versatile toggle changes, update matching attack table rows
-  _syncVersatileToAttacks(slotKey, mode) {
-    const equipped = this.lv('equippedGear', {});
-    const itemId = equipped[slotKey];
-    if (!itemId) return;
-    const inv = this.lv('inventory', []);
-    const item = inv.find(i => i.itemId === itemId);
-    if (!item || !item.damage || !this._isVersatile(item)) return;
-
-    // Extract 1H and 2H dice from damage string like "1d8 slashing (1d10 versatile)"
-    const versMatch = item.damage.match(/\(([^)]+)\s*versatile\)/i);
-    if (!versMatch) return;
-    const twoDice = versMatch[1].trim();                          // e.g. "1d10"
-    const oneDice = item.damage.replace(/\s*\([^)]*versatile\)/i, '').match(/(\d+d\d+)/)?.[1]; // e.g. "1d8"
-    if (!oneDice) return;
-
-    const newDice = mode === '2h' ? twoDice : oneDice;
-    const weaponName = (item.name || '').toLowerCase().trim();
-
-    // Update attack rows in DOM and storage that match this weapon name
-    let changed = false;
-    this.qsa('#attacks-body tr').forEach(tr => {
-      const nameInput = tr.querySelector('.atk-name');
-      if (!nameInput || nameInput.value.toLowerCase().trim() !== weaponName) return;
-      const diceEdit = tr.querySelector('.atk-dice-edit');
-      if (diceEdit) {
-        diceEdit.value = newDice;
-        if (tr._refreshRow) tr._refreshRow();
-      }
-      changed = true;
-    });
-    if (changed) this.saveAttacks();
-  },
-
-  _updateEquippedACSummary() {
-    const inv      = this.lv('inventory', []);
-    const equipped = this.lv('equippedGear', {});
-    const active   = this.lv('equippedGearActive', {});
-
-    const armor  = (equipped.armor && active.armor) ? inv.find(i => i.itemId === equipped.armor) : null;
-    // Shield can be in either hand
-    let shield = null;
-    ['rightHand','leftHand'].forEach(h => {
-      if (equipped[h] && active[h]) {
-        const it = inv.find(i => i.itemId === equipped[h]);
-        if (it && this._isShieldItem(it)) shield = it;
-      }
-    });
-    const dexMod = this.getModFromScore(this.getAbilityScore('dex'));
-    let ac;
-    if (armor) {
-      const type = (armor.type || '').toLowerCase();
-      const baseAC = armor.ac || 10;
-      if (type.includes('heavy')) ac = baseAC;
-      else if (type.includes('medium')) ac = baseAC + Math.min(dexMod, 2);
-      else ac = baseAC + dexMod;
-    } else {
-      // Check for Unarmored Defense when no armor is equipped
-      const className = (this.lv('charClass', '')).toLowerCase();
-      if (className === 'barbarian') {
-        const conMod = this.getModFromScore(this.getAbilityScore('con'));
-        ac = 10 + dexMod + conMod;
-      } else if (className === 'monk') {
-        const wisMod = this.getModFromScore(this.getAbilityScore('wis'));
-        ac = 10 + dexMod + wisMod;
-      } else {
-        ac = 10 + dexMod;
-      }
-    }
-    const shieldProf = this.lv('classArmorProf', []).some(p => p.toLowerCase().includes('shield'));
-    if (shield && shieldProf) ac += (shield.ac || 2);
-
-    // Store base AC before cover
-    this._baseAC = ac;
-    this._applyCoverToAC();
-  },
-
   /* ---- COVER SYSTEM ---- */
   _initCoverButtons() {
     const btns = document.querySelectorAll('.cover-btn');
@@ -6784,19 +6054,6 @@ window.Sheet = {
         this.recalcAll();
       });
     });
-  },
-
-  _applyCoverToAC() {
-    const acInput = this.$('armorClass');
-    if (!acInput) return;
-    const base = this._baseAC != null ? this._baseAC : (parseInt(this.lv('armorClass', 10)) || 10);
-    const cover = this.lv('coverLevel', '0');
-    let ac = base;
-    if (cover === '2') ac = base + 2;
-    else if (cover === '5') ac = base + 5;
-    else if (cover === 'total') ac = base; // Total cover: can't be targeted, AC unchanged
-    acInput.value = ac;
-    this.sv('armorClass', ac);
   },
 
   _getCoverBonus() {
@@ -6968,22 +6225,9 @@ window.Sheet = {
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
 
-    // Collect extra sources from armor etc.
-    const extraDis = [];
-    const extraAdv = [];
-    if (rollType === 'save' || rollType === 'check') {
-      const armorMode = this._armorDisadvantageMode();
-      if (armorMode === 'disadvantage' && (abilityKey === 'str' || abilityKey === 'dex'))
-        extraDis.push('No armor training');
-    }
-    if (rollType === 'attack') {
-      const armorMode = this._armorDisadvantageMode();
-      if (armorMode === 'disadvantage') extraDis.push('No armor training');
-    }
-
     return ConditionRules.resolveRollMode({
       rollType, abilityKey, activeConditions: active,
-      exhaustionLevel, extraAdvSources: extraAdv, extraDisSources: extraDis,
+      exhaustionLevel, extraAdvSources: [], extraDisSources: [],
     });
   },
 

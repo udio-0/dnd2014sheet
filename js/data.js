@@ -1,5 +1,5 @@
 /* =============================================
-   D&D 2024 CHARACTER SHEET - DATA LAYER
+   D&D 2014 CHARACTER SHEET - DATA LAYER
    Fetches & processes ALL official data from 5etools
    ============================================= */
 
@@ -36,8 +36,7 @@ const PROPERTY_MAP = {
 
 // Human-readable source book names
 const SOURCE_MAP = {
-  PHB: "PHB '14", XPHB: "PHB '24", DMG: "DMG '14", XDMG: "DMG '24",
-  MM: "MM '14", XMM: "MM '25",
+  PHB: "PHB", DMG: "DMG", MM: "MM",
   MPMM: "Multiverse", XGE: "Xanathar's", TCE: "Tasha's",
   VGM: "Volo's", MTF: "Mordenkainen's TF", FTD: "Fizban's",
   AAG: "Astral AG", SCC: "Strixhaven", DSotDQ: "Dragonlance",
@@ -47,8 +46,6 @@ const SOURCE_MAP = {
   CoS: "Strahd", WBtW: "Witchlight", PaBTSO: "Phandelver",
   VRGR: "Ravenloft", LLK: "Kwalish", SACoC: "Candlekeep",
   KftGV: "Keys Golden Vault", TTP: "Turning of Pages",
-  ABH: "Astarion's BH", EFA: "Eberron", LFL: "Lorwyn/Faerun", FRHoF: "FR Heroes",
-  UA2024: "UA 2024",
 };
 
 function sourceName(src) {
@@ -167,8 +164,6 @@ const PROPERTY_NAMES = {
   A: 'Ammunition', AF: 'Ammunition (Firearm)', BF: 'Burst Fire', F: 'Finesse',
   H: 'Heavy', L: 'Light', LD: 'Loading', R: 'Reach', RLD: 'Reload',
   S: 'Special', T: 'Thrown', '2H': 'Two-Handed', V: 'Versatile',
-  // 2024 additions
-  'Nick': 'Nick', 'Graze': 'Graze', 'Push': 'Push', 'Sap': 'Sap', 'Slow': 'Slow', 'Topple': 'Topple', 'Vex': 'Vex',
 };
 
 function stripTags(text) {
@@ -276,8 +271,16 @@ async function loadAllData(progressCallback) {
     // MAGIC VARIANTS (Armor of Resistance, Weapon of Warning, etc.)
     const magicVariantsData = await fetchJson(`${DATA_BASE}/magicvariants.json`);
     if (magicVariantsData) {
+      const WEAPON_REQUIRE_KEYS = new Set(['sword','axe','bow','crossbow','spear','hammer','club','dagger','staff','mace','weapon','whip','flail','lance','pike','halberd','glaive','trident','rapier','scimitar','shortsword','longsword','greatsword','handaxe','battleaxe','greataxe','warhammer','maul','morningstar','quarterstaff','javelin','sling','dart']);
       const variants = (magicVariantsData.magicvariant || []).map(v => {
         const item = Object.assign({}, v, v.inherits || {});
+        // Infer weapon category from requires before deleting it
+        if (!item.weaponCategory && Array.isArray(v.requires)) {
+          for (const req of v.requires) {
+            if (req.weaponCategory) { item.weaponCategory = req.weaponCategory; break; }
+            if (Object.keys(req).some(k => WEAPON_REQUIRE_KEYS.has(k))) { item.weaponCategory = 'martial'; break; }
+          }
+        }
         delete item.inherits;
         delete item.requires;
         item._isMagic = true;
@@ -287,10 +290,8 @@ async function loadAllData(progressCallback) {
       DndData.items = [...DndData.items, ...variants];
     }
     DndData.allItems = [...DndData.baseItems, ...DndData.items];
-    // Deduplicate items: when the same name exists in both 2014 and 2024 sources, prefer the 2024 version.
-    // Items only in 2014 sources (no 2024 replacement) are kept as-is.
-    const _2024_ITEM_SOURCES = new Set(['XPHB', 'XDMG', 'XMM', 'EFA', 'LFL', 'ABH', 'FRHoF']);
-    DndData.allItems = deduplicateByName(DndData.allItems, src => _2024_ITEM_SOURCES.has(src));
+    // Deduplicate items: when the same name exists in multiple sources, prefer the PHB version.
+    DndData.allItems = deduplicateByName(DndData.allItems, 'PHB');
 
     // SPELLS - Load spell index, then ALL spell files
     progress('Loading spell index...');
@@ -323,9 +324,9 @@ async function loadAllData(progressCallback) {
         });
       }
     } else {
-      // Fallback: just load XPHB spells
+      // Fallback: just load PHB spells
       progress('Loading spells (fallback)...');
-      const spellsData = await fetchJson(`${DATA_BASE}/spells/spells-xphb.json`);
+      const spellsData = await fetchJson(`${DATA_BASE}/spells/spells-phb.json`);
       if (spellsData) {
         DndData.spells = (spellsData.spell || []);
         DndData.spells.forEach(spell => {
@@ -340,8 +341,8 @@ async function loadAllData(progressCallback) {
       }
     }
 
-    // Deduplicate spells: prefer XPHB version, then newest source
-    DndData.spells = deduplicateByName(DndData.spells, 'XPHB');
+    // Deduplicate spells: prefer PHB version, then newest source
+    DndData.spells = deduplicateByName(DndData.spells, 'PHB');
 
     // SPELL CLASS LISTS
     progress('Loading spell class lists...');
@@ -350,8 +351,8 @@ async function loadAllData(progressCallback) {
       DndData.spellSources = sourcesData;
     }
 
-    // RACES / SPECIES (ALL)
-    progress('Loading species...');
+    // RACES (ALL)
+    progress('Loading races...');
     const racesData = await fetchJson(`${DATA_BASE}/races.json`);
     if (racesData) {
       const rawRaces = racesData.race || [];
@@ -394,27 +395,10 @@ async function loadAllData(progressCallback) {
         r._src = sourceName(r.source);
         r._displayName = r.name;
 
-        // Flag races that should not appear in the player-facing species list:
-        // 1. Known NPC/monster-only races (no player rules)
-        // 2. Older-source entries superseded by any reprint (2014 or 2024)
-        //    e.g. VGM Goblin when MPMM exists, or MPMM Changeling when EFA (2024) exists
-        const _pc2024srcs = new Set(['XPHB','XDMG','XMM','EFA','LFL','ABH','UA2024']);
+        // Flag races that should not appear in the player-facing race list:
+        // Known NPC/monster-only races (no player rules)
         const _npcRaces   = new Set(['Bullywug','Gnoll','Grimlock','Gith','Kuo-Toa','Skeleton','Troglodyte','Zombie']);
-        const _isRace2024 = r.edition === 'one' || _pc2024srcs.has(r.source);
-        r._skipPlayer = _npcRaces.has(r.name) || (
-          !_isRace2024 &&
-          Array.isArray(r.reprintedAs) &&
-          r.reprintedAs.length > 0
-        );
-
-        // Data fixes for known errors in source data
-        // EFA Changeling: Changeling Instincts should offer 5 skills but "performance" is missing
-        if (r.name === 'Changeling' && r.source === 'EFA') {
-          const chooseBlock = r.skillProficiencies?.[0]?.choose;
-          if (chooseBlock?.from && !chooseBlock.from.includes('performance')) {
-            chooseBlock.from.push('performance');
-          }
-        }
+        r._skipPlayer = _npcRaces.has(r.name);
 
         return r;
       });
@@ -465,7 +449,7 @@ async function loadAllData(progressCallback) {
     if (featsData) {
       DndData.feats = (featsData.feat || []).map(f => {
         f._src = sourceName(f.source);
-        f._catName = { G: 'General', O: 'Origin', FS: 'Fighting Style', EB: 'Epic Boon', OG: 'Origin', WT: 'Wild Talent' }[f.category] || f.category || '';
+        f._catName = '';
         return f;
       });
     }
@@ -499,7 +483,7 @@ async function loadAllData(progressCallback) {
             subclassFeatures: (data.subclassFeature || []).filter(f => f.className === cls.name && f.classSource === cls.source),
           };
           // Also store without source for simple lookup
-          if (!DndData.classDetails[cls.name] || cls.source === 'XPHB') {
+          if (!DndData.classDetails[cls.name] || cls.source === 'PHB') {
             DndData.classDetails[cls.name] = DndData.classDetails[key];
           }
         });
@@ -529,121 +513,6 @@ async function loadAllData(progressCallback) {
         };
       });
       DndData.charOptions.push(...mapped);
-    }
-
-    // UA 2024 LOCAL DATA (bundled via js/ua-data.js)
-    progress('Loading UA 2024 data...');
-    const uaData = window.UA2024_DATA || null;
-    if (uaData) {
-      // UA Species
-      (uaData.race || []).forEach(r => {
-        r._src = sourceName(r.source);
-        r._displayName = r.name;
-        DndData.races.push(r);
-      });
-
-      // UA Backgrounds
-      (uaData.background || []).forEach(b => {
-        b._src = sourceName(b.source);
-        DndData.backgrounds.push(b);
-      });
-
-      // UA Feats
-      (uaData.feat || []).forEach(f => {
-        f._src = sourceName(f.source);
-        f._catName = { G: 'General', O: 'Origin', FS: 'Fighting Style', EB: 'Epic Boon', OG: 'Origin', WT: 'Wild Talent' }[f.category] || f.category || '';
-        DndData.feats.push(f);
-      });
-
-      // UA Spells
-      (uaData.spell || []).forEach(spell => {
-        spell._schoolName = SCHOOL_MAP[spell.school] || spell.school;
-        spell._levelStr = spell.level === 0 ? 'Cantrip' : `Level ${spell.level}`;
-        spell._castTime = formatCastTime(spell.time);
-        spell._rangeStr = formatRange(spell.range);
-        spell._durationStr = formatDuration(spell.duration);
-        spell._componentsStr = formatComponents(spell.components);
-        spell._src = sourceName(spell.source);
-        // Only add if not already present by name
-        if (!DndData.spells.some(s => s.name.toLowerCase() === spell.name.toLowerCase())) {
-          DndData.spells.push(spell);
-        }
-      });
-
-      // UA Classes (e.g. Psion)
-      (uaData.class || []).forEach(cls => {
-        cls._src = sourceName(cls.source);
-        DndData.classes.push(cls);
-        const key = `${cls.name} (${cls._src})`;
-        const details = {
-          class: cls,
-          subclasses: [],
-          features: (cls.entries || []).map(e => ({
-            name: e.name || '',
-            level: e.level || 1,
-            entries: e.entries || [],
-          })),
-          subclassFeatures: [],
-        };
-        DndData.classDetails[key] = details;
-        DndData.classDetails[cls.name] = details;
-      });
-
-      // UA Subclasses — merge into existing classDetails
-      (uaData.subclass || []).forEach(sc => {
-        sc._src = sourceName(sc.source);
-        const scEntry = { name: sc.name, source: sc.source, src: sc._src };
-        const keysToTry = [
-          sc.className,
-          `${sc.className} (${sourceName(sc.classSource)})`,
-          `${sc.className} (UA 2024)`,
-        ];
-        // Extract named feature entries from the nested UA subclass structure,
-        // stripping level prefixes like "Level 3: " so they can be looked up by clean name.
-        const extractedFeatures = [];
-        const shortNameForSc = sc.shortName || sc.name;
-        const flattenEntries = (arr) => {
-          for (const e of (arr || [])) {
-            if (e && typeof e === 'object' && e.name && e.entries) {
-              const levelMatch = e.name.match(/^Level\s+(\d+):/i) || e.name.match(/^(\d+)\w*\s+Level:/i);
-              const featureLevel = levelMatch ? parseInt(levelMatch[1]) : null;
-              const cleanName = e.name.replace(/^Level\s+\d+:\s*/i, '').replace(/^\d+\w*\s+Level:\s*/i, '').trim();
-              extractedFeatures.push({ name: cleanName, entries: e.entries, level: featureLevel, subclassShortName: shortNameForSc });
-              flattenEntries(e.entries);
-            }
-          }
-        };
-        flattenEntries(sc.entries);
-        keysToTry.forEach(key => {
-          if (DndData.classDetails[key]) {
-            // Check for exact name+source match (allow same name from different sources, e.g. UA2024 vs VRGR)
-            const already = DndData.classDetails[key].subclasses.some(s => s.name === sc.name && s.source === sc.source);
-            if (!already) DndData.classDetails[key].subclasses.push(scEntry);
-            // Merge extracted features into subclassFeatures (avoid duplicates)
-            for (const f of extractedFeatures) {
-              if (!DndData.classDetails[key].subclassFeatures.some(x => x.name === f.name)) {
-                DndData.classDetails[key].subclassFeatures.push(f);
-              }
-            }
-          }
-        });
-      });
-
-      // UA Char Options
-      (uaData.charoption || []).forEach(opt => {
-        const types = Array.isArray(opt.optionType) ? opt.optionType : [opt.optionType];
-        const typeName = OPTION_TYPE_NAMES[types[0]] || types[0];
-        DndData.charOptions.push({
-          name: opt.name,
-          source: opt.source,
-          _src: opt._src || sourceName(opt.source),
-          _typeName: opt._typeName || typeName,
-          _typeCode: opt._typeCode || types[0],
-          description: entriesToHtml(opt.entries),
-          _grantsAttack: opt._grantsAttack || null,
-          _requiresSpecies: opt._requiresSpecies || null,
-        });
-      });
     }
 
     DndData.charOptions.sort((a, b) => a.name.localeCompare(b.name));
@@ -769,7 +638,7 @@ function formatComponents(comp) {
 }
 
 // ---- SPELL CLASS FILTERING ----
-// Check ALL source books in spellSources, not just XPHB
+// Check ALL source books in spellSources
 
 function getSpellsForClass(className) {
   // UA classes can define their spell list explicitly via spellListNames
@@ -906,14 +775,11 @@ function getClassInfo(className) {
   const details = DndData.classDetails[className];
   if (!details) return null;
   const cls = details.class;
-  // Detect Expertise granted at level 1 (Rogue, Bard in 2024)
+  // Detect Expertise granted at level 1 (Rogue, Bard)
   const expertiseFeature = details.features.find(f => f.level === 1 && f.name === 'Expertise');
   // Detect Fighting Style feature (Fighter, Ranger, Paladin)
   const fightingStyleFeature = details.features.find(f => /fighting style/i.test(f.name));
   const fightingStyleLevel = fightingStyleFeature ? (fightingStyleFeature.level || 1) : 0;
-  // Detect Weapon Mastery feature (Barbarian, Fighter, Paladin, Ranger, Rogue in 2024)
-  const weaponMasteryFeature = details.features.find(f => /weapon mastery/i.test(f.name) && (f.level || 1) === 1);
-  const weaponMasteryCount = weaponMasteryFeature ? (weaponMasteryFeature._masteryCount || 2) : 0;
   // Cantrips known at level 1
   const cantripCount = cls.cantripProgression?.[0] ?? null;
   // Full cantrip progression array (indexed by level-1)
@@ -966,13 +832,12 @@ function getClassInfo(className) {
     fixedToolProf,
     expertiseCount: expertiseFeature ? 2 : 0,
     fightingStyleLevel,
-    weaponMasteryCount,
     subclasses: details.subclasses.map(sc => ({ name: sc.name, source: sc.source, src: sourceName(sc.source) })),
     primaryAbility: cls.primaryAbility || [],
     startingEquipment: cls.startingEquipment || null,
     cantripCount,
     cantripProgression,
-    cantripSwapAllowed: cantripProgression != null && ['Sorcerer','Bard','Warlock','Wizard','Psion'].includes(className),
+    cantripSwapAllowed: cantripProgression != null && ['Sorcerer','Bard','Warlock','Wizard'].includes(className),
     spellsKnownAtL1,
     spellsKnownProgression,
     preparedSpellsFormula,
@@ -1097,98 +962,8 @@ function getMaxSpellLevel(className, level) {
   return 0;
 }
 
-/** Returns a sorted list of Simple and Martial Melee weapons available for Weapon Mastery selection. */
-function getMeleeWeaponsForMastery() {
-  return getWeaponsForMastery(false);
-}
 
-/** Returns weapons for Mastery. If includeRanged is true, includes ranged weapons too. */
-function getWeaponsForMastery(includeRanged) {
-  const SIMPLE_MELEE = [
-    'Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light Hammer',
-    'Mace', 'Quarterstaff', 'Sickle', 'Spear',
-  ];
-  const MARTIAL_MELEE = [
-    'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd',
-    'Lance', 'Longsword', 'Maul', 'Morningstar', 'Pike', 'Rapier',
-    'Scimitar', 'Shortsword', 'Trident', 'War Pick', 'Warhammer', 'Whip',
-  ];
-  const SIMPLE_RANGED = ['Light Crossbow', 'Shortbow', 'Sling', 'Dart'];
-  const MARTIAL_RANGED = ['Blowgun', 'Hand Crossbow', 'Heavy Crossbow', 'Longbow', 'Musket', 'Net'];
-  const result = [
-    ...SIMPLE_MELEE.map(n => ({ name: n, category: 'Simple Melee' })),
-    ...MARTIAL_MELEE.map(n => ({ name: n, category: 'Martial Melee' })),
-  ];
-  if (includeRanged) {
-    result.push(
-      ...SIMPLE_RANGED.map(n => ({ name: n, category: 'Simple Ranged' })),
-      ...MARTIAL_RANGED.map(n => ({ name: n, category: 'Martial Ranged' })),
-    );
-  }
-  return result;
-}
-
-/**
- * Returns the weapons available for Weapon Mastery selection for a given class,
- * filtered to only weapons the class has proficiency with.
- */
-function getMasteryWeaponsForClass(className) {
-  const SIMPLE_MELEE = [
-    'Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light Hammer',
-    'Mace', 'Quarterstaff', 'Sickle', 'Spear',
-  ];
-  const MARTIAL_MELEE = [
-    'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd',
-    'Lance', 'Longsword', 'Maul', 'Morningstar', 'Pike', 'Rapier',
-    'Scimitar', 'Shortsword', 'Trident', 'War Pick', 'Warhammer', 'Whip',
-  ];
-  const SIMPLE_RANGED = ['Light Crossbow', 'Shortbow', 'Sling', 'Dart'];
-  const MARTIAL_RANGED = ['Blowgun', 'Hand Crossbow', 'Heavy Crossbow', 'Longbow', 'Musket', 'Net'];
-
-  // Martial melee weapons with Finesse or Light property (Rogue proficiency)
-  const MARTIAL_FINESSE_OR_LIGHT = ['Rapier', 'Scimitar', 'Shortsword', 'Whip'];
-
-  switch (className) {
-    case 'Rogue':
-      // Simple weapons + Martial weapons with Finesse or Light
-      return [
-        ...SIMPLE_MELEE.map(n => ({ name: n, category: 'Simple Melee' })),
-        ...MARTIAL_FINESSE_OR_LIGHT.map(n => ({ name: n, category: 'Martial Melee' })),
-        ...SIMPLE_RANGED.map(n => ({ name: n, category: 'Simple Ranged' })),
-      ];
-    case 'Barbarian':
-      // Simple and Martial weapons
-      return [
-        ...SIMPLE_MELEE.map(n => ({ name: n, category: 'Simple Melee' })),
-        ...MARTIAL_MELEE.map(n => ({ name: n, category: 'Martial Melee' })),
-      ];
-    case 'Fighter':
-    case 'Paladin':
-      // Simple and Martial weapons (all)
-      return [
-        ...SIMPLE_MELEE.map(n => ({ name: n, category: 'Simple Melee' })),
-        ...MARTIAL_MELEE.map(n => ({ name: n, category: 'Martial Melee' })),
-        ...SIMPLE_RANGED.map(n => ({ name: n, category: 'Simple Ranged' })),
-        ...MARTIAL_RANGED.map(n => ({ name: n, category: 'Martial Ranged' })),
-      ];
-    case 'Ranger':
-      // Simple and Martial weapons (all)
-      return [
-        ...SIMPLE_MELEE.map(n => ({ name: n, category: 'Simple Melee' })),
-        ...MARTIAL_MELEE.map(n => ({ name: n, category: 'Martial Melee' })),
-        ...SIMPLE_RANGED.map(n => ({ name: n, category: 'Simple Ranged' })),
-        ...MARTIAL_RANGED.map(n => ({ name: n, category: 'Martial Ranged' })),
-      ];
-    default:
-      // Fallback: all melee weapons
-      return [
-        ...SIMPLE_MELEE.map(n => ({ name: n, category: 'Simple Melee' })),
-        ...MARTIAL_MELEE.map(n => ({ name: n, category: 'Martial Melee' })),
-      ];
-  }
-}
-
-function getSpeciesInfo(name, source) {
+function getRaceInfo(name, source) {
   // Try exact match by name and source first, then by name alone
   let race = null;
   if (source) {
@@ -1231,7 +1006,7 @@ function getSpeciesInfo(name, source) {
     const hasMod = v._mod && Object.keys(v._mod).length > 0;
     return hasStat || hasMod;
   });
-  // Handle _abstract/_implementations pattern (e.g. XPHB Dragonborn).
+  // Handle _abstract/_implementations pattern (e.g. Dragonborn).
   // _versions contains one entry with _abstract (name template using {{var}})
   // and _implementations (the 10 concrete color variants with their resist values).
   if (subraces.length === 0) {
@@ -1419,7 +1194,7 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
     });
   });
 
-  // Deduplicate spell lists (some species data yields the same cantrip via multiple paths)
+  // Deduplicate spell lists (some race data yields the same cantrip via multiple paths)
   result.cantrips = [...new Set(result.cantrips)];
   result.level3  = [...new Set(result.level3)];
   result.level5  = [...new Set(result.level5)];
@@ -1430,7 +1205,7 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
 function formatAbilityBonus(race) {
   if (!race.ability || !race.ability.length) {
     if (race.lineage) return 'Lineage (choose your own)';
-    return 'None (set by background)';
+    return 'None';
   }
   const parts = [];
   race.ability.forEach(ab => {
@@ -1481,8 +1256,6 @@ function getBackgroundInfo(name) {
     src: bg._src,
     skillProf: bg.skillProficiencies?.[0] || {},
     toolProf: bg.toolProficiencies?.[0] || {},
-    feat: bg.feats?.[0] || null,
-    ability: bg.ability || null,
     description: entriesToText(bg.entries),
     descriptionHtml: entriesToHtml(bg.entries),
     startingEquipment: bg.startingEquipment || null,
@@ -1525,10 +1298,9 @@ function getFeatInfo(name, src) {
   if (!matches.length) return null;
   // If a source was specified, prefer that exact match
   let feat = src ? (matches.find(f => f._src === src) || matches[0]) : null;
-  // Otherwise prefer 2024 sources (XPHB first, then any 2024 source)
+  // Otherwise prefer PHB source
   if (!feat) {
-    feat = matches.find(f => f.source === 'XPHB')
-      || matches.find(f => typeof is2024Source === 'function' && is2024Source(f.source))
+    feat = matches.find(f => f.source === 'PHB')
       || matches[0];
   }
   if (!feat) return null;
@@ -1536,7 +1308,6 @@ function getFeatInfo(name, src) {
     name: feat.name,
     source: feat.source,
     src: feat._src,
-    category: feat._catName,
     prerequisite: feat.prerequisite || [],
     description: entriesToHtml(feat.entries),
     ability: feat.ability || [],
@@ -1545,15 +1316,7 @@ function getFeatInfo(name, src) {
 
 function getFightingStyles() {
   if (!DndData.feats) return [];
-  const ua     = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
-  const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
-  const show14 = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-  return DndData.feats.filter(f => {
-    if (f.category !== 'FS') return false;
-    if (f.source === 'UA2024') return ua && show24;
-    if (typeof is2024Source === 'function' && is2024Source(f.source)) return show24;
-    return show14;
-  });
+  return DndData.feats.filter(f => f.category === 'FS');
 }
 
 function getCharOptionInfo(name) {

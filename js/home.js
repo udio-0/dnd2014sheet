@@ -143,7 +143,7 @@ window.Home = {
         <div class="char-card-info">
           <div class="char-card-name">${c.name || 'Unnamed'}</div>
           <div class="char-card-meta">
-            Level ${c.level || 1} ${c.species || ''} ${c.class || ''}
+            Level ${c.level || 1} ${c.race || ''} ${c.class || ''}
           </div>
           <div class="char-card-time">${timeAgo}</div>
           ${isDirty ? '<div class="char-card-unsaved">Unsaved changes</div>' : ''}

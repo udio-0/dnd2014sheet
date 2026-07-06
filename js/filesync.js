@@ -78,7 +78,7 @@ window.FileSync = {
 
   _openIDB() {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('dnd_filesync', 1);
+      const req = indexedDB.open('dnd14_filesync', 1);
       req.onupgradeneeded = () => req.result.createObjectStore('handles');
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -203,7 +203,7 @@ window.FileSync = {
       if (data._format !== 'dnd2024-notes-v1') return false;
       // Merge into NotesManager store
       const store = { folders: data.folders || [], notes: data.notes || [], lastOpen: data.lastOpen || null, _migrated: true };
-      localStorage.setItem('dnd_campaign_notes_v1', JSON.stringify(store));
+      localStorage.setItem('dnd14_campaign_notes_v1', JSON.stringify(store));
       return true;
     } catch (e) {
       // File doesn't exist yet — that's fine

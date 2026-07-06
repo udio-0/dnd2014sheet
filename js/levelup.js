@@ -92,9 +92,9 @@ window.LevelUp = {
     'Wizard': ['arcana', 'history', 'investigation', 'medicine', 'nature', 'religion'],
   },
   SUBCLASS_LEVELS: {
-    'Barbarian': 3, 'Bard': 3, 'Cleric': 3, 'Druid': 3, 'Fighter': 3,
-    'Monk': 3, 'Paladin': 3, 'Ranger': 3, 'Rogue': 3, 'Sorcerer': 3,
-    'Warlock': 3, 'Wizard': 3, 'Artificer': 3, 'Psion': 3,
+    'Barbarian': 3, 'Bard': 3, 'Cleric': 1, 'Druid': 2, 'Fighter': 3,
+    'Monk': 3, 'Paladin': 3, 'Ranger': 3, 'Rogue': 3, 'Sorcerer': 1,
+    'Warlock': 1, 'Wizard': 2, 'Artificer': 3,
   },
 
   // Per-level choices: subclass, asi, expertise
@@ -198,86 +198,6 @@ window.LevelUp = {
       13: { spellPicks: { count: 1, school: 'I', minLevel: 7, maxLevel: 7, label: 'Illusion Savant' } },
       15: { spellPicks: { count: 1, school: 'I', minLevel: 8, maxLevel: 8, label: 'Illusion Savant' } },
       17: { spellPicks: { count: 1, school: 'I', minLevel: 9, maxLevel: 9, label: 'Illusion Savant' } },
-    },
-    'Psion:Metamorph': {
-      3: { spells: [
-        { name: 'Alter Self', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Cure Wounds', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Inflict Wounds', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Lesser Restoration', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Aura of Vitality', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Haste', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: 'Polymorph', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Stoneskin', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Contagion', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Mass Cure Wounds', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-    },
-    'Psion:Psykinetic': {
-      3: { spells: [
-        { name: 'Cloud of Daggers', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Levitate', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Shield', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Thunderwave', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Slow', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Telekinetic Crush', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: "Otiluke's Resilient Sphere", level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Stone Shape', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Telekinesis', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Wall of Force', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-    },
-    'Psion:Telepath': {
-      3: { spells: [
-        { name: 'Bane', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Command', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Detect Thoughts', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Mind Spike', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Counterspell', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Slow', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: 'Compulsion', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Confusion', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Modify Memory', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: "Yolande's Regal Presence", level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-    },
-    'Psion:Psi Warper': {
-      3: { spells: [
-        { name: 'Expeditious Retreat', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Feather Fall', level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Misty Step', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Shatter', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Blink', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Haste', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: 'Banishment', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Dimension Door', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Steel Wind Strike', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Teleportation Circle', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
     },
     // Sorcerer subclasses that grant specific always-known spells
     'Sorcerer:Draconic Sorcery': {
@@ -418,7 +338,6 @@ window.LevelUp = {
           if (found) {
             inv.push({
               name: found.name, type: found._type || '', damage: found._dmgStr || '',
-              mastery: (found.mastery || []).map(m => m.split('|')[0]).join(', '),
               properties: found._propStr || '', weight: found.weight || 0,
               value: found._valueStr || '', _valueCp: found.value || 0,
               ac: found.ac || 0, rarity: found.rarity || 'none',
@@ -431,7 +350,7 @@ window.LevelUp = {
             const fallback = typeof gi === 'object' ? gi : {};
             inv.push({
               name: itemName, type: fallback.type || 'Gaming Set', damage: '',
-              mastery: '', properties: '', weight: fallback.weight || 0,
+              properties: '', weight: fallback.weight || 0,
               value: fallback.value || '', _valueCp: fallback._valueCp || 0,
               ac: 0, rarity: 'none', category: fallback.category || 'gear', qty: 1,
               itemId: `item_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -516,20 +435,20 @@ window.LevelUp = {
 
   /**
    * Build a map of spellName (lowercase) → [{subclass, grantLevel, isRacial}]
-   * for spells granted by the character's current species at levels 3 and 5.
+   * for spells granted by the character's current race at levels 3 and 5.
    */
   _getRacialOverlapMap() {
     const result = new Map();
-    const speciesName = Sheet.lv('charSpecies', '') || Sheet.lv('charRace', '');
+    const raceName = Sheet.lv('charRace', '') || Sheet.lv('charRace', '');
     const subraceName = Sheet.lv('charSubrace', '');
-    if (!speciesName) return result;
-    const speciesInfo = typeof getSpeciesInfo === 'function' ? getSpeciesInfo(speciesName) : null;
-    if (!speciesInfo?.additionalSpells?.length) return result;
+    if (!raceName) return result;
+    const raceInfo = typeof getRaceInfo === 'function' ? getRaceInfo(raceName) : null;
+    if (!raceInfo?.additionalSpells?.length) return result;
     const parsed = typeof parseRacialSpells === 'function'
-      ? parseRacialSpells(speciesInfo.additionalSpells, subraceName)
+      ? parseRacialSpells(raceInfo.additionalSpells, subraceName)
       : null;
     if (!parsed) return result;
-    const label = `${speciesName} (species)`;
+    const label = `${raceName} (race)`;
     const addSpell = (name, grantLevel) => {
       if (!name) return;
       const lower = name.toLowerCase();
@@ -934,16 +853,10 @@ window.LevelUp = {
       const ua      = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
       const show24f = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
       const show14f = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-      // Only General feats valid at an ASI — exclude Fighting Styles (FS) and Epic Boons (EB)
-      const EXCLUDED_FEAT_CATEGORIES = new Set(['FS', 'EB']);
-      const hasWildTalentLU = (Sheet.lv('feats', []) || []).some(f => {
-        const fi = typeof getFeatInfo === 'function' ? getFeatInfo(typeof f === 'string' ? f : f.name) : null;
-        return (fi?.category || '') === 'Wild Talent';
-      });
+      // All feats are available at ASI levels in 2014 rules (exclude only Fighting Styles)
       const featOptions = DndData.feats
         .filter(f => {
-          if (EXCLUDED_FEAT_CATEGORIES.has(f.category)) return false;
-          if (f.category === 'WT' && hasWildTalentLU) return false;
+          if (f.category === 'FS') return false; // Fighting Styles are separate
           // UA2024 feats require both UA and 2024 toggles on
           if (f.source === 'UA2024') return ua && show24f;
           // Other 2024-edition feats (XPHB etc.)
@@ -1001,57 +914,6 @@ window.LevelUp = {
             <div id="lu-feat-psionic-panel-${level}" style="display:none; margin-top:0.85rem;"></div>
             <div id="lu-feat-metamagic-panel-${level}" style="display:none; margin-top:0.85rem;"></div>
           </div>
-        </div>`;
-    }
-
-    // Weapon Mastery slot increase
-    const prevMasterySlots = typeof ClassResources !== 'undefined' ? ClassResources.getMasterySlots(className, level - 1) : 0;
-    const newMasterySlots = typeof ClassResources !== 'undefined' ? ClassResources.getMasterySlots(className, level) : 0;
-    const masteryIncrease = newMasterySlots - prevMasterySlots;
-    if (masteryIncrease > 0) {
-      const currentMastery = CharStore.lv('weaponMastery', []) || [];
-      const allowRanged = typeof ClassResources !== 'undefined' && ClassResources.allowsRangedMastery(className);
-      const allWeapons = typeof getWeaponsForMastery === 'function' ? getWeaponsForMastery(allowRanged) : [];
-      const available = allWeapons.filter(w => !currentMastery.includes(w.name));
-      html += `
-        <div class="lu-section" id="lu-mastery-section-${level}">
-          <div class="lu-section-title">Weapon Mastery — Choose ${masteryIncrease} New Weapon${masteryIncrease > 1 ? 's' : ''}</div>
-          <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
-            Current mastery: ${currentMastery.join(', ') || 'None'}. You gain ${masteryIncrease} additional slot${masteryIncrease > 1 ? 's' : ''}.
-          </div>
-          ${Array.from({length: masteryIncrease}, (_, i) => `
-            <select class="lu-mastery-select rest-select" data-mastery-idx="${i}" style="margin-bottom:4px;width:100%">
-              <option value="">— Choose weapon —</option>
-              ${available.map(w => `<option value="${w.name}">${w.name} (${w.category})</option>`).join('')}
-            </select>
-          `).join('')}
-        </div>`;
-      this._pending[level].masteryChoices = [];
-    }
-
-    // Psionic Discipline selection (Psion levels 2, 5, 10, 13, 17)
-    const disciplineGainLevels = [2, 5, 10, 13, 17];
-    const disciplineGainCount = level === 2 ? 2 : 1;
-    if (className === 'Psion' && disciplineGainLevels.includes(level)) {
-      const gainCount = disciplineGainCount;
-      const currentDisciplines = CharStore.lv('charPsionicDisciplines', []) || [];
-      const options = typeof ClassResources !== 'undefined' ? (ClassResources.PSIONIC_DISCIPLINE_OPTIONS || []) : [];
-      const available = options.filter(o => !currentDisciplines.includes(o.name));
-      this._pending[level].psionicDisciplines = [];
-      html += `
-        <div class="lu-section" id="lu-discipline-section-${level}">
-          <div class="lu-section-title">Psionic Discipline — Choose ${gainCount} New Options</div>
-          <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
-            Current disciplines: ${currentDisciplines.join(', ') || 'None'}. Choose ${gainCount} additional disciplines.
-          </div>
-          <div class="lu-expertise-grid" id="lu-discipline-grid-${level}">
-            ${available.map(o => `
-              <label class="lu-expertise-choice lu-discipline-label" data-discipline-text="${o.text.replace(/"/g, '&quot;')}">
-                <input type="checkbox" class="lu-discipline-cb" data-level="${level}" value="${o.name}">
-                ${o.name}
-              </label>`).join('')}
-          </div>
-          <div class="lu-points-left">Select ${gainCount} disciplines (<span id="lu-discipline-left-${level}">${gainCount}</span> remaining)</div>
         </div>`;
     }
 
@@ -1235,7 +1097,7 @@ window.LevelUp = {
         </div>`;
     }
 
-    // Cantrip swap (optional — Sorcerer, Bard, Warlock, Wizard, Psion)
+    // Cantrip swap (optional — Sorcerer, Bard, Warlock, Wizard)
     if (classInfo?.cantripSwapAllowed && level > 1) {
       this._pending[level].cantripSwapOut = null;
       this._pending[level].cantripSwapIn  = null;
@@ -1267,22 +1129,9 @@ window.LevelUp = {
     if (showsSubclass) this._bindSubclassForLevel(sectionEl, level, existingSubclass);
     if (needsAsi)      this._bindAsiLogicForLevel(sectionEl, level);
     if (needsExpertise) this._bindExpertiseForLevel(sectionEl, level);
-    if (className === 'Psion' && [2, 5, 10, 13, 17].includes(level)) this._bindDisciplinesForLevel(sectionEl, level);
     // Bind prepared spells picker
     if (hasPreparedGain) {
       this._bindPreparedSpellsForLevel(sectionEl, level, className, classInfo, prepGain);
-    }
-    // Bind mastery selects
-    if (masteryIncrease > 0) {
-      sectionEl.querySelectorAll('.lu-mastery-select').forEach(sel => {
-        sel.addEventListener('change', () => {
-          const choices = [];
-          sectionEl.querySelectorAll('.lu-mastery-select').forEach(s => {
-            if (s.value) choices.push(s.value);
-          });
-          this._pending[level].masteryChoices = choices;
-        });
-      });
     }
     // Bind spellbook spell selection
     if (hasNewSpellbookSlots) {
@@ -2263,18 +2112,13 @@ window.LevelUp = {
     for (let lvl = nl + 1; lvl <= cl; lvl++) {
       if (this._isAsiLevel(lvl, className)) lostItems.push(`Level ${lvl}: Ability Score Improvement / Feat`);
       if (this._isExpertiseLevel(lvl, className)) lostItems.push(`Level ${lvl}: Expertise`);
-      if (typeof ClassResources !== 'undefined') {
-        const prev = ClassResources.getMasterySlots(className, lvl - 1);
-        const cur  = ClassResources.getMasterySlots(className, lvl);
-        if (cur > prev) lostItems.push(`Level ${lvl}: Weapon Mastery (${cur - prev} slot${cur - prev > 1 ? 's' : ''})`);
-      }
     }
 
     const lostHtml = lostItems.length
       ? `<div class="lu-section">
           <div class="lu-section-title" style="color:var(--red)">Features That Will Be Removed</div>
           <ul class="lu-features-list">${lostItems.map(i => `<li><div class="lu-feature-name">${i}</div></li>`).join('')}</ul>
-          <div style="font-size:0.8rem;color:var(--ink-faint);margin-top:0.4rem;">Weapon mastery and expertise will be automatically removed. ASI / feat changes must be reverted manually.</div>
+          <div style="font-size:0.8rem;color:var(--ink-faint);margin-top:0.4rem;">Expertise will be automatically removed. ASI / feat changes must be reverted manually.</div>
         </div>`
       : '';
 
@@ -2347,9 +2191,8 @@ window.LevelUp = {
         scDiv.id = `lu-sc-feat-section-${lvl}`;
         scDiv.innerHTML = `<div class="lu-section-title">${chosenSubclass} Features</div><ul class="lu-features-list">${scFeatHtml}</ul>`;
         const asiSection = sec.querySelector(`#lu-asi-section-${lvl}`);
-        const masterySection = sec.querySelector(`#lu-mastery-section-${lvl}`);
         const expertiseSection = sec.querySelector(`#lu-expertise-section-${lvl}`);
-        const insertBefore = asiSection || masterySection || expertiseSection || null;
+        const insertBefore = asiSection || expertiseSection || null;
         if (insertBefore) sec.insertBefore(scDiv, insertBefore);
         else sec.appendChild(scDiv);
       }
@@ -2436,10 +2279,9 @@ window.LevelUp = {
             scDiv.id = `lu-sc-feat-section-${secLevel}`;
             scDiv.innerHTML = `<div class="lu-section-title">${chosenSubclass} Features</div><ul class="lu-features-list">${scFeatHtml}</ul>`;
             const asiSection = sec.querySelector(`#lu-asi-section-${secLevel}`);
-            const masterySection = sec.querySelector(`#lu-mastery-section-${secLevel}`);
             const expertiseSection = sec.querySelector(`#lu-expertise-section-${secLevel}`);
             const subclassSection = sec.querySelector(`#lu-subclass-section-${secLevel}`);
-            const insertBefore = asiSection || masterySection || expertiseSection || null;
+            const insertBefore = asiSection || expertiseSection || null;
             if (insertBefore) sec.insertBefore(scDiv, insertBefore);
             else if (subclassSection) subclassSection.insertAdjacentElement('afterend', scDiv);
             else sec.appendChild(scDiv);
@@ -2754,13 +2596,13 @@ window.LevelUp = {
           }
         }
 
-        // Check if this feat requires a psionic spellcasting ability choice (Wild Talent feats)
+        // Check if this feat requires a spellcasting ability choice
         const psionicPanel = sectionEl.querySelector(`#lu-feat-psionic-panel-${level}`);
         if (psionicPanel) {
           const customConfig = ClassResources?.FEAT_CUSTOM_CHOICES?.[name];
           if (customConfig?.type === 'spellAbility') {
             psionicPanel.style.display = 'block';
-            psionicPanel.innerHTML = `<div class="lu-feat-psionic-label">Psionic Spellcasting Ability <span style="font-size:0.8rem;color:var(--ink-faint)">(Choose one)</span></div>
+            psionicPanel.innerHTML = `<div class="lu-feat-psionic-label">${customConfig.label || 'Spellcasting Ability'} <span style="font-size:0.8rem;color:var(--ink-faint)">(Choose one)</span></div>
               <div class="lu-feat-psionic-hint" style="font-size:0.8rem;color:var(--ink-faint);margin-bottom:6px">${customConfig.hint || ''}</div>`;
             if (this._pending[level]?.asi) this._pending[level].asi.psionicAbility = null;
             const abGrid = document.createElement('div');
@@ -2778,18 +2620,6 @@ window.LevelUp = {
               abGrid.appendChild(card);
             });
             psionicPanel.appendChild(abGrid);
-
-            // Wild Talent exclusivity warning
-            const existingWT = (Sheet.lv('feats', []) || []).find(f => {
-              const fi = typeof getFeatInfo === 'function' ? getFeatInfo(typeof f === 'string' ? f : f.name) : null;
-              return (fi?.category || '') === 'Wild Talent';
-            });
-            if (existingWT) {
-              const warn = document.createElement('div');
-              warn.style.cssText = 'color:var(--danger,#c0392b);font-size:0.82rem;margin-top:6px;padding:4px 8px;background:rgba(192,57,43,0.1);border-radius:4px;';
-              warn.textContent = `⚠ Character already has the ${typeof existingWT === 'string' ? existingWT : existingWT.name} Wild Talent feat. Only one Wild Talent feat is allowed.`;
-              psionicPanel.appendChild(warn);
-            }
           } else {
             psionicPanel.style.display = 'none';
             psionicPanel.innerHTML = '';
@@ -2959,14 +2789,6 @@ window.LevelUp = {
         Sheet.sv('charSubclass', '');
         if (typeof Sheet.updateSubclassAccess === 'function') Sheet.updateSubclassAccess();
       }
-      // Trim weapon mastery slots to match the new level
-      if (typeof ClassResources !== 'undefined') {
-        const newSlots = ClassResources.getMasterySlots(className, newLevel);
-        const mastery = CharStore.lv('weaponMastery', []) || [];
-        if (mastery.length > newSlots) {
-          CharStore.sv('weaponMastery', mastery.slice(0, newSlots));
-        }
-      }
       // Remove expertise gained at removed levels
       for (let lvl = newLevel + 1; lvl <= currentLevel; lvl++) {
         if (this._isExpertiseLevel(lvl, className)) {
@@ -3021,22 +2843,6 @@ window.LevelUp = {
           const needed = this._expertiseCount(className);
           if (!p.expertise || p.expertise.length < needed) {
             alert(`Please select ${needed} skill${needed > 1 ? 's' : ''} for Expertise at level ${lvl}.`); return;
-          }
-        }
-        // Weapon mastery — all slots must be filled
-        if (typeof ClassResources !== 'undefined') {
-          const prevSlots = ClassResources.getMasterySlots(className, lvl - 1);
-          const newSlots  = ClassResources.getMasterySlots(className, lvl);
-          const needed    = newSlots - prevSlots;
-          if (needed > 0 && (!p.masteryChoices || p.masteryChoices.length < needed)) {
-            alert(`Please choose ${needed} weapon mastery slot${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
-          }
-        }
-        // Psionic discipline gain at levels 2, 5, 10, 13, 17
-        if (className === 'Psion' && [2, 5, 10, 13, 17].includes(lvl)) {
-          const gainCount = lvl === 2 ? 2 : 1;
-          if (!p.psionicDisciplines || p.psionicDisciplines.length < gainCount) {
-            alert(`Please choose ${gainCount} Psionic Discipline${gainCount > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
         }
         // Spellbook spells — must pick the required number
@@ -3166,15 +2972,6 @@ window.LevelUp = {
           }
         }
 
-        // Apply weapon mastery choices
-        if (p.masteryChoices?.length) {
-          const mastery = CharStore.lv('weaponMastery', []) || [];
-          p.masteryChoices.forEach(w => {
-            if (w && !mastery.includes(w)) mastery.push(w);
-          });
-          CharStore.sv('weaponMastery', mastery);
-        }
-
         // Apply expertise choices
         if (p.expertise?.length) {
           p.expertise.forEach(sk => {
@@ -3273,13 +3070,6 @@ window.LevelUp = {
           Sheet.sv('charSpells', spells);
         }
 
-        // Apply psionic discipline choices
-        if (p.psionicDisciplines?.length) {
-          const current = CharStore.lv('charPsionicDisciplines', []) || [];
-          p.psionicDisciplines.forEach(d => { if (!current.includes(d)) current.push(d); });
-          CharStore.sv('charPsionicDisciplines', current);
-        }
-
         // Apply conditional cantrip grant (e.g. Improved Illusions)
         const _scKeyApp = `${className}:${p.subclass || activeSubclass}`;
         const _scGrantsApp = this.SUBCLASS_GRANTS[_scKeyApp]?.[lvl] || {};
@@ -3337,7 +3127,7 @@ window.LevelUp = {
     Combat.syncHitDice();
     if (typeof Sheet.updateSubclassAccess === 'function') Sheet.updateSubclassAccess();
 
-    // Update class/species resources for new level
+    // Update class/race resources for new level
     if (typeof ClassResources !== 'undefined') {
       ClassResources.updateResourcesOnLevelUp(newLevel);
     }
@@ -3349,12 +3139,12 @@ window.LevelUp = {
     if (!isLevelDown) {
       for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
         if (lvl === 3 || lvl === 5) {
-          const speciesName = Sheet.lv('charSpecies', '');
+          const raceName = Sheet.lv('charRace', '');
           const subraceName = Sheet.lv('charSubrace', '');
-          if (speciesName) {
-            const speciesInfo = getSpeciesInfo(speciesName);
-            if (speciesInfo?.additionalSpells?.length) {
-              const racialSpells = parseRacialSpells(speciesInfo.additionalSpells, subraceName);
+          if (raceName) {
+            const raceInfo = getRaceInfo(raceName);
+            if (raceInfo?.additionalSpells?.length) {
+              const racialSpells = parseRacialSpells(raceInfo.additionalSpells, subraceName);
               const existing = new Set((Sheet.lv('charSpells', []) || []).filter(s => s.racial).map(s => s.name));
               const toAdd = [];
               if (lvl === 3) racialSpells.level3.forEach(n => { if (n && !existing.has(n)) toAdd.push({ name: n, level: 1, prepared: true, racial: true }); });

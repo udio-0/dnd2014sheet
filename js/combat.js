@@ -520,8 +520,8 @@ window.Combat = {
   /* ================================================================
      REST MODAL SYSTEM
      - Short Rest  : spend hit dice, refresh SR resources, manual items
-     - Long Rest   : restore HP/slots/HD, option to swap weapon mastery,
-                     refresh LR+SR+dawn resources, attuned items note
+     - Long Rest   : restore HP/slots/HD, refresh LR+SR+dawn resources,
+                     attuned items note
      - Dawn        : refresh dawn-only resources (some classes/items)
      ================================================================ */
 
@@ -719,17 +719,8 @@ window.Combat = {
   /* ---- LONG REST body ---- */
   _buildLongRestBody(body) {
     this._pendingAttune = null;
-    const weaponMastery = CharStore.lv('weaponMastery', []) || [];
     const charClass = CharStore.lv('charClass', '');
     const level = parseInt(CharStore.lv('charLevel', 1)) || 1;
-    // Use ClassResources for mastery slot count (scales with level for all classes)
-    let masterySlots = 0;
-    if (typeof ClassResources !== 'undefined') {
-      masterySlots = ClassResources.getMasterySlots(charClass, level);
-    } else {
-      const classInfo = typeof getClassInfo === 'function' ? getClassInfo(charClass) : null;
-      masterySlots = classInfo?.weaponMasteryCount || 0;
-    }
 
     // Resources that refresh on long rest
     const resources = CharStore.lv('resources', []) || [];
@@ -737,25 +728,6 @@ window.Combat = {
 
     const maxHP = parseInt(CharStore.lv('hpMax', 0)) || 0;
     const exhaustion = CharStore.lv('combat_exhaustion', 0);
-
-    const masteryHtml = masterySlots > 0 ? `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Weapon Mastery — Swap One Choice</div>
-        <p class="rest-modal-desc">You may swap <strong>one</strong> of your ${masterySlots} mastery weapons. Current choices: <strong>${weaponMastery.join(', ') || 'None set'}</strong></p>
-        <div class="rest-mastery-swap" id="rest-mastery-swap">
-          <label class="rest-label">Swap out:
-            <select id="rest-mastery-remove" class="rest-select">
-              <option value="">— Keep all current —</option>
-              ${weaponMastery.map(w => `<option value="${w}">${w}</option>`).join('')}
-            </select>
-          </label>
-          <label class="rest-label" id="rest-mastery-add-wrap" style="display:none">Replace with:
-            <select id="rest-mastery-add" class="rest-select">
-              <option value="">— Choose new weapon —</option>
-            </select>
-          </label>
-        </div>
-      </div>` : '';
 
     // Attunement section — items requiring attunement
     const inv = CharStore.lv('inventory', []);
@@ -807,7 +779,7 @@ window.Combat = {
       <div class="rest-modal-section" id="rest-artificer-cantrip-section">
         <div class="rest-modal-section-title">Cantrip Swap</div>
         <p class="rest-modal-desc">As an <strong>Artificer</strong>, you may replace one of your cantrips with a different Artificer cantrip.</p>
-        <div class="rest-mastery-swap">
+        <div class="rest-swap-fields">
           <label class="rest-label">Swap out:
             <select id="rest-cantrip-remove" class="rest-select">
               <option value="">— Keep all current —</option>
@@ -834,7 +806,6 @@ window.Combat = {
           ${exhaustion > 0 ? `<li>Exhaustion reduced from ${exhaustion} to ${exhaustion - 1}</li>` : ''}
         </ul>
       </div>
-      ${masteryHtml}
       ${artificerCantripHtml}
       ${lrResourcesHtml}
       ${preparedSpellHtml}
@@ -848,29 +819,6 @@ window.Combat = {
       const spellsTab = document.querySelector('[data-tab="spells"]');
       if (spellsTab) spellsTab.click();
     });
-
-    // Wire up mastery swap if applicable
-    if (masterySlots > 0) {
-      const removeSelect = body.querySelector('#rest-mastery-remove');
-      const addWrap = body.querySelector('#rest-mastery-add-wrap');
-      const addSelect = body.querySelector('#rest-mastery-add');
-      if (removeSelect && addSelect && addWrap) {
-        const allowRanged = typeof ClassResources !== 'undefined' && ClassResources.allowsRangedMastery(charClass);
-        const allWeapons = typeof getWeaponsForMastery === 'function' ? getWeaponsForMastery(allowRanged) : (typeof getMeleeWeaponsForMastery === 'function' ? getMeleeWeaponsForMastery() : []);
-        removeSelect.addEventListener('change', () => {
-          const swapOut = removeSelect.value;
-          if (!swapOut) { addWrap.style.display = 'none'; return; }
-          addWrap.style.display = '';
-          addSelect.innerHTML = '<option value="">— Choose new weapon —</option>';
-          allWeapons.filter(w => !weaponMastery.includes(w.name) || w.name === swapOut).forEach(w => {
-            const opt = document.createElement('option');
-            opt.value = w.name;
-            opt.textContent = `${w.name} (${w.category})`;
-            addSelect.appendChild(opt);
-          });
-        });
-      }
-    }
 
     // Bind Artificer cantrip swap selects
     if (isArtificer && knownCantrips.length) {
@@ -1082,17 +1030,7 @@ window.Combat = {
       if (typeof Sheet !== 'undefined') Sheet.renderMagicItems();
     }
 
-    // Apply weapon mastery swap if selected
     if (body) {
-      const removeSelect = body.querySelector('#rest-mastery-remove');
-      const addSelect = body.querySelector('#rest-mastery-add');
-      if (removeSelect?.value && addSelect?.value) {
-        const mastery = CharStore.lv('weaponMastery', []) || [];
-        const idx = mastery.indexOf(removeSelect.value);
-        if (idx >= 0) mastery[idx] = addSelect.value;
-        CharStore.sv('weaponMastery', mastery);
-      }
-
       // Apply Artificer cantrip swap if selected
       const cantripRemove = body.querySelector('#rest-cantrip-remove');
       const cantripAdd = body.querySelector('#rest-cantrip-add');

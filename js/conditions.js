@@ -1,5 +1,5 @@
 /* =============================================
-   D&D 2024 CONDITIONS — Rules & Mechanical Effects
+   D&D 5e CONDITIONS — Rules & Mechanical Effects
    ============================================= */
 'use strict';
 

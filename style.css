@@ -1,5 +1,5 @@
 /* =============================================
-   D&D 2024 CHARACTER SHEET - STYLES
+   D&D 5e CHARACTER SHEET - STYLES
    Designed to match official D&D sheet look
    ============================================= */
 
@@ -385,8 +385,8 @@ body {
     grid-template-columns: 1.5fr 1fr 1fr 0.5fr;
     grid-template-rows: auto auto;
   }
-  /* Row 2: Species, Background, Alignment, XP */
-  .char-info-row > :nth-child(5) { grid-row: 2; grid-column: 1; }     /* Species */
+  /* Row 2: Race, Background, Alignment, XP */
+  .char-info-row > :nth-child(5) { grid-row: 2; grid-column: 1; }     /* Race */
   .char-info-row > :nth-child(6) { grid-row: 2; grid-column: 2; }     /* Background */
   .char-info-row > :nth-child(7) { grid-row: 2; grid-column: 3; }     /* Alignment */
   .char-info-row > :nth-child(8) { grid-row: 2; grid-column: 4; }     /* XP - smallest */
@@ -1202,6 +1202,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   color: var(--ink);
   cursor: pointer;
   margin-top: 4px;
+  -webkit-user-select: none;
   user-select: none;
 }
 .rest-sorcery-opt input[type="checkbox"] {
@@ -1256,7 +1257,7 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 }
 .rest-roll-die { font-family: var(--font-title); font-weight: 700; color: var(--red); margin-right: 4px; }
 .rest-roll-heal { color: var(--green, #2d7a2d); }
-.rest-mastery-swap { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.rest-swap-fields { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .rest-label {
   font-size: 0.82rem; color: var(--ink);
   display: flex; flex-direction: column; gap: 4px;
@@ -1308,24 +1309,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   font-size: 0.78rem; color: var(--red);
   padding: 4px 0 0; font-style: italic;
 }
-
-/* ---- Weapon Mastery in Wizard ---- */
-.wiz-weapon-mastery-section { margin-top: 18px; }
-.wiz-mastery-category {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-light);
-  margin: 10px 0 4px;
-}
-.wiz-mastery-count {
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--red);
-  margin-bottom: 6px;
-}
-.wiz-mastery-grid { gap: 5px; }
 
 .hd-box { display: flex; flex-direction: column; align-items: center; gap: 4px; justify-content: center; flex: 1; }
 .hd-rows { display: flex; flex-direction: column; gap: 3px; width: 100%; }
@@ -1647,8 +1630,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .col-atk-bonus   { width: 7%; }
 .col-atk-dice    { width: 10%; }
 .col-atk-type    { width: 18%; }
-.col-atk-mastery { width: 13%; }
-.col-atk-ed      { width: 7%; }
 .attack-table th:nth-child(3),
 .attack-table th:nth-child(4),
 .attack-table th:nth-child(5) { text-align: center; }
@@ -1694,28 +1675,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   border-bottom-color: var(--gold);
 }
 
-.atk-ed-cell {
-  text-align: center;
-  padding: 2px 2px;
-}
-.atk-src-btn {
-  width: 100%;
-  background: var(--red);
-  color: var(--gold-light);
-  border: none;
-  border-radius: 3px;
-  font-size: 0.58rem;
-  padding: 2px 2px;
-  cursor: pointer;
-  white-space: nowrap;
-  font-family: var(--font-title);
-  letter-spacing: 0.3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.atk-src-btn:hover:not(:disabled) { opacity: 0.8; }
-.atk-src-btn:disabled { background: var(--border); color: var(--ink-faint); cursor: default; }
-
 /* Bonus & damage — styled as roll buttons */
 .atk-bonus-cell, .atk-dice-cell { text-align: center; }
 .atk-bonus-btn, .atk-dice-btn {
@@ -1754,13 +1713,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   border-top: 1px solid var(--border);
   margin-top: 4px;
   padding-top: 4px;
-}
-
-/* Highlight mastery input when weapon mastery is active */
-.active-mastery {
-  font-weight: bold;
-  color: var(--gold-light, #f0c040);
-  border-color: var(--gold-light, #f0c040);
 }
 
 /* ---- TEXTAREAS ---- */
@@ -4742,21 +4694,6 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 .ua-toggle.ua-active:hover { background: var(--gold); border-color: var(--gold); color: var(--red); }
 
-/* 2024 toggle — matches 2014 gold style */
-#btn-2024.ua-active {
-  background: var(--gold-dark);
-  border-color: var(--gold-dark);
-  color: var(--gold-light);
-}
-#btn-2024.ua-active:hover { background: var(--gold); border-color: var(--gold); color: var(--red); }
-
-/* 2014 toggle gets a gold/amber active state to distinguish from 2024 */
-#btn-2014.ua-active {
-  background: var(--gold-dark);
-  border-color: var(--gold-dark);
-  color: var(--gold-light);
-}
-#btn-2014.ua-active:hover { background: var(--gold); border-color: var(--gold); color: var(--red); }
 
 /* ---- LEVEL FIELD ---- */
 .level-field {
@@ -5556,6 +5493,7 @@ textarea::placeholder { color: var(--ink-faint); }
   align-items: center;
   gap: 4px;
   flex: 1;
+  min-width: 0;
 }
 .wiz-step-dot {
   width: 32px; height: 32px;
@@ -5598,8 +5536,8 @@ textarea::placeholder { color: var(--ink-faint); }
   flex: 1;
   height: 2px;
   background: var(--border);
-  align-self: center;
-  margin-top: -14px;
+  align-self: flex-start;
+  margin-top: 15px;
   min-width: 8px;
 }
 .wiz-step-line.done { background: var(--gold); }
@@ -6003,6 +5941,7 @@ textarea::placeholder { color: var(--ink-faint); }
   display: flex;
   flex-direction: column;
   align-items: center;
+  color: var(--ink);
   gap: 4px;
   padding: 12px 8px;
   border: 2px solid var(--border);
@@ -6012,8 +5951,8 @@ textarea::placeholder { color: var(--ink-faint); }
   transition: border-color 0.15s, background 0.15s;
 }
 .bg-asi-card:hover { border-color: var(--gold-dark); }
-.bg-asi-card.two { border-color: var(--red); background: var(--parchment-dk); }
-.bg-asi-card.one { border-color: var(--gold-dark); background: var(--parchment-dk); }
+.bg-asi-card.two { border-color: var(--red); background: var(--parchment-dk); color: var(--ink); }
+.bg-asi-card.one { border-color: var(--gold-dark); background: var(--parchment-dk); color: var(--ink); }
 .bg-asi-card-short { font-family: var(--font-title); font-size: 0.78rem; letter-spacing: 1px; color: var(--ink-faint); text-transform: uppercase; }
 .bg-asi-card-name { font-size: 0.8rem; font-weight: 600; color: var(--ink); }
 .bg-asi-card-bonus { font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; color: var(--ink-faint); }
@@ -6990,46 +6929,8 @@ textarea::placeholder { color: var(--ink-faint); }
 ::-webkit-scrollbar-thumb { background: var(--red); border-radius: 3px; }
 
 /* =============================================
-   EQUIPPED GEAR & CONDITIONS
+   CONDITIONS
    ============================================= */
-
-/* Two-column equipment grid */
-#equipped-gear-box { container-type: inline-size; }
-.equip-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-}
-
-.equip-col {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.equip-col:first-child {
-  border-right: 1px solid var(--parchment-dk);
-  padding-right: 8px;
-}
-.equip-col:last-child {
-  padding-left: 8px;
-}
-@container (max-width: 500px) {
-  .equip-grid { grid-template-columns: 1fr; }
-  .equip-col:first-child { border-right: none; border-bottom: 1px solid var(--parchment-dk); padding-right: 0; padding-bottom: 8px; }
-  .equip-col:last-child { padding-left: 0; padding-top: 8px; }
-}
-
-.equip-slot-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--parchment-dk);
-  position: relative;
-  min-width: 0;
-}
-.equip-slot-row:last-of-type { border-bottom: none; }
-
 
 /* Instant tooltip via data-tooltip attribute */
 [data-tooltip] {
@@ -7057,208 +6958,6 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 [data-tooltip]:hover::after {
   opacity: 1;
-}
-
-/* Active-state checkbox — mirrors .stat-row input[type="checkbox"] */
-.equip-active-cb {
-  -webkit-appearance: none; appearance: none;
-  width: 18px; height: 18px;
-  border: 1.5px solid var(--border);
-  border-radius: 50%;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background 0.12s, border-color 0.12s;
-  background-size: 70%; background-repeat: no-repeat; background-position: center;
-}
-.equip-active-cb:checked {
-  background-color: var(--red);
-  border-color: var(--red);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6l3 3 5-5' stroke='%23fff' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-}
-.equip-active-cb:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-/* Highlight the whole row when active */
-.equip-slot-row.equip-slot-active .equip-slot-name {
-  color: var(--red);
-}
-
-/* Blocked-but-not-active: visually dimmed, cursor shows it can't be checked */
-.equip-active-cb.equip-cb-blocked {
-  opacity: 0.25;
-  cursor: not-allowed;
-}
-
-.equip-slot-label {
-  font-size: 0.72rem;
-  color: var(--ink-faint);
-  white-space: nowrap;
-  width: 75px;
-  height: 40px;
-  flex-shrink: 0;
-  padding-top: 13px;
-}
-
-.equip-slot-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-width: 0;
-  overflow: hidden;
-  margin-top: 2px;
-  min-height: 30px;
-}
-
-.equip-slot-name {
-  font-size: 0.74rem;
-  font-weight: 600;
-  margin-left: 5px;
-  color: var(--red);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
-
-.equip-slot-detail {
-  font-size: 0.62rem;
-  color: var(--ink-faint);
-  white-space: nowrap;
-  margin-left: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-}
-
-.equip-unequip-btn {
-  background: none;
-  border: none;
-  color: var(--ink-faint);
-  cursor: pointer;
-  font-size: 0.75rem;
-  padding: 2px 4px;
-  border-radius: 3px;
-  opacity: 0;
-  flex-shrink: 0;
-  transition: opacity 0.15s, color 0.15s;
-}
-.equip-slot-row:hover .equip-unequip-btn { opacity: 0.6; }
-.equip-unequip-btn:hover { opacity: 1 !important; color: var(--red); }
-
-.equip-empty-btn {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  background: none;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius);
-  color: var(--ink-faint);
-  font-size: 0.74rem;
-  font-family: var(--font-body);
-  font-style: italic;
-  padding: 3px 8px;
-  margin-top: 2px;
-  height: 30px;
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.15s, color 0.15s;
-}
-.equip-empty-btn:hover { border-color: var(--red); color: var(--ink); }
-
-.equip-noprof-warn {
-  font-size: 0.8rem;
-  color: #c8a000;
-  flex-shrink: 0;
-  cursor: default;
-  position: relative;
-}
-
-.equip-swap-btn {
-  background: none;
-  border: none;
-  color: var(--ink-faint);
-  cursor: pointer;
-  font-size: 0.8rem;
-  padding: 2px 4px;
-  border-radius: 3px;
-  opacity: 0;
-  flex-shrink: 0;
-  position: relative;
-  transition: opacity 0.15s, color 0.15s;
-}
-.equip-slot-row:hover .equip-swap-btn { opacity: 0.6; }
-.equip-swap-btn:hover { opacity: 1 !important; color: var(--ink); }
-
-/* Versatile 1H/2H toggle */
-.equip-versatile-btn {
-  background: var(--parchment-dk);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: var(--ink-faint);
-  cursor: pointer;
-  font-size: 0.6rem;
-  font-weight: 700;
-  font-family: var(--font-title);
-  letter-spacing: 0.5px;
-  padding: 1px 5px;
-  flex-shrink: 0;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-.equip-versatile-btn.v-two-hand {
-  background: var(--red);
-  color: #fff;
-  border-color: var(--red);
-}
-.equip-versatile-btn:hover { border-color: var(--red); }
-
-/* Custom swap popup */
-.equip-swap-popup {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 2px);
-  z-index: 500;
-  background: var(--white);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.18);
-  min-width: 160px;
-  max-width: 240px;
-  overflow: hidden;
-}
-.equip-swap-option {
-  display: flex;
-  flex-direction: column;
-  padding: 7px 10px;
-  cursor: pointer;
-  border-bottom: 1px solid var(--parchment-dk);
-  transition: background 0.12s;
-}
-.equip-swap-option:last-child { border-bottom: none; }
-.equip-swap-option:hover { background: var(--parchment-dk); }
-.equip-swap-current {
-  cursor: default;
-  background: var(--parchment);
-  opacity: 0.7;
-}
-.equip-swap-current:hover { background: var(--parchment); }
-.equip-swap-opt-name {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-.equip-swap-current .equip-swap-opt-name { color: var(--red); }
-.equip-swap-opt-detail {
-  font-size: 0.67rem;
-  color: var(--ink-faint);
-}
-.equip-swap-empty {
-  padding: 8px 10px;
-  font-size: 0.75rem;
-  color: var(--ink-faint);
-  font-style: italic;
 }
 
 /* ---- CONDITIONS BLOCK — 4-column table ---- */
@@ -7671,7 +7370,7 @@ textarea::placeholder { color: var(--ink-faint); }
 #view-sheet,
 #folder-status,
 #empty-state,
-#species-info-box,
+#race-info-box,
 #class-features-box,
 #bg-flavor-box,
 #item-search-results,
@@ -7804,7 +7503,6 @@ textarea::placeholder { color: var(--ink-faint); }
   .sheet-box:has(#feats-container),
   .sheet-box:has(#magic-items-list),
   .sheet-box:has(#charopts-container),
-  #equipped-gear-box,
   #carry-capacity-box,
   #tab-notes {
     display: none !important;

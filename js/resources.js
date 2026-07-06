@@ -251,20 +251,6 @@ window.ClassResources = {
   },
 
   /* ================================================================
-     WEAPON MASTERY TABLES — { level, count } per class
-     ================================================================ */
-  WEAPON_MASTERY_TABLE: {
-    Barbarian: [{ level: 1, count: 2 }, { level: 4, count: 3 }, { level: 10, count: 4 }],
-    Fighter:   [{ level: 1, count: 3 }, { level: 4, count: 4 }, { level: 10, count: 5 }],
-    Paladin:   [{ level: 1, count: 2 }, { level: 4, count: 3 }],
-    Ranger:    [{ level: 1, count: 2 }, { level: 4, count: 3 }],
-    Rogue:     [{ level: 1, count: 2 }, { level: 5, count: 3 }],
-  },
-
-  // Classes that can choose ranged weapons for mastery (not just melee)
-  RANGED_MASTERY_CLASSES: ['Fighter', 'Ranger', 'Rogue'],
-
-  /* ================================================================
      RAGE TABLE — Barbarian rage uses and damage by level
      ================================================================ */
   RAGE_TABLE: [
@@ -439,7 +425,7 @@ window.ClassResources = {
   /* ================================================================
      SPECIES RESOURCE DEFINITIONS
      ================================================================ */
-  SPECIES_RESOURCES: {
+  RACE_RESOURCES: {
     'Dragonborn': [
       { name: 'Breath Weapon', maxAt: 'PB', refresh: 'lr' },
     ],
@@ -739,22 +725,6 @@ window.ClassResources = {
     return parseInt(maxAt) || 1;
   },
 
-  /** Get weapon mastery slot count for a class at a given level */
-  getMasterySlots(className, level) {
-    const table = this.WEAPON_MASTERY_TABLE[className];
-    if (!table) return 0;
-    let slots = 0;
-    for (const entry of table) {
-      if (level >= entry.level) slots = entry.count;
-    }
-    return slots;
-  },
-
-  /** Whether this class can choose ranged weapons for mastery */
-  allowsRangedMastery(className) {
-    return this.RANGED_MASTERY_CLASSES.includes(className);
-  },
-
   /** Get Barbarian rage damage bonus for a given level */
   getRageDamageBonus(level) {
     let damage = 0;
@@ -811,15 +781,15 @@ window.ClassResources = {
   },
 
   /**
-   * Get species resources.
+   * Get race resources.
    */
-  getSpeciesResources(speciesName, level, subraceName) {
-    // Try subrace first (e.g. "Astral Elf"), then species name
+  getRaceResources(raceName, level, subraceName) {
+    // Try subrace first (e.g. "Astral Elf"), then race name
     let defs = null;
     if (subraceName) {
-      defs = this.SPECIES_RESOURCES[subraceName];
+      defs = this.RACE_RESOURCES[subraceName];
       if (!defs) {
-        for (const [key, val] of Object.entries(this.SPECIES_RESOURCES)) {
+        for (const [key, val] of Object.entries(this.RACE_RESOURCES)) {
           if (subraceName.toLowerCase().includes(key.toLowerCase()) ||
               key.toLowerCase().includes(subraceName.toLowerCase())) {
             defs = val; break;
@@ -827,12 +797,12 @@ window.ClassResources = {
         }
       }
     }
-    if (!defs) defs = this.SPECIES_RESOURCES[speciesName];
+    if (!defs) defs = this.RACE_RESOURCES[raceName];
     if (!defs) {
       // Try matching partial name (e.g. "Chromatic Dragonborn" from "Dragonborn (Chromatic)")
-      for (const [key, val] of Object.entries(this.SPECIES_RESOURCES)) {
-        if (speciesName.toLowerCase().includes(key.toLowerCase()) ||
-            key.toLowerCase().includes(speciesName.toLowerCase())) {
+      for (const [key, val] of Object.entries(this.RACE_RESOURCES)) {
+        if (raceName.toLowerCase().includes(key.toLowerCase()) ||
+            key.toLowerCase().includes(raceName.toLowerCase())) {
           defs = val;
           break;
         }
@@ -886,7 +856,7 @@ window.ClassResources = {
     const level = parseInt(draft.charLevel) || 1;
     const className = draft.charClass || '';
     const subclassName = draft.charSubclass || '';
-    const speciesName = draft.charSpecies || '';
+    const raceName = draft.charRace || '';
     const subraceName = draft.charSubrace || '';
 
     // Class resources
@@ -903,9 +873,9 @@ window.ClassResources = {
       });
     }
 
-    // Species resources
-    if (speciesName) {
-      const specRes = this.getSpeciesResources(speciesName, level, subraceName);
+    // Race resources
+    if (raceName) {
+      const specRes = this.getRaceResources(raceName, level, subraceName);
       specRes.forEach(r => {
         if (!draft.resources.some(x => x.name === r.name)) draft.resources.push(r);
       });
@@ -938,14 +908,14 @@ window.ClassResources = {
   updateResourcesOnLevelUp(newLevel) {
     const className = CharStore.lv('charClass', '');
     const subclassName = CharStore.lv('charSubclass', '');
-    const speciesName = CharStore.lv('charSpecies', '');
+    const raceName = CharStore.lv('charRace', '');
     const subraceName = CharStore.lv('charSubrace', '');
     const resources = CharStore.lv('resources', []) || [];
 
     // Get what resources SHOULD exist at newLevel
     const targetClassRes = this.getClassResources(className, newLevel);
     const targetSubRes = subclassName ? this.getSubclassResources(className, subclassName, newLevel) : [];
-    const targetSpecRes = speciesName ? this.getSpeciesResources(speciesName, newLevel, subraceName) : [];
+    const targetSpecRes = raceName ? this.getRaceResources(raceName, newLevel, subraceName) : [];
     const feats = CharStore.lv('feats', []) || [];
     const targetFeatRes = feats.flatMap(f => this.getFeatResources(f, newLevel));
 

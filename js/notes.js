@@ -56,7 +56,7 @@ window.NotesManager = {
   _lastClickedId: null,          // anchor for shift-click / shift-arrow range (note or folder id)
 
   // ---- STORAGE (independent from character data) ----
-  STORAGE_KEY: 'dnd_campaign_notes_v1',
+  STORAGE_KEY: 'dnd14_campaign_notes_v1',
 
   $(id) { return document.getElementById(id); },
 

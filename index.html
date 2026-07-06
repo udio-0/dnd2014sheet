@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>D&D 2024 Character Sheet</title>
+  <title>D&D 5e Character Sheet</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Uncial+Antiqua&family=IM+Fell+English:ital@0;1&family=Raleway:wght@400;600;700&family=Nunito:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Lato:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
@@ -14,7 +14,7 @@
   <div id="loading-overlay" class="loading-overlay">
     <div class="loading-box">
       <div class="loading-dragon">⚔</div>
-      <div class="loading-title">D&D 2024 Character Sheet</div>
+      <div class="loading-title">D&D 5e Character Sheet</div>
       <div class="loading-bar"><div class="loading-fill" id="loading-fill"></div></div>
       <div class="loading-text" id="loading-text">Initializing...</div>
     </div>
@@ -29,20 +29,11 @@
       <div class="topbar-left">
         <a href="#home" class="logo-link">
           <span class="logo">D&amp;D</span>
-          <span class="logo-sub">2024</span>
+          <span class="logo-sub">5e</span>
         </a>
       </div>
 
       <div class="topbar-right">
-        <button id="btn-2024" class="ua-toggle" title="Toggle 2024 edition content">
-          <span>'24</span>
-        </button>
-        <button id="btn-2014" class="ua-toggle" title="Toggle 2014 edition content">
-          <span>'14</span>
-        </button>
-        <button id="btn-ua" class="ua-toggle" title="Toggle Unearthed Arcana content">
-          <span id="ua-icon">UA</span>
-        </button>
         <div class="theme-menu" id="theme-menu">
           <button id="btn-theme" class="theme-toggle" title="Appearance">
             <span id="theme-icon">&#9680;</span>
@@ -177,8 +168,8 @@
               <div class="field-label">Level</div>
             </div>
             <div class="info-field">
-              <input type="text" id="charSpecies" list="species-list" placeholder="Species" data-save="charSpecies" autocomplete="off">
-              <div class="field-label">Species</div>
+              <input type="text" id="charRace" list="race-list" placeholder="Race" data-save="charRace" autocomplete="off">
+              <div class="field-label">Race</div>
             </div>
             <div class="info-field info-field-background">
               <input type="text" id="charBackground" list="bg-list" placeholder="Background" data-save="charBackground" autocomplete="off">
@@ -222,7 +213,7 @@
               <div class="sheet-box passive-box"><div class="badge" id="passivePerception">10</div><label>Passive Perception</label></div>
             </div>
             <div class="sheet-box col-left-full"><div class="box-title">Proficiencies &amp; Languages</div><textarea id="profLanguages" rows="4" data-save="profLanguages" title="Proficiencies and Languages"></textarea></div>
-            <div class="sheet-box col-left-full" id="species-info-box"><div class="box-title">Specie Traits</div><div class="auto-traits" id="species-traits-text"></div></div>
+            <div class="sheet-box col-left-full" id="race-info-box"><div class="box-title">Racial Traits</div><div class="auto-traits" id="race-traits-text"></div></div>
           </div>
 
           <!-- CENTER: Combat stats, HP, Attacks, Personality -->
@@ -325,11 +316,9 @@
     <col class="col-atk-bonus">
     <col class="col-atk-dice">
     <col class="col-atk-type">
-    <col class="col-atk-mastery">
-    <col class="col-atk-ed">
     <col class="col-atk-actions">
   </colgroup>
-  <thead><tr><th class="atk-drag-th"></th><th>Name</th><th>Ability</th><th title="Add proficiency bonus to attack roll">Prof</th><th>Bon</th><th>Dmg</th><th>Type</th><th>Mastery</th><th>Ed.</th><th aria-label="Actions"></th></tr></thead>
+  <thead><tr><th class="atk-drag-th"></th><th>Name</th><th>Ability</th><th title="Add proficiency bonus to attack roll">Prof</th><th>Bon</th><th>Dmg</th><th>Type</th><th aria-label="Actions"></th></tr></thead>
   <tbody id="attacks-body"></tbody>
 </table>
               <button id="btn-add-attack" class="btn btn-sm">+ Add Attack</button>
@@ -357,7 +346,7 @@
             </div>
           </div>
 
-          <!-- RIGHT: Species, Background, Class Features, Other Options, Feats, Magic Items, Proficiencies -->
+          <!-- RIGHT: Race, Background, Class Features, Other Options, Feats, Magic Items, Proficiencies -->
           <div class="col col-right">
 
             <!-- CONDITIONS -->
@@ -380,12 +369,6 @@
                 <button class="btn btn-sm scroll-btn" id="btn-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
                 <button class="btn btn-sm scroll-btn" id="btn-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
               </div>
-            </div>
-
-            <!-- EQUIPPED GEAR -->
-            <div class="sheet-box" id="equipped-gear-box">
-              <div class="box-title">Equipped Gear</div>
-              <div id="equipped-slots"></div>
             </div>
 
             <!-- CLASS FEATURES -->
@@ -537,7 +520,7 @@
           <div class="features-col features-col-right">
             <div class="sheet-box" id="full-feats-box"><div class="box-title">Feats</div><div id="full-feats-list" class="features-list"></div></div>
             <div class="sheet-box" id="full-charopts-box"><div class="box-title">Other Character Options</div><div id="full-charopts-list" class="features-list"></div></div>
-            <div class="sheet-box" id="full-species-box"><div class="box-title">Specie Traits</div><div id="full-species-traits" class="features-list"></div></div>
+            <div class="sheet-box" id="full-race-box"><div class="box-title">Racial Traits</div><div id="full-race-traits" class="features-list"></div></div>
             <div class="sheet-box"><div class="box-title">Additional Features</div><textarea id="customFeatures" rows="8" data-save="customFeatures" title="Additional Features"></textarea></div>
           </div>
         </div>
@@ -700,13 +683,12 @@
   <!-- SHARED DATALISTS (global — must be outside hidden view containers so browsers serve suggestions) -->
   <datalist id="class-list"></datalist>
   <datalist id="subclass-list"></datalist>
-  <datalist id="species-list"></datalist>
+  <datalist id="race-list"></datalist>
   <datalist id="bg-list"></datalist>
   <datalist id="feat-list"></datalist>
   <datalist id="charopt-list"></datalist>
 
   <!-- SCRIPTS (dependency order) -->
-  <script src="js/ua-data.js"></script>
   <script src="js/data.js"></script>
   <script src="js/filesync.js"></script>
   <script src="js/store.js"></script>

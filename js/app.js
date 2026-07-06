@@ -153,16 +153,16 @@ document.addEventListener('change', e => {
 
   function applyBold(on) {
     document.documentElement.classList.toggle('font-bold', on);
-    localStorage.setItem('dnd_font_bold', on ? '1' : '0');
+    localStorage.setItem('dnd14_font_bold', on ? '1' : '0');
     const btn = document.getElementById('btn-font-bold');
     if (btn) btn.classList.toggle('active', on);
   }
 
   function initTheme() {
-    const savedTheme = localStorage.getItem('dnd_theme_name') || 'parchment';
-    const savedFont  = localStorage.getItem('dnd_font')       || 'classic';
-    const savedSize  = localStorage.getItem('dnd_font_size')  || 'md';
-    const savedBold  = localStorage.getItem('dnd_font_bold')  === '1';
+    const savedTheme = localStorage.getItem('dnd14_theme_name') || 'parchment';
+    const savedFont  = localStorage.getItem('dnd14_font')       || 'classic';
+    const savedSize  = localStorage.getItem('dnd14_font_size')  || 'md';
+    const savedBold  = localStorage.getItem('dnd14_font_bold')  === '1';
     applyTheme(savedTheme);
     applyFont(savedFont);
     applyFontSize(savedSize);
@@ -190,7 +190,7 @@ document.addEventListener('change', e => {
     const root = document.documentElement;
     root.setAttribute('data-theme', t.dark ? 'dark' : 'light');
     Object.entries(t.vars).forEach(([k, v]) => root.style.setProperty(k, v));
-    localStorage.setItem('dnd_theme_name', name);
+    localStorage.setItem('dnd14_theme_name', name);
     document.querySelectorAll('.theme-swatch').forEach(el =>
       el.classList.toggle('active', el.dataset.theme === name));
   }
@@ -201,7 +201,7 @@ document.addEventListener('change', e => {
     const root = document.documentElement;
     root.style.setProperty('--font-title', f.title);
     root.style.setProperty('--font-body', f.body);
-    localStorage.setItem('dnd_font', id);
+    localStorage.setItem('dnd14_font', id);
     document.querySelectorAll('.font-btn').forEach(el =>
       el.classList.toggle('active', el.dataset.font === id));
   }
@@ -210,7 +210,7 @@ document.addEventListener('change', e => {
     const s = FONT_SIZES.find(x => x.id === id);
     if (!s) return;
     document.documentElement.style.setProperty('font-size', s.value);
-    localStorage.setItem('dnd_font_size', id);
+    localStorage.setItem('dnd14_font_size', id);
     document.querySelectorAll('.font-size-btn').forEach(el =>
       el.classList.toggle('active', el.dataset.size === id));
   }
@@ -221,8 +221,8 @@ document.addEventListener('change', e => {
     const fontEl  = document.getElementById('font-options');
     if (!lightEl || !darkEl || !fontEl) return;
 
-    const savedTheme = localStorage.getItem('dnd_theme_name') || 'parchment';
-    const savedFont  = localStorage.getItem('dnd_font')       || 'classic';
+    const savedTheme = localStorage.getItem('dnd14_theme_name') || 'parchment';
+    const savedFont  = localStorage.getItem('dnd14_font')       || 'classic';
 
     Object.entries(THEMES).forEach(([key, t]) => {
       const colors = [t.bg, t.vars['--gold'], t.accent, t.vars['--ink'] || '#000'];
@@ -246,7 +246,7 @@ document.addEventListener('change', e => {
     });
 
     const sizeEl = document.getElementById('font-size-options');
-    const savedSize = localStorage.getItem('dnd_font_size') || 'md';
+    const savedSize = localStorage.getItem('dnd14_font_size') || 'md';
     if (sizeEl) {
       FONT_SIZES.forEach(s => {
         const btn = document.createElement('button');
@@ -259,102 +259,15 @@ document.addEventListener('change', e => {
     }
   }
 
-  // 2024-era source codes (UA handled separately)
+  // 2024-era source codes — used to EXCLUDE these from the 5e (2014) app
   const SOURCES_2024_SET = new Set(['XPHB', 'XDMG', 'XMM', 'EFA', 'LFL', 'ABH', 'FRHoF']);
 
-  // True if a source is explicitly a 2024-era publication
-  function is2024Source(src) { return SOURCES_2024_SET.has(src); }
-
-  // True if a source is 2014-era (not 2024, not UA)
-  function is2014Source(src) { return src !== 'UA2024' && !SOURCES_2024_SET.has(src); }
-
-  function _refreshAll() {
-    if (DndData.loaded) populateGlobalDataLists();
-    if (document.getElementById('view-wizard')?.style.display !== 'none') {
-      if (typeof Wizard !== 'undefined') Wizard.renderStep();
-    }
-  }
-
-  // ---- UA TOGGLE ----
-  function isUAEnabled() {
-    return localStorage.getItem('dnd_show_ua') !== 'false';
-  }
-
-  function initUAToggle() {
-    applyUAToggle(isUAEnabled());
-    document.getElementById('btn-ua')?.addEventListener('click', () => {
-      const next = !isUAEnabled();
-      localStorage.setItem('dnd_show_ua', next ? 'true' : 'false');
-      applyUAToggle(next);
-      _refreshAll();
-    });
-  }
-
-  function applyUAToggle(enabled) {
-    const btn = document.getElementById('btn-ua');
-    if (btn) btn.classList.toggle('ua-active', enabled);
-    document.documentElement.setAttribute('data-ua', enabled ? 'on' : 'off');
-  }
-
-  // ---- 2024 TOGGLE ----
-  function is2024Enabled() {
-    return localStorage.getItem('dnd_show_2024') !== 'false';
-  }
-
-  function init2024Toggle() {
-    apply2024Toggle(is2024Enabled());
-    document.getElementById('btn-2024')?.addEventListener('click', () => {
-      const turning2024Off = is2024Enabled();
-      // Never allow both off — if 2014 is already off, turn it on first
-      if (turning2024Off && !is2014Enabled()) {
-        localStorage.setItem('dnd_show_2014', 'true');
-        apply2014Toggle(true);
-      }
-      const next = !turning2024Off;
-      localStorage.setItem('dnd_show_2024', next ? 'true' : 'false');
-      apply2024Toggle(next);
-      _refreshAll();
-    });
-  }
-
-  function apply2024Toggle(enabled) {
-    const btn = document.getElementById('btn-2024');
-    if (btn) btn.classList.toggle('ua-active', enabled);
-    document.documentElement.setAttribute('data-2024', enabled ? 'on' : 'off');
-  }
-
-  // ---- 2014 TOGGLE ----
-  function is2014Enabled() {
-    return localStorage.getItem('dnd_show_2014') === 'true';
-  }
-
-  function init2014Toggle() {
-    apply2014Toggle(is2014Enabled());
-    document.getElementById('btn-2014')?.addEventListener('click', () => {
-      const turning2014Off = is2014Enabled();
-      // Never allow both off — if 2024 is already off, turn it on first
-      if (turning2014Off && !is2024Enabled()) {
-        localStorage.setItem('dnd_show_2024', 'true');
-        apply2024Toggle(true);
-      }
-      const next = !turning2014Off;
-      localStorage.setItem('dnd_show_2014', next ? 'true' : 'false');
-      apply2014Toggle(next);
-      _refreshAll();
-    });
-  }
-
-  function apply2014Toggle(enabled) {
-    const btn = document.getElementById('btn-2014');
-    if (btn) btn.classList.toggle('ua-active', enabled);
-    document.documentElement.setAttribute('data-2014', enabled ? 'on' : 'off');
-  }
-
-  window.isUAEnabled = isUAEnabled;
-  window.is2024Enabled = is2024Enabled;
-  window.is2014Enabled = is2014Enabled;
-  window.is2024Source = is2024Source;
-  window.is2014Source = is2014Source;
+  // Stubs for compatibility — this app is 2014-only
+  window.isUAEnabled   = () => false;
+  window.is2024Enabled = () => false;
+  window.is2014Enabled = () => true;
+  window.is2024Source  = src => SOURCES_2024_SET.has(src);
+  window.is2014Source  = src => src !== 'UA2024' && !SOURCES_2024_SET.has(src);
 
   // ---- DATA LOADING ----
   let dataReady = false;
@@ -376,7 +289,7 @@ document.addEventListener('change', e => {
         if (m) pct = 20 + Math.floor((parseInt(m[1]) / parseInt(m[2])) * 30);
       }
       else if (progress.includes('spell class')) pct = 55;
-      else if (progress.includes('species')) pct = 60;
+      else if (progress.includes('races')) pct = 60;
       else if (progress.includes('backgrounds')) pct = 65;
       else if (progress.includes('feats')) pct = 70;
       else if (progress.includes('class index')) pct = 75;
@@ -403,15 +316,12 @@ document.addEventListener('change', e => {
   }
 
   // ---- POPULATE SHARED DATALISTS (global, called once data is ready) ----
+  // 5e (2014) only — exclude 2024 and UA sources
   function populateGlobalDataLists() {
-    const ua      = isUAEnabled();
-    const show24  = is2024Enabled();
-    const show14  = is2014Enabled();
-
     const filter = item => {
-      if (item.source === 'UA2024') return ua && show24;
-      if (is2024Source(item.source) || item.edition === 'one') return show24;
-      return show14;
+      if (item.source === 'UA2024') return false;
+      if (SOURCES_2024_SET.has(item.source) || item.edition === 'one') return false;
+      return true;
     };
 
     const fill = (id, items, valueFn, textFn) => {
@@ -426,11 +336,11 @@ document.addEventListener('change', e => {
       });
     };
 
-    // Classes (deduplicated by name, prefer XPHB, filter UA)
+    // Classes (deduplicated by name, prefer PHB)
     const seen = new Set();
     const sortedClasses = [...DndData.classes].sort((a, b) => {
-      if (a.source === 'XPHB' && b.source !== 'XPHB') return -1;
-      if (b.source === 'XPHB' && a.source !== 'XPHB') return 1;
+      if (a.source === 'PHB' && b.source !== 'PHB') return -1;
+      if (b.source === 'PHB' && a.source !== 'PHB') return 1;
       return a.name.localeCompare(b.name);
     }).filter(c => {
       if (!filter(c)) return false;
@@ -440,29 +350,14 @@ document.addEventListener('change', e => {
     });
     fill('class-list', sortedClasses, c => c.name);
 
-    // Species — for duplicate names include source + edition year so user can tell versions apart
-    const _speciesList = [...DndData.races].filter(r => !r._skipPlayer && filter(r)).sort((a, b) => a.name.localeCompare(b.name));
-    // Count races by name, and by name+displaySource to detect same-src collisions
-    const _speciesNameCount = {}, _speciesSrcCount = {};
-    _speciesList.forEach(r => {
-      _speciesNameCount[r.name] = (_speciesNameCount[r.name] || 0) + 1;
-      const k = r.name + '|' + r._src;
-      _speciesSrcCount[k] = (_speciesSrcCount[k] || 0) + 1;
-    });
-    // If _src already contains a year indicator ("'14","'24","2024") don't add one
-    const _srcHasYear = src => /'\d{2}|\d{4}/.test(src);
-    // Source codes that belong to the 2024 edition but whose display name lacks a year
-    const _2024Sources = SOURCES_2024_SET;
-    // Value and label are always identical (name + source) so the browser shows only one line
-    const _speciesLabel = r => {
-      const k = r.name + '|' + r._src;
-      const yearSuffix = _srcHasYear(r._src) ? '' : (_2024Sources.has(r.source) ? ' 2024' : ' 2014');
-      if (_speciesSrcCount[k] > 1) return `${r.name} — ${r._src}${yearSuffix} (${r.source})`;
-      return `${r.name} — ${r._src}${yearSuffix}`;
-    };
-    fill('species-list', _speciesList, r => _speciesLabel(r), r => _speciesLabel(r));
+    // Races
+    const _raceList = [...DndData.races].filter(r => !r._skipPlayer && filter(r)).sort((a, b) => a.name.localeCompare(b.name));
+    const _raceNameCount = {};
+    _raceList.forEach(r => { _raceNameCount[r.name] = (_raceNameCount[r.name] || 0) + 1; });
+    const _raceLabel = r => _raceNameCount[r.name] > 1 ? `${r.name} — ${r._src}` : r.name;
+    fill('race-list', _raceList, r => _raceLabel(r), r => _raceLabel(r));
 
-    // Backgrounds — always show source; for duplicates use it as the value too for disambiguation
+    // Backgrounds
     const _bgList = [...DndData.backgrounds].filter(filter).sort((a, b) => a.name.localeCompare(b.name));
     const _bgNameCount = {};
     _bgList.forEach(b => { _bgNameCount[b.name] = (_bgNameCount[b.name] || 0) + 1; });
@@ -471,13 +366,13 @@ document.addEventListener('change', e => {
 
     // Feats
     fill('feat-list', [...DndData.feats].filter(filter).sort((a, b) => a.name.localeCompare(b.name)),
-      f => f.name, f => `${f.name} — ${f._catName || ''} — ${f._src}`);
+      f => f.name, f => `${f.name} — ${f._src}`);
 
     // Char options
     fill('charopt-list', DndData.charOptions.filter(filter).sort((a, b) => a.name.localeCompare(b.name)),
       o => o.name, o => `${o.name} — ${o._typeName} — ${o._src}`);
 
-    // Weapons (for attack auto-fill on sheet) — weapons don't have UA entries so no filter needed
+    // Weapons (for attack auto-fill on sheet)
     let weaponList = document.getElementById('weapon-list');
     if (!weaponList) {
       weaponList = document.createElement('datalist');
@@ -611,9 +506,6 @@ document.addEventListener('change', e => {
   // ---- INIT ----
   document.addEventListener('DOMContentLoaded', async () => {
     initTheme();
-    initUAToggle();
-    init2024Toggle();
-    init2014Toggle();
     Dice.initLogPanel();
     CharStore.initUndo();
 

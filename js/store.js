@@ -4,9 +4,9 @@
 'use strict';
 
 window.CharStore = {
-  INDEX_KEY: 'dnd_characters_index',
-  CHAR_PREFIX: 'dnd_char_',
-  OLD_KEY: 'dnd2024_char_v2',
+  INDEX_KEY: 'dnd14_characters_index',
+  CHAR_PREFIX: 'dnd14_char_',
+  OLD_KEY: 'dnd2014_char_v2',
 
   activeId: null,
   activeData: {},
@@ -108,13 +108,13 @@ window.CharStore = {
     Sheet.restoreInventory();
     if (typeof Sheet.restoreCharOptions === 'function') Sheet.restoreCharOptions();
     if (typeof Sheet.restoreResources === 'function') Sheet.restoreResources();
-    if (typeof Sheet.initEquippedGear === 'function') Sheet.initEquippedGear();
 
-    // Restore class/species/background selections
+
+    // Restore class/race/background selections
     const className = this.activeData.charClass;
     if (className) Sheet.applyClassSelection(className);
-    const species = this.activeData.charSpecies;
-    if (species) Sheet.applySpeciesSelection(species);
+    const race = this.activeData.charRace;
+    if (race) Sheet.applyRaceSelection(race);
     const bg = this.activeData.charBackground;
     if (bg) Sheet.applyBackgroundSelection(bg);
 
@@ -154,7 +154,7 @@ window.CharStore = {
       id,
       name: data.charName || 'New Character',
       class: data.charClass || '',
-      species: data.charSpecies || '',
+      race: data.charRace || '',
       level: parseInt(data.charLevel) || 1,
       createdAt: now,
       updatedAt: now,
@@ -182,7 +182,7 @@ window.CharStore = {
     if (entry) {
       entry.name = data.charName || entry.name;
       entry.class = data.charClass || entry.class;
-      entry.species = data.charSpecies || entry.species;
+      entry.race = data.charRace || entry.race;
       entry.level = parseInt(data.charLevel) || entry.level;
       entry.updatedAt = now;
       this.saveIndex(index);
@@ -207,6 +207,7 @@ window.CharStore = {
     this._wasAlreadyDirty = typeof FileSync !== 'undefined' && FileSync.isDirty(id);
     this.activeId = id;
     this.activeData = this.loadCharacter(id);
+    this._migrateSpeciesToRace(this.activeData);
     this._migrateResourceNames(this.activeData);
     this._undoStack = [];
     this._redoStack = [];
@@ -265,6 +266,15 @@ window.CharStore = {
   },
 
   // ---- MIGRATION ----
+
+  // Migrate charSpecies -> charRace for characters created before the rename.
+  _migrateSpeciesToRace(data) {
+    if (data.charSpecies && !data.charRace) {
+      data.charRace = data.charSpecies;
+      delete data.charSpecies;
+      localStorage.setItem(this.CHAR_PREFIX + this.activeId, JSON.stringify(data));
+    }
+  },
 
   // Rename resources that were saved under old names to match current definitions.
   _migrateResourceNames(data) {

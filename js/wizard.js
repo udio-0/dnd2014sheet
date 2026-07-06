@@ -27,56 +27,8 @@ function _skillLabel(key) {
   return l.replace(/\b\w/g, c => c.toUpperCase());
 }
 
-// Parse a background's ability array (from getBackgroundInfo) → unique list of ability keys in the pool
-// Handles: { choose: { weighted: { from, weights } } }, { choose: { from, count } }, { str:1, dex:1 }
-function _parseBgAbilityPool(abilityArr) {
-  const pool = [];
-  for (const entry of (abilityArr || [])) {
-    if (!entry) continue;
-    const w = entry.choose?.weighted;
-    const c = entry.choose;
-    if (w?.from) {
-      w.from.forEach(a => { if (!pool.includes(a)) pool.push(a); });
-    } else if (c?.from) {
-      c.from.forEach(a => { if (!pool.includes(a)) pool.push(a); });
-    } else {
-      for (const [k, v] of Object.entries(entry)) {
-        if (typeof v === 'number' && !pool.includes(k)) pool.push(k);
-      }
-    }
-  }
-  return pool;
-}
 
 // Parse background ability array → { pool, modes, fixedBonus, isFixed }
-// modes: array of 'two_one' | 'all_three' | 'two_plus_one'
-function _parseBgAbility(abilityArr) {
-  const pool = [], fixedBonus = {}, modes = [];
-  let isFixed = false;
-  for (const entry of (abilityArr || [])) {
-    if (!entry) continue;
-    const w = entry.choose?.weighted;
-    const c = entry.choose;
-    if (w?.from) {
-      w.from.forEach(a => { if (!pool.includes(a)) pool.push(a); });
-      const wts = w.weights || [];
-      if (wts.length === 2 && wts.includes(2) && wts.includes(1) && !modes.includes('two_one')) modes.push('two_one');
-      else if (wts.length === 3 && wts.every(x => x === 1) && !modes.includes('all_three')) modes.push('all_three');
-      else if (wts.length === 2 && wts.every(x => x === 1) && !modes.includes('two_plus_one')) modes.push('two_plus_one');
-    } else if (c?.from) {
-      c.from.forEach(a => { if (!pool.includes(a)) pool.push(a); });
-      const n = c.count || 0;
-      if (n === 3) { if (!modes.includes('two_one')) modes.push('two_one'); if (!modes.includes('all_three')) modes.push('all_three'); }
-      else if (n === 2 && !modes.includes('two_plus_one')) modes.push('two_plus_one');
-    } else {
-      isFixed = true;
-      for (const [k, v] of Object.entries(entry)) {
-        if (typeof v === 'number') { fixedBonus[k] = v; if (!pool.includes(k)) pool.push(k); }
-      }
-    }
-  }
-  return { pool, modes, fixedBonus, isFixed };
-}
 
 // Highlight D&D keywords in spell tooltip HTML
 function _highlightSpellKeywords(html) {
@@ -112,17 +64,6 @@ function _highlightSpellKeywords(html) {
   return html;
 }
 
-// Highlight Psionic-specific keywords — call before _highlightSpellKeywords
-function _highlightPsionicKeywords(html) {
-  const _hl = (text, fn) => text.replace(/([^<]*)(<[^>]*>)?/g, (_, outside, tag) => fn(outside || '') + (tag || ''));
-  html = _hl(html, t => t.replace(/\b(Psionic Energy Di(?:e|ce)|Psionic Energy)\b/g, '<span class="wiz-kw-dc">$1</span>'));
-  html = _hl(html, t => t.replace(/\b(D20 Test)\b/g, '<span class="wiz-kw-save">$1</span>'));
-  html = _hl(html, t => t.replace(/\b(Immunity|Resistance)\b/g, '<span class="wiz-kw-heal">$1</span>'));
-  html = _hl(html, t => t.replace(/\b(Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)\b/g, '<span class="wiz-kw-prof">$1</span>'));
-  html = _hl(html, t => t.replace(/\b(Intelligence|Wisdom|Charisma|Strength|Dexterity|Constitution)( modifier)?\b/g, '<span class="wiz-kw-atk">$1$2</span>'));
-  return html;
-}
-
 function _positionSpellTooltip(tip, e) {
   const pad = 12;
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -137,8 +78,8 @@ function _positionSpellTooltip(tip, e) {
 }
 
 window.Wizard = {
-  steps: ['species', 'background', 'class', 'abilities', 'equipment', 'spells', 'options', 'review'],
-  stepLabels: ['Species', 'Background', 'Class', 'Abilities', 'Equipment', 'Spells', 'Options', 'Review'],
+  steps: ['race', 'background', 'class', 'abilities', 'equipment', 'spells', 'options', 'review'],
+  stepLabels: ['Race', 'Background', 'Class', 'Abilities', 'Equipment', 'Spells', 'Options', 'Review'],
   currentStep: 0,
   draft: {},
 
@@ -194,21 +135,21 @@ window.Wizard = {
   _validateStep() {
     const d = this.draft;
     const step = this.steps[this.currentStep];
-    if (step === 'species' && !d.charSpecies) return 'Please select a species before continuing.';
-    if (step === 'species' && d._speciesInfo?.subraces?.length && !d.charSubrace) return 'Please choose a lineage before continuing.';
-    if (step === 'species' && d.charSpecies) {
-      const subraceObj = d.charSubrace ? d._speciesInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
+    if (step === 'race' && !d.charRace) return 'Please select a race before continuing.';
+    if (step === 'race' && d._raceInfo?.subraces?.length && !d.charSubrace) return 'Please choose a lineage before continuing.';
+    if (step === 'race' && d.charRace) {
+      const subraceObj = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
       const addSpells = subraceObj?.additionalSpells?.length
-        ? subraceObj.additionalSpells : (d._speciesInfo?.additionalSpells || []);
+        ? subraceObj.additionalSpells : (d._raceInfo?.additionalSpells || []);
       const racialSpells = typeof parseRacialSpells === 'function'
         ? parseRacialSpells(addSpells, d.charSubrace || '', null, d._racialCantripChoice) : null;
       if (racialSpells?.abilityChoices?.length && !d._racialSpellAbility) return 'Please choose a spellcasting ability for your racial spells.';
       if (racialSpells?.cantripChoices?.length && d._racialCantripChoice == null) return 'Please choose a racial cantrip.';
-      if ((d._speciesInfo?.sizes?.length || 0) > 1 && !d._speciesSizeChoice) return 'Please choose a size for your species.';
-      const _needSkillChoices = (d._speciesInfo?.skillProficiencies || []).find(sp => sp.choose);
+      if ((d._raceInfo?.sizes?.length || 0) > 1 && !d._raceSizeChoice) return 'Please choose a size for your race.';
+      const _needSkillChoices = (d._raceInfo?.skillProficiencies || []).find(sp => sp.choose);
       if (_needSkillChoices) {
         const _count = _needSkillChoices.choose.count || 1;
-        if ((d._speciesSkillChoices || []).length < _count) return `Please choose ${_count} skill proficiency${_count > 1 ? 'ies' : 'y'} for your species.`;
+        if ((d._raceSkillChoices || []).length < _count) return `Please choose ${_count} skill proficiency${_count > 1 ? 'ies' : 'y'} for your race.`;
       }
     }
     if (step === 'background' && !d.charBackground) return 'Please select a background before continuing.';
@@ -236,10 +177,6 @@ window.Wizard = {
         const styles = typeof getFightingStyles === 'function' ? getFightingStyles() : [];
         if (styles.length) return 'Please choose a Fighting Style for your class.';
       }
-      if (info?.weaponMasteryCount > 0) {
-        const chosen = (d._weaponMasteryChoices || []).length;
-        if (chosen < info.weaponMasteryCount) return `Please choose ${info.weaponMasteryCount} weapons for Weapon Mastery (${chosen}/${info.weaponMasteryCount} selected).`;
-      }
       if (info?.toolProfChoices?.length) {
         const totalNeeded = info.toolProfChoices.reduce((s, g) => s + g.count, 0);
         const chosen = (d._classToolChoices || []).filter(Boolean).length;
@@ -249,12 +186,6 @@ window.Wizard = {
           if (hasUnpickedCategory) return `Please choose between Artisan's Tools or Musical Instrument.`;
           return `Please choose ${totalNeeded} tool proficienc${totalNeeded === 1 ? 'y' : 'ies'} (${chosen}/${totalNeeded} selected).`;
         }
-      }
-      if (d.charClass === 'Psion' && parseInt(d.charLevel || 1) >= 2) {
-        const level = parseInt(d.charLevel || 1);
-        const count = level >= 17 ? 6 : level >= 13 ? 5 : level >= 10 ? 4 : level >= 5 ? 3 : 2;
-        const chosen = (d._psionicDisciplines || []).length;
-        if (chosen < count) return `Please choose ${count} Psionic Disciplines (${chosen}/${count} selected).`;
       }
     }
     if (step === 'equipment') {
@@ -328,16 +259,6 @@ window.Wizard = {
         const spent = ABS.reduce((sum, ab) => sum + (COSTS[d[ab]] || 0), 0);
         const remaining = 27 - spent;
         if (remaining > 0) return `You have ${remaining} unspent point buy point${remaining !== 1 ? 's' : ''}.`;
-      }
-      // Background ASI allocation
-      if (d.charBackground && d._bgAsi) {
-        const t = d._bgAsi.type;
-        if (t === 'two_one' && (!d._bgAsi.twoAb || !d._bgAsi.oneAb))
-          return 'Please assign both your background +2 and +1 ability score bonuses.';
-        if (t === 'two_plus_one' && (!d._bgAsi.twoAb || !d._bgAsi.oneAb))
-          return 'Please choose two abilities to receive +1 each from your background.';
-        if (t === 'all_three' && (d._bgAsi.threeAbs || []).length < 3)
-          return 'Please choose three abilities to receive +1 each from your background.';
       }
     }
     return null;
@@ -414,25 +335,17 @@ window.Wizard = {
       if (d._bgCharacteristics.flaws.length)   d.flaws   = pick(sc.flaws,   d._bgCharacteristics.flaws);
     }
 
-    // Apply background ability score increases
-    if (d._bgAsi) {
+    // Apply race ability score increases (2014 rules: ASIs come from race, not background)
+    if (d._raceInfo) {
       const clamp = (ab, n) => Math.min(20, (d[ab] || 10) + n);
-      const t = d._bgAsi.type;
-      if (t === 'fixed' && d._bgInfo?.ability) {
-        const { fixedBonus: fb } = _parseBgAbility(d._bgInfo.ability);
-        for (const [k, v] of Object.entries(fb)) d[k] = clamp(k, v);
-      } else if (t === 'two_one') {
-        const two = d._bgAsi.twoAb, one = d._bgAsi.oneAb;
-        if (two) d[two] = clamp(two, 2);
-        if (one && one !== two) d[one] = clamp(one, 1);
-      } else if (t === 'two_plus_one') {
-        // +1 to two chosen abilities
-        const a = d._bgAsi.twoAb, b = d._bgAsi.oneAb;
-        if (a) d[a] = clamp(a, 1);
-        if (b && b !== a) d[b] = clamp(b, 1);
-      } else if (t === 'all_three') {
-        // +1 to each of the three chosen abilities
-        (d._bgAsi.threeAbs || []).forEach(ab => { d[ab] = clamp(ab, 1); });
+      const raceData = DndData.races?.find(r => r.name === d.charRace);
+      if (raceData?.ability) {
+        for (const entry of raceData.ability) {
+          if (entry.choose) continue; // skip chooseable bonuses for now
+          for (const [k, v] of Object.entries(entry)) {
+            if (typeof v === 'number') d[k] = clamp(k, v);
+          }
+        }
       }
     }
 
@@ -559,7 +472,6 @@ window.Wizard = {
         qty: isContainer ? 1 : (qty || 1),
         type: found?._type || '',
         damage: found?._dmgStr || '',
-        mastery: (found?.mastery || []).map(m => m.split('|')[0]).join(', '),
         properties: found?._propStr || '',
         weight: fullWeight,
         value: found?._valueStr || '',
@@ -623,10 +535,10 @@ window.Wizard = {
       d.inventory = merged;
     }
 
-    // Apply racial spells from species
-    const _subraceObj = d.charSubrace ? d._speciesInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
+    // Apply racial spells from race
+    const _subraceObj = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
     const _addSpells = _subraceObj?.additionalSpells?.length
-      ? _subraceObj.additionalSpells : (d._speciesInfo?.additionalSpells || []);
+      ? _subraceObj.additionalSpells : (d._raceInfo?.additionalSpells || []);
     if (_addSpells.length) {
       const racialSpells = parseRacialSpells(_addSpells, d.charSubrace || '', null, d._racialCantripChoice);
       const racialEntries = [];
@@ -634,7 +546,7 @@ window.Wizard = {
       racialSpells.cantrips.forEach(name => { if (name) racialEntries.push({ name: capName(name), level: 0, prepared: true, racial: true }); });
       // At level 1 only cantrips; level 3+ spells are gained later via level-up
       d.charSpells = [...(d.charSpells || []), ...racialEntries];
-      if (d._speciesInfo.flySpeed) d.flySpeed = d._speciesInfo.flySpeed;
+      if (d._raceInfo.flySpeed) d.flySpeed = d._raceInfo.flySpeed;
       // Store chosen spellcasting ability for racial spells
       if (d._racialSpellAbility) d.racialSpellAbility = d._racialSpellAbility;
       else if (racialSpells.ability) d.racialSpellAbility = racialSpells.ability;
@@ -642,11 +554,11 @@ window.Wizard = {
       if (d._racialCantripChoice != null) d.racialCantripChoice = d._racialCantripChoice;
     }
 
-    // Apply species size choice
-    if (d._speciesSizeChoice) d.charSize = d._speciesSizeChoice;
+    // Apply race size choice
+    if (d._raceSizeChoice) d.charSize = d._raceSizeChoice;
 
-    // Apply species skill proficiencies (fixed ones like Astral Elf → Perception, and chosen ones like Changeling)
-    const _specSkills = d._speciesInfo?.skillProficiencies || [];
+    // Apply race skill proficiencies (fixed ones like Astral Elf -> Perception, and chosen ones like Changeling)
+    const _specSkills = d._raceInfo?.skillProficiencies || [];
     _specSkills.forEach(sp => {
       Object.keys(sp).forEach(sk => {
         if (sp[sk] === true) {
@@ -656,7 +568,7 @@ window.Wizard = {
       });
     });
     // Apply chosen skill proficiencies (e.g. Changeling Instincts)
-    (d._speciesSkillChoices || []).forEach(sk => {
+    (d._raceSkillChoices || []).forEach(sk => {
       const key = _normalizeSkillKey(sk);
       if (key) d['skillProf_' + key] = true;
     });
@@ -680,7 +592,7 @@ window.Wizard = {
       d._classToolChoices.filter(Boolean).forEach(toolName => {
         const found = (DndData.allItems || []).find(i => i.name.toLowerCase() === toolName.toLowerCase());
         const invEntry = found ? toInvEntry({ name: found.name, qty: 1 }) : {
-          name: toolName, qty: 1, type: '', damage: '', mastery: '', properties: '',
+          name: toolName, qty: 1, type: '', damage: '', properties: '',
           weight: 0, value: '', _valueCp: 0, ac: 0, rarity: 'none', category: 'gear',
           isContainer: false, containerOpen: false, containerId: null,
         };
@@ -739,27 +651,6 @@ window.Wizard = {
     // Apply expertise choices from class step
     (d._expertiseChoices || []).forEach(sk => { d['skillExpert_' + sk] = true; });
 
-    // Apply weapon mastery choices
-    if (d._weaponMasteryChoices?.length) {
-      d.weaponMastery = [...d._weaponMasteryChoices];
-    }
-
-    // Apply psionic discipline choices
-    if (d._psionicDisciplines?.length) {
-      d.charPsionicDisciplines = [...d._psionicDisciplines];
-    }
-
-    // Apply background origin feat
-    if (d._bgInfo?.feat) {
-      const bgFeatName = Object.keys(d._bgInfo.feat)[0]?.split('|')[0];
-      if (bgFeatName) {
-        if (!d.feats) d.feats = [];
-        if (!d.feats.some(f => (typeof f === 'string' ? f : f.name).toLowerCase() === bgFeatName.toLowerCase())) {
-          d.feats.push(bgFeatName);
-        }
-      }
-    }
-
     // Apply fighting style as a feat
     if (d._fightingStyle) {
       if (!d.feats) d.feats = [];
@@ -768,7 +659,7 @@ window.Wizard = {
       }
     }
 
-    // Auto-populate class, species, and feat resources
+    // Auto-populate class, race, and feat resources
     if (typeof ClassResources !== 'undefined') {
       ClassResources.addStartingResources(d);
     }
@@ -854,19 +745,19 @@ window.Wizard = {
     });
   },
 
-  // ========== STEP: SPECIES ==========
-  _step_species(container) {
+  // ========== STEP: RACE ==========
+  _step_race(container) {
     const d = this.draft;
     container.innerHTML = `
       <div class="wiz-section">
-        <h2 class="wiz-title">Choose Your Species</h2>
-        <p class="wiz-desc">Your species determines your physical traits, innate abilities, and how you interact with the world.</p>
-        <input type="text" id="wiz-species-search" list="species-list" class="wiz-search" placeholder="Search species..." value="${d.charSpecies || ''}" autocomplete="off">
-        <div id="wiz-species-preview" class="wiz-preview"></div>
+        <h2 class="wiz-title">Choose Your Race</h2>
+        <p class="wiz-desc">Your race determines your physical traits, innate abilities, and how you interact with the world.</p>
+        <input type="text" id="wiz-race-search" list="race-list" class="wiz-search" placeholder="Search races..." value="${d.charRace || ''}" autocomplete="off">
+        <div id="wiz-race-preview" class="wiz-preview"></div>
       </div>
       <div id="wiz-optional-tooltip" style="display:none;position:fixed;z-index:9999;width:500px;max-width:min(500px,90vw);background:var(--parchment,#FDF1DC);border:1px solid var(--border,#C4A87A);border-radius:8px;padding:12px 16px;font-size:0.82rem;color:var(--ink-light,#3D2B18);line-height:1.55;box-shadow:0 6px 20px rgba(0,0,0,0.4);pointer-events:none"></div>`;
-    const input = document.getElementById('wiz-species-search');
-    const preview = document.getElementById('wiz-species-preview');
+    const input = document.getElementById('wiz-race-search');
+    const preview = document.getElementById('wiz-race-preview');
     const renderPreview = (info, subraceInfo) => {
       const subraceName = subraceInfo?.name || d.charSubrace || '';
       // Merge subrace physical stats — subrace values take priority
@@ -917,15 +808,15 @@ window.Wizard = {
           ${racialSpells.level5.length ? `<div style="font-size:0.82rem">Level 5: ${racialSpells.level5.map(capSpell).join(', ')}</div>` : ''}
         </div>
         ${abilityPickerHtml}` : '';
-      // Size picker (when species can be Small or Medium)
+      // Size picker (when race can be Small or Medium)
       const hasSizeChoice = (info.sizes?.length || 0) > 1;
       const sizePickerHtml = hasSizeChoice ? `
         <div class="wiz-stat-row" style="margin-top:4px">
           <strong>Size:</strong> <em>Choose one:</em>
           <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
             ${info.sizes.map(s => `
-              <label class="lu-asi-choice${d._speciesSizeChoice === s ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-                <input type="radio" name="wiz-species-size" value="${s}" ${d._speciesSizeChoice === s ? 'checked' : ''}> ${s}
+              <label class="lu-asi-choice${d._raceSizeChoice === s ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
+                <input type="radio" name="wiz-race-size" value="${s}" ${d._raceSizeChoice === s ? 'checked' : ''}> ${s}
               </label>`).join('')}
           </div>
         </div>` : '';
@@ -936,7 +827,7 @@ window.Wizard = {
       const skillPickerHtml = _skillChooseEntry ? (() => {
         const count = _skillChooseEntry.choose.count || 1;
         const from = _skillChooseEntry.choose.from || [];
-        const chosen = d._speciesSkillChoices || [];
+        const chosen = d._raceSkillChoices || [];
         return `
         <div class="wiz-stat-row" style="margin-top:6px">
           <strong>Skill Proficiencies:</strong> Choose ${count}
@@ -945,7 +836,7 @@ window.Wizard = {
               const label = SKILL_NAMES[sk] || sk.charAt(0).toUpperCase() + sk.slice(1);
               const sel = chosen.includes(sk);
               return `<label class="lu-asi-choice${sel ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-                <input type="checkbox" name="wiz-species-skill" value="${sk}" ${sel ? 'checked' : ''}> ${label}
+                <input type="checkbox" name="wiz-race-skill" value="${sk}" ${sel ? 'checked' : ''}> ${label}
               </label>`;
             }).join('')}
           </div>
@@ -956,6 +847,7 @@ window.Wizard = {
       preview.innerHTML = `
         <div class="wiz-preview-card">
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
+          <div class="wiz-stat-row"><strong>Ability Score Increases:</strong> ${info.abilityBonus || 'None'}</div>
           <div class="wiz-stat-row"><strong>Size:</strong> ${info.size}</div>
           <div class="wiz-stat-row"><strong>Speed:</strong> ${info.speed} ft.${flySpeed ? ` | <strong>Fly:</strong> ${flySpeed} ft.` : ''}${swimSpeed ? ` | <strong>Swim:</strong> ${swimSpeed} ft.` : ''}</div>
           ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
@@ -982,40 +874,40 @@ window.Wizard = {
         });
       });
       // Bind size choice picker
-      preview.querySelectorAll('input[name="wiz-species-size"]').forEach(radio => {
+      preview.querySelectorAll('input[name="wiz-race-size"]').forEach(radio => {
         radio.addEventListener('change', () => {
-          d._speciesSizeChoice = radio.value;
-          preview.querySelectorAll('input[name="wiz-species-size"]').forEach(r => r.closest('label.lu-asi-choice').classList.remove('selected'));
+          d._raceSizeChoice = radio.value;
+          preview.querySelectorAll('input[name="wiz-race-size"]').forEach(r => r.closest('label.lu-asi-choice').classList.remove('selected'));
           radio.closest('label.lu-asi-choice').classList.add('selected');
         });
       });
-      // Bind species skill proficiency pickers
+      // Bind race skill proficiency pickers
       if (_skillChooseEntry) {
         const count = _skillChooseEntry.choose.count || 1;
-        preview.querySelectorAll('input[name="wiz-species-skill"]').forEach(cb => {
+        preview.querySelectorAll('input[name="wiz-race-skill"]').forEach(cb => {
           cb.addEventListener('change', () => {
-            const chosen = Array.from(preview.querySelectorAll('input[name="wiz-species-skill"]:checked')).map(c => c.value);
+            const chosen = Array.from(preview.querySelectorAll('input[name="wiz-race-skill"]:checked')).map(c => c.value);
             if (cb.checked && chosen.length > count) { cb.checked = false; return; }
-            d._speciesSkillChoices = Array.from(preview.querySelectorAll('input[name="wiz-species-skill"]:checked')).map(c => c.value);
-            preview.querySelectorAll('input[name="wiz-species-skill"]').forEach(c => {
+            d._raceSkillChoices = Array.from(preview.querySelectorAll('input[name="wiz-race-skill"]:checked')).map(c => c.value);
+            preview.querySelectorAll('input[name="wiz-race-skill"]').forEach(c => {
               c.closest('label.lu-asi-choice').classList.toggle('selected', c.checked);
             });
-            const countEl = preview.querySelector('input[name="wiz-species-skill"]')?.closest('.wiz-stat-row')?.querySelector('div[style*="ink-faint"]');
-            if (countEl) countEl.textContent = `${d._speciesSkillChoices.length}/${count} chosen`;
+            const countEl = preview.querySelector('input[name="wiz-race-skill"]')?.closest('.wiz-stat-row')?.querySelector('div[style*="ink-faint"]');
+            if (countEl) countEl.textContent = `${d._raceSkillChoices.length}/${count} chosen`;
           });
         });
       }
     };
 
     const showPreview = (name, subraceOverride) => {
-      const info = getSpeciesInfo(name);
+      const info = getRaceInfo(name);
       if (!info) {
-        preview.innerHTML = '<div class="wiz-hint">Select a species to see details</div>';
-        d.charSpecies = null; d._speciesInfo = null; d.charSubrace = null;
+        preview.innerHTML = '<div class="wiz-hint">Select a race to see details</div>';
+        d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
-      d.charSpecies = name;
-      d._speciesInfo = info;
+      d.charRace = name;
+      d._raceInfo = info;
 
       // Resolve subrace from override or saved draft
       const subraceInfo = subraceOverride
@@ -1024,8 +916,8 @@ window.Wizard = {
 
       renderPreview(info, subraceInfo);
 
-      // If this species has lineage choices, append a persistent picker below the preview.
-      // Cards show only the name; clicking one updates the stats above in place.
+      // If this race has lineage choices, insert a picker at the top of the preview
+      // so it's immediately visible without scrolling.
       if (info.subraces.length > 0) {
         const pickerEl = document.createElement('div');
         pickerEl.className = 'wiz-lineage-picker';
@@ -1046,13 +938,13 @@ window.Wizard = {
               ${subtitle}
             </div>`;
           }).join('');
-        preview.appendChild(pickerEl);
         pickerEl.querySelectorAll('.wiz-lineage-card').forEach(card => {
           card.addEventListener('click', () => {
             d.charSubrace = card.dataset.lineage;
-            showPreview(d.charSpecies);
+            showPreview(d.charRace);
           });
         });
+        preview.insertBefore(pickerEl, preview.firstChild);
       }
     };
 
@@ -1080,7 +972,7 @@ window.Wizard = {
     }
 
     input.addEventListener('change', () => { d.charSubrace = null; d._racialCantripChoice = undefined; d._racialSpellAbility = undefined; showPreview(input.value); });
-    if (d.charSpecies) showPreview(d.charSpecies, d.charSubrace);
+    if (d.charRace) showPreview(d.charRace, d.charSubrace);
     else showPreview('');
   },
 
@@ -1090,7 +982,7 @@ window.Wizard = {
     container.innerHTML = `
       <div class="wiz-section">
         <h2 class="wiz-title">Choose Your Background</h2>
-        <p class="wiz-desc">Your background defines where you came from and what skills you've picked up along the way. In 2024 rules, backgrounds also grant your ability score increases and an origin feat.</p>
+        <p class="wiz-desc">Your background defines where you came from and what skills you've picked up along the way. It grants skill proficiencies, tool proficiencies, languages, and a feature.</p>
         <input type="text" id="wiz-bg-search" list="bg-list" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
         <div id="wiz-bg-preview" class="wiz-preview"></div>
         <div id="wiz-bg-instrument-picker"></div>
@@ -1253,26 +1145,9 @@ window.Wizard = {
     };
 
     const renderCustomBgEquipPicker = () => {
-      const allow2024 = !!d._customBgAllow2024;
-      const allBgs = (DndData.backgrounds || [])
-        .filter(b => b.name !== 'Custom Background' && b.startingEquipment?.length);
-      const sourceBgs = allBgs
-        .filter(b => allow2024 ? true : b.source !== 'XPHB')
+      const sourceBgs = (DndData.backgrounds || [])
+        .filter(b => b.name !== 'Custom Background' && b.startingEquipment?.length)
         .sort((a, b) => a.name.localeCompare(b.name));
-
-      // If current source is a 2024 bg but toggle is now off, clear it
-      if (!allow2024 && d._customBgEquipSource) {
-        const srcBg = allBgs.find(b => b.name === d._customBgEquipSource);
-        if (srcBg?.source === 'XPHB') {
-          if (d._bgEquipChoice && d._bgInfo?.startingEquipment?.length) {
-            const prevGold = choiceGold(d._bgInfo.startingEquipment[0][d._bgEquipChoice] || []);
-            d.gp = Math.max(0, (d.gp || 0) - prevGold);
-          }
-          d._customBgEquipSource = '';
-          d._bgEquipChoice = null;
-          d._bgEquipGoldApplied = false;
-        }
-      }
 
       const current = d._customBgEquipSource || '';
       equipDiv.innerHTML = `<div class="lu-section" style="margin-top:12px">
@@ -1280,15 +1155,8 @@ window.Wizard = {
         <div class="custom-bg-equip-row">
           <select id="custom-bg-equip-source" class="wiz-search" style="margin-bottom:0;flex:1">
             <option value="">— Select a background —</option>
-            ${sourceBgs.map(b => { const src = b.source || b._src || '?'; const ed = src === 'XPHB' ? '2024' : '2014'; return `<option value="${b.name}"${b.name === current ? ' selected' : ''}>${b.name} [${src} · ${ed}]</option>`; }).join('')}
+            ${sourceBgs.map(b => `<option value="${b.name}"${b.name === current ? ' selected' : ''}>${b.name} [${b._src || b.source || '?'}]</option>`).join('')}
           </select>
-          <button type="button" id="custom-bg-2024-toggle" class="custom-bg-toggle${allow2024 ? ' active' : ''}" title="Allow 2024 backgrounds">
-            2024
-          </button>
-        </div>
-        <div class="custom-bg-warning">
-          Custom Background is a 2014 rules option. 2024 backgrounds have different equipment packages.
-          ${allow2024 ? '<strong>Confirm with your DM before using 2024 equipment packages with a Custom Background.</strong>' : 'Enable the 2024 toggle to unlock 2024 background equipment options.'}
         </div>
         <div id="custom-bg-equip-options"></div>
       </div>`;
@@ -1342,10 +1210,6 @@ window.Wizard = {
         renderCustomBgEquipPicker();
       });
 
-      equipDiv.querySelector('#custom-bg-2024-toggle').addEventListener('click', () => {
-        d._customBgAllow2024 = !d._customBgAllow2024;
-        renderCustomBgEquipPicker();
-      });
     };
 
     const showPreview = (name) => {
@@ -1378,39 +1242,29 @@ window.Wizard = {
         return k;
       });
       const tools = toolDisplayNames.join(', ') || 'None';
-      const feat = info.feat ? Object.keys(info.feat)[0]?.split('|')[0] || '' : 'None';
       Object.keys(info.skillProf).forEach(sk => {
         const key = _normalizeSkillKey(sk);
         if (key) d['skillProf_' + key] = true;
       });
 
-      // Check for skill overlaps with species (fixed + chosen)
-      const _speciesFixedSkills = new Set();
-      (d._speciesInfo?.skillProficiencies || []).forEach(sp => {
-        Object.keys(sp).forEach(sk => { if (sp[sk] === true) _speciesFixedSkills.add(_normalizeSkillKey(sk)); });
+      // Check for skill overlaps with race (fixed + chosen)
+      const _raceFixedSkills = new Set();
+      (d._raceInfo?.skillProficiencies || []).forEach(sp => {
+        Object.keys(sp).forEach(sk => { if (sp[sk] === true) _raceFixedSkills.add(_normalizeSkillKey(sk)); });
       });
-      (d._speciesSkillChoices || []).forEach(sk => _speciesFixedSkills.add(_normalizeSkillKey(sk)));
+      (d._raceSkillChoices || []).forEach(sk => _raceFixedSkills.add(_normalizeSkillKey(sk)));
       const _bgSkillKeys = Object.keys(info.skillProf).map(sk => _normalizeSkillKey(sk)).filter(Boolean);
-      const _overlappingSkills = _bgSkillKeys.filter(sk => _speciesFixedSkills.has(sk)).map(_skillLabel);
-
-      // Collect the 3 ability names for the info note
-      const AB_MAP_BG = { str:'Strength', dex:'Dexterity', con:'Constitution', int:'Intelligence', wis:'Wisdom', cha:'Charisma' };
-      const abList = [];
-      const _bgAbPool = _parseBgAbilityPool(info.ability);
-      _bgAbPool.forEach(a => { if (AB_MAP_BG[a] && !abList.includes(AB_MAP_BG[a])) abList.push(AB_MAP_BG[a]); });
-      const abNote = abList.length
-        ? `Ability score increases: <strong>${abList.join(', ')}</strong> — allocate in Step 4.`
-        : `Grants ability score increases — allocate in Step 4.`;
+      const _overlappingSkills = _bgSkillKeys.filter(sk => _raceFixedSkills.has(sk)).map(_skillLabel);
 
       const isCustomBg = info.name === 'Custom Background';
       const traitsHtml = isCustomBg
-        ? `<p>Choose any two skill proficiencies, any two tool proficiencies or languages, and any origin feat. Your ability scores are set by your background choices (allocate in Step 4).</p>
+        ? `<p>Choose any two skill proficiencies, any two tool proficiencies or languages, and any feature from another background. Your ability score increases come from your race.</p>
            <p>For equipment, select any standard background below to use its starting equipment package.</p>`
         : (info.descriptionHtml || (info.description || '').replace(/\n/g, '<br>'));
 
       const overlapWarningHtml = _overlappingSkills.length ? `
         <div style="background:rgba(200,120,0,0.12);border:1px solid #c07820;border-radius:6px;padding:8px 12px;margin-top:10px;font-size:0.82rem;color:#7a4a00">
-          <strong>⚠ Duplicate Proficiency:</strong> Your species already grants proficiency in <strong>${_overlappingSkills.join(', ')}</strong>. You will not gain any extra benefit from this background granting the same skill${_overlappingSkills.length > 1 ? 's' : ''} again.
+          <strong>⚠ Duplicate Proficiency:</strong> Your race already grants proficiency in <strong>${_overlappingSkills.join(', ')}</strong>. You will not gain any extra benefit from this background granting the same skill${_overlappingSkills.length > 1 ? 's' : ''} again.
         </div>` : '';
 
       preview.innerHTML = `
@@ -1418,9 +1272,7 @@ window.Wizard = {
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
           <div class="wiz-stat-row"><strong>Skill Proficiencies:</strong> ${skills}</div>
           <div class="wiz-stat-row"><strong>Tool Proficiencies:</strong> ${tools}</div>
-          <div class="wiz-stat-row"><strong>Origin Feat:</strong> ${feat}</div>
           <div class="wiz-stat-row"><strong>Languages:</strong> Common + 2 of your choice</div>
-          <div class="wiz-stat-row" style="color:var(--ink-faint);font-size:0.8rem">${abNote}</div>
           <div class="wiz-traits">${traitsHtml}</div>
           ${overlapWarningHtml}
         </div>`;
@@ -1565,14 +1417,12 @@ window.Wizard = {
         d._classSkillChoices = [];
         d._expertiseChoices = [];
         d._fightingStyle = null;
-        d._weaponMasteryChoices = [];
         d._classToolChoices = [];
         d._classToolCategories = [];
-        d._psionicDisciplines = [];
       }
       d.charClass = className;
       d._classInfo = info;
-      d.speed = d._speciesInfo?.speed || 30;
+      d.speed = d._raceInfo?.speed || 30;
 
       const saves = info.savingThrows.map(s => s.toUpperCase()).join(', ');
       const armor = (info.armorProf || []).map(stripTags).join(', ') || 'None';
@@ -1600,16 +1450,16 @@ window.Wizard = {
         const count = info.skillChoices.count || 2;
         d._classSkillChoices = d._classSkillChoices || [];
 
-        // Skills already granted by the chosen background or species
+        // Skills already granted by the chosen background or race
         const bgSkills = new Set(Object.keys(d._bgInfo?.skillProf || {}).map(_normalizeSkillKey));
-        const speciesSkills = new Set();
-        (d._speciesInfo?.skillProficiencies || []).forEach(sp => {
-          Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) speciesSkills.add(k); } });
+        const raceSkills = new Set();
+        (d._raceInfo?.skillProficiencies || []).forEach(sp => {
+          Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) raceSkills.add(k); } });
         });
-        (d._speciesSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) speciesSkills.add(k); });
-        const grantedSkills = new Set([...bgSkills, ...speciesSkills]);
+        (d._raceSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) raceSkills.add(k); });
+        const grantedSkills = new Set([...bgSkills, ...raceSkills]);
 
-        // Remove any class picks that duplicate background/species skills
+        // Remove any class picks that duplicate background/race skills
         d._classSkillChoices = d._classSkillChoices.filter(s => !grantedSkills.has(s));
 
         const heading = document.createElement('h4');
@@ -1635,11 +1485,11 @@ window.Wizard = {
           const normSk = _normalizeSkillKey(sk);
           const labelText = _skillLabel(normSk);
           const fromBg = bgSkills.has(normSk);
-          const fromSpecies = speciesSkills.has(normSk);
-          const isGranted = fromBg || fromSpecies;
+          const fromRace = raceSkills.has(normSk);
+          const isGranted = fromBg || fromRace;
           const checked = d._classSkillChoices.includes(normSk);
           const div = document.createElement('label');
-          const grantTag = fromBg ? 'background' : 'species';
+          const grantTag = fromBg ? 'background' : 'race';
           div.className = 'wiz-checkbox-label' + (isGranted ? ' bg-granted disabled' : (checked ? ' selected' : ''));
           div.title = isGranted ? `Already granted by your ${grantTag}` : '';
           div.innerHTML = `<input type="checkbox" value="${normSk}" ${isGranted ? 'disabled' : (checked ? 'checked' : '')}> ${labelText}${isGranted ? ` <span class="wiz-bg-tag">${grantTag}</span>` : ''}`;
@@ -1671,9 +1521,9 @@ window.Wizard = {
 
         d._expertiseChoices = d._expertiseChoices || [];
 
-        // Gather all currently proficient skills (background + class + species picks), normalised to camelCase
+        // Gather all currently proficient skills (background + class + race picks), normalised to camelCase
         const _spSkills = [];
-        (d._speciesInfo?.skillProficiencies || []).forEach(sp => {
+        (d._raceInfo?.skillProficiencies || []).forEach(sp => {
           Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) _spSkills.push(k); } });
         });
         const profSkills = new Set([
@@ -1779,81 +1629,6 @@ window.Wizard = {
         }
       }
 
-      // ---- Weapon Mastery (Barbarian, Fighter, Paladin, Ranger, Rogue in 2024) ----
-      if (info.weaponMasteryCount > 0) {
-        const weapons = typeof getMasteryWeaponsForClass === 'function' ? getMasteryWeaponsForClass(d.charClass) : (typeof getMeleeWeaponsForMastery === 'function' ? getMeleeWeaponsForMastery() : []);
-        if (weapons.length) {
-          d._weaponMasteryChoices = d._weaponMasteryChoices || [];
-          const count = info.weaponMasteryCount;
-
-          const wmSection = document.createElement('div');
-          wmSection.className = 'wiz-weapon-mastery-section';
-
-          const heading = document.createElement('h4');
-          heading.className = 'wiz-subtitle';
-          heading.textContent = `Choose ${count} Weapon${count !== 1 ? 's' : ''} for Weapon Mastery`;
-          wmSection.appendChild(heading);
-
-          const note = document.createElement('p');
-          note.className = 'wiz-desc';
-          note.textContent = 'You know the Mastery property of these weapons. You may swap one choice after each Long Rest.';
-          wmSection.appendChild(note);
-
-          const countBadge = document.createElement('div');
-          countBadge.className = 'wiz-mastery-count';
-          countBadge.textContent = `${d._weaponMasteryChoices.length}/${count} selected`;
-          wmSection.appendChild(countBadge);
-
-          const renderWmGrid = () => {
-            countBadge.textContent = `${d._weaponMasteryChoices.length}/${count} selected`;
-            const atLimit = d._weaponMasteryChoices.length >= count;
-            wmSection.querySelectorAll('.wiz-mastery-label').forEach(lbl => {
-              const inp = lbl.querySelector('input');
-              const isChecked = inp.checked;
-              inp.disabled = atLimit && !isChecked;
-              lbl.classList.toggle('disabled', atLimit && !isChecked);
-            });
-          };
-
-          // Group by category
-          const byCategory = {};
-          weapons.forEach(w => {
-            if (!byCategory[w.category]) byCategory[w.category] = [];
-            byCategory[w.category].push(w);
-          });
-
-          Object.entries(byCategory).forEach(([cat, weps]) => {
-            const catLabel = document.createElement('div');
-            catLabel.className = 'wiz-mastery-category';
-            catLabel.textContent = cat;
-            wmSection.appendChild(catLabel);
-
-            const grid = document.createElement('div');
-            grid.className = 'wiz-checkbox-grid wiz-mastery-grid';
-            weps.forEach(w => {
-              const checked = d._weaponMasteryChoices.includes(w.name);
-              const lbl = document.createElement('label');
-              lbl.className = 'wiz-checkbox-label wiz-mastery-label' + (checked ? ' selected' : '');
-              lbl.innerHTML = `<input type="checkbox" value="${w.name}" ${checked ? 'checked' : ''}> ${w.name}`;
-              lbl.querySelector('input').addEventListener('change', function () {
-                if (this.checked) {
-                  if (d._weaponMasteryChoices.length >= count) { this.checked = false; return; }
-                  d._weaponMasteryChoices.push(w.name);
-                  lbl.classList.add('selected');
-                } else {
-                  d._weaponMasteryChoices = d._weaponMasteryChoices.filter(n => n !== w.name);
-                  lbl.classList.remove('selected');
-                }
-                renderWmGrid();
-              });
-              grid.appendChild(lbl);
-            });
-            wmSection.appendChild(grid);
-          });
-
-          skillDiv.appendChild(wmSection);
-        }
-      }
 
       // ---- Tool Proficiency Choices (Monk, Bard, etc.) ----
       if (info.toolProfChoices?.length) {
@@ -1998,104 +1773,6 @@ window.Wizard = {
         skillDiv.appendChild(toolSection);
       }
 
-      // ---- Psionic Disciplines (Psion level 2+) ----
-      if (d.charClass === 'Psion' && parseInt(d.charLevel || 1) >= 2) {
-        const level = parseInt(d.charLevel || 1);
-        const count = level >= 17 ? 6 : level >= 13 ? 5 : level >= 10 ? 4 : level >= 5 ? 3 : 2;
-        d._psionicDisciplines = d._psionicDisciplines || [];
-        const options = typeof ClassResources !== 'undefined' ? ClassResources.PSIONIC_DISCIPLINE_OPTIONS || [] : [];
-        if (options.length) {
-          const pdSection = document.createElement('div');
-          pdSection.className = 'wiz-fighting-style-section';
-
-          const heading = document.createElement('h4');
-          heading.className = 'wiz-subtitle';
-          heading.textContent = `Choose ${count} Psionic Disciplines`;
-          pdSection.appendChild(heading);
-
-          const note = document.createElement('p');
-          note.className = 'wiz-desc';
-          note.textContent = 'You can use only one Discipline per turn.';
-          pdSection.appendChild(note);
-
-          const countBadge = document.createElement('div');
-          countBadge.className = 'wiz-count-badge';
-          countBadge.textContent = `${Math.min(d._psionicDisciplines.length, count)}/${count} selected`;
-          pdSection.appendChild(countBadge);
-
-          const grid = document.createElement('div');
-          grid.className = 'wiz-checkbox-grid';
-          const descEl = document.createElement('div');
-          descEl.className = 'wiz-fs-desc wiz-preview-card';
-          descEl.style.marginTop = '8px';
-
-          const updateStates = () => {
-            const atLimit = d._psionicDisciplines.length >= count;
-            countBadge.textContent = `${d._psionicDisciplines.length}/${count} selected`;
-            grid.querySelectorAll('.wiz-checkbox-label').forEach(lbl => {
-              const inp = lbl.querySelector('input');
-              if (!inp) return;
-              if (!inp.checked && atLimit) lbl.classList.add('disabled');
-              else lbl.classList.remove('disabled');
-            });
-          };
-
-          options.forEach(opt => {
-            const checked = d._psionicDisciplines.includes(opt.name);
-            const lbl = document.createElement('label');
-            lbl.className = 'wiz-checkbox-label' + (checked ? ' selected' : '');
-            lbl.innerHTML = `<input type="checkbox" value="${opt.name}" ${checked ? 'checked' : ''}> ${opt.name}`;
-            lbl.querySelector('input').addEventListener('change', function () {
-              if (this.checked) {
-                if (d._psionicDisciplines.length >= count) { this.checked = false; return; }
-                d._psionicDisciplines.push(opt.name);
-                lbl.classList.add('selected');
-              } else {
-                d._psionicDisciplines = d._psionicDisciplines.filter(n => n !== opt.name);
-                lbl.classList.remove('selected');
-              }
-              descEl.innerHTML = `<strong>${opt.name}</strong>: ${opt.text}`;
-              updateStates();
-            });
-            const _showDisciplineTip = (e) => {
-              let tip = document.getElementById('wiz-discipline-tooltip');
-              if (!tip) {
-                tip = document.createElement('div');
-                tip.id = 'wiz-discipline-tooltip';
-                tip.className = 'wiz-spell-tooltip';
-                tip.style.maxWidth = '340px';
-                document.body.appendChild(tip);
-              }
-              const highlighted = typeof _highlightSpellKeywords === 'function'
-                ? _highlightSpellKeywords(_highlightPsionicKeywords(opt.text))
-                : opt.text;
-              tip.innerHTML = `<div class="wiz-tip-header"><span class="wiz-tip-name">${opt.name}</span><span class="wiz-tip-level">Psionic Discipline</span></div><div class="wiz-tip-body">${highlighted}</div>`;
-              tip.style.display = 'block';
-              if (typeof _positionSpellTooltip === 'function') _positionSpellTooltip(tip, e);
-            };
-            lbl.addEventListener('mouseenter', _showDisciplineTip);
-            lbl.addEventListener('mousemove', e => {
-              const tip = document.getElementById('wiz-discipline-tooltip');
-              if (tip && typeof _positionSpellTooltip === 'function') _positionSpellTooltip(tip, e);
-            });
-            lbl.addEventListener('mouseleave', () => {
-              const tip = document.getElementById('wiz-discipline-tooltip');
-              if (tip) tip.style.display = 'none';
-            });
-            grid.appendChild(lbl);
-          });
-
-          if (d._psionicDisciplines.length) {
-            const last = options.find(o => o.name === d._psionicDisciplines[d._psionicDisciplines.length - 1]);
-            if (last) descEl.innerHTML = `<strong>${last.name}</strong>: ${last.text}`;
-          }
-
-          pdSection.appendChild(grid);
-          pdSection.appendChild(descEl);
-          updateStates();
-          skillDiv.appendChild(pdSection);
-        }
-      }
     };
     input.addEventListener('change', () => showPreview(input.value));
     if (d.charClass) showPreview(d.charClass);
@@ -2456,147 +2133,6 @@ window.Wizard = {
       });
     }
 
-    // ---- Background ASI Picker ----
-    if (d.charBackground) {
-      const AB_MAP   = { str:'Strength', dex:'Dexterity', con:'Constitution', int:'Intelligence', wis:'Wisdom', cha:'Charisma' };
-      const AB_SHORT = { str:'STR', dex:'DEX', con:'CON', int:'INT', wis:'WIS', cha:'CHA' };
-      const ALL_ABS  = ['str','dex','con','int','wis','cha'];
-
-      const bgInfo = d._bgInfo || (typeof getBackgroundInfo === 'function' ? getBackgroundInfo(d.charBackground) : null);
-
-      const { pool, modes, fixedBonus, isFixed } = _parseBgAbility(bgInfo?.ability);
-      const isCustomBg = bgInfo?.name === 'Custom Background';
-      // Pool: abilities the player can choose from. Default to all 6 if no data
-      const abOptions = pool.length ? pool : [...ALL_ABS];
-      // When no mode data, infer defaults: Custom Background = 2 pts (+1/+1), others = 3 pts (+2/+1)
-      const effectiveModes = modes.length ? modes
-        : isCustomBg ? ['two_plus_one']
-        : ['two_one', 'all_three'];
-      const canTwoOne    = !isFixed && effectiveModes.includes('two_one');
-      const canAllThree  = !isFixed && effectiveModes.includes('all_three');
-      const canTwoPlusOne= !isFixed && effectiveModes.includes('two_plus_one');
-
-      // Init/reset _bgAsi when background changes
-      if (!d._bgAsi || d._bgAsi._bg !== d.charBackground) {
-        if (isFixed) {
-          d._bgAsi = { _bg: d.charBackground, type: 'fixed' };
-        } else if (canTwoPlusOne && !canTwoOne) {
-          d._bgAsi = { _bg: d.charBackground, type: 'two_plus_one', twoAb: null, oneAb: null };
-        } else {
-          // Auto-select all three if the only mode is all_three and pool has exactly 3
-          const defaultType = 'two_one';
-          const autoThree = (canAllThree && !canTwoOne && abOptions.length === 3) ? [...abOptions] : [];
-          const initType = (canAllThree && !canTwoOne) ? 'all_three' : defaultType;
-          d._bgAsi = { _bg: d.charBackground, type: initType, twoAb: null, oneAb: null, threeAbs: autoThree };
-        }
-      } else if (d._bgAsi.type === 'all_three' && abOptions.length === 3 && !(d._bgAsi.threeAbs?.length)) {
-        // Already in all_three mode but nothing selected yet — auto-fill
-        d._bgAsi.threeAbs = [...abOptions];
-      }
-
-      const asiSection = document.createElement('div');
-      asiSection.className = 'bg-asi-section';
-      container.querySelector('.wiz-section').appendChild(asiSection);
-
-      const renderAsi = () => {
-        const mode = d._bgAsi.type;
-
-        // Build cards HTML
-        const cardsHtml = abOptions.map(a => {
-          let bonus = 0, cls = '';
-          if (isFixed) {
-            bonus = fixedBonus[a] || 0; cls = bonus === 2 ? 'two' : bonus === 1 ? 'one' : '';
-          } else if (mode === 'two_one') {
-            if (d._bgAsi.twoAb === a) { bonus = 2; cls = 'two'; }
-            else if (d._bgAsi.oneAb === a) { bonus = 1; cls = 'one'; }
-          } else if (mode === 'two_plus_one') {
-            // totalPoints=2: +1 to two chosen abilities
-            if (d._bgAsi.twoAb === a || d._bgAsi.oneAb === a) { bonus = 1; cls = 'one'; }
-          } else if (mode === 'all_three') {
-            if ((d._bgAsi.threeAbs || []).includes(a)) { bonus = 1; cls = 'one'; }
-          }
-          return `<div class="bg-asi-card ${cls}" data-ab="${a}">
-            <div class="bg-asi-card-short">${AB_SHORT[a]}</div>
-            <div class="bg-asi-card-name">${AB_MAP[a]}</div>
-            <div class="bg-asi-card-bonus">${bonus > 0 ? '+' + bonus : '—'}</div>
-          </div>`;
-        }).join('');
-
-        const modeBarHtml = (!isFixed && canTwoOne && canAllThree) ? `
-          <div class="bg-asi-mode-bar">
-            <button class="bg-asi-mode-btn${mode === 'two_one' ? ' active' : ''}" data-mode="two_one">
-              <span class="bg-asi-mode-label">+2 / +1</span>
-              <span class="bg-asi-mode-sub">One ability +2, another +1</span>
-            </button>
-            <button class="bg-asi-mode-btn${mode === 'all_three' ? ' active' : ''}" data-mode="all_three">
-              <span class="bg-asi-mode-label">+1 / +1 / +1</span>
-              <span class="bg-asi-mode-sub">Three abilities +1 each</span>
-            </button>
-          </div>` : '';
-
-        const hintHtml = isFixed
-          ? `<p class="bg-asi-hint">These ability score bonuses are fixed for this background.</p>`
-          : mode === 'two_one'
-            ? `<p class="bg-asi-hint">Click an ability for <strong>+2</strong>, then another for <strong>+1</strong>. Click again to clear.</p>`
-          : mode === 'two_plus_one'
-            ? `<p class="bg-asi-hint">Click two abilities to each gain <strong>+1</strong>. Click again to clear.</p>`
-          : `<p class="bg-asi-hint">Click three abilities to each gain <strong>+1</strong>. Click again to deselect.</p>`;
-
-        asiSection.innerHTML = `
-          <div class="lu-section-title" style="margin-top:20px">Background Ability Score Increases</div>
-          <p class="bg-asi-desc">
-            <strong>${d.charBackground}</strong> — choose which abilities to increase.
-          </p>
-          ${modeBarHtml}
-          <div class="bg-asi-cards">${cardsHtml}</div>
-          ${hintHtml}
-        `;
-
-        // Mode toggle buttons
-        asiSection.querySelectorAll('.bg-asi-mode-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            d._bgAsi.type = btn.dataset.mode;
-            d._bgAsi.twoAb = null; d._bgAsi.oneAb = null;
-            // Auto-select all three if pool has exactly 3 options
-            d._bgAsi.threeAbs = (btn.dataset.mode === 'all_three' && abOptions.length === 3) ? [...abOptions] : [];
-            renderAsi();
-          });
-        });
-
-        // Card clicks
-        if (!isFixed) {
-          asiSection.querySelectorAll('.bg-asi-card').forEach(card => {
-            card.style.cursor = 'pointer';
-            card.addEventListener('click', () => {
-              const ab = card.dataset.ab;
-              if (mode === 'two_one') {
-                if (d._bgAsi.twoAb === ab)      { d._bgAsi.twoAb = null; }
-                else if (d._bgAsi.oneAb === ab) { d._bgAsi.oneAb = null; }
-                else if (!d._bgAsi.twoAb)       { d._bgAsi.twoAb = ab; }
-                else if (!d._bgAsi.oneAb)       { d._bgAsi.oneAb = ab; }
-                else { if (d._bgAsi.oneAb === ab) d._bgAsi.oneAb = null; d._bgAsi.twoAb = ab; }
-              } else if (mode === 'two_plus_one') {
-                // +1 to exactly 2 abilities (twoAb/oneAb reused as first/second)
-                if (d._bgAsi.twoAb === ab)      { d._bgAsi.twoAb = null; }
-                else if (d._bgAsi.oneAb === ab) { d._bgAsi.oneAb = null; }
-                else if (!d._bgAsi.twoAb)       { d._bgAsi.twoAb = ab; }
-                else if (!d._bgAsi.oneAb)       { d._bgAsi.oneAb = ab; }
-                // else both full — do nothing (must deselect first)
-              } else if (mode === 'all_three') {
-                const arr = d._bgAsi.threeAbs || [];
-                const idx = arr.indexOf(ab);
-                if (idx >= 0) arr.splice(idx, 1);
-                else if (arr.length < 3) arr.push(ab);
-                d._bgAsi.threeAbs = arr;
-              }
-              renderAsi();
-            });
-          });
-        }
-      };
-
-      renderAsi();
-    }
   },
 
   // ========== STEP: EQUIPMENT ==========
@@ -2838,7 +2374,7 @@ window.Wizard = {
         div.className = 'ac-item';
         div.innerHTML = `<span class="ac-item-name">${item.name} <small>[${item._src}]</small></span><span class="ac-item-detail">${item._type}${item._dmgStr ? ' | ' + item._dmgStr : ''} | ${item._valueStr}</span>`;
         div.addEventListener('click', () => {
-          d.inventory.push({ name: item.name, type: item._type, damage: item._dmgStr || '', mastery: (item.mastery || []).map(m => m.split('|')[0]).join(', '), properties: item._propStr || '', weight: item.weight || 0, value: item._valueStr || '', _valueCp: item.value || 0, ac: item.ac || 0, rarity: item.rarity || 'none', category: item._category, qty: 1 });
+          d.inventory.push({ name: item.name, type: item._type, damage: item._dmgStr || '', properties: item._propStr || '', weight: item.weight || 0, value: item._valueStr || '', _valueCp: item.value || 0, ac: item.ac || 0, rarity: item.rarity || 'none', category: item._category, qty: 1 });
           renderList();
           input.value = '';
           dropdown.style.display = 'none';
@@ -2867,22 +2403,22 @@ window.Wizard = {
     const level1 = spells.filter(s => s.level === 1);
     d.charSpells = d.charSpells || [];
 
-    // Detect racial cantrips from species so we can grey them out
+    // Detect racial cantrips from race so we can grey them out
     const racialCantripNames = new Set();
-    if (d._speciesInfo && typeof parseRacialSpells === 'function') {
-      const _srObj = d.charSubrace ? d._speciesInfo.subraces?.find(sr => sr.name === d.charSubrace) : null;
+    if (d._raceInfo && typeof parseRacialSpells === 'function') {
+      const _srObj = d.charSubrace ? d._raceInfo.subraces?.find(sr => sr.name === d.charSubrace) : null;
       const _racialAddSpells = _srObj?.additionalSpells?.length
-        ? _srObj.additionalSpells : (d._speciesInfo.additionalSpells || []);
+        ? _srObj.additionalSpells : (d._raceInfo.additionalSpells || []);
       if (_racialAddSpells.length) {
         const _racialParsed = parseRacialSpells(_racialAddSpells, d.charSubrace || '', _srObj?.entries);
         (_racialParsed.cantrips || []).filter(Boolean).forEach(n => racialCantripNames.add(n.toLowerCase()));
       }
-      // Fallback: scan species/subrace traits text for "{@spell X}" cantrip references
-      // This catches species whose cantrip is described in traits but not in additionalSpells
+      // Fallback: scan race/subrace traits text for "{@spell X}" cantrip references
+      // This catches race whose cantrip is described in traits but not in additionalSpells
       if (racialCantripNames.size === 0) {
         const traitsHtml = _srObj?.entries
           ? (Array.isArray(_srObj.entries) ? _srObj.entries : [_srObj.entries]).map(e => typeof e === 'string' ? e : JSON.stringify(e)).join(' ')
-          : (d._speciesInfo.traitsHtml || '');
+          : (d._raceInfo.traitsHtml || '');
         const cantripMatches = traitsHtml.matchAll(/\{@spell ([^|}]+)[^}]*\}/gi);
         for (const m of cantripMatches) {
           const spellName = m[1].trim().toLowerCase();
@@ -2957,23 +2493,18 @@ window.Wizard = {
     const prepLabel = spellSectionHint
       ? `${spellSectionTitle} <small style="font-weight:normal;color:var(--ink-faint)">${spellSectionHint}</small>`
       : spellSectionTitle;
-    // Compute final spellcasting ability score including background ASI (applied in finish())
+    // Compute final spellcasting ability score including race ASI (applied in finish())
     // so the description matches what the sheet will show after creation.
     const _spAbKey = classInfo?.spellcastingAbility || 'int';
     let _finalAbScore = d[_spAbKey] || 10;
-    if (d._bgAsi) {
+    if (d._raceInfo) {
       const _clampAb = (s, n) => Math.min(20, s + n);
-      const _bt = d._bgAsi.type;
-      if (_bt === 'fixed' && d._bgInfo?.ability) {
-        const { fixedBonus: _fb } = _parseBgAbility(d._bgInfo.ability);
-        if (_fb[_spAbKey]) _finalAbScore = _clampAb(_finalAbScore, _fb[_spAbKey]);
-      } else if (_bt === 'two_one') {
-        if (d._bgAsi.twoAb === _spAbKey) _finalAbScore = _clampAb(_finalAbScore, 2);
-        else if (d._bgAsi.oneAb === _spAbKey) _finalAbScore = _clampAb(_finalAbScore, 1);
-      } else if (_bt === 'two_plus_one') {
-        if (d._bgAsi.twoAb === _spAbKey || d._bgAsi.oneAb === _spAbKey) _finalAbScore = _clampAb(_finalAbScore, 1);
-      } else if (_bt === 'all_three') {
-        if ((d._bgAsi.threeAbs || []).includes(_spAbKey)) _finalAbScore = _clampAb(_finalAbScore, 1);
+      const raceData = DndData.races?.find(r => r.name === d.charRace);
+      if (raceData?.ability) {
+        for (const entry of raceData.ability) {
+          if (entry.choose) continue;
+          if (typeof entry[_spAbKey] === 'number') _finalAbScore = _clampAb(_finalAbScore, entry[_spAbKey]);
+        }
       }
     }
     const _preparedDescCount = Math.max(1, 1 + Math.floor((_finalAbScore - 10) / 2));
@@ -3031,7 +2562,7 @@ window.Wizard = {
           ? LevelUp._subclassWarnBadge(_wizScOverlapMap, spell.name, '') : '';
         row.innerHTML = `
           <span class="wiz-spell-col-check"><input type="checkbox" ${isRacial ? 'checked disabled' : (isSelected ? 'checked' : '')} ${atMax ? 'disabled' : ''}></span>
-          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? '<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${_wizWarnBadge}${isClassGranted ? '<small style="color:var(--ink-faint);white-space:nowrap">(from class)</small>' : isRacial ? '<small style="color:var(--ink-faint);white-space:nowrap">(from species)</small>' : ''}</span>
+          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? '<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${_wizWarnBadge}${isClassGranted ? '<small style="color:var(--ink-faint);white-space:nowrap">(from class)</small>' : isRacial ? '<small style="color:var(--ink-faint);white-space:nowrap">(from race)</small>' : ''}</span>
           <span class="wiz-spell-col-school">${spell._schoolName || ''}</span>
           <span class="wiz-spell-col-cast">${spell._castTime || ''}</span>
           <span class="wiz-spell-col-range">${spell._rangeStr || ''}</span>
@@ -3137,8 +2668,8 @@ window.Wizard = {
         if (o.source === 'UA2024') { if (!ua || !show24) return false; }
         else if (typeof is2024Source === 'function' && is2024Source(o.source)) { if (!show24) return false; }
         else { if (!show14) return false; }
-        const _speciesBase = (d.charSpecies || '').split(' — ')[0].trim().toLowerCase();
-        if (o._requiresSpecies && o._requiresSpecies.toLowerCase() !== _speciesBase) return false;
+        const _raceBase = (d.charRace || '').split(' — ')[0].trim().toLowerCase();
+        if (o._requiresRace && o._requiresRace.toLowerCase() !== _raceBase) return false;
         if (typeFilter.current && o._typeCode !== typeFilter.current) return false;
         if (query.length > 1 && !o.name.toLowerCase().includes(query)) return false;
         return true;
@@ -3271,7 +2802,7 @@ window.Wizard = {
         <div class="wiz-review-grid">
           <div class="wiz-review-card">
             <h4>Identity</h4>
-            <div>Species: <strong>${d.charSpecies || '—'}</strong></div>
+            <div>Race: <strong>${d.charRace || '—'}</strong></div>
             <div>Background: <strong>${d.charBackground || '—'}</strong></div>
             <div>Class: <strong>${d.charClass || '—'}</strong></div>
             <div>Level: <strong>${d.charLevel || 1}</strong></div>
@@ -3280,29 +2811,23 @@ window.Wizard = {
           <div class="wiz-review-card">
             <h4>Ability Scores</h4>
             ${(() => {
-              // Compute background ASI bonuses for display
-              const bgBonus = {};
-              ABS.forEach(ab => { bgBonus[ab] = 0; });
-              if (d._bgAsi) {
-                const t = d._bgAsi.type;
-                if (t === 'fixed' && d._bgInfo?.ability) {
-                  const { fixedBonus: fb } = _parseBgAbility(d._bgInfo.ability);
-                  for (const [k, v] of Object.entries(fb)) { if (bgBonus[k] !== undefined) bgBonus[k] = v; }
-                } else if (t === 'two_one') {
-                  if (d._bgAsi.twoAb) bgBonus[d._bgAsi.twoAb] = 2;
-                  if (d._bgAsi.oneAb && d._bgAsi.oneAb !== d._bgAsi.twoAb) bgBonus[d._bgAsi.oneAb] = 1;
-                } else if (t === 'two_plus_one') {
-                  if (d._bgAsi.twoAb) bgBonus[d._bgAsi.twoAb] = 1;
-                  if (d._bgAsi.oneAb && d._bgAsi.oneAb !== d._bgAsi.twoAb) bgBonus[d._bgAsi.oneAb] = 1;
-                } else if (t === 'all_three') {
-                  (d._bgAsi.threeAbs || []).forEach(ab => { bgBonus[ab] = 1; });
+              // Compute race ASI bonuses for display (2014 rules)
+              const raceBonus = {};
+              ABS.forEach(ab => { raceBonus[ab] = 0; });
+              const raceData = DndData.races?.find(r => r.name === d.charRace);
+              if (raceData?.ability) {
+                for (const entry of raceData.ability) {
+                  if (entry.choose) continue;
+                  for (const [k, v] of Object.entries(entry)) {
+                    if (typeof v === 'number' && raceBonus[k] !== undefined) raceBonus[k] = v;
+                  }
                 }
               }
               return ABS.map(ab => {
                 const base = d[ab] || 10;
-                const bonus = bgBonus[ab] || 0;
+                const bonus = raceBonus[ab] || 0;
                 const total = Math.min(20, base + bonus);
-                const bonusStr = bonus > 0 ? ` <span style="color:var(--green);font-size:0.85rem">+${bonus} BG</span>` : '';
+                const bonusStr = bonus > 0 ? ` <span style="color:var(--green);font-size:0.85rem">+${bonus} Race</span>` : '';
                 return `<div>${AB_NAMES[ab]}: <strong>${total}</strong> (${mod(total)})${bonusStr}</div>`;
               }).join('');
             })()}
@@ -3361,9 +2886,9 @@ window.Wizard = {
               const chosenSpells = (d.charSpells || []).map(s => `<div>• ${s.name}</div>`).join('');
               let racialHtml = '';
               let racialAbility = null;
-              const _revSubrace = d.charSubrace ? d._speciesInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
+              const _revSubrace = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
               const _revSpells = _revSubrace?.additionalSpells?.length
-                ? _revSubrace.additionalSpells : (d._speciesInfo?.additionalSpells || []);
+                ? _revSubrace.additionalSpells : (d._raceInfo?.additionalSpells || []);
               if (_revSpells.length) {
                 const rs = parseRacialSpells(_revSpells, d.charSubrace || '');
                 racialAbility = d._racialSpellAbility || rs.ability;
@@ -3389,16 +2914,16 @@ window.Wizard = {
             ${(() => {
               const bgSkills = new Set(Object.keys(d._bgInfo?.skillProf || {}).map(_normalizeSkillKey));
               const classSkills = new Set((d._classSkillChoices || []).map(_normalizeSkillKey));
-              const speciesFixedSkills = new Set();
-              (d._speciesInfo?.skillProficiencies || []).forEach(sp => {
-                Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) speciesFixedSkills.add(k); } });
+              const raceFixedSkills = new Set();
+              (d._raceInfo?.skillProficiencies || []).forEach(sp => {
+                Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) raceFixedSkills.add(k); } });
               });
-              (d._speciesSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) speciesFixedSkills.add(k); });
-              const allSkills = [...new Set([...bgSkills, ...classSkills, ...speciesFixedSkills])].sort();
+              (d._raceSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) raceFixedSkills.add(k); });
+              const allSkills = [...new Set([...bgSkills, ...classSkills, ...raceFixedSkills])].sort();
               const rows = allSkills.map(sk => {
                 const label = _skillLabel(sk);
                 const sources = [
-                  speciesFixedSkills.has(sk) ? 'species' : null,
+                  raceFixedSkills.has(sk) ? 'race' : null,
                   bgSkills.has(sk) ? 'background' : null,
                   classSkills.has(sk) ? 'class' : null,
                 ].filter(Boolean);
