@@ -1789,7 +1789,6 @@ window.Wizard = {
         skillDiv.appendChild(toolSection);
       }
 
-
     };
     input.addEventListener('change', () => showPreview(input.value));
     if (d.charClass) showPreview(d.charClass);
