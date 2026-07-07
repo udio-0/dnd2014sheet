@@ -124,25 +124,41 @@ const Multiclass = {
     if (!section) return;
 
     const multiclasses = this.getMulticlasses();
-    const atCap = this.getTotalLevel() >= 20;
     section.innerHTML = '';
 
-    multiclasses.forEach(mc => {
+    // Only show the combined class line when the character actually multiclasses.
+    if (!multiclasses.length) return;
+
+    // Build the full class breakdown: primary class (with its own level) first, then
+    // each multiclass — rendered as e.g. "Cleric 1 / Fighter 1".
+    const primaryClass = (typeof Sheet !== 'undefined') ? Sheet.lv('charClass', '') : '';
+    const primaryLevel = (typeof Sheet !== 'undefined') ? Sheet.getLevel() : 1;
+    const entries = [];
+    if (primaryClass) entries.push({ className: primaryClass, level: primaryLevel });
+    multiclasses.forEach(mc => entries.push({ className: mc.className, level: mc.level }));
+
+    entries.forEach((e, i) => {
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'mc-sep';
+        sep.textContent = '/';
+        section.appendChild(sep);
+      }
+
       const row = document.createElement('div');
       row.className = 'mc-row';
 
       const nameEl = document.createElement('div');
       nameEl.className = 'mc-class-display';
-      nameEl.textContent = mc.className;
+      nameEl.textContent = e.className;
 
       const num = document.createElement('span');
       num.className = 'mc-level-num';
-      num.textContent = mc.level;
+      num.textContent = e.level;
 
       row.append(nameEl, num);
       section.appendChild(row);
     });
-
   },
 
   // ---- Picker Modal ----

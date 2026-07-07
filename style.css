@@ -470,6 +470,14 @@ body {
   text-align: center;
 }
 
+/* Separator between classes in the combined multiclass line (e.g. Cleric 1 / Fighter 1) */
+.mc-sep {
+  color: var(--ink-faint);
+  font-size: 0.9rem;
+  font-weight: 600;
+  align-self: center;
+}
+
 .mc-remove-btn {
   background: none;
   border: none;
@@ -1018,6 +1026,19 @@ body {
   align-items: center;
 }
 .ac-center .combat-value-container { width: 100%; }
+/* AC value is flanked by the cover-button columns, so the spin buttons must not
+   eat the little horizontal room that's left — overlay them on the input edges
+   (they only appear on hover) so the number always has the full center width. */
+.ac-center .spin-wrap { position: relative; }
+.ac-center .spin-wrap .combat-value-input { width: 100%; }
+.ac-center .spin-wrap .spin-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+}
+.ac-center .spin-wrap .spin-minus { left: 0; }
+.ac-center .spin-wrap .spin-plus  { right: 0; }
 .cover-btn {
   font-family: var(--font-body);
   font-size: 0.55rem;
@@ -4862,7 +4883,9 @@ textarea::placeholder { color: var(--ink-faint); }
 /* ---- RESPONSIVE ---- */
 @media (max-width: 1400px) {
   .combat-grid {
-    grid-template-columns: 1fr 1fr;
+    /* minmax(0,1fr) (not bare 1fr) so a wide child — e.g. the Hurt-Heal box —
+       can't force the grid past the center column and overlap the right column. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
       "ac    cc"
       "hp    cc"
@@ -4885,7 +4908,7 @@ textarea::placeholder { color: var(--ink-faint); }
 
 @media (max-width: 600px) {
   .char-info-row { flex-direction: column; }
-  .combat-row, .combat-grid { grid-template-columns: 1fr; }
+  .combat-row, .combat-grid { grid-template-columns: minmax(0, 1fr); }
   .two-col-row { grid-template-columns: 1fr; }
   .spell-table-header { display: none; }
   .spell-card { grid-template-columns: 24px 1fr auto auto; }
@@ -9031,3 +9054,99 @@ textarea::placeholder { color: var(--ink-faint); }
 .bug-report-botcheck { display: none; }
 .bug-report-status { min-height: 1.2em; font-size: 0.85em; }
 .bug-report-footer { display: flex; gap: 8px; justify-content: flex-end; padding: 0; }
+
+/* ---- Inventory search row + Create Item button ---- */
+.inv-search-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.inv-search-row .item-search-bar { margin: 0; }
+.btn-create-item { white-space: nowrap; flex: 0 0 auto; }
+
+/* ---- Custom Item Builder Modal ---- */
+.custom-item-dialog { width: min(680px, 100%); }
+.custom-item-form { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 4px; }
+
+.ci-section { padding: 10px 0; border-top: 1px solid var(--border); }
+.ci-section:first-child { border-top: none; padding-top: 4px; }
+.ci-section-title { font-family: var(--font-title); font-weight: 700; color: var(--red); font-size: 0.98rem; margin-bottom: 8px; }
+.ci-subtitle { font-weight: 700; font-size: 0.85rem; color: var(--ink); margin: 12px 0 6px; }
+.ci-hint { font-weight: 400; font-size: 0.78rem; color: var(--ink-faint); font-family: var(--font-body); }
+
+.ci-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; }
+.ci-field { display: flex; flex-direction: column; gap: 3px; font-size: 0.85rem; }
+.ci-field > span { color: var(--ink-light); font-size: 0.78rem; }
+.ci-field input, .ci-field select, .ci-field textarea {
+  padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--input-bg, var(--white)); color: var(--ink); font-family: var(--font-body); font-size: 0.85rem;
+}
+.ci-field textarea { resize: vertical; }
+.ci-col-2 { grid-column: span 2; }
+.ci-col-full { grid-column: 1 / -1; margin-top: 8px; }
+.ci-attune-row { display: flex; align-items: flex-end; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+.ci-attune-cond { flex: 1; min-width: 180px; }
+.ci-check { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--ink); cursor: pointer; }
+.ci-check input { width: 15px; height: 15px; }
+
+/* Ability / save effect grids */
+.ci-ability-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.ci-ability-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.ci-ab-label { font-size: 0.72rem; font-weight: 700; color: var(--ink-light); }
+.ci-ability-cell input {
+  width: 100%; padding: 4px 2px; text-align: center; border: 1px solid var(--border);
+  border-radius: var(--radius); background: var(--input-bg, var(--white)); color: var(--ink); font-size: 0.82rem;
+}
+.ci-ab-set { border-style: dashed !important; }
+
+/* Dynamic skill / advantage rows */
+.ci-dyn-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.ci-dyn-row select, .ci-dyn-row input {
+  padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--input-bg, var(--white)); color: var(--ink); font-size: 0.85rem;
+}
+.ci-dyn-row select { flex: 1; }
+.ci-dyn-row .ci-skill-bonus { width: 64px; flex: 0 0 auto; text-align: center; }
+.ci-dyn-del {
+  border: none; background: none; color: var(--red); cursor: pointer; font-size: 0.85rem;
+  padding: 3px 6px; border-radius: var(--radius); flex: 0 0 auto;
+}
+.ci-dyn-del:hover { background: var(--border); }
+.ci-add-btn { margin-top: 2px; align-self: flex-start; }
+
+/* Custom-item card footer (inventory columns) */
+.inv-card-custom-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); flex-wrap: wrap;
+}
+.inv-fx-badges { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.inv-fx-badge {
+  font-size: 0.68rem; line-height: 1.2; padding: 1px 6px; border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red);
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); white-space: nowrap;
+}
+.inv-fx-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.inv-fx-toggle {
+  font-size: 0.68rem; padding: 2px 8px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); font-weight: 700;
+}
+.inv-fx-toggle.on { background: color-mix(in srgb, #28a745 20%, transparent); color: #1c7a33; border-color: #28a745; }
+.inv-fx-toggle.off { background: var(--parchment-dk, var(--parchment)); color: var(--ink-faint); }
+.inv-fx-attune-note { font-size: 0.68rem; color: var(--ink-light); white-space: nowrap; }
+.inv-fx-edit, .feat-card-edit {
+  border: none; background: none; cursor: pointer; color: var(--ink-light);
+  font-size: 0.8rem; padding: 2px 5px; border-radius: var(--radius);
+}
+.inv-fx-edit:hover, .feat-card-edit:hover { background: var(--border); color: var(--ink); }
+.inv-card-inactive { opacity: 0.55; }
+.inv-card-inactive .inv-fx-badge { filter: grayscale(0.6); }
+
+/* Responsive: collapse grids on narrow screens */
+@media (max-width: 560px) {
+  .ci-grid { grid-template-columns: repeat(2, 1fr); }
+  .ci-col-2 { grid-column: span 2; }
+  .ci-ability-grid { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Dark theme */
+[data-theme="dark"] .ci-field input, [data-theme="dark"] .ci-field select,
+[data-theme="dark"] .ci-field textarea, [data-theme="dark"] .ci-ability-cell input,
+[data-theme="dark"] .ci-dyn-row select, [data-theme="dark"] .ci-dyn-row input {
+  background: var(--input-bg); color: var(--ink); border-color: var(--border);
+}
