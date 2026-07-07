@@ -120,45 +120,29 @@ const Multiclass = {
 
   // Render (or re-render) the multiclass row below the char-header.
   renderSection() {
+    const el = document.getElementById('class-summary-text');
     const section = document.getElementById('mc-section');
-    if (!section) return;
+    if (!el) return;
 
     const multiclasses = this.getMulticlasses();
-    section.innerHTML = '';
 
-    // Only show the combined class line when the character actually multiclasses.
-    if (!multiclasses.length) return;
+    // Only show the class summary when the character actually multiclasses.
+    if (!multiclasses.length) {
+      el.textContent = '';
+      if (section) section.style.display = 'none';
+      return;
+    }
 
     // Build the full class breakdown: primary class (with its own level) first, then
-    // each multiclass — rendered as e.g. "Cleric 1 / Fighter 1".
+    // each multiclass — e.g. "Cleric 1 / Fighter 1".
     const primaryClass = (typeof Sheet !== 'undefined') ? Sheet.lv('charClass', '') : '';
     const primaryLevel = (typeof Sheet !== 'undefined') ? Sheet.getLevel() : 1;
-    const entries = [];
-    if (primaryClass) entries.push({ className: primaryClass, level: primaryLevel });
-    multiclasses.forEach(mc => entries.push({ className: mc.className, level: mc.level }));
+    const parts = [];
+    if (primaryClass) parts.push(`${primaryClass} ${primaryLevel}`);
+    multiclasses.forEach(mc => parts.push(`${mc.className} ${mc.level}`));
 
-    entries.forEach((e, i) => {
-      if (i > 0) {
-        const sep = document.createElement('span');
-        sep.className = 'mc-sep';
-        sep.textContent = '/';
-        section.appendChild(sep);
-      }
-
-      const row = document.createElement('div');
-      row.className = 'mc-row';
-
-      const nameEl = document.createElement('div');
-      nameEl.className = 'mc-class-display';
-      nameEl.textContent = e.className;
-
-      const num = document.createElement('span');
-      num.className = 'mc-level-num';
-      num.textContent = e.level;
-
-      row.append(nameEl, num);
-      section.appendChild(row);
-    });
+    el.textContent = parts.join(' / ');
+    if (section) section.style.display = '';
   },
 
   // ---- Picker Modal ----

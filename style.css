@@ -470,12 +470,13 @@ body {
   text-align: center;
 }
 
-/* Separator between classes in the combined multiclass line (e.g. Cleric 1 / Fighter 1) */
-.mc-sep {
-  color: var(--ink-faint);
+/* Combined multiclass summary line (e.g. "Cleric 1 / Fighter 1") */
+.class-summary-text {
+  color: var(--gold-light);
+  font-family: var(--font-body);
   font-size: 0.9rem;
   font-weight: 600;
-  align-self: center;
+  opacity: 0.92;
 }
 
 .mc-remove-btn {

@@ -220,8 +220,8 @@
               <div class="field-label">XP</div>
             </div>
           </div>
-          <!-- Multiclass row: rendered by Multiclass.renderSection() -->
-          <div class="mc-section" id="mc-section"></div>
+          <!-- Multiclass class summary (e.g. "Cleric 1 / Fighter 1"), rendered by Multiclass.renderSection() -->
+          <div class="mc-section" id="mc-section"><span class="class-summary-text" id="class-summary-text"></span></div>
         </div>
 
         <div class="sheet-body">
@@ -377,7 +377,10 @@
             <!-- INVENTORY (moved from its own tab) -->
             <div class="sheet-box">
               <div class="box-title">Inventory</div>
-              <div class="item-search-bar" id="inv-search-bar"><input type="text" id="item-search" placeholder="Search items to add..." class="item-search-input" autocomplete="off"><div id="item-search-results" class="autocomplete-dropdown"></div></div>
+              <div class="inv-search-row">
+                <div class="item-search-bar" id="inv-search-bar"><input type="text" id="item-search" placeholder="Search items to add..." class="item-search-input" autocomplete="off"><div id="item-search-results" class="autocomplete-dropdown"></div></div>
+                <button id="btn-create-item" class="btn btn-sm btn-create-item" title="Create a custom homebrew item that interacts with your sheet">✦ Create Item</button>
+              </div>
               <div class="inventory-grid">
                 <div class="inv-section"><h3>Weapons</h3><div class="inv-cards" id="inv-weapons"></div></div>
                 <div class="inv-section"><h3>Armor &amp; Shields</h3><div class="inv-cards" id="inv-armor"></div></div>
@@ -848,10 +851,107 @@
     </div>
   </div>
 
+  <!-- CUSTOM ITEM BUILDER MODAL -->
+  <div id="custom-item-modal" class="dmg-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="custom-item-title">
+    <div class="dmg-modal custom-item-dialog">
+      <div class="dmg-modal-header">
+        <span class="dmg-modal-title" id="custom-item-title">✦ Create Custom Item</span>
+        <button class="dmg-modal-close" id="custom-item-close" title="Close">✕</button>
+      </div>
+      <div class="dmg-modal-subtitle">Build a homebrew item. Effects apply to your sheet live while the item is active (or attuned).</div>
+      <form id="custom-item-form" class="custom-item-form" autocomplete="off">
+        <!-- BASICS -->
+        <div class="ci-section">
+          <div class="ci-grid">
+            <label class="ci-field ci-col-2"><span>Name <span class="bug-report-required">*</span></span><input type="text" name="name" required maxlength="80" placeholder="e.g. Ring of Protection"></label>
+            <label class="ci-field"><span>Category</span>
+              <select name="category">
+                <option value="magic">Wondrous / Magic</option>
+                <option value="weapon">Weapon</option>
+                <option value="armor">Armor &amp; Shield</option>
+                <option value="gear">Gear</option>
+              </select>
+            </label>
+            <label class="ci-field"><span>Rarity</span>
+              <select name="rarity">
+                <option value="none">—</option>
+                <option value="common">Common</option>
+                <option value="uncommon">Uncommon</option>
+                <option value="rare">Rare</option>
+                <option value="very rare">Very Rare</option>
+                <option value="legendary">Legendary</option>
+                <option value="artifact">Artifact</option>
+              </select>
+            </label>
+            <label class="ci-field"><span>Weight (lb.)</span><input type="number" name="weight" min="0" step="0.1" placeholder="0"></label>
+            <label class="ci-field"><span>Value</span><input type="text" name="value" maxlength="30" placeholder="e.g. 500 gp"></label>
+            <label class="ci-field"><span>Quantity</span><input type="number" name="qty" min="1" value="1"></label>
+            <label class="ci-field ci-weapon-only"><span>Damage</span><input type="text" name="damage" maxlength="40" placeholder="e.g. 1d8 slashing"></label>
+            <label class="ci-field ci-weapon-only"><span>Properties</span><input type="text" name="properties" maxlength="60" placeholder="e.g. Finesse, Light"></label>
+            <label class="ci-field ci-armor-only"><span>Base AC</span><input type="number" name="baseArmorAC" min="0" max="30" placeholder="e.g. 14"></label>
+          </div>
+          <label class="ci-field ci-col-full"><span>Description</span><textarea name="description" rows="6" maxlength="2000" placeholder="Flavor text and rules..."></textarea></label>
+          <div class="ci-attune-row">
+            <label class="ci-check"><input type="checkbox" name="reqAttune"> <span>Requires attunement</span></label>
+            <label class="ci-field ci-attune-cond" style="display:none"><span>Condition (optional)</span><input type="text" name="attuneCond" maxlength="80" placeholder="e.g. by a spellcaster"></label>
+          </div>
+        </div>
+
+        <!-- EFFECTS -->
+        <div class="ci-section">
+          <div class="ci-section-title">Effects <span class="ci-hint">— all optional; applied live while active/attuned</span></div>
+          <div class="ci-grid">
+            <label class="ci-field ci-weapon-only"><span>Magic bonus <span class="ci-hint">(+X to hit &amp; damage)</span></span><input type="number" name="fx_weaponBonus" min="0" max="9" placeholder="0"></label>
+            <label class="ci-field"><span>AC bonus</span><input type="number" name="fx_ac" placeholder="0"></label>
+            <label class="ci-field"><span>Initiative bonus</span><input type="number" name="fx_initiative" placeholder="0"></label>
+            <label class="ci-field"><span>Spell attack bonus</span><input type="number" name="fx_spellAtk" placeholder="0"></label>
+            <label class="ci-field"><span>Spell save DC bonus</span><input type="number" name="fx_spellDc" placeholder="0"></label>
+          </div>
+
+          <div class="ci-subtitle">Ability Scores <span class="ci-hint">— bonus adds to your score; "set to" fixes it to a value (uses the higher)</span></div>
+          <div class="ci-ability-grid" id="ci-abilities"></div>
+
+          <div class="ci-subtitle">Saving Throw bonuses</div>
+          <div class="ci-ability-grid" id="ci-saves"></div>
+
+          <div class="ci-subtitle">Skill bonuses</div>
+          <div id="ci-skills-rows"></div>
+          <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-skill">+ Skill bonus</button>
+
+          <div class="ci-subtitle">Advantage</div>
+          <div id="ci-adv-rows"></div>
+          <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-adv">+ Advantage</button>
+        </div>
+
+        <!-- RECHARGEABLE -->
+        <div class="ci-section">
+          <div class="ci-section-title">Rechargeable charges <span class="ci-hint">— tracked in Limited Resources</span></div>
+          <div class="ci-grid">
+            <label class="ci-field"><span>Max charges</span><input type="number" name="charges" min="0" placeholder="0 = none"></label>
+            <label class="ci-field"><span>Recharge</span>
+              <select name="chargeRefresh">
+                <option value="dawn">At dawn</option>
+                <option value="lr">Long rest</option>
+                <option value="sr">Short rest</option>
+              </select>
+            </label>
+            <label class="ci-field"><span>Recharge amount</span><input type="text" name="chargeRoll" maxlength="20" placeholder="optional, e.g. 1d6+1"></label>
+          </div>
+        </div>
+
+        <div id="custom-item-status" class="bug-report-status"></div>
+        <div class="dmg-modal-footer">
+          <button type="button" class="btn btn-sm" id="custom-item-cancel">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary" id="custom-item-submit">Add Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     // Force any [hidden] modal to stay hidden at boot, even if a cached
     // stylesheet's display rule overrides the user-agent [hidden] style.
-    document.querySelectorAll('#damage-type-modal, #resist-editor-modal, #mc-picker-backdrop, #bug-report-modal').forEach(el => {
+    document.querySelectorAll('#damage-type-modal, #resist-editor-modal, #mc-picker-backdrop, #bug-report-modal, #custom-item-modal').forEach(el => {
       if (el.hasAttribute('hidden')) el.style.display = 'none';
     });
   </script>
