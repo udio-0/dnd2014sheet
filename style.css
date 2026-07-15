@@ -329,6 +329,28 @@ body {
 }
 .tab-undo-btn:hover:not(:disabled) { color: var(--gold); }
 .tab-undo-btn:disabled { color: var(--gold-dark); opacity: 0.25; cursor: default; }
+.tab-reset-btn { font-size: 1.2rem; }
+.tab-reset-btn:hover:not(:disabled) { color: #e74c3c; }
+.tab-reset-btn[hidden] { display: none; }
+
+/* Reset-to-creation confirmation modal */
+.reset-creation-dialog { max-width: 460px; }
+.reset-creation-warning {
+  margin: 12px 16px 4px;
+  padding: 10px 14px;
+  border: 1px solid #c0392b;
+  border-radius: 6px;
+  background: rgba(192, 57, 43, 0.10);
+  color: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.reset-creation-undo-note {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
 
 /* ---- TAB PANELS ---- */
 .tab-panel { display: none; background: var(--parchment); min-height: calc(100vh - 100px); }
@@ -369,7 +391,8 @@ body {
 
 .char-info-row {
   display: grid;
-  grid-template-columns: 2fr 0.8fr 1fr auto 1.5fr 2fr 1fr 1fr;
+  /* Name, Class (consolidated), Race, Background, Alignment, XP */
+  grid-template-columns: 2fr 1.4fr 1.5fr 2fr 1fr 0.8fr;
   padding-top: 8px;
   gap: 8px;
   align-items: end;
@@ -382,17 +405,96 @@ body {
 .info-field-class { min-width: 0; }
 .info-field-background { min-width: 0; }
 
+/* ---- CONSOLIDATED CLASS FIELD (summary button + breakdown popover) ---- */
+.class-field { position: relative; min-width: 0; }
+.class-field-row { display: flex; align-items: center; gap: 6px; }
+
+.class-summary-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 5px 8px;
+  background: var(--input-bg-header);
+  border: 1px solid var(--input-border-header);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.class-summary-btn:hover { border-color: var(--gold); background: rgba(255,255,255,0.12); }
+.class-summary-btn.is-open { border-color: var(--gold); background: rgba(255,255,255,0.12); }
+.class-summary-btn .class-summary-text {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.class-summary-caret {
+  flex: 0 0 auto;
+  color: var(--gold-dark);
+  font-size: 0.7rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.class-summary-btn.is-open .class-summary-caret { transform: rotate(180deg); }
+
+.class-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  min-width: 220px;
+  max-width: 320px;
+  background: var(--parchment);
+  border: 1px solid var(--gold-dark);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.class-popover[hidden] { display: none; }
+.class-popover-inner { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.class-popover-header {
+  font-family: var(--font-ui);
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--ink-faint);
+}
+.class-popover-mc { display: flex; flex-direction: column; gap: 6px; }
+.class-popover-row { display: flex; align-items: center; gap: 6px; }
+.class-chip {
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  padding: 3px 9px;
+  border-radius: 12px;
+  background: var(--white);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.class-chip-name { font-weight: 700; }
+.class-chip-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.class-chip-level {
+  flex: 0 0 auto;
+  background: var(--gold);
+  border-color: var(--gold-dark);
+  color: #fff;
+  font-weight: 700;
+}
+.class-chip.is-empty { color: var(--ink-faint); font-style: italic; }
+.class-popover-primary .class-chip-name { background: var(--gold-light); border-color: var(--gold-dark); }
+
 @media (max-width: 1100px) {
   .char-info-row {
     display: grid;
-    grid-template-columns: 1.5fr 1fr 1fr 0.5fr;
+    /* Two rows of three: Name, Class, Race / Background, Alignment, XP */
+    grid-template-columns: 1.5fr 1.2fr 1fr;
     grid-template-rows: auto auto;
   }
-  /* Row 2: Race, Background, Alignment, XP */
-  .char-info-row > :nth-child(5) { grid-row: 2; grid-column: 1; }     /* Race */
-  .char-info-row > :nth-child(6) { grid-row: 2; grid-column: 2; }     /* Background */
-  .char-info-row > :nth-child(7) { grid-row: 2; grid-column: 3; }     /* Alignment */
-  .char-info-row > :nth-child(8) { grid-row: 2; grid-column: 4; }     /* XP - smallest */
 }
 
 /* ---- MULTICLASS SECTION (inside .char-header) ---- */
@@ -1909,12 +2011,14 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .atk-drag-handle:active { cursor: grabbing; }
 #attacks-body tr.atk-dragging { opacity: 0.25; }
 #attacks-body tr.atk-drag-over { box-shadow: 0 -2px 0 0 var(--gold, #b8860b); }
-.col-atk-name    { width: 26%; }
-.col-atk-ability { width: 11%; }
+/* Percentages sum to 100% so the table fills to the right edge (the 2014 sheet
+   has no Mastery/Edition columns, so their width is redistributed here). */
+.col-atk-name    { width: 34%; }
+.col-atk-ability { width: 12%; }
 .col-atk-prof    { width: 8%; }
-.col-atk-bonus   { width: 7%; }
-.col-atk-dice    { width: 10%; }
-.col-atk-type    { width: 18%; }
+.col-atk-bonus   { width: 8%; }
+.col-atk-dice    { width: 12%; }
+.col-atk-type    { width: 26%; }
 .attack-table th:nth-child(3),
 .attack-table th:nth-child(4),
 .attack-table th:nth-child(5) { text-align: center; }
@@ -3116,6 +3220,7 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-badge-racial  { background: var(--gold); color: var(--white); border: none; font-size: 0.7rem; width: auto; padding: 0 4px; border-radius: 3px; }
 .spell-badge-feat    { background: #8e44ad;     color: #fff;           border: none; font-size: 0.7rem; width: auto; padding: 0 4px; border-radius: 3px; }
 .spell-badge-subclass{ background: #16a085;     color: #fff;           border: none; font-size: 0.7rem; width: auto; padding: 0 4px; border-radius: 3px; }
+.spell-badge-item    { background: #b8860b;     color: #fff;           border: none; font-size: 0.7rem; width: auto; padding: 0 4px; border-radius: 3px; }
 .spell-badge-racial-ab { background: #e67e22; color: #fff; border: none; font-size: 0.65rem; font-weight: 700; width: auto; padding: 1px 5px; border-radius: 3px; letter-spacing: 0.5px; }
 /* Feat options picker modal */
 .feat-opts-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; display: flex; align-items: center; justify-content: center; }
@@ -5440,6 +5545,27 @@ textarea::placeholder { color: var(--ink-faint); }
 .lu-points-left { font-size: 0.82rem; color: var(--ink-faint); margin-top: 0.4rem; }
 .lu-points-left span { font-weight: 700; color: var(--red); }
 
+/* Fighting Style / Favored Enemy / Favored Terrain option grids */
+.lu-fs-grid { display: flex; flex-direction: column; gap: 0.4rem; }
+.lu-custom-input { width: 100%; box-sizing: border-box; }
+
+/* Optional class-feature (variant) opt-in toggle, e.g. Steady Aim */
+.lu-optional-feature { }
+.lu-opt-toggle { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
+.lu-opt-toggle input[type="checkbox"] { accent-color: var(--red); }
+.lu-opt-badge {
+  font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--red); border: 1px solid var(--red); border-radius: 3px; padding: 0 4px; margin-left: 4px;
+}
+
+/* Chosen-value line appended to a feature tooltip / entry */
+.cf-choice { margin-top: 6px; font-weight: 600; color: var(--ink); }
+.feature-entry-opt-badge {
+  font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--red); border: 1px solid var(--red); border-radius: 3px; padding: 0 4px; margin-left: 6px;
+}
+.wiz-custom-input { width: 100%; box-sizing: border-box; }
+
 /* Spell level tabs for level-up spell picker */
 .lu-spell-tabs {
   display: flex;
@@ -5586,6 +5712,30 @@ textarea::placeholder { color: var(--ink-faint); }
   background: var(--parchment-dk);
   overflow: hidden;
 }
+
+/* Feat prerequisite warning + homebrew acknowledgment */
+.lu-feat-prereq { margin-top: 0.6rem; }
+.lu-feat-prereq-warn {
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--red) 8%, var(--parchment-dk));
+}
+.lu-feat-prereq-icon { color: var(--red); font-size: 1.1rem; line-height: 1.2; flex-shrink: 0; }
+.lu-feat-prereq-title { font-weight: 700; color: var(--ink); font-size: 0.86rem; }
+.lu-feat-prereq-list { margin: 0.25rem 0 0.5rem; padding-left: 1.1rem; font-size: 0.83rem; color: var(--ink); }
+.lu-feat-prereq-list li { margin-bottom: 0.1rem; }
+.lu-feat-prereq-ack {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+}
+.lu-feat-prereq-ack input[type="checkbox"] { accent-color: var(--red); margin-top: 2px; flex-shrink: 0; }
 .lu-feat-desc-header {
   display: flex;
   align-items: baseline;
@@ -8603,6 +8753,13 @@ textarea::placeholder { color: var(--ink-faint); }
 .combat-grid > #hp-actions-box .hp-action-top-btns > .hp-action-btn {
   flex: 1 1 0;
   height: 100%;
+  /* The box is narrow in the combat grid (fixed height, ~¼ of the center column
+     in the 4-col layout). Let the labels wrap to two lines instead of the nowrap
+     "🛡️ Temp HP" spilling past the box edge. min-width:0 lets the flex item
+     shrink below its single-line width so the wrap can happen. */
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.05;
 }
 .combat-grid > #hp-actions-box .hp-controls-col > .hp-action-input,
 .combat-grid > #hp-actions-box .hp-controls-col > .hp-action-btn {
@@ -9103,6 +9260,7 @@ textarea::placeholder { color: var(--ink-faint); }
   background: var(--input-bg, var(--white)); color: var(--ink); font-size: 0.85rem;
 }
 .ci-dyn-row select { flex: 1; }
+.ci-dyn-row .ci-spell-name { flex: 1; }
 .ci-dyn-row .ci-skill-bonus { width: 64px; flex: 0 0 auto; text-align: center; }
 .ci-dyn-del {
   border: none; background: none; color: var(--red); cursor: pointer; font-size: 0.85rem;
@@ -9111,16 +9269,144 @@ textarea::placeholder { color: var(--ink-faint); }
 .ci-dyn-del:hover { background: var(--border); }
 .ci-add-btn { margin-top: 2px; align-self: flex-start; }
 
+/* Custom Items manager modal */
+#custom-item-modal { z-index: 9600; }  /* builder sits above the manager */
+.ci-manager-dialog { width: min(660px, 100%); overflow-x: hidden; }
+.ci-manager-toolbar {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 16px; border-bottom: 1px solid var(--border);
+}
+.ci-manager-toolbar-spacer { flex: 1; }
+
+/* Toolbar icon buttons (import ↑, export ↓, delete 🗑) */
+.ci-mgr-iconbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  width: 32px; height: 30px; padding: 0; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--parchment-dk, var(--parchment));
+  color: var(--ink-light); cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.ci-mgr-iconbtn:hover:not(:disabled) { background: var(--border); color: var(--ink); }
+.ci-mgr-iconbtn:disabled { opacity: 0.4; cursor: default; }
+.ci-mgr-trash:hover:not(:disabled) { color: var(--red); border-color: var(--red); }
+.ci-mgr-trash { width: auto; min-width: 32px; padding: 0 7px; }
+.ci-mgr-trash-count:not(:empty) { font-size: 0.72rem; font-weight: 700; }
+
+/* Item table */
+.ci-mgr-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ci-mgr-table thead th {
+  text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.4px;
+  color: var(--ink-faint); font-weight: 700; padding: 8px 8px; border-bottom: 2px solid var(--border);
+  position: sticky; top: 0; background: var(--parchment); z-index: 1;
+}
+/* Check column: keep header and body cells identically sized & centered so the
+   select-all checkbox lines up with each row's checkbox. */
+.ci-mgr-table th.ci-mgr-col-check,
+.ci-mgr-table td.ci-mgr-col-check { width: 36px; text-align: center; padding: 0; vertical-align: middle; }
+.ci-mgr-col-actions { width: 110px; }
+.ci-manager-empty { padding: 26px 16px; text-align: center; color: var(--ink-faint); font-size: 0.9rem; }
+
+.ci-mgr-row td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.ci-mgr-row:last-child td { border-bottom: none; }
+.ci-mgr-check, #ci-mgr-selectall { width: 16px; height: 16px; margin: 0; cursor: pointer; vertical-align: middle; }
+.ci-mgr-name { font-weight: 700; font-size: 0.88rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ci-mgr-onsheet {
+  font-weight: 600; font-size: 0.64rem; color: #1c7a33; margin-left: 6px;
+  border: 1px solid #28a745; border-radius: 999px; padding: 0 6px; vertical-align: middle;
+}
+.ci-mgr-meta { font-size: 0.76rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ci-mgr-row-actions { text-align: right; white-space: nowrap; padding-right: 12px; overflow: visible; }
+.ci-mgr-add + .ci-mgr-edit { margin-left: 2px; }
+.ci-mgr-add {
+  border: 1px solid var(--border); background: var(--parchment-dk, var(--parchment)); color: var(--ink);
+  font-size: 0.7rem; font-weight: 600; padding: 3px 8px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+}
+.ci-mgr-add:hover { background: var(--border); }
+.ci-mgr-edit, .ci-mgr-del {
+  border: none; background: none; cursor: pointer; color: var(--ink-light);
+  padding: 3px 5px; border-radius: var(--radius); vertical-align: middle;
+}
+.ci-mgr-edit { font-size: 0.85rem; }
+.ci-mgr-edit:hover { background: var(--border); color: var(--ink); }
+.ci-mgr-del:hover { background: var(--border); color: var(--red); }
+
+[data-theme="dark"] .ci-mgr-table thead th { background: var(--parchment); }
+[data-theme="dark"] .ci-mgr-iconbtn { background: var(--input-bg); }
+
+/* Tabbed layout */
+.ci-tabs { display: flex; gap: 2px; border-bottom: 2px solid var(--border); margin-bottom: 4px; }
+.ci-tab {
+  border: none; background: none; cursor: pointer; padding: 8px 14px;
+  font-family: var(--font-body); font-size: 0.85rem; font-weight: 600; color: var(--ink-light);
+  border-bottom: 2px solid transparent; margin-bottom: -2px; border-radius: var(--radius) var(--radius) 0 0;
+}
+.ci-tab:hover { color: var(--ink); background: var(--parchment-dk, var(--parchment)); }
+.ci-tab.active { color: var(--red); border-bottom-color: var(--red); }
+.ci-tab-body { padding: 6px 0 4px; }
+.ci-tab-panel { display: none; }
+.ci-tab-panel.active { display: block; }
+.ci-panel-hint { display: block; margin-bottom: 10px; }
+
+/* Property chip multi-select */
+.ci-chip-input {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--input-bg, var(--white)); padding: 5px 6px;
+}
+.ci-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.ci-chip {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem;
+  background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red);
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
+  border-radius: 999px; padding: 2px 4px 2px 9px;
+}
+.ci-chip-x { border: none; background: none; color: inherit; cursor: pointer; font-size: 0.72rem; line-height: 1; padding: 0 2px; opacity: 0.7; }
+.ci-chip-x:hover { opacity: 1; }
+.ci-prop-select { border: none; background: none; color: var(--ink-light); font-size: 0.82rem; cursor: pointer; padding: 2px; }
+
+/* Fields disabled until a prerequisite property is selected (e.g. Range) */
+.ci-field-disabled { opacity: 0.45; }
+.ci-field-disabled input { cursor: not-allowed; }
+
+/* Spell rows with charge cost */
+.ci-dyn-head { display: flex; gap: 6px; font-size: 0.72rem; color: var(--ink-faint); margin-bottom: 4px; padding: 0 2px; }
+.ci-spell-head span:nth-child(1) { flex: 1; }
+.ci-spell-head span:nth-child(2) { width: 64px; flex: 0 0 auto; text-align: center; }
+.ci-spell-head span:nth-child(3) { width: 26px; flex: 0 0 auto; }
+.ci-dyn-row .ci-spell-cost { width: 64px; flex: 0 0 auto; text-align: center; }
+
+/* Custom ability (power) rows */
+.ci-power-row { border: 1px solid var(--border); border-radius: var(--radius); padding: 7px 8px; margin-bottom: 8px; background: var(--parchment-dk, var(--parchment)); }
+.ci-power-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+.ci-power-head .ci-power-name { flex: 1; }
+.ci-power-head .ci-power-cost { width: 64px; flex: 0 0 auto; text-align: center; }
+.ci-power-row input, .ci-power-row textarea {
+  padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--input-bg, var(--white)); color: var(--ink); font-size: 0.85rem; font-family: var(--font-body);
+}
+.ci-power-desc { width: 100%; resize: vertical; box-sizing: border-box; }
+
+/* Magic-panel activated powers */
+.magic-item-powers { display: flex; flex-direction: column; gap: 5px; margin: 6px 0; }
+.magic-power-row { display: flex; align-items: center; gap: 8px; }
+.magic-power-use {
+  flex: 0 0 auto; border: 1px solid var(--gold, #b8860b); background: color-mix(in srgb, var(--gold, #b8860b) 16%, transparent);
+  color: var(--ink); font-weight: 700; font-size: 0.72rem; padding: 2px 9px; border-radius: 999px; cursor: pointer;
+}
+.magic-power-use:hover { background: color-mix(in srgb, var(--gold, #b8860b) 30%, transparent); }
+.magic-power-name { font-size: 0.85rem; color: var(--ink); }
+
+/* Error variant of the roll toast (charge feedback) */
+.roll-toast-error .roll-toast-label { color: #c0392b; }
+
+[data-theme="dark"] .ci-tab:hover { background: var(--parchment); }
+[data-theme="dark"] .ci-chip-input,
+[data-theme="dark"] .ci-power-row input,
+[data-theme="dark"] .ci-power-row textarea { background: var(--input-bg); border-color: var(--border); }
+
 /* Custom-item card footer (inventory columns) */
 .inv-card-custom-footer {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
   margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); flex-wrap: wrap;
-}
-.inv-fx-badges { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
-.inv-fx-badge {
-  font-size: 0.68rem; line-height: 1.2; padding: 1px 6px; border-radius: 999px;
-  background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red);
-  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); white-space: nowrap;
 }
 .inv-fx-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .inv-fx-toggle {
@@ -9136,7 +9422,6 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 .inv-fx-edit:hover, .feat-card-edit:hover { background: var(--border); color: var(--ink); }
 .inv-card-inactive { opacity: 0.55; }
-.inv-card-inactive .inv-fx-badge { filter: grayscale(0.6); }
 
 /* Responsive: collapse grids on narrow screens */
 @media (max-width: 560px) {
