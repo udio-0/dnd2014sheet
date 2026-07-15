@@ -7947,15 +7947,20 @@ window.Sheet = {
 
     const fx = ConditionRules.getStatEffects(active, exhaustionLevel);
 
-    // Speed glow
+    // Speed glow + effective speed
     if (fx.speed) {
       const speedEl = this.$('speed');
       if (speedEl) {
-        let label;
-        if (fx.speed.type === 'zero') label = 'Speed 0: ' + fx.speed.sources.join(', ');
-        else if (fx.speed.type === 'halved') label = 'Speed halved: ' + fx.speed.sources.join(', ');
-        else label = 'Speed reduced: ' + fx.speed.sources.join(', ');
+        const base = parseInt(speedEl.value) || 30;
+        let eff, label;
+        if (fx.speed.type === 'zero') { eff = 0; label = 'Speed 0: ' + fx.speed.sources.join(', '); }
+        else { eff = Math.floor(base / 2); label = 'Speed halved: ' + fx.speed.sources.join(', '); }
         this._applyCondGlow(speedEl, 'dis', label);
+        const effEl = document.createElement('div');
+        effEl.id = 'speed-effective';
+        effEl.className = 'speed-effective-display';
+        effEl.textContent = `→ ${eff} ft`;
+        speedEl.closest('.combat-box')?.appendChild(effEl);
       }
     }
 
@@ -8016,63 +8021,12 @@ window.Sheet = {
       if (initEl) this._applyCondGlow(initEl, 'dis', label);
     }
 
-    // Exhaustion — yellow penalty glow on all d20 test buttons, and apply penalty directly to displayed numbers
-    if (exhaustionLevel > 0) {
-      const penalty = 2 * exhaustionLevel;
-      const label = `Exhaustion ${exhaustionLevel}: −${penalty} (included in modifier)`;
-      // Apply penalty glow to initiative, saves, skills, attacks (only if not already glowing)
-      const penTargets = [];
-      const initEl = this.$('initiative');
-      if (initEl && !initEl.classList.contains('cond-fail-glow') && !initEl.classList.contains('cond-dis-glow'))
-        penTargets.push(initEl);
-      this.ABILITIES.forEach(ab => {
-        const el = this.$(`save-${ab}`);
-        if (el && !el.classList.contains('cond-fail-glow') && !el.classList.contains('cond-dis-glow'))
-          penTargets.push(el);
-      });
-      this.qsa('.stat-val-btn').forEach(btn => {
-        if (btn.id && btn.id.startsWith('skill-') && !btn.classList.contains('cond-fail-glow') && !btn.classList.contains('cond-dis-glow'))
-          penTargets.push(btn);
-      });
-      this.qsa('.atk-bonus-btn').forEach(btn => {
-        if (!btn.classList.contains('cond-fail-glow') && !btn.classList.contains('cond-dis-glow'))
-          penTargets.push(btn);
-      });
-      penTargets.forEach(el => this._applyCondGlow(el, 'pen', label));
-
-      // Apply penalty directly to displayed d20 modifier numbers
-      const applyPen = el => {
-        if (!el) return;
-        const base = parseInt(el.textContent) || 0;
-        const newVal = base - penalty;
-        el.textContent = this.fmtMod(newVal);
-        // Keep calc tooltip in sync if present
-        if (el._calcBreakdown) {
-          const b = el._calcBreakdown;
-          b.parts = (b.parts || []).filter(p => !p._isExhaustion);
-          b.parts.push({ label: `Exhaustion ${exhaustionLevel}`, value: -penalty, note: '−2 per level', _isExhaustion: true });
-          b.total = newVal;
-          b.totalFormatted = this.fmtMod(newVal);
-        }
-      };
-      applyPen(this.$('initiative'));
-      this.ABILITIES.forEach(ab => applyPen(this.$(`save-${ab}`)));
-      this.qsa('.stat-val-btn').forEach(btn => {
-        if (btn.id && (btn.id.startsWith('skill-') || btn.id.startsWith('tool-val-'))) applyPen(btn);
-      });
-      this.qsa('.atk-bonus-btn').forEach(btn => applyPen(btn));
-      applyPen(this.$('spellAttackBonus'));
-
-      // Show effective speed below the speed input
-      const speedInput = this.$('speed');
-      if (speedInput) {
-        const baseSpeed = parseInt(speedInput.value) || 30;
-        const effectiveSpeed = Math.max(0, baseSpeed - 5 * exhaustionLevel);
-        const effEl = document.createElement('div');
-        effEl.id = 'speed-effective';
-        effEl.className = 'speed-effective-display';
-        effEl.textContent = `→ ${effectiveSpeed} ft`;
-        speedInput.closest('.combat-box')?.appendChild(effEl);
+    // Exhaustion Lv 4+ (2014): hit point maximum is halved.
+    if (fx.hpMaxHalved) {
+      const hpMaxEl = this.$('hpMax');
+      if (hpMaxEl) {
+        const eff = Math.floor((parseInt(hpMaxEl.value) || 0) / 2);
+        this._applyCondGlow(hpMaxEl, 'pen', `Exhaustion: hit point maximum halved → ${eff}`);
       }
     }
   },
@@ -8356,14 +8310,15 @@ window.Sheet = {
     exhPips.className = 'cond-exh-pips';
     const currentLevel = this.lv('combat_exhaustion', 0);
 
+    // D&D 2014 exhaustion ladder — effects are cumulative.
     const EXHAUSTION_EFFECTS = [
       '', // 0 — no effect
-      'Level 1: −2 to D20 Tests. Speed reduced by 5 ft.',
-      'Level 2: −4 to D20 Tests. Speed reduced by 10 ft.',
-      'Level 3: −6 to D20 Tests. Speed reduced by 15 ft.',
-      'Level 4: −8 to D20 Tests. Speed reduced by 20 ft.',
-      'Level 5: −10 to D20 Tests. Speed reduced by 25 ft.',
-      'Level 6: You die.',
+      'Level 1: Disadvantage on ability checks.',
+      'Level 2: Speed halved.',
+      'Level 3: Disadvantage on attack rolls and saving throws.',
+      'Level 4: Hit point maximum halved.',
+      'Level 5: Speed reduced to 0.',
+      'Level 6: Death.',
     ];
 
     for (let i = 1; i <= 6; i++) {

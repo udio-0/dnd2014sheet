@@ -33,7 +33,7 @@ window.ConditionRules = {
       rollPrompt: null,
     },
     Incapacitated: {
-      description: 'An Incapacitated creature can\'t take Actions, Bonus Actions, or Reactions.',
+      description: 'An incapacitated creature can\'t take actions or reactions.',
       effects: {},
       rollPrompt: null,
     },
@@ -106,11 +106,16 @@ window.ConditionRules = {
                      extraAdvSources = [], extraDisSources = [] }) {
     const advSources = [...extraAdvSources];
     const disSources = [...extraDisSources];
-    let penalty = 0; // flat penalty (exhaustion)
+    const penalty = 0; // 2014 exhaustion imposes Disadvantage, not a flat penalty
 
-    // Exhaustion penalty
-    if (exhaustionLevel > 0) {
-      penalty = 2 * exhaustionLevel;
+    // Exhaustion (2014 rules): Disadvantage at certain tiers, no flat penalty.
+    // Lv 1+: Disadvantage on ability checks (initiative is a Dex check).
+    if (exhaustionLevel >= 1 && (rollType === 'check' || rollType === 'initiative')) {
+      disSources.push('Exhaustion');
+    }
+    // Lv 3+: Disadvantage on attack rolls and saving throws.
+    if (exhaustionLevel >= 3 && (rollType === 'attack' || rollType === 'save')) {
+      disSources.push('Exhaustion');
     }
 
     activeConditions.forEach(cName => {
@@ -159,6 +164,7 @@ window.ConditionRules = {
       attacksAgainst: null,
       abilityChecks: null,
       saves: {},
+      hpMaxHalved: false,
     };
 
     const speedSources = [];
@@ -195,18 +201,23 @@ window.ConditionRules = {
       if (fx.dexSaves) saveSources.dex.push({ type: fx.dexSaves, source: cName });
     });
 
-    // Exhaustion
-    if (exhaustionLevel > 0) {
-      speedSources.push({ type: 'reduce', source: `Exhaustion (−${5 * exhaustionLevel} ft)` });
+    // Exhaustion (2014 rules — cumulative tiers)
+    if (exhaustionLevel >= 1) checkSources.push('Exhaustion (Lv 1)');           // Disadvantage on ability checks
+    if (exhaustionLevel >= 2) speedSources.push({ type: 'halved', source: 'Exhaustion (Lv 2)' });
+    if (exhaustionLevel >= 3) {                                                 // Disadvantage on attacks & saves
+      atkDisSources.push('Exhaustion (Lv 3)');
+      ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(ab =>
+        saveSources[ab].push({ type: 'disadvantage', source: 'Exhaustion (Lv 3)' }));
     }
+    if (exhaustionLevel >= 4) result.hpMaxHalved = true;                        // Hit point maximum halved
+    if (exhaustionLevel >= 5) speedSources.push({ type: 'zero', source: 'Exhaustion (Lv 5)' });
 
-    // Speed summary
+    // Speed summary (2014: speed becomes 0 or is halved)
     if (speedSources.length) {
       const hasZero = speedSources.some(s => s.type === 'zero');
       result.speed = {
-        type: hasZero ? 'zero' : (speedSources.some(s => s.type === 'halved') ? 'halved' : 'reduce'),
+        type: hasZero ? 'zero' : 'halved',
         sources: speedSources.map(s => s.source),
-        exhaustionReduction: exhaustionLevel * 5,
       };
     }
 
