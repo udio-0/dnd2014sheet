@@ -83,6 +83,41 @@ window.CharStore = {
     if (redoBtn) redoBtn.disabled = !this._redoStack.length;
   },
 
+  // ---- RESET TO CREATION STATE ----
+  // True if the active character carries a wizard-creation snapshot it can be reset to.
+  hasCreationSnapshot() {
+    return !!(this.activeData && this.activeData._creationSnapshot);
+  },
+
+  // Restore the character to the exact state it had when the creation wizard finished.
+  // The reset is pushed onto the undo stack so it can be reverted. Returns true on success.
+  resetToCreation() {
+    if (!this.activeId) return false;
+    const snapRaw = this.activeData._creationSnapshot;
+    if (!snapRaw) return false;
+    let snap;
+    try { snap = JSON.parse(snapRaw); } catch { return false; }
+
+    // Make the reset undoable: commit any pending change, then record the current state.
+    this._flushPendingSnapshot();
+    this._undoStack.push(JSON.stringify(this.activeData));
+    if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
+    this._redoStack = [];
+
+    // Preserve identity/meta and the snapshot itself across the swap.
+    const meta = this.activeData._meta;
+    this._skipSnapshot = true;
+    this.activeData = snap;
+    this.activeData._meta = meta;
+    this.activeData._creationSnapshot = snapRaw;
+    this.saveCharacter(this.activeId, this.activeData);
+    this._skipSnapshot = false;
+
+    this._updateUndoButtons();
+    this._refreshSheet();
+    return true;
+  },
+
   _refreshSheet() {
     // Re-render the entire sheet with the restored data
     if (typeof Sheet === 'undefined' || !this.activeId) return;
@@ -111,6 +146,7 @@ window.CharStore = {
     Sheet.restoreInventory();
     if (typeof Sheet.restoreCharOptions === 'function') Sheet.restoreCharOptions();
     if (typeof Sheet.restoreResources === 'function') Sheet.restoreResources();
+    if (typeof Sheet._renderConditions === 'function') Sheet._renderConditions();
 
 
     // Restore class/race/background selections

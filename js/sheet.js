@@ -98,6 +98,96 @@ window.Sheet = {
   getAbilityScore(ab) { return parseInt(this.$(ab)?.value) || 10; },
   getLevel() { return Math.max(1, Math.min(20, parseInt(this.$('charLevel')?.value) || 1)); },
 
+  // ---- CUSTOM ITEM EFFECTS ----
+  // An item's effects apply while it is "on": attunement-required items must be
+  // attuned; other items respect their active flag (default on).
+  _itemEffectActive(item) {
+    if (!item || !item.effects) return false;
+    return item.reqAttune ? !!item.attuned : (item.active !== false);
+  },
+
+  _emptyItemEffects() {
+    return {
+      ac: 0,
+      abilities:    { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+      abilitiesSet: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
+      saves:  { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0, all: 0 },
+      skills: {},
+      spellAtk: 0, spellDc: 0, speed: 0, hpMax: 0, initiative: 0, weaponBonus: 0,
+      advantage: [],
+      spells: [], // [{name, cost}] spells this item lets you cast (cost = charges used)
+      customAbilities: [], // [{name, cost, desc}] non-spell powers
+      sources: {}, // field -> [{name, value}] for tooltips (e.g. 'ac', 'ability_str', 'save_dex', 'skill_stealth')
+    };
+  },
+
+  // Aggregate all currently-active custom-item effects into one object.
+  _activeItemEffects() {
+    const agg = this._emptyItemEffects();
+    const inv = this.lv('inventory', []) || [];
+    const addSrc = (field, name, value) => {
+      if (!value) return;
+      (agg.sources[field] = agg.sources[field] || []).push({ name, value });
+    };
+    inv.forEach(item => {
+      if (!this._itemEffectActive(item)) return;
+      const e = item.effects || {};
+      const nm = item.name || 'Item';
+      if (e.ac) { agg.ac += e.ac; addSrc('ac', nm, e.ac); }
+      this.ABILITIES.forEach(ab => {
+        const b = e.abilities?.[ab] || 0;
+        if (b) { agg.abilities[ab] += b; addSrc('ability_' + ab, nm, b); }
+        const setV = e.abilitiesSet?.[ab];
+        if (setV != null) {
+          if (agg.abilitiesSet[ab] == null || setV > agg.abilitiesSet[ab]) agg.abilitiesSet[ab] = setV;
+          addSrc('abilityset_' + ab, nm, setV);
+        }
+        const sv = e.saves?.[ab] || 0;
+        if (sv) { agg.saves[ab] += sv; addSrc('save_' + ab, nm, sv); }
+      });
+      if (e.saves?.all) { agg.saves.all += e.saves.all; addSrc('save_all', nm, e.saves.all); }
+      Object.entries(e.skills || {}).forEach(([k, v]) => {
+        if (v) { agg.skills[k] = (agg.skills[k] || 0) + v; addSrc('skill_' + k, nm, v); }
+      });
+      if (e.spellAtk)   { agg.spellAtk   += e.spellAtk;   addSrc('spellAtk', nm, e.spellAtk); }
+      if (e.spellDc)    { agg.spellDc    += e.spellDc;    addSrc('spellDc', nm, e.spellDc); }
+      if (e.speed)      { agg.speed      += e.speed;      addSrc('speed', nm, e.speed); }
+      if (e.hpMax)      { agg.hpMax      += e.hpMax;      addSrc('hpMax', nm, e.hpMax); }
+      if (e.initiative) { agg.initiative += e.initiative; addSrc('initiative', nm, e.initiative); }
+      (e.advantage || []).forEach(a => agg.advantage.push({ ...a, name: nm }));
+    });
+    return agg;
+  },
+
+  // Effective ability score = max(base, any fixed-score override) + flat item bonuses.
+  // Uses the per-recalc cache when available to avoid recomputing the aggregate.
+  getEffectiveAbilityScore(ab) {
+    const base = this.getAbilityScore(ab);
+    const fx = this._itemEffectsCache || this._activeItemEffects();
+    const setV = fx.abilitiesSet?.[ab];
+    let score = (setV != null) ? Math.max(base, setV) : base;
+    score += fx.abilities?.[ab] || 0;
+    return score;
+  },
+  getEffectiveMod(ab) { return this.getModFromScore(this.getEffectiveAbilityScore(ab)); },
+
+  // Build calc-tooltip "parts" for an ability score, crediting each item source.
+  _abilityScoreTipParts(ab, fx) {
+    const base = this.getAbilityScore(ab);
+    const parts = [];
+    const setSrcs = fx.sources['abilityset_' + ab] || [];
+    const bonusSrcs = fx.sources['ability_' + ab] || [];
+    const winningSet = fx.abilitiesSet?.[ab];
+    if (winningSet != null && winningSet > base) {
+      const src = setSrcs.find(s => s.value === winningSet);
+      parts.push({ label: src ? src.name : 'Set score', value: winningSet, signed: false, note: `overrides base ${base}` });
+    } else {
+      parts.push({ label: 'Ability score', value: base, signed: false });
+    }
+    bonusSrcs.forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
+    return parts;
+  },
+
   // ---- INIT (called when navigating to #sheet/:id) ----
   async init(charId) {
     // Always prefer the file on disk over localStorage if a folder is connected
@@ -126,6 +216,7 @@ window.Sheet = {
     this.initFeatSystem();
     this.initCharOptions();
     this.initResources();
+    this.initCustomItemModal();
     this.initHpControls();
     this.initWeightTracking();
     this._initSpellConcentration();
@@ -138,8 +229,10 @@ window.Sheet = {
     this._initScrollButtons();
     this._initCalcTooltip();
     this._initThemeTooltip();
+    this._initResetCreation();
 
     this.recalcAll();
+    this._renderConditions();
     this.syncXPToLevel();
     this.refreshAttackList();
     this.updateSubclassAccess();
@@ -158,6 +251,7 @@ window.Sheet = {
     this.initMagicItemSearch();
     this.restoreSpells();
     this.restoreInventory();
+    this._syncItemSpells();
     this.restoreFeats();
     this.restoreCharOptions();
     this.initPortrait();
@@ -351,7 +445,7 @@ window.Sheet = {
       });
       row.querySelector('.stat-val').addEventListener('click', () => {
         const mod = parseInt(this.$(`skill-${s.key}`)?.textContent) || 0;
-        this._conditionRollD20(`${s.label} Check`, mod, 'check', s.ability);
+        this._conditionRollD20(`${s.label} Check`, mod, 'check', s.ability, undefined, s.key);
       });
     });
     this.buildToolProficiencies();
@@ -367,8 +461,11 @@ window.Sheet = {
     const prof = this.getProfBonus(totalLevel);
     const mods = {};
 
+    // Aggregate active custom-item effects once for this recalc pass.
+    const itemFx = this._itemEffectsCache = this._activeItemEffects();
+
     this.ABILITIES.forEach(ab => {
-      const score = this.getAbilityScore(ab);
+      const score = this.getEffectiveAbilityScore(ab);
       mods[ab] = this.getModFromScore(score);
       const el = this.$(`${ab}-mod`);
       if (el) {
@@ -376,9 +473,7 @@ window.Sheet = {
         this._setCalcTip(el, {
           title: `${this.ABILITY_NAMES[ab]} Modifier`,
           subtitle: `(score − 10) ÷ 2, rounded down`,
-          parts: [
-            { label: 'Ability score', value: score, signed: false },
-          ],
+          parts: this._abilityScoreTipParts(ab, itemFx),
           total: mods[ab],
           totalFormatted: this.fmtMod(mods[ab]),
         });
@@ -410,7 +505,7 @@ window.Sheet = {
       // Alert feat (2024): adds Proficiency Bonus to initiative
       const _feats = this.lv('feats', []);
       _hasAlert = _feats.some(f => this._featName(f).toLowerCase() === 'alert');
-      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? prof : 0);
+      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? prof : 0) + (itemFx.initiative || 0);
       initEl.textContent = this.fmtMod(initMod);
       if (!initEl.dataset.rollBound) {
         initEl.dataset.rollBound = '1';
@@ -423,6 +518,7 @@ window.Sheet = {
       const initParts = [{ label: 'Dexterity modifier', value: mods.dex }];
       if (_jackOfAllTrades) initParts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
       if (_hasAlert) initParts.push({ label: 'Alert feat', value: prof, note: 'adds proficiency bonus' });
+      (itemFx.sources['initiative'] || []).forEach(s => initParts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       this._setCalcTip(initEl, {
         title: 'Initiative',
         parts: initParts,
@@ -441,6 +537,10 @@ window.Sheet = {
       let total = mods[s.key] + (isProf ? prof : 0);
       // Cover applies to Dex saves
       if (s.key === 'dex' && coverBonus > 0) total += coverBonus;
+      // Custom-item save bonuses (specific ability + "all saves")
+      const saveItemSrcs = [...(itemFx.sources['save_' + s.key] || []), ...(itemFx.sources['save_all'] || [])];
+      const saveItemBonus = (itemFx.saves[s.key] || 0) + (itemFx.saves.all || 0);
+      total += saveItemBonus;
       const el = this.$(`save-${s.key}`);
       if (el) {
         el.textContent = this.fmtMod(total);
@@ -449,6 +549,7 @@ window.Sheet = {
         if (s.key === 'dex' && coverBonus > 0) {
           parts.push({ label: `${coverLvl === '5' ? 'Three-quarters' : 'Half'} cover`, value: coverBonus, note: 'bonus to Dex saves' });
         }
+        saveItemSrcs.forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
         this._setCalcTip(el, {
           title: `${s.label} Save`,
           parts,
@@ -460,6 +561,7 @@ window.Sheet = {
 
     // Skills
     let percBonus = 0;
+    let percItemBonus = 0;
     let percIsProf = false;
     let percIsExpert = false;
     let percIsJoat = false;
@@ -469,7 +571,8 @@ window.Sheet = {
       const isProficient = state >= 1;
       const isExpert = state === 2;
       const bonus = isExpert ? prof * 2 : isProficient ? prof : (_jackOfAllTrades ? halfProf : 0);
-      const total = mods[s.ability] + bonus;
+      const skillItemBonus = itemFx.skills[s.key] || 0;
+      const total = mods[s.ability] + bonus + skillItemBonus;
       const el = this.$(`skill-${s.key}`);
       if (el) {
         el.textContent = this.fmtMod(total);
@@ -477,6 +580,7 @@ window.Sheet = {
         if (isExpert) parts.push({ label: 'Proficiency bonus', value: prof * 2, note: 'Expertise (×2)' });
         else if (isProficient) parts.push({ label: 'Proficiency bonus', value: prof });
         else if (_jackOfAllTrades && halfProf > 0) parts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
+        (itemFx.sources['skill_' + s.key] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
         this._setCalcTip(el, {
           title: `${s.label} Check`,
           subtitle: this.ABILITY_NAMES[s.ability],
@@ -487,6 +591,7 @@ window.Sheet = {
       }
       if (s.key === 'perception') {
         percBonus = bonus;
+        percItemBonus = skillItemBonus;
         percIsProf = isProficient;
         percIsExpert = isExpert;
         percIsJoat = !isProficient && _jackOfAllTrades && halfProf > 0;
@@ -520,7 +625,7 @@ window.Sheet = {
     // Passive perception
     const passiveEl = this.$('passivePerception');
     if (passiveEl) {
-      const passiveVal = 10 + mods.wis + percBonus;
+      const passiveVal = 10 + mods.wis + percBonus + percItemBonus;
       passiveEl.textContent = passiveVal;
       const parts = [
         { label: 'Base', value: 10, signed: false },
@@ -529,6 +634,7 @@ window.Sheet = {
       if (percIsExpert) parts.push({ label: 'Perception proficiency', value: percBonus, note: 'Expertise (×2)' });
       else if (percIsProf) parts.push({ label: 'Perception proficiency', value: percBonus });
       else if (percIsJoat) parts.push({ label: 'Jack of All Trades', value: percBonus, note: '½ proficiency (Bard)' });
+      (itemFx.sources['skill_perception'] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
       this._setCalcTip(passiveEl, {
         title: 'Passive Perception',
         subtitle: '10 + Perception check bonus',
@@ -558,6 +664,11 @@ window.Sheet = {
         }
         return { name: i.name, atk, dc };
       }).filter(b => b.atk || b.dc);
+      // Custom-item spell bonuses (gated by attunement/active), merged by item name.
+      const spellSrc = {};
+      (itemFx.sources['spellAtk'] || []).forEach(s => { spellSrc[s.name] = spellSrc[s.name] || { name: s.name, atk: 0, dc: 0 }; spellSrc[s.name].atk += s.value; });
+      (itemFx.sources['spellDc']  || []).forEach(s => { spellSrc[s.name] = spellSrc[s.name] || { name: s.name, atk: 0, dc: 0 }; spellSrc[s.name].dc  += s.value; });
+      Object.values(spellSrc).forEach(b => itemBonuses.push(b));
       const bonusAtk = itemBonuses.reduce((s, b) => s + b.atk, 0);
       const bonusDc = itemBonuses.reduce((s, b) => s + b.dc, 0);
       if (dcEl) {
@@ -616,10 +727,11 @@ window.Sheet = {
         const inv = this.lv('inventory', []) || [];
         const hasEquippedArmor = inv.some(i => i.equipped && /^(LA|MA|HA)$/.test(i.typeCode));
         if (!hasEquippedArmor) {
-          const currentAC = parseInt(acEl.value) || 10;
+          // Compare against the stored *base* AC, not the displayed value (which may
+          // already include item bonuses applied by _applyItemACBonus).
+          const currentAC = parseInt(this.lv('armorClass', 10)) || 10;
           // Use the better of current AC or unarmored formula
           if (unarmoredAC >= currentAC || this._unarmoredACActive) {
-            acEl.value = unarmoredAC;
             this.sv('armorClass', unarmoredAC);
             this._baseAC = unarmoredAC;
             this._unarmoredACActive = true;
@@ -630,8 +742,49 @@ window.Sheet = {
       }
     }
 
+    // Apply custom-item AC bonus on top of the base AC (single source of truth).
+    this._applyItemACBonus(itemFx);
+
     // Re-render multiclass section on main sheet
     if (typeof Multiclass !== 'undefined') Multiclass.renderSection();
+
+    // Invalidate the per-pass effects cache so out-of-recalc callers recompute.
+    this._itemEffectsCache = null;
+  },
+
+  // Displays base AC + summed active-item AC bonus in the AC field, while the
+  // stored `armorClass` value remains the base. A calc tooltip breaks it down.
+  _applyItemACBonus(itemFx) {
+    const acEl = this.$('armorClass');
+    if (!acEl) return;
+    const fx = itemFx || this._itemEffectsCache || this._activeItemEffects();
+    const bonus = fx.ac || 0;
+    const stored = this.lv('armorClass', '');
+    const hasBase = stored !== '' && stored != null;
+    const base = hasBase ? (parseInt(stored) || 0) : 0;
+    acEl.dataset.acItemBonus = bonus;
+    // Don't stomp the field while the user is actively editing it.
+    if (document.activeElement !== acEl) {
+      if (bonus) acEl.value = base + bonus;
+      else if (hasBase) acEl.value = base;   // restore base if a bonus was just removed
+      // else leave the empty field untouched (placeholder)
+    }
+    if (bonus) {
+      const parts = [{ label: 'Base AC', value: base, signed: false }];
+      (fx.sources['ac'] || []).forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
+      this._setCalcTip(acEl, {
+        title: 'Armor Class',
+        subtitle: 'base AC + active item bonuses',
+        parts,
+        total: base + bonus,
+        totalFormatted: String(base + bonus),
+        signedTotal: false,
+      });
+    } else {
+      // No bonus — clear any previously-set breakdown.
+      acEl.removeAttribute('data-has-calc');
+      acEl._calcBreakdown = null;
+    }
   },
 
   // ---- BIND SIMPLE FIELDS ----
@@ -641,6 +794,15 @@ window.Sheet = {
       if (el.type === 'checkbox') el.checked = this.lv(key, false);
       else el.value = this.lv(key, '');
       const handler = () => {
+        // AC shows base + active item bonus; persist only the base so bonuses
+        // aren't double-counted on the next recalc/reload.
+        if (key === 'armorClass') {
+          const shown = parseInt(el.value) || 0;
+          const itemBonus = parseInt(el.dataset.acItemBonus) || 0;
+          this.sv('armorClass', Math.max(0, shown - itemBonus));
+          this._baseAC = Math.max(0, shown - itemBonus);
+          return;
+        }
         this.sv(key, el.type === 'checkbox' ? el.checked : el.value);
         if (this.ABILITIES.includes(key) || key === 'charLevel' || key === 'spellcastingAbility') this.recalcAll();
         if (key === 'charLevel') this.updateSubclassAccess();
@@ -778,6 +940,18 @@ window.Sheet = {
     const diceBtn      = tr.querySelector('.atk-dice-btn');
     const diceEdit     = tr.querySelector('.atk-dice-edit');
 
+    // The old "source variant" picker was removed from the markup; keep these
+    // references declared and null-safe so restoring saved attacks never throws
+    // (strict mode would otherwise ReferenceError on the undeclared identifiers).
+    const srcBtn = tr.querySelector('.atk-src-btn');
+    let variants = [], variantIdx = 0;
+    const updateSrcBtn = () => {
+      if (!srcBtn) return;
+      const v = variants[variantIdx];
+      srcBtn.textContent = v?._src || '';
+      srcBtn.dataset.src = v?._src || '';
+    };
+
     const DMG_NAMES = { S:'Slashing', P:'Piercing', B:'Bludgeoning', N:'Necrotic', R:'Radiant', F:'Fire', C:'Cold', L:'Lightning', T:'Thunder', O:'Force', A:'Acid', Y:'Psychic', I:'Poison' };
 
     // ---- refreshRow: recalculate bonus and damage display ----
@@ -785,12 +959,15 @@ window.Sheet = {
       const level = this.getLevel();
       const prof  = this.getProfBonus(level);
       const ab    = abilitySelect.value;
-      const mod   = this.getModFromScore(this.getAbilityScore(ab));
+      const mod   = this.getEffectiveMod(ab);
       const isSpellRow = tr.dataset.isSpell === '1';
       const abName = this.ABILITY_NAMES[ab] || ab;
       const tipParts = [{ label: `${abName} modifier`, value: mod }];
       if (profCb.dataset.state === '1') tipParts.push({ label: 'Proficiency bonus', value: prof });
       let bonus = mod + (profCb.dataset.state === '1' ? prof : 0);
+      // Magic weapon bonus (e.g. a +1 longbow) — applies to a matching custom weapon.
+      const wpnBonus = isSpellRow ? 0 : this._weaponMagicBonus(nameInput.value);
+      if (wpnBonus) { bonus += wpnBonus; tipParts.push({ label: 'Magic weapon', value: wpnBonus, note: 'item bonus' }); }
       if (isSpellRow) {
         const inv = this.lv('inventory', []) || [];
         const allItems = (typeof DndData !== 'undefined' && (DndData.allItems || DndData.items)) || [];
@@ -814,9 +991,11 @@ window.Sheet = {
 
       const baseDice = diceEdit.value.trim();
       const isSpell = tr.dataset.isSpell === '1';
+      // Damage flat add: ability modifier (non-spell) + magic weapon bonus.
+      const dmgFlat = isSpell ? 0 : (mod + wpnBonus);
       if (baseDice) {
-        diceBtn.textContent = (!isSpell && mod !== 0)
-          ? `${baseDice}${mod >= 0 ? '+' : ''}${mod}`
+        diceBtn.textContent = (dmgFlat !== 0)
+          ? `${baseDice}${dmgFlat >= 0 ? '+' : ''}${dmgFlat}`
           : baseDice;
       } else {
         diceBtn.textContent = '—';
@@ -836,8 +1015,10 @@ window.Sheet = {
       const baseDice = diceEdit.value.trim();
       if (!baseDice) return;
       const isSpell = tr.dataset.isSpell === '1';
-      const mod = this.getModFromScore(this.getAbilityScore(abilitySelect.value));
-      const expr = (!isSpell && mod !== 0) ? `${baseDice}${mod >= 0 ? '+' : ''}${mod}` : baseDice;
+      const mod = this.getEffectiveMod(abilitySelect.value);
+      const wpnBonus = isSpell ? 0 : this._weaponMagicBonus(nameInput.value);
+      const dmgFlat = isSpell ? 0 : (mod + wpnBonus);
+      const expr = (dmgFlat !== 0) ? `${baseDice}${dmgFlat >= 0 ? '+' : ''}${dmgFlat}` : baseDice;
       const result = Dice.rollDamageString(expr);
       if (result && result.total !== undefined) Dice.showResult(`${nameInput.value || 'Attack'} Damage`, result);
     });
@@ -909,9 +1090,11 @@ window.Sheet = {
 
     // ---- restore saved state on load ----
     if (data.isSpell) {
-      srcBtn.textContent = 'Spell';
-      srcBtn.dataset.src = '';
-      srcBtn.disabled = true;
+      if (srcBtn) {
+        srcBtn.textContent = 'Spell';
+        srcBtn.dataset.src = '';
+        srcBtn.disabled = true;
+      }
       const typeInput = tr.querySelector('.atk-type');
       if (typeInput) typeInput.placeholder = '—';
       // Hover tooltip showing spell details (matches spell list behavior)
@@ -948,7 +1131,7 @@ window.Sheet = {
         prof:       tr.querySelector('.atk-prof-cb')?.dataset.state === '1' || false,
         damageDice: tr.querySelector('.atk-dice-edit')?.value || '',
         damageType: tr.querySelector('.atk-type')?.value || '',
-        _src:       srcBtn?.dataset.src || '',
+        _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
@@ -1061,6 +1244,9 @@ window.Sheet = {
   displayClassFeatures(className) {
     const features = getClassFeaturesByLevel(className);
     const level = this.getLevel();
+    const enabledOptional = this.lv('optionalFeatures', []) || [];
+    const favoredEnemies = this.lv('favoredEnemies', []) || [];
+    const favoredTerrains = this.lv('favoredTerrains', []) || [];
 
     const box = this.$('class-features-box');
     const textEl = this.$('class-features-text');
@@ -1105,6 +1291,8 @@ window.Sheet = {
                 return;
               }
             }
+            // Optional class-feature variants (e.g. Steady Aim) show only when enabled.
+            if (f.isVariant && !enabledOptional.includes(f.name)) return;
             let html = f.html || f.text || '';
             // Append chosen Psionic Disciplines to the Psionic Discipline feature tooltip
             if (f.name === 'Psionic Discipline') {
@@ -1114,7 +1302,17 @@ window.Sheet = {
             if (/^Metamagic$/i.test(f.name)) {
               html = this._appendMetamagicChoices(html, 'Metamagic');
             }
-            items.push({ label: `Lv.${l}: ${f.name}`, html });
+            // Append chosen Favored Enemy / Favored Terrain to their tooltips
+            let labelSuffix = '';
+            if (/^Favored Enemy$/i.test(f.name) && favoredEnemies.length) {
+              html += `<div class="cf-choice">Chosen: ${favoredEnemies.join(', ')}</div>`;
+              labelSuffix = ` — ${favoredEnemies.join(', ')}`;
+            }
+            if (/^Natural Explorer$/i.test(f.name) && favoredTerrains.length) {
+              html += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
+              labelSuffix = ` — ${favoredTerrains.join(', ')}`;
+            }
+            items.push({ label: `Lv.${l}: ${f.name}${labelSuffix}`, html });
           });
         }
       }
@@ -1237,13 +1435,24 @@ window.Sheet = {
           if (/^Metamagic$/i.test(f.name)) {
             featureHtml = this._appendMetamagicChoices(featureHtml, 'Metamagic');
           }
+          if (/^Favored Enemy$/i.test(f.name) && favoredEnemies.length) {
+            featureHtml += `<div class="cf-choice">Chosen: ${favoredEnemies.join(', ')}</div>`;
+          }
+          if (/^Natural Explorer$/i.test(f.name) && favoredTerrains.length) {
+            featureHtml += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
+          }
+          // Optional class-feature variants: badge them; dim when not enabled.
+          const optActive = f.isVariant && enabledOptional.includes(f.name);
+          const optBadge = f.isVariant
+            ? `<span class="feature-entry-opt-badge">optional${optActive ? ' · active' : ''}</span>` : '';
           const div = document.createElement('div');
           div.className = 'feature-entry';
-          div.style.opacity = l > level ? '0.4' : '1';
+          div.style.opacity = (l > level || (f.isVariant && !optActive)) ? '0.4' : '1';
           div.innerHTML = `
             <div class="feature-entry-header">
               <span class="feature-entry-name">${f.name}</span>
               <span class="feature-entry-level">Level ${l}</span>
+              ${optBadge}
             </div>
             <div class="feature-entry-text">${this._highlightSpellText(featureHtml)}</div>`;
           fullEl.appendChild(div);
@@ -1328,7 +1537,7 @@ window.Sheet = {
 
     // Check if user already has a fighting style feat
     const feats = this.lv('feats', []);
-    const styles = typeof getFightingStyles === 'function' ? getFightingStyles() : [];
+    const styles = typeof getFightingStyles === 'function' ? getFightingStyles(info.name) : [];
     if (!styles.length) return;
     const hasOne = feats.some(f => styles.some(s => s.name.toLowerCase() === this._featName(f).toLowerCase()));
     if (hasOne) return;
@@ -1428,24 +1637,37 @@ window.Sheet = {
   },
 
   _applyRacialSpells(info, subraceName) {
-    if (!info.additionalSpells?.length) return;
-    const subraceEntries = info.subraces?.find(sr => sr.name === subraceName)?.entries;
+    // A chosen subrace/legacy (e.g. Tiefling "Glasya") carries its own spell list that
+    // replaces the base race's. Prefer it; fall back to the base race spells (which for
+    // Tiefling are the default Asmodeus legacy) only when the subrace defines none.
+    const subrace = info.subraces?.find(sr => sr.name === subraceName);
+    const addSpells = subrace?.additionalSpells?.length ? subrace.additionalSpells : info.additionalSpells;
+    if (!addSpells?.length) return;
+    const subraceEntries = subrace?.entries;
     const cantripChoice = this.lv('racialCantripChoice', null);
-    const racialSpells = parseRacialSpells(info.additionalSpells, subraceName, subraceEntries, cantripChoice);
+    const racialSpells = parseRacialSpells(addSpells, subraceName, subraceEntries, cantripChoice);
     const level = this.getLevel();
 
-    // Clean up duplicate racial spells from saved data
+    // The spell names this race/subrace legitimately grants (normalised to lowercase).
+    const validRacial = new Set(
+      [...racialSpells.cantrips, ...racialSpells.level3, ...racialSpells.level5]
+        .filter(Boolean).map(n => n.toLowerCase())
+    );
+
+    // Clean up saved racial spells: drop duplicates AND any no longer granted by the
+    // current race/subrace. The latter self-heals characters saved before this path was
+    // subrace-aware — e.g. a Glasya Tiefling carrying the base Asmodeus set
+    // ("Thaumaturgy"/"Hellish Rebuke#2"/"Darkness") gets those removed here.
     const current = this.lv('charSpells', []) || [];
     const seenRacial = new Set();
-    let hadDupes = false;
+    let changed = false;
     const cleaned = current.filter(s => {
       if (!s.racial) return true;
       const key = s.name.toLowerCase();
-      if (seenRacial.has(key)) { hadDupes = true; return false; }
+      if (seenRacial.has(key) || !validRacial.has(key)) { changed = true; return false; }
       seenRacial.add(key);
       return true;
     });
-    if (hadDupes) this.sv('charSpells', cleaned);
 
     // Get all existing spell names to avoid duplicates (normalised to lowercase)
     const existingRacial = new Set(
@@ -1471,14 +1693,15 @@ window.Sheet = {
       });
     }
 
-    if (!toAdd.length) return;
+    if (!toAdd.length) {
+      // No new spells to add, but stale/duplicate racial spells may have been removed.
+      if (changed) { this.sv('charSpells', cleaned); this.restoreSpells(); }
+      return;
+    }
     const updated = [...cleaned, ...toAdd];
     this.sv('charSpells', updated);
-    // Render the new spell cards directly
-    toAdd.forEach(s => {
-      const spell = DndData.spells.find(sp => sp.name.toLowerCase() === s.name.toLowerCase()) || { name: s.name, level: s.level, _schoolName: 'Racial', _castTime: '' };
-      this.renderSpellCard(spell, s.level);
-    });
+    // Rebuild the whole spell list so removed stale cards disappear and new ones appear.
+    this.restoreSpells();
   },
 
   _showSubracePicker(info) {
@@ -2464,6 +2687,37 @@ window.Sheet = {
     this.restoreSpells();
   },
 
+  // Keeps charSpells in sync with spells granted by active custom items
+  // (e.g. a Wand of Magic Missiles). Mirrors _syncFeatSpells: item spells are
+  // always prepared, don't count against the prepared limit, and are removed
+  // automatically when the item is inactive/unattuned/deleted.
+  _syncItemSpells() {
+    const charSpells = this.lv('charSpells', []) || [];
+    // Strip previously item-granted spells, then re-add from active items.
+    const kept = charSpells.filter(s => !s.itemSource);
+    const inv = this.lv('inventory', []) || [];
+    inv.forEach(item => {
+      if (!this._itemEffectActive(item)) return;
+      (item.effects?.spells || []).forEach(entry => {
+        const { name, cost } = this._normSpell(entry);
+        const key = name.toLowerCase();
+        if (kept.some(s => s.name.toLowerCase() === key)) return; // already known from another source
+        const data = (typeof DndData !== 'undefined' && DndData.spells)
+          ? DndData.spells.find(s => s.name.toLowerCase() === key) : null;
+        if (!data) return; // spell data not loaded / unknown name — skip (re-runs after data loads)
+        kept.push({ name: data.name, level: data.level, prepared: true, itemSource: item.name, ...(cost ? { itemSpellCost: cost } : {}) });
+      });
+    });
+    // Only persist/re-render if the item-spell set actually changed.
+    const sig = arr => arr.filter(s => s.itemSource).map(s => s.name + ':' + (s.itemSpellCost || 0)).sort().join('|');
+    const before = sig(charSpells);
+    const after = sig(kept);
+    if (before === after) return;
+    this.sv('charSpells', kept);
+    if (typeof DndData !== 'undefined' && DndData.spells) this.restoreSpells();
+    this._updatePreparedCount();
+  },
+
   // ---- FEAT SPELL EDITOR ----
   _openFeatSpellEditor(featIdx, featName, featObj, spellConfig, cardEl) {
     // Remove any existing editor
@@ -3064,7 +3318,7 @@ window.Sheet = {
     const el = this.$('spellPreparedCount');
     if (!el) return;
     const spells = this.lv('charSpells', []);
-    const count = spells.filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial).length;
+    const count = spells.filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial && !s.itemSource).length;
     el.textContent = count;
     const maxEl = this.$('spellPreparedMax');
     const display = el.closest('.spell-prepared-display');
@@ -3117,7 +3371,7 @@ window.Sheet = {
     const container = this.$(`spell-cards-${level}`);
     if (!container) return;
     const saved = this.lv('charSpells', []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
-    const isRacial = saved?.racial || !!saved?.featSource;
+    const isRacial = saved?.racial || !!saved?.featSource || !!saved?.itemSource;
     const isPrepared = isRacial || saved?.prepared;
     const isConc = this._isConcentration(spell);
     const isRitual = this._isRitual(spell);
@@ -3165,6 +3419,10 @@ window.Sheet = {
           badges += `<span class="spell-badge spell-badge-racial-ab" title="Casts with ${abNames[featAb] || featAb} (${saved.featSource}) instead of ${abNames[classAb] || classAb} (class)">${abNames[featAb] || featAb}</span>`;
         }
       }
+    }
+    if (saved?.itemSource) {
+      const costTxt = saved.itemSpellCost ? ` — costs ${saved.itemSpellCost} charge${saved.itemSpellCost > 1 ? 's' : ''}` : '';
+      badges += `<span class="spell-badge spell-badge-item" title="From ${saved.itemSource}${costTxt} (track charges in Limited Resources)">✦</span>`;
     }
 
     // Apply subclass spell modifications for display
@@ -3230,7 +3488,7 @@ window.Sheet = {
         if (this.checked && spell.level > 0) {
           const max = parseInt(CharStore.lv('spellPreparedMax', '')) || 0;
           if (max > 0) {
-            const current = CharStore.lv('charSpells', []).filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial).length;
+            const current = CharStore.lv('charSpells', []).filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial && !s.itemSource).length;
             if (current >= max) {
               this.checked = false;
               const rect = this.getBoundingClientRect();
@@ -3678,6 +3936,587 @@ window.Sheet = {
     }
   },
 
+  // ---- CUSTOM ITEM BUILDER ----
+  initCustomItemModal() {
+    const modal = this.$('custom-item-modal');
+    const form = this.$('custom-item-form');
+    if (!modal || !form || modal._ciInited) return;
+    modal._ciInited = true;
+
+    // Build the ability-score and saving-throw effect grids once.
+    const abGrid = this.$('ci-abilities');
+    if (abGrid) {
+      abGrid.innerHTML = this.ABILITIES.map(ab => `
+        <div class="ci-ability-cell">
+          <span class="ci-ab-label" title="${this.ABILITY_NAMES[ab]}">${ab.toUpperCase()}</span>
+          <input type="number" class="ci-ab-bonus" data-ab="${ab}" placeholder="+0" title="Bonus to ${this.ABILITY_NAMES[ab]}">
+          <input type="number" class="ci-ab-set" data-ab="${ab}" placeholder="set" min="1" max="30" title="Set ${this.ABILITY_NAMES[ab]} to a fixed score">
+        </div>`).join('');
+    }
+    const saveGrid = this.$('ci-saves');
+    if (saveGrid) {
+      const cells = [{ key: 'all', label: 'All' }, ...this.ABILITIES.map(ab => ({ key: ab, label: ab.toUpperCase() }))];
+      saveGrid.innerHTML = cells.map(c => `
+        <div class="ci-ability-cell">
+          <span class="ci-ab-label">${c.label}</span>
+          <input type="number" class="ci-save-bonus" data-save="${c.key}" placeholder="+0" title="Bonus to ${c.label === 'All' ? 'all saving throws' : c.label + ' saves'}">
+        </div>`).join('');
+    }
+
+    const close = () => this._closeCustomItemModal();
+    this.$('btn-create-item')?.addEventListener('click', () => this.openCustomItemModal());
+    this.$('custom-item-close')?.addEventListener('click', close);
+    this.$('custom-item-cancel')?.addEventListener('click', close);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
+
+    // Category → show/hide weapon & armor fields
+    form.category.addEventListener('change', () => this._ciSyncCategory());
+    // Attunement → show/hide condition field
+    form.reqAttune.addEventListener('change', () => {
+      const cond = form.querySelector('.ci-attune-cond');
+      if (cond) cond.style.display = form.reqAttune.checked ? '' : 'none';
+    });
+
+    this.$('ci-add-skill')?.addEventListener('click', () => this._addCiSkillRow());
+    this.$('ci-add-adv')?.addEventListener('click', () => this._addCiAdvRow());
+    this.$('ci-add-spell')?.addEventListener('click', () => this._addCiSpellRow());
+    this.$('ci-add-power')?.addEventListener('click', () => this._addCiPowerRow());
+
+    // Tab switching
+    this.$('ci-tabs')?.querySelectorAll('.ci-tab').forEach(btn => {
+      btn.addEventListener('click', () => this._ciShowTab(btn.dataset.tab));
+    });
+
+    // Weapon properties: pick from dropdown → chip
+    const propSel = this.$('ci-prop-select');
+    if (propSel) {
+      propSel.addEventListener('change', () => {
+        if (propSel.value) { this._addCiPropChip(propSel.value); propSel.value = ''; }
+      });
+    }
+
+    form.addEventListener('submit', e => { e.preventDefault(); this.saveCustomItem(); });
+  },
+
+  // Normalize a granted-spell entry (legacy string or {name, cost}) to {name, cost}.
+  _normSpell(s) {
+    if (typeof s === 'string') return { name: s, cost: 0 };
+    return { name: s.name, cost: parseInt(s.cost) || 0 };
+  },
+
+  _ciShowTab(tab) {
+    const modal = this.$('custom-item-modal');
+    if (!modal) return;
+    modal.querySelectorAll('.ci-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    modal.querySelectorAll('.ci-tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === tab));
+  },
+
+  _addCiPropChip(name) {
+    const mount = this.$('ci-prop-chips');
+    if (!mount || !name) return;
+    // Avoid duplicates (case-insensitive).
+    if ([...mount.querySelectorAll('.ci-chip')].some(c => c.dataset.val.toLowerCase() === name.toLowerCase())) return;
+    const chip = document.createElement('span');
+    chip.className = 'ci-chip';
+    chip.dataset.val = name;
+    chip.innerHTML = `${name}<button type="button" class="ci-chip-x" title="Remove">✕</button>`;
+    chip.querySelector('.ci-chip-x').addEventListener('click', () => { chip.remove(); this._ciSyncRangeFields(true); });
+    mount.appendChild(chip);
+    this._ciSyncRangeFields();
+  },
+
+  _ciPropChipValues() {
+    return [...this.$('ci-prop-chips').querySelectorAll('.ci-chip')].map(c => c.dataset.val);
+  },
+
+  // Properties that give a weapon a normal/long range.
+  _RANGE_PROPS: ['range', 'thrown', 'ammunition'],
+
+  _ciHasRangeProp() {
+    return this._ciPropChipValues().some(v => this._RANGE_PROPS.includes(v.toLowerCase()));
+  },
+
+  // The Range fields are editable only while a range-granting property is selected.
+  _ciSyncRangeFields(clearIfDisabled = false) {
+    const form = this.$('custom-item-form');
+    if (!form) return;
+    const enabled = this._ciHasRangeProp();
+    [form.rangeNormal, form.rangeLong].forEach(el => {
+      if (!el) return;
+      el.disabled = !enabled;
+      el.closest('.ci-field')?.classList.toggle('ci-field-disabled', !enabled);
+      if (!enabled && clearIfDisabled) el.value = '';
+    });
+  },
+
+  // Fill the spell-name datalist from loaded spell data (once, lazily).
+  _populateCiSpellList() {
+    const dl = this.$('ci-spell-list');
+    if (!dl || dl.childElementCount) return;
+    const spells = (typeof DndData !== 'undefined' && DndData.spells) || [];
+    if (!spells.length) return;
+    dl.innerHTML = spells
+      .slice()
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(s => `<option value="${s.name.replace(/"/g, '&quot;')}">${s.level === 0 ? 'Cantrip' : 'Lvl ' + s.level}</option>`)
+      .join('');
+  },
+
+  _ciSyncCategory() {
+    const form = this.$('custom-item-form');
+    if (!form) return;
+    const cat = form.category.value;
+    form.querySelectorAll('.ci-weapon-only').forEach(el => el.style.display = cat === 'weapon' ? '' : 'none');
+    form.querySelectorAll('.ci-armor-only').forEach(el => el.style.display = cat === 'armor' ? '' : 'none');
+    this._ciSyncRangeFields();
+  },
+
+  _addCiSkillRow(skillKey = '', bonus = '') {
+    const mount = this.$('ci-skills-rows');
+    if (!mount) return;
+    const row = document.createElement('div');
+    row.className = 'ci-dyn-row';
+    const opts = this.SKILLS.map(s => `<option value="${s.key}"${s.key === skillKey ? ' selected' : ''}>${s.label}</option>`).join('');
+    row.innerHTML = `
+      <select class="ci-skill-key">${opts}</select>
+      <input type="number" class="ci-skill-bonus" placeholder="+0" value="${bonus}">
+      <button type="button" class="ci-dyn-del" title="Remove">✕</button>`;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+    mount.appendChild(row);
+  },
+
+  _addCiSpellRow(name = '', cost = '') {
+    const mount = this.$('ci-spell-rows');
+    if (!mount) return;
+    const row = document.createElement('div');
+    row.className = 'ci-dyn-row ci-spell-row';
+    row.innerHTML = `
+      <input type="text" class="ci-spell-name" list="ci-spell-list" placeholder="Spell name (e.g. Magic Missile)" value="${String(name).replace(/"/g, '&quot;')}">
+      <input type="number" class="ci-spell-cost" min="0" placeholder="0" title="Charges this spell spends when cast" value="${cost === 0 ? '' : cost}">
+      <button type="button" class="ci-dyn-del" title="Remove">✕</button>`;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+    mount.appendChild(row);
+  },
+
+  _addCiPowerRow(name = '', cost = '', desc = '') {
+    const mount = this.$('ci-power-rows');
+    if (!mount) return;
+    const row = document.createElement('div');
+    row.className = 'ci-power-row';
+    row.innerHTML = `
+      <div class="ci-power-head">
+        <input type="text" class="ci-power-name" placeholder="Ability name (e.g. Ram)" value="${String(name).replace(/"/g, '&quot;')}">
+        <input type="number" class="ci-power-cost" min="0" placeholder="0" title="Charges this ability spends when used" value="${cost === 0 ? '' : cost}">
+        <button type="button" class="ci-dyn-del" title="Remove">✕</button>
+      </div>
+      <textarea class="ci-power-desc" rows="2" maxlength="600" placeholder="What it does…">${String(desc).replace(/</g, '&lt;')}</textarea>`;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+    mount.appendChild(row);
+  },
+
+  _addCiAdvRow(entry = {}) {
+    const mount = this.$('ci-adv-rows');
+    if (!mount) return;
+    const row = document.createElement('div');
+    row.className = 'ci-dyn-row';
+    row.innerHTML = `
+      <select class="ci-adv-type">
+        <option value="attack">Attack rolls</option>
+        <option value="initiative">Initiative</option>
+        <option value="save">Saving throw</option>
+        <option value="skill">Skill check</option>
+        <option value="check">Ability checks</option>
+      </select>
+      <select class="ci-adv-target"></select>
+      <button type="button" class="ci-dyn-del" title="Remove">✕</button>`;
+    const typeSel = row.querySelector('.ci-adv-type');
+    const targetSel = row.querySelector('.ci-adv-target');
+    const syncTarget = () => {
+      const t = typeSel.value;
+      if (t === 'attack' || t === 'initiative') {
+        targetSel.style.display = 'none';
+        targetSel.innerHTML = '';
+      } else if (t === 'skill') {
+        targetSel.style.display = '';
+        targetSel.innerHTML = this.SKILLS.map(s => `<option value="${s.key}">${s.label}</option>`).join('');
+      } else { // save or check
+        targetSel.style.display = '';
+        targetSel.innerHTML = `<option value="all">All</option>` +
+          this.ABILITIES.map(ab => `<option value="${ab}">${this.ABILITY_NAMES[ab]}</option>`).join('');
+      }
+    };
+    typeSel.addEventListener('change', syncTarget);
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+    mount.appendChild(row);
+    // Preset values (when editing)
+    if (entry.roll) { typeSel.value = entry.roll; syncTarget(); if (entry.key) targetSel.value = entry.key; }
+    else syncTarget();
+  },
+
+  openCustomItemModal(existing = null) {
+    const modal = this.$('custom-item-modal');
+    const form = this.$('custom-item-form');
+    if (!modal || !form) return;
+    form.reset();
+    this.$('ci-skills-rows').innerHTML = '';
+    this.$('ci-adv-rows').innerHTML = '';
+    this.$('ci-spell-rows').innerHTML = '';
+    this.$('ci-power-rows').innerHTML = '';
+    this.$('ci-prop-chips').innerHTML = '';
+    this.$('custom-item-status').textContent = '';
+    this._populateCiSpellList();
+    this._ciShowTab('basics');
+    this._editingItemId = existing?.itemId || null;
+
+    this.$('custom-item-title').textContent = existing ? '✦ Edit Custom Item' : '✦ Create Custom Item';
+    this.$('custom-item-submit').textContent = existing ? 'Save Changes' : 'Add Item';
+
+    if (existing) this._populateCustomItemForm(existing);
+
+    this._ciSyncCategory();
+    const cond = form.querySelector('.ci-attune-cond');
+    if (cond) cond.style.display = form.reqAttune.checked ? '' : 'none';
+
+    modal.hidden = false;
+    modal.style.display = 'flex';
+    setTimeout(() => form.name.focus(), 30);
+  },
+
+  _closeCustomItemModal() {
+    const modal = this.$('custom-item-modal');
+    if (!modal) return;
+    modal.hidden = true;
+    modal.style.display = 'none';
+    this._editingItemId = null;
+  },
+
+  _populateCustomItemForm(item) {
+    const form = this.$('custom-item-form');
+    const e = item.effects || {};
+    form.name.value = item.name || '';
+    form.category.value = item.category || 'magic';
+    form.rarity.value = item.rarity || 'none';
+    form.weight.value = item.weight || '';
+    form.value.value = item.value || '';
+    form.qty.value = item.qty || 1;
+    form.damage.value = item.damage || '';
+    form.properties.value = item.properties || '';
+    (item.properties || '').split(',').map(s => s.trim()).filter(Boolean).forEach(p => this._addCiPropChip(p));
+    // Backfill a Range property for items that stored a range before it was gated.
+    if ((parseInt(item.rangeNormal) || 0) > 0 && !this._ciHasRangeProp()) this._addCiPropChip('Range');
+    form.rangeNormal.value = item.rangeNormal || '';
+    form.rangeLong.value = item.rangeLong || '';
+    this._ciSyncRangeFields();
+    form.baseArmorAC.value = item.ac || '';
+    form.description.value = item._rawDescription || '';
+    form.reqAttune.checked = !!item.reqAttune;
+    form.attuneCond.value = (typeof item.reqAttune === 'string') ? item.reqAttune : '';
+    form.fx_ac.value = e.ac || '';
+    form.fx_initiative.value = e.initiative || '';
+    form.fx_spellAtk.value = e.spellAtk || '';
+    form.fx_spellDc.value = e.spellDc || '';
+    form.fx_weaponBonus.value = e.weaponBonus || '';
+    this.ABILITIES.forEach(ab => {
+      const b = form.querySelector(`.ci-ab-bonus[data-ab="${ab}"]`);
+      const s = form.querySelector(`.ci-ab-set[data-ab="${ab}"]`);
+      if (b) b.value = e.abilities?.[ab] || '';
+      if (s) s.value = e.abilitiesSet?.[ab] != null ? e.abilitiesSet[ab] : '';
+    });
+    ['all', ...this.ABILITIES].forEach(k => {
+      const el = form.querySelector(`.ci-save-bonus[data-save="${k}"]`);
+      if (el) el.value = e.saves?.[k] || '';
+    });
+    Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
+    (e.advantage || []).forEach(a => this._addCiAdvRow(a));
+    (e.spells || []).forEach(sp => { const n = this._normSpell(sp); this._addCiSpellRow(n.name, n.cost); });
+    (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || ''));
+    // Rechargeable resource
+    const res = (this.lv('resources', []) || []).find(r => r.name === item.linkedResourceName);
+    if (res) {
+      form.charges.value = res.max || '';
+      form.chargeRefresh.value = res.refresh || 'dawn';
+      form.chargeRoll.value = res.rechargeRoll || '';
+    }
+  },
+
+  _readCustomItemForm() {
+    const form = this.$('custom-item-form');
+    const name = form.name.value.trim();
+    if (!name) { this.$('custom-item-status').textContent = 'Please enter an item name.'; return null; }
+
+    const num = el => { const v = parseInt(el.value); return isNaN(v) ? 0 : v; };
+    const effects = this._emptyItemEffects();
+    delete effects.sources;
+    effects.ac = num(form.fx_ac);
+    effects.initiative = num(form.fx_initiative);
+    effects.spellAtk = num(form.fx_spellAtk);
+    effects.spellDc = num(form.fx_spellDc);
+    effects.weaponBonus = form.category.value === 'weapon' ? num(form.fx_weaponBonus) : 0;
+    this.ABILITIES.forEach(ab => {
+      effects.abilities[ab] = num(form.querySelector(`.ci-ab-bonus[data-ab="${ab}"]`));
+      const s = form.querySelector(`.ci-ab-set[data-ab="${ab}"]`);
+      const sv = parseInt(s.value);
+      effects.abilitiesSet[ab] = isNaN(sv) ? null : sv;
+    });
+    ['all', ...this.ABILITIES].forEach(k => {
+      effects.saves[k] = num(form.querySelector(`.ci-save-bonus[data-save="${k}"]`));
+    });
+    effects.skills = {};
+    this.$('ci-skills-rows').querySelectorAll('.ci-dyn-row').forEach(row => {
+      const key = row.querySelector('.ci-skill-key').value;
+      const b = parseInt(row.querySelector('.ci-skill-bonus').value);
+      if (key && !isNaN(b) && b !== 0) effects.skills[key] = (effects.skills[key] || 0) + b;
+    });
+    effects.advantage = [];
+    this.$('ci-adv-rows').querySelectorAll('.ci-dyn-row').forEach(row => {
+      const roll = row.querySelector('.ci-adv-type').value;
+      const targetSel = row.querySelector('.ci-adv-target');
+      const key = (roll === 'attack' || roll === 'initiative') ? undefined : targetSel.value;
+      effects.advantage.push(key ? { roll, key } : { roll });
+    });
+    effects.spells = [];
+    this.$('ci-spell-rows').querySelectorAll('.ci-spell-row').forEach(row => {
+      const nm = row.querySelector('.ci-spell-name').value.trim();
+      const cost = Math.max(0, parseInt(row.querySelector('.ci-spell-cost').value) || 0);
+      if (nm && !effects.spells.some(s => s.name.toLowerCase() === nm.toLowerCase())) effects.spells.push({ name: nm, cost });
+    });
+    effects.customAbilities = [];
+    this.$('ci-power-rows').querySelectorAll('.ci-power-row').forEach(row => {
+      const nm = row.querySelector('.ci-power-name').value.trim();
+      const cost = Math.max(0, parseInt(row.querySelector('.ci-power-cost').value) || 0);
+      const desc = row.querySelector('.ci-power-desc').value.trim();
+      if (nm) effects.customAbilities.push({ name: nm, cost, desc });
+    });
+
+    const reqAttune = form.reqAttune.checked
+      ? (form.attuneCond.value.trim() || true)
+      : false;
+
+    return {
+      name,
+      category: form.category.value,
+      rarity: form.rarity.value,
+      weight: parseFloat(form.weight.value) || 0,
+      value: form.value.value.trim(),
+      qty: Math.max(1, parseInt(form.qty.value) || 1),
+      damage: form.damage.value.trim(),
+      properties: this._ciPropChipValues().join(', '),
+      rangeNormal: this._ciHasRangeProp() ? (parseInt(form.rangeNormal.value) || 0) : 0,
+      rangeLong: this._ciHasRangeProp() ? (parseInt(form.rangeLong.value) || 0) : 0,
+      baseArmorAC: parseInt(form.baseArmorAC.value) || 0,
+      description: form.description.value.trim(),
+      reqAttune,
+      effects,
+      charges: Math.max(0, parseInt(form.charges.value) || 0),
+      chargeRefresh: form.chargeRefresh.value,
+      chargeRoll: form.chargeRoll.value.trim(),
+    };
+  },
+
+  // Build an inventory item object from the form definition.
+  _customDefToInvItem(def, base = {}) {
+    const catType = { weapon: 'Weapon', armor: 'Armor', gear: 'Adventuring Gear', magic: 'Wondrous Item' };
+    const esc = s => String(s).replace(/</g, '&lt;');
+    let descHtml = def.description ? `<p>${esc(def.description).replace(/\n/g, '<br>')}</p>` : '';
+    // Append custom abilities so they're visible in tooltips and the magic panel.
+    (def.effects?.customAbilities || []).forEach(p => {
+      const costTxt = p.cost ? ` <em>(${p.cost} charge${p.cost > 1 ? 's' : ''})</em>` : '';
+      descHtml += `<p><strong>${esc(p.name)}.</strong>${costTxt} ${esc(p.desc || '')}</p>`;
+    });
+    return {
+      name: def.name,
+      type: catType[def.category] || 'Item',
+      typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? 'LA' : 'G',
+      damage: def.category === 'weapon' ? def.damage : '',
+      properties: def.category === 'weapon' ? def.properties : '',
+      rangeNormal: def.category === 'weapon' ? (def.rangeNormal || 0) : 0,
+      rangeLong: def.category === 'weapon' ? (def.rangeLong || 0) : 0,
+      weight: def.weight || 0,
+      value: def.value || '',
+      ac: def.category === 'armor' ? (def.baseArmorAC || 0) : 0,
+      rarity: def.rarity || 'none',
+      category: def.category,
+      qty: def.qty || 1,
+      reqAttune: def.reqAttune || false,
+      attuned: base.attuned || false,
+      active: base.active !== undefined ? base.active : true,
+      bonusSpellAttack: 0, bonusSpellSaveDc: 0,
+      description: descHtml,
+      _rawDescription: def.description || '',
+      isContainer: false, containerOpen: true, containerId: null,
+      itemId: base.itemId || (Date.now().toString(36) + Math.random().toString(36).slice(2)),
+      custom: true,
+      effects: def.effects,
+      ...(base.linkedResourceName ? { linkedResourceName: base.linkedResourceName } : {}),
+    };
+  },
+
+  // Create/refresh a resource tied to a custom item. Returns the resource name or null.
+  _syncLinkedResource(def, oldName) {
+    const resources = this.lv('resources', []);
+    if (oldName) {
+      const i = resources.findIndex(r => r.name === oldName);
+      if (i >= 0) resources.splice(i, 1);
+    }
+    if (!def.charges || def.charges <= 0) { this.sv('resources', resources); return null; }
+    const resName = `${def.name} Charges`;
+    const existing = resources.find(r => r.name === resName);
+    const payload = {
+      name: resName, max: def.charges, refresh: def.chargeRefresh || 'dawn',
+      ...(def.chargeRoll ? { rechargeRoll: def.chargeRoll } : {}),
+    };
+    if (existing) {
+      existing.max = def.charges;
+      existing.used = Math.min(existing.used || 0, def.charges);
+      existing.refresh = payload.refresh;
+      if (def.chargeRoll) existing.rechargeRoll = def.chargeRoll; else delete existing.rechargeRoll;
+    } else {
+      resources.push({ ...payload, used: 0 });
+    }
+    this.sv('resources', resources);
+    return resName;
+  },
+
+  saveCustomItem() {
+    const def = this._readCustomItemForm();
+    if (!def) return;
+    const inv = this.lv('inventory', []);
+
+    if (this._editingItemId) {
+      const idx = inv.findIndex(i => i.itemId === this._editingItemId);
+      if (idx >= 0) {
+        const prev = inv[idx];
+        const linkedName = this._syncLinkedResource(def, prev.linkedResourceName);
+        inv[idx] = this._customDefToInvItem(def, {
+          itemId: prev.itemId, attuned: prev.attuned, active: prev.active,
+          linkedResourceName: linkedName || undefined,
+        });
+      }
+    } else {
+      const linkedName = this._syncLinkedResource(def, null);
+      const item = this._customDefToInvItem(def, { linkedResourceName: linkedName || undefined });
+      inv.push(item);
+      this._saveCustomLibraryDef(def);
+    }
+
+    this.sv('inventory', inv);
+    this.renderInventory();
+    this.renderResources();
+    this.recalcAll();
+    this._syncItemSpells();
+    this._closeCustomItemModal();
+  },
+
+  // Persist the definition so it can be re-added later from the item search.
+  _saveCustomLibraryDef(def) {
+    const lib = this.lv('customItems', []);
+    const clean = { ...def };
+    delete clean.qty; // quantity is per-instance, not part of the definition
+    const i = lib.findIndex(d => d.name.toLowerCase() === def.name.toLowerCase());
+    if (i >= 0) lib[i] = clean; else lib.push(clean);
+    this.sv('customItems', lib);
+  },
+
+  // Add a saved custom-library definition to inventory as a fresh instance.
+  addCustomLibraryItem(name) {
+    const def = (this.lv('customItems', []) || []).find(d => d.name.toLowerCase() === name.toLowerCase());
+    if (!def) return;
+    const inv = this.lv('inventory', []);
+    const linkedName = this._syncLinkedResource(def, null);
+    inv.push(this._customDefToInvItem(def, { linkedResourceName: linkedName || undefined }));
+    this.sv('inventory', inv);
+    this.renderInventory();
+    this.renderResources();
+    this.recalcAll();
+    this._syncItemSpells();
+  },
+
+  editCustomItem(itemId) {
+    const item = (this.lv('inventory', []) || []).find(i => i.itemId === itemId);
+    if (item) this.openCustomItemModal(item);
+  },
+
+  // Toggle a non-attunement custom item's active state (effects on/off).
+  toggleItemActive(itemId) {
+    const inv = this.lv('inventory', []);
+    const item = inv.find(i => i.itemId === itemId);
+    if (!item) return;
+    item.active = item.active === false;
+    this.sv('inventory', inv);
+    this.renderInventory();
+    this.recalcAll();
+    this._syncItemSpells();
+  },
+
+  // Spend N charges from an item's linked resource when a spell/ability is used.
+  _spendItemCharges(itemId, n, label) {
+    const item = (this.lv('inventory', []) || []).find(i => i.itemId === itemId);
+    if (!item) return;
+    if (!n) { this._toastMsg(`${label} used.`); return; } // no cost — just confirm
+    if (!item.linkedResourceName) { this._toastMsg(`${label}: add charges to this item to track uses.`, true); return; }
+    const resources = this.lv('resources', []);
+    const res = resources.find(r => r.name === item.linkedResourceName);
+    if (!res) { this._toastMsg(`${label}: no charge pool found.`, true); return; }
+    const remaining = (res.max || 0) - (res.used || 0);
+    if (remaining < n) { this._toastMsg(`Not enough charges for ${label} (need ${n}, have ${remaining}).`, true); return; }
+    res.used = (res.used || 0) + n;
+    this.sv('resources', resources);
+    this.renderResources();
+    this._toastMsg(`${label}: −${n} charge${n > 1 ? 's' : ''} · ${res.max - res.used} left.`);
+  },
+
+  // Lightweight transient message toast (reuses roll-toast styling).
+  _toastMsg(text, isError) {
+    document.querySelectorAll('.roll-toast').forEach(t => t.remove());
+    const toast = document.createElement('div');
+    toast.className = 'roll-toast' + (isError ? ' roll-toast-error' : '');
+    toast.innerHTML = `<div class="roll-toast-label">${text}</div>`;
+    document.body.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 2600);
+  },
+
+  _advLabel(a) {
+    if (a.roll === 'attack') return 'Adv: Attacks';
+    if (a.roll === 'initiative') return 'Adv: Initiative';
+    if (a.roll === 'skill') { const s = this.SKILLS.find(x => x.key === a.key); return 'Adv: ' + (s ? s.label : a.key); }
+    if (a.roll === 'save') return 'Adv: ' + (a.key === 'all' ? 'all saves' : (this.ABILITY_NAMES[a.key] || a.key) + ' saves');
+    if (a.roll === 'check') return 'Adv: ' + (a.key === 'all' ? 'all checks' : (this.ABILITY_NAMES[a.key] || a.key) + ' checks');
+    return 'Adv';
+  },
+
+  // Short human-readable badge strings for a custom item's effects.
+  _effectBadgeList(item) {
+    const e = item.effects;
+    if (!e) return [];
+    const sgn = v => (v > 0 ? '+' : '') + v;
+    const out = [];
+    if (e.ac) out.push(`${sgn(e.ac)} AC`);
+    if (e.weaponBonus) out.push(`${sgn(e.weaponBonus)} atk & dmg`);
+    this.ABILITIES.forEach(ab => {
+      if (e.abilitiesSet?.[ab] != null) out.push(`${ab.toUpperCase()} = ${e.abilitiesSet[ab]}`);
+      else if (e.abilities?.[ab]) out.push(`${sgn(e.abilities[ab])} ${ab.toUpperCase()}`);
+    });
+    if (e.saves?.all) out.push(`${sgn(e.saves.all)} all saves`);
+    this.ABILITIES.forEach(ab => { if (e.saves?.[ab]) out.push(`${sgn(e.saves[ab])} ${ab.toUpperCase()} save`); });
+    Object.entries(e.skills || {}).forEach(([k, v]) => { const s = this.SKILLS.find(x => x.key === k); out.push(`${sgn(v)} ${s ? s.label : k}`); });
+    if (e.spellAtk)   out.push(`${sgn(e.spellAtk)} spell atk`);
+    if (e.spellDc)    out.push(`${sgn(e.spellDc)} spell DC`);
+    if (e.initiative) out.push(`${sgn(e.initiative)} init`);
+    (e.advantage || []).forEach(a => out.push(this._advLabel(a)));
+    (e.spells || []).forEach(sp => { const n = this._normSpell(sp); out.push(`Casts: ${n.name}${n.cost ? ` (${n.cost}c)` : ''}`); });
+    (e.customAbilities || []).forEach(p => out.push(`${p.name}${p.cost ? ` (${p.cost}c)` : ''}`));
+    if (item.linkedResourceName) {
+      const res = (this.lv('resources', []) || []).find(r => r.name === item.linkedResourceName);
+      if (res) out.push(`${res.max} charges`);
+    }
+    return out;
+  },
+
+  _customEffectSummary(effects) {
+    return this._effectBadgeList({ effects }).slice(0, 4).join(', ');
+  },
+
   // ---- ITEM SEARCH ----
   initItemSearch() {
     const input = this.$('item-search');
@@ -3691,9 +4530,27 @@ window.Sheet = {
       if (query.length < 2) { dropdown.style.display = 'none'; return; }
 
       const matches = DndData.allItems.filter(i => i.name.toLowerCase().includes(query)).slice(0, 30);
+      // Custom-library definitions matching the query show first, tagged "custom".
+      const customMatches = (this.lv('customItems', []) || []).filter(d => d.name.toLowerCase().includes(query)).slice(0, 10);
       dropdown.innerHTML = '';
       selectedIdx = -1;
-      if (!matches.length) { dropdown.style.display = 'none'; return; }
+      if (!matches.length && !customMatches.length) { dropdown.style.display = 'none'; return; }
+
+      customMatches.forEach(def => {
+        const div = document.createElement('div');
+        div.className = 'ac-item';
+        const bits = [def.category, def.rarity && def.rarity !== 'none' ? def.rarity : '', this._customEffectSummary(def.effects)].filter(Boolean);
+        div.innerHTML = `
+          <span class="ac-item-name">✦ ${def.name} <small style="color:var(--accent,#a33)">[custom]</small></span>
+          <span class="ac-item-detail">${bits.join(' | ')}</span>`;
+        div.addEventListener('mousedown', e => e.preventDefault());
+        div.addEventListener('click', () => {
+          this.addCustomLibraryItem(def.name);
+          input.value = '';
+          dropdown.style.display = 'none';
+        });
+        dropdown.appendChild(div);
+      });
 
       matches.forEach((item) => {
         const div = document.createElement('div');
@@ -3907,9 +4764,26 @@ window.Sheet = {
   },
 
   removeFromInventory(itemId) {
-    const inv = this.lv('inventory', []).filter(i => i.itemId !== itemId);
+    const all = this.lv('inventory', []);
+    const removed = all.find(i => i.itemId === itemId);
+    const inv = all.filter(i => i.itemId !== itemId);
     this.sv('inventory', inv);
+    // Drop any resource that was auto-created for this custom item.
+    if (removed?.linkedResourceName) this._removeLinkedResource(removed.linkedResourceName);
     this.renderInventory();
+    // Recompute derived stats in case the item carried live effects.
+    if (removed?.effects) this.recalcAll();
+    // Remove any spells this item granted.
+    if (removed?.effects?.spells?.length) this._syncItemSpells();
+  },
+
+  _removeLinkedResource(name) {
+    const resources = this.lv('resources', []);
+    const next = resources.filter(r => r.name !== name);
+    if (next.length !== resources.length) {
+      this.sv('resources', next);
+      this.renderResources();
+    }
   },
 
   removeContainerFromInventory(containerKey) {
@@ -4178,6 +5052,8 @@ window.Sheet = {
   _makeInvCard(item, draggable = false) {
     let detail = '';
     if (item.damage) detail += item.damage;
+    const rangeStr = this._itemRangeStr(item);
+    if (rangeStr) detail += (detail ? ' | ' : '') + rangeStr;
     if (item.properties) detail += (detail ? ' | ' : '') + item.properties;
     if (item.ac) detail += (detail ? ' | ' : '') + `AC ${item.ac}`;
     if (item.weight) detail += (detail ? ' | ' : '') + `${item.weight} lb.`;
@@ -4323,7 +5199,61 @@ window.Sheet = {
     });
     card.addEventListener('mouseleave', () => this._hideInvTooltip());
 
+    // Custom-item footer: effect badges + Active/Attune state + Edit.
+    if (item.custom) {
+      card.classList.add('inv-card-custom');
+      const gated = this._itemEffectActive(item);
+      const badgeList = this._effectBadgeList(item);
+      if (item.effects && this._hasAnyEffect(item.effects) && !gated) card.classList.add('inv-card-inactive');
+      const footer = document.createElement('div');
+      footer.className = 'inv-card-custom-footer';
+      const badges = badgeList.map(b => `<span class="inv-fx-badge">${b}</span>`).join('');
+      const stateCtl = item.reqAttune
+        ? `<span class="inv-fx-attune-note" title="Attune in the Magic Items panel during a Short or Long Rest">${item.attuned ? '★ Attuned' : '☆ Attune to activate'}</span>`
+        : `<button class="inv-fx-toggle ${item.active === false ? 'off' : 'on'}" title="Toggle whether this item's effects apply">${item.active === false ? 'Off' : 'Active'}</button>`;
+      footer.innerHTML = `<div class="inv-fx-badges">${badges}</div><div class="inv-fx-actions">${stateCtl}<button class="inv-fx-edit" title="Edit item">✎</button></div>`;
+      card.appendChild(footer);
+      footer.querySelector('.inv-fx-toggle')?.addEventListener('click', e => { e.stopPropagation(); this.toggleItemActive(item.itemId); });
+      footer.querySelector('.inv-fx-edit')?.addEventListener('click', e => { e.stopPropagation(); this.editCustomItem(item.itemId); });
+    }
+
     return card;
+  },
+
+  // Summed magic weapon bonus (+1/+2/+3) from active/attuned custom weapons whose
+  // name matches an attack row — applies to both the to-hit and the damage roll.
+  _weaponMagicBonus(name) {
+    if (!name) return 0;
+    const low = name.trim().toLowerCase();
+    let bonus = 0;
+    (this.lv('inventory', []) || []).forEach(i => {
+      if (!i.custom || !i.effects || !i.effects.weaponBonus) return;
+      if ((i.name || '').trim().toLowerCase() !== low) return;
+      if (!this._itemEffectActive(i)) return;
+      bonus += i.effects.weaponBonus;
+    });
+    return bonus;
+  },
+
+  // Formats a weapon's normal/long range for display, e.g. "Range 150/600 ft.".
+  _itemRangeStr(item) {
+    const n = parseInt(item.rangeNormal) || 0;
+    const l = parseInt(item.rangeLong) || 0;
+    if (!n) return '';
+    return `Range ${n}${l && l !== n ? '/' + l : ''} ft.`;
+  },
+
+  // True if an effects object carries at least one live effect.
+  _hasAnyEffect(e) {
+    if (!e) return false;
+    if (e.ac || e.spellAtk || e.spellDc || e.initiative || e.weaponBonus) return true;
+    if (this.ABILITIES.some(ab => e.abilities?.[ab] || e.abilitiesSet?.[ab] != null || e.saves?.[ab])) return true;
+    if (e.saves?.all) return true;
+    if (Object.values(e.skills || {}).some(Boolean)) return true;
+    if ((e.advantage || []).length) return true;
+    if ((e.spells || []).length) return true;
+    if ((e.customAbilities || []).length) return true;
+    return false;
   },
 
   _findDndItem(name) {
@@ -4701,11 +5631,28 @@ window.Sheet = {
       const attuneTxt = reqAttune
         ? (typeof reqAttune === 'string' ? `Requires attunement (${reqAttune})` : 'Requires attunement')
         : '';
-      const stats = [item.type, item.properties, item.value || '', item.weight ? `${item.weight} lb.` : '']
+      const stats = [item.type, this._itemRangeStr(item), item.properties, item.value || '', item.weight ? `${item.weight} lb.` : '']
         .filter(Boolean).join(' · ');
+
+      // Activated powers (spells + custom abilities) with charge-spend buttons.
+      const esc = s => String(s).replace(/</g, '&lt;');
+      const powers = [];
+      if (item.custom && item.effects) {
+        (item.effects.spells || []).forEach(sp => { const n = this._normSpell(sp); powers.push({ kind: 'spell', name: n.name, cost: n.cost }); });
+        (item.effects.customAbilities || []).forEach(p => powers.push({ kind: 'ability', name: p.name, cost: p.cost || 0 }));
+      }
+      const powersHtml = powers.length
+        ? `<div class="magic-item-powers">${powers.map((p, i) =>
+            `<div class="magic-power-row">
+               <button type="button" class="magic-power-use" data-idx="${i}" title="${p.cost ? `Spend ${p.cost} charge${p.cost > 1 ? 's' : ''}` : 'Mark used'}">Use${p.cost ? ` −${p.cost}` : ''}</button>
+               <span class="magic-power-name">${p.kind === 'spell' ? '✦ ' : ''}${esc(p.name)}</span>
+             </div>`).join('')}</div>`
+        : '';
+
       const bodyContent = [
         stats ? `<p class="magic-item-stats">${stats}</p>` : '',
         attuneTxt ? `<p><em>${attuneTxt}</em></p>` : '',
+        powersHtml,
         description,
       ].filter(Boolean).join('');
 
@@ -4716,12 +5663,25 @@ window.Sheet = {
             ${rarity ? `<span class="feat-card-cat">${rarity}</span>` : ''}
           </div>
           <div class="feat-card-actions">
-            ${reqAttune ? `<label class="attune-check-label" title="Attunement can only be changed during a Long Rest. Open a Long Rest to attune or un-attune this item."><span class="attune-cb-display${item.attuned ? ' attuned' : ''}" aria-label="${item.attuned ? 'Attuned' : 'Not attuned'}"></span> <span class="attune-cb-text">${item.attuned ? 'Attuned' : 'Attune'}</span></label>` : ''}
+            ${reqAttune ? `<label class="attune-check-label" title="Attunement is changed during a Short or Long Rest. Open a Short or Long Rest to attune or un-attune this item."><span class="attune-cb-display${item.attuned ? ' attuned' : ''}" aria-label="${item.attuned ? 'Attuned' : 'Not attuned'}"></span> <span class="attune-cb-text">${item.attuned ? 'Attuned' : 'Attune'}</span></label>` : ''}
+            ${item.custom ? `<button class="feat-card-edit" title="Edit item">✎</button>` : ''}
             ${bodyContent ? `<button class="feat-card-toggle" title="Show details">▶</button>` : ''}
             <button class="feat-card-del" title="Remove">✕</button>
           </div>
         </div>
         ${bodyContent ? `<div class="feat-card-body" style="display:none"><div class="feat-card-desc">${bodyContent}</div></div>` : ''}`;
+
+      if (item.custom) {
+        card.querySelector('.feat-card-edit')?.addEventListener('click', () => this.editCustomItem(item.itemId));
+      }
+
+      card.querySelectorAll('.magic-power-use').forEach(btn => {
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          const p = powers[parseInt(btn.dataset.idx)];
+          if (p) this._spendItemCharges(item.itemId, p.cost, p.name);
+        });
+      });
 
       if (bodyContent) {
         const toggle = card.querySelector('.feat-card-toggle');
@@ -4744,7 +5704,7 @@ window.Sheet = {
             if (!tip) {
               tip = document.createElement('div');
               tip.className = 'attune-tip';
-              tip.textContent = 'Use Long Rest to attune/un-attune items.';
+              tip.textContent = 'Use a Short or Long Rest to attune/un-attune items.';
               attuneLbl.appendChild(tip);
               setTimeout(() => tip.remove(), 2800);
             }
@@ -4752,7 +5712,7 @@ window.Sheet = {
         }
       }
 
-      card.querySelector('.feat-card-del').addEventListener('click', () => this.removeFromInventory(item.name));
+      card.querySelector('.feat-card-del').addEventListener('click', () => this.removeFromInventory(item.itemId));
       container.appendChild(card);
     });
   },
@@ -5135,6 +6095,81 @@ window.Sheet = {
     this.$('btn-add-spell-attack')?.addEventListener('click', () => this._openSpellAttackPicker());
   },
 
+  // ---- Reset to Creation State ----
+  // Restores the character to the snapshot captured when the creation wizard finished,
+  // guarded by a modal with a 5-second countdown to prevent accidental resets.
+  _RESET_COUNTDOWN_SECS: 5,
+
+  _initResetCreation() {
+    const btn = this.$('btn-reset-creation');
+    if (!btn) return;
+
+    // Show the reset only when a creation snapshot exists (older characters won't have
+    // one). Visibility is recomputed on every sheet open; listeners bind only once.
+    btn.hidden = !(typeof CharStore !== 'undefined' && CharStore.hasCreationSnapshot());
+
+    if (this._resetCreationBound) return;
+    this._resetCreationBound = true;
+
+    btn.addEventListener('click', () => this._openResetCreationModal());
+    this.$('reset-creation-close')?.addEventListener('click', () => this._closeResetCreationModal());
+    this.$('reset-creation-cancel')?.addEventListener('click', () => this._closeResetCreationModal());
+    this.$('reset-creation-confirm')?.addEventListener('click', () => this._confirmResetCreation());
+
+    const modal = this.$('reset-creation-modal');
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) this._closeResetCreationModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modal && !modal.hidden) this._closeResetCreationModal();
+    });
+  },
+
+  _openResetCreationModal() {
+    const modal = this.$('reset-creation-modal');
+    const confirmBtn = this.$('reset-creation-confirm');
+    if (!modal || !confirmBtn) return;
+
+    modal.removeAttribute('hidden');
+    modal.style.display = 'flex';
+
+    // Start the confirm button disabled with a live countdown; only after it hits
+    // zero can the player actually trigger the reset.
+    let remaining = this._RESET_COUNTDOWN_SECS;
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = `Reset in ${remaining}s…`;
+    clearInterval(this._resetCreationTimer);
+    this._resetCreationTimer = setInterval(() => {
+      remaining -= 1;
+      if (remaining > 0) {
+        confirmBtn.textContent = `Reset in ${remaining}s…`;
+      } else {
+        clearInterval(this._resetCreationTimer);
+        this._resetCreationTimer = null;
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = 'Reset Character';
+      }
+    }, 1000);
+  },
+
+  _closeResetCreationModal() {
+    const modal = this.$('reset-creation-modal');
+    if (modal) {
+      modal.style.display = 'none';
+      modal.setAttribute('hidden', '');
+    }
+    clearInterval(this._resetCreationTimer);
+    this._resetCreationTimer = null;
+  },
+
+  _confirmResetCreation() {
+    const confirmBtn = this.$('reset-creation-confirm');
+    if (confirmBtn?.disabled) return; // countdown not finished
+    // The visibly refreshed sheet is the confirmation that the reset applied.
+    if (typeof CharStore !== 'undefined') CharStore.resetToCreation();
+    this._closeResetCreationModal();
+  },
+
   _spellToAttackData(spell) {
     const DMG_NAMES = { S:'Slashing', P:'Piercing', B:'Bludgeoning', N:'Necrotic', R:'Radiant', F:'Fire', C:'Cold', L:'Lightning', T:'Thunder', O:'Force', A:'Acid', Y:'Psychic', I:'Poison' };
     const dice = this._extractDice(spell);
@@ -5505,19 +6540,51 @@ window.Sheet = {
     const className = this.lv('charClass', '');
     const classInfo = className ? getClassInfo(className) : null;
     const hitDieFaces = classInfo?.hitDieFaces || 8;
-    const conMod = this.getModFromScore(this.getAbilityScore('con'));
+    const conMod = this.getEffectiveMod('con');
     const conStr = conMod >= 0 ? `+${conMod}` : `${conMod}`;
-    const level = Math.max(1, parseInt(this.lv('charLevel', 1)) || 1);
     const currentMax = parseInt(this.lv('hpMax', 0)) || 0;
 
-    const level1Hp  = Math.max(1, hitDieFaces + conMod);
-    const perLevelMax   = Math.max(1, hitDieFaces + conMod);
-    const perLevelAvg   = Math.max(1, Math.floor(hitDieFaces / 2 + 0.5) + conMod);
-    const perLevelFixed = Math.max(1, Math.floor(hitDieFaces / 2) + 1 + conMod);
+    // Build the full list of class segments (primary + multiclasses) so HP
+    // accounts for every class's own hit die and level count — not just the
+    // primary class. Each segment is { faces, levels }.
+    const primaryLevel = Math.max(1, parseInt(this.lv('charLevel', 1)) || 1);
+    const multiclasses = (typeof Multiclass !== 'undefined') ? Multiclass.getMulticlasses() : [];
+    const segments = [{ faces: hitDieFaces, levels: primaryLevel }];
+    multiclasses.forEach(mc => {
+      const info = getClassInfo(mc.className);
+      segments.push({ faces: info?.hitDieFaces || 8, levels: Math.max(1, parseInt(mc.level) || 1) });
+    });
+    const isMulti = segments.length > 1;
+    const level = segments.reduce((s, seg) => s + seg.levels, 0);
 
-    const totalMax   = level1Hp + (level - 1) * perLevelMax;
-    const totalAvg   = level1Hp + (level - 1) * perLevelAvg;
-    const totalFixed = level1Hp + (level - 1) * perLevelFixed;
+    // The very first character level always uses the max of the primary class hit die.
+    const level1Hp  = Math.max(1, hitDieFaces + conMod);
+
+    // Per-level HP for a given hit-die size under each method.
+    const perMax   = f => Math.max(1, f + conMod);
+    const perAvg   = f => Math.max(1, Math.floor(f / 2 + 0.5) + conMod);
+    const perFixed = f => Math.max(1, Math.floor(f / 2) + 1 + conMod);
+
+    // Kept for the single-class formula display (e.g. "8 + 4 × 5").
+    const perLevelMax   = perMax(hitDieFaces);
+    const perLevelAvg   = perAvg(hitDieFaces);
+    const perLevelFixed = perFixed(hitDieFaces);
+
+    // Sum every class level beyond the character's first level (which is
+    // already counted by level1Hp), using each segment's own hit die.
+    const sumBeyondFirst = perFn => {
+      let total = 0, firstSkipped = false;
+      for (const seg of segments) {
+        let lvls = seg.levels;
+        if (!firstSkipped) { lvls -= 1; firstSkipped = true; }
+        total += lvls * perFn(seg.faces);
+      }
+      return total;
+    };
+
+    const totalMax   = level1Hp + sumBeyondFirst(perMax);
+    const totalAvg   = level1Hp + sumBeyondFirst(perAvg);
+    const totalFixed = level1Hp + sumBeyondFirst(perFixed);
 
     const savedMethod = this.lv('hpMethod', 'avg');
 
@@ -5537,7 +6604,7 @@ window.Sheet = {
         </div>
         <div class="levelup-body">
           <p style="margin-bottom:0.5rem;font-size:0.85rem;color:var(--ink-faint)">
-            Level ${level} ${className || 'character'} &mdash; d${hitDieFaces} hit die, ${conStr} CON mod
+            Level ${level} ${isMulti ? 'multiclass character' : (className || 'character')} &mdash; ${isMulti ? segments.map(s => `d${s.faces}&times;${s.levels}`).join(' + ') : `d${hitDieFaces} hit die`}, ${conStr} CON mod
           </p>
           <p style="margin-bottom:0.8rem;font-size:0.8rem;color:var(--ink-faint)">
             Level 1: max die (${level1Hp} HP), Levels 2+: chosen method per level
@@ -5545,15 +6612,15 @@ window.Sheet = {
           <div class="lu-hp-method-options">
             <label class="lu-asi-choice${savedMethod === 'max' ? ' selected' : ''}" data-hp-val="${totalMax}">
               <input type="radio" name="hp-recalc-method" value="max" ${savedMethod === 'max' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Maximum</strong> &mdash; ${level > 1 ? `${level1Hp} + ${level - 1} &times; ${perLevelMax}` : level1Hp} = <strong>${totalMax}</strong></div>
+              <div class="lu-asi-label"><strong>Maximum</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelMax} = ` : ''}<strong>${totalMax}</strong></div>
             </label>
             <label class="lu-asi-choice${savedMethod === 'avg' ? ' selected' : ''}" data-hp-val="${totalAvg}">
               <input type="radio" name="hp-recalc-method" value="avg" ${savedMethod === 'avg' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Average</strong> &mdash; ${level > 1 ? `${level1Hp} + ${level - 1} &times; ${perLevelAvg}` : level1Hp} = <strong>${totalAvg}</strong></div>
+              <div class="lu-asi-label"><strong>Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelAvg} = ` : ''}<strong>${totalAvg}</strong></div>
             </label>
             <label class="lu-asi-choice${savedMethod === 'fixed' ? ' selected' : ''}" data-hp-val="${totalFixed}">
               <input type="radio" name="hp-recalc-method" value="fixed" ${savedMethod === 'fixed' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Fixed Average</strong> &mdash; ${level > 1 ? `${level1Hp} + ${level - 1} &times; ${perLevelFixed}` : level1Hp} = <strong>${totalFixed}</strong></div>
+              <div class="lu-asi-label"><strong>Fixed Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelFixed} = ` : ''}<strong>${totalFixed}</strong></div>
             </label>
             <label class="lu-asi-choice${savedMethod === 'manual' ? ' selected' : ''}" data-hp-val="${currentMax}">
               <input type="radio" name="hp-recalc-method" value="manual" ${savedMethod === 'manual' ? 'checked' : ''}>
@@ -5666,21 +6733,33 @@ window.Sheet = {
 
   syncHitDice() {
     const className = this.lv('charClass', '');
-    const level = Math.max(1, Math.min(20, parseInt(this.$('charLevel')?.value) || 1));
     if (!className) { this.saveHitDice([]); this.renderHitDice(); return; }
     const info = typeof getClassInfo === 'function' ? getClassInfo(className) : null;
     if (!info || !info.hitDieFaces) return;
 
+    // Pool hit dice by die-face across the primary class and every multiclass.
+    // Classes that share a die size (e.g. two d8 classes) stack into one pool.
+    const totals = {};
+    const primaryLevel = Math.max(1, Math.min(20, parseInt(this.$('charLevel')?.value) || 1));
+    totals[info.hitDieFaces] = (totals[info.hitDieFaces] || 0) + primaryLevel;
+
+    const multiclasses = (typeof Multiclass !== 'undefined') ? Multiclass.getMulticlasses() : [];
+    multiclasses.forEach(mc => {
+      const mcInfo = typeof getClassInfo === 'function' ? getClassInfo(mc.className) : null;
+      if (!mcInfo || !mcInfo.hitDieFaces) return;
+      const lvl = Math.max(1, parseInt(mc.level) || 1);
+      totals[mcInfo.hitDieFaces] = (totals[mcInfo.hitDieFaces] || 0) + lvl;
+    });
+
+    // Rebuild the die list, preserving spent (used) counts per die type and
+    // dropping any die type no longer present in the character's classes.
     const dice = this.getHitDice();
-    const existing = dice.find(hd => hd.die === info.hitDieFaces);
-    if (existing) {
-      existing.total = level;
-      existing.used = Math.min(existing.used, existing.total);
-    } else {
-      dice.push({ die: info.hitDieFaces, total: level, used: 0 });
-    }
-    const filtered = dice.filter(hd => hd.die === info.hitDieFaces);
-    this.saveHitDice(filtered);
+    const result = Object.keys(totals).map(Number).sort((a, b) => a - b).map(faces => {
+      const total = totals[faces];
+      const existing = dice.find(hd => hd.die === faces);
+      return { die: faces, total, used: existing ? Math.min(existing.used, total) : 0 };
+    });
+    this.saveHitDice(result);
     this.renderHitDice();
   },
 
@@ -5696,11 +6775,12 @@ window.Sheet = {
       el.innerHTML = '<span class="rest-hd-empty">—</span>';
       return;
     }
-    el.innerHTML = dice.map(hd => {
-      const rem = hd.total - hd.used;
-      const low = rem === 0 ? ' depleted' : rem <= Math.ceil(hd.total / 4) ? ' low' : '';
-      return `<div class="rest-hd-row${low}"><span class="rest-hd-rem">${rem}</span><span class="rest-hd-sep">/</span><span class="rest-hd-tot">${hd.total}</span><span class="rest-hd-die">d${hd.die}</span></div>`;
-    }).join('');
+    // Show a single pooled total (across all die types) to keep the button uncluttered.
+    // The per-die breakdown remains available in the short-rest modal.
+    const rem = dice.reduce((s, hd) => s + Math.max(0, hd.total - hd.used), 0);
+    const total = dice.reduce((s, hd) => s + hd.total, 0);
+    const low = rem === 0 ? ' depleted' : rem <= Math.ceil(total / 4) ? ' low' : '';
+    el.innerHTML = `<div class="rest-hd-row${low}"><span class="rest-hd-rem">${rem}</span><span class="rest-hd-sep">/</span><span class="rest-hd-tot">${total}</span><span class="rest-hd-die">HD</span></div>`;
   },
 
   _rollHitDie(index) {
@@ -6253,6 +7333,7 @@ window.Sheet = {
           ${srUsable.map(r => `<li><span class="rest-feature-name">${r.name}</span> <span class="rest-feature-uses">(available — use before finishing rest)</span></li>`).join('')}
         </ul>
       </div>` : ''}
+      ${this._attuneSectionHtml()}
     `;
 
     const hdList = body.querySelector('#rest-hd-list');
@@ -6298,6 +7379,9 @@ window.Sheet = {
       });
     };
     renderHdButtons();
+
+    // Wire up attunement toggles (attuning needs only a Short Rest / 1 hour)
+    this._wireAttuneSection(body);
   },
 
   _buildLongRestBody(body) {
@@ -6311,28 +7395,7 @@ window.Sheet = {
     const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
     const exhaustion = this.lv('combat_exhaustion', 0);
 
-    const inv = this.lv('inventory', []);
-    const attunableItems = inv.filter(i => i.reqAttune);
-    const attuneCount = attunableItems.filter(i => i.attuned).length;
-    const MAX_ATTUNE = 3;
-    const attunedNote = attunableItems.length ? `
-      <div class="rest-modal-section" id="rest-attune-section">
-        <div class="rest-modal-section-title">Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${attuneCount}/${MAX_ATTUNE} slots used)</span></div>
-        <p class="rest-modal-desc">Click items to attune or un-attune. Maximum 3 items can be attuned at once.</p>
-        <div class="rest-attune-list">
-          ${attunableItems.map((it, idx) => `
-            <label class="rest-attune-row" data-attune-idx="${idx}">
-              <span class="rest-attune-cb${it.attuned ? ' checked' : ''}" data-attune-idx="${idx}"></span>
-              <span class="rest-attune-name">${it.name}</span>
-              <span class="rest-attune-req">${typeof it.reqAttune === 'string' ? it.reqAttune : ''}</span>
-            </label>`).join('')}
-        </div>
-        <div class="rest-attune-warning" id="rest-attune-warning" style="display:none"></div>
-      </div>` : `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Attunement</div>
-        <p class="rest-modal-empty">No items in inventory require attunement.</p>
-      </div>`;
+    const attunedNote = this._attuneSectionHtml();
 
     const lrResourcesHtml = lrResources.length ? `
       <div class="rest-modal-section">
@@ -6430,35 +7493,86 @@ window.Sheet = {
       }
     }
 
-    if (attunableItems.length) {
-      const liveAttune = attunableItems.map(it => ({ name: it.name, attuned: !!it.attuned }));
-      const updateAttuneDisplay = () => {
-        const count = liveAttune.filter(a => a.attuned).length;
-        const section = body.querySelector('#rest-attune-section');
-        if (!section) return;
-        const titleEl = section.querySelector('.rest-modal-section-title');
-        if (titleEl) titleEl.innerHTML = `Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${count}/${MAX_ATTUNE} slots used)</span>`;
-        liveAttune.forEach((a, idx) => {
-          const cb = section.querySelector(`.rest-attune-cb[data-attune-idx="${idx}"]`);
-          if (cb) cb.classList.toggle('checked', a.attuned);
-        });
-      };
-      body.querySelectorAll('.rest-attune-row').forEach((row, idx) => {
-        row.addEventListener('click', () => {
-          const a = liveAttune[idx];
-          const warning = body.querySelector('#rest-attune-warning');
-          if (!a.attuned && liveAttune.filter(x => x.attuned).length >= MAX_ATTUNE) {
-            if (warning) { warning.textContent = 'You can only be attuned to 3 items at once.'; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
-            return;
-          }
-          a.attuned = !a.attuned;
-          updateAttuneDisplay();
-        });
+    this._wireAttuneSection(body);
+  },
+
+  /* ---- Attunement section (shared by Short & Long Rest) ----
+     Attuning to a magic item requires 1 uninterrupted hour, which can be
+     part of either a Short or a Long Rest (PHB "Attunement"). Both rest
+     modals therefore expose the same attune/un-attune UI. */
+  _attuneSectionHtml() {
+    const inv = this.lv('inventory', []);
+    const attunableItems = inv.filter(i => i.reqAttune);
+    const attuneCount = attunableItems.filter(i => i.attuned).length;
+    const MAX_ATTUNE = 3;
+    return attunableItems.length ? `
+      <div class="rest-modal-section" id="rest-attune-section">
+        <div class="rest-modal-section-title">Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${attuneCount}/${MAX_ATTUNE} slots used)</span></div>
+        <p class="rest-modal-desc">Click items to attune or un-attune. Attuning requires 1 uninterrupted hour (a Short or Long Rest). Maximum 3 items can be attuned at once.</p>
+        <div class="rest-attune-list">
+          ${attunableItems.map((it, idx) => `
+            <label class="rest-attune-row" data-attune-idx="${idx}">
+              <span class="rest-attune-cb${it.attuned ? ' checked' : ''}" data-attune-idx="${idx}"></span>
+              <span class="rest-attune-name">${it.name}</span>
+              <span class="rest-attune-req">${typeof it.reqAttune === 'string' ? it.reqAttune : ''}</span>
+            </label>`).join('')}
+        </div>
+        <div class="rest-attune-warning" id="rest-attune-warning" style="display:none"></div>
+      </div>` : `
+      <div class="rest-modal-section">
+        <div class="rest-modal-section-title">Attunement</div>
+        <p class="rest-modal-empty">No items in inventory require attunement.</p>
+      </div>`;
+  },
+
+  _wireAttuneSection(body) {
+    const inv = this.lv('inventory', []);
+    const attunableItems = inv.filter(i => i.reqAttune);
+    if (!attunableItems.length) { this._pendingAttune = null; return; }
+    const MAX_ATTUNE = 3;
+    const liveAttune = attunableItems.map(it => ({ name: it.name, attuned: !!it.attuned }));
+    const updateAttuneDisplay = () => {
+      const count = liveAttune.filter(a => a.attuned).length;
+      const section = body.querySelector('#rest-attune-section');
+      if (!section) return;
+      const titleEl = section.querySelector('.rest-modal-section-title');
+      if (titleEl) titleEl.innerHTML = `Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${count}/${MAX_ATTUNE} slots used)</span>`;
+      liveAttune.forEach((a, idx) => {
+        const cb = section.querySelector(`.rest-attune-cb[data-attune-idx="${idx}"]`);
+        if (cb) cb.classList.toggle('checked', a.attuned);
       });
-      this._pendingAttune = liveAttune;
-    } else {
-      this._pendingAttune = null;
-    }
+    };
+    body.querySelectorAll('.rest-attune-row').forEach((row, idx) => {
+      row.addEventListener('click', () => {
+        const a = liveAttune[idx];
+        const warning = body.querySelector('#rest-attune-warning');
+        if (!a.attuned && liveAttune.filter(x => x.attuned).length >= MAX_ATTUNE) {
+          if (warning) { warning.textContent = 'You can only be attuned to 3 items at once.'; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
+          return;
+        }
+        a.attuned = !a.attuned;
+        updateAttuneDisplay();
+      });
+    });
+    this._pendingAttune = liveAttune;
+  },
+
+  // Persist any attunement changes chosen in a rest modal to the inventory.
+  _applyPendingAttune() {
+    if (!this._pendingAttune) return;
+    const inv = this.lv('inventory', []);
+    this._pendingAttune.forEach(a => {
+      const it = inv.find(i => i.name === a.name);
+      if (it) it.attuned = a.attuned;
+    });
+    this.sv('inventory', inv);
+    this._pendingAttune = null;
+    this.renderInventory();
+    // Attuning/un-attuning may grant or revoke item spells.
+    this._syncItemSpells();
+    // Recalculate derived stats so attunement-based bonuses (e.g. Amulet of
+    // the Devout's +1 to spell attack and save DC) take effect immediately.
+    this.recalcAll?.();
   },
 
   _buildDawnBody(body) {
@@ -6525,6 +7639,9 @@ window.Sheet = {
       this.buildSpellSlots();
     }
 
+    // Apply any attunement changes chosen during the Short Rest
+    this._applyPendingAttune();
+
     this.renderHitDice();
   },
 
@@ -6572,20 +7689,8 @@ window.Sheet = {
     this.sv('combat_concentrating', false);
     this.sv('combat_concSpell', '');
 
-    if (this._pendingAttune) {
-      const inv = this.lv('inventory', []);
-      this._pendingAttune.forEach(a => {
-        const it = inv.find(i => i.name === a.name);
-        if (it) it.attuned = a.attuned;
-      });
-      this.sv('inventory', inv);
-      this._pendingAttune = null;
-      this.renderMagicItems();
-      // Recalculate derived stats so attunement-based bonuses (e.g.
-      // Amulet of the Devout's +1 to spell attack and save DC) take effect
-      // immediately after the Long Rest, without needing another edit to trigger refresh.
-      this.recalcAll?.();
-    }
+    // Apply pending attunement changes from the rest modal
+    this._applyPendingAttune();
 
     if (body) {
       // Artificer cantrip swap
@@ -6833,6 +7938,9 @@ window.Sheet = {
     });
     this._hideConditionTooltip();
 
+    // Advantage granted by active custom items (independent of conditions).
+    this._applyItemAdvantageGlows();
+
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
     if (!active.length && exhaustionLevel === 0) return;
@@ -7011,19 +8119,64 @@ window.Sheet = {
     el.addEventListener('mouseleave', leave);
   },
 
+  /* ---- ITEM-GRANTED ADVANTAGE ---- */
+  // Green "advantage" glow on roll targets for each active custom item that grants it.
+  _applyItemAdvantageGlows() {
+    const adv = (this._itemEffectsCache || this._activeItemEffects()).advantage || [];
+    if (!adv.length) return;
+    const glow = (el, name) => { if (el) this._applyCondGlow(el, 'adv', 'Adv: ' + name); };
+    adv.forEach(a => {
+      const nm = a.name || 'Item';
+      if (a.roll === 'attack') {
+        this.qsa('.atk-bonus-btn').forEach(btn => glow(btn, nm));
+        glow(this.$('spellAttackBonus'), nm);
+      } else if (a.roll === 'initiative') {
+        glow(this.$('initiative'), nm);
+      } else if (a.roll === 'save') {
+        if (a.key === 'all') this.ABILITIES.forEach(ab => glow(this.$(`save-${ab}`), nm));
+        else glow(this.$(`save-${a.key}`), nm);
+      } else if (a.roll === 'skill') {
+        glow(this.$(`skill-${a.key}`), nm);
+      } else if (a.roll === 'check') {
+        const abils = a.key === 'all' ? this.ABILITIES : [a.key];
+        this.SKILLS.filter(s => abils.includes(s.ability)).forEach(s => glow(this.$(`skill-${s.key}`), nm));
+        if (abils.includes('dex')) glow(this.$('initiative'), nm);
+      }
+    });
+  },
+
+  // Names of active items granting advantage on a specific roll (fed to resolveRollMode).
+  _itemAdvantageSources(rollType, abilityKey, skillKey) {
+    const adv = (this._itemEffectsCache || this._activeItemEffects()).advantage || [];
+    const out = [];
+    adv.forEach(a => {
+      const nm = a.name || 'Item';
+      let match = false;
+      if (a.roll === 'attack' && rollType === 'attack') match = true;
+      else if (a.roll === 'initiative' && rollType === 'initiative') match = true;
+      else if (a.roll === 'save' && rollType === 'save' && (a.key === 'all' || a.key === abilityKey)) match = true;
+      else if (a.roll === 'skill' && rollType === 'check' && a.key === skillKey) match = true;
+      else if (a.roll === 'check' && (rollType === 'check' || rollType === 'initiative') && (a.key === 'all' || a.key === abilityKey)) match = true;
+      if (match) out.push(nm);
+    });
+    return out;
+  },
+
   /* ---- CONDITION-AWARE D20 ROLLING ---- */
-  _getConditionRollMode(rollType, abilityKey) {
+  _getConditionRollMode(rollType, abilityKey, skillKey) {
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
 
     return ConditionRules.resolveRollMode({
       rollType, abilityKey, activeConditions: active,
-      exhaustionLevel, extraAdvSources: [], extraDisSources: [],
+      exhaustionLevel,
+      extraAdvSources: this._itemAdvantageSources(rollType, abilityKey, skillKey),
+      extraDisSources: [],
     });
   },
 
-  _conditionRollD20(label, modifier, rollType, abilityKey, callback) {
-    const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey);
+  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey) {
+    const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey);
     const adjMod = modifier; // penalty already applied to displayed modifier
 
     // Check if any condition has a rollPrompt (needs DM confirmation)
