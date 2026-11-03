@@ -7,10 +7,27 @@ window.CharStore = {
   INDEX_KEY: 'dnd14_characters_index',
   CHAR_PREFIX: 'dnd14_char_',
   OLD_KEY: 'dnd2014_char_v2',
+  BACKUP_FORMAT: 'dnd2014-backup-v1',
 
   activeId: null,
   activeData: {},
   _loading: false,  // true while sheet is initializing — suppresses markDirty
+
+  // ---- SAFE WRITES ----
+  // Returns false and warns the user if the browser refuses the write (usually storage full).
+  safeSet(key, value) {
+    try {
+      localStorage.setItem(key, value);
+      return true;
+    } catch (e) {
+      console.error('localStorage write failed:', e);
+      if (typeof AppNotice !== 'undefined') {
+        AppNotice.show('storage-failed',
+          'Your latest changes are NOT saved: the browser refused to store them, usually because its storage is full. Use Back Up Everything or Export on the home page, then free some space.');
+      }
+      return false;
+    }
+  },
 
   // ---- UNDO / REDO ----
   _undoStack: [],
@@ -172,7 +189,7 @@ window.CharStore = {
   },
 
   saveIndex(index) {
-    localStorage.setItem(this.INDEX_KEY, JSON.stringify(index));
+    return this.safeSet(this.INDEX_KEY, JSON.stringify(index));
   },
 
   generateId() {
@@ -188,6 +205,10 @@ window.CharStore = {
     const id = this.generateId();
     const now = new Date().toISOString();
     data._meta = { id, version: 2, wizardComplete: data._meta?.wizardComplete || false, createdAt: now, updatedAt: now };
+    // Write the character first so a failed write can't leave an index entry with no data
+    if (!this.safeSet(this.CHAR_PREFIX + id, JSON.stringify(data))) {
+      throw new Error('Browser storage is full, so the character could not be saved.');
+    }
     const index = this.getIndex();
     index.characters.push({
       id,
@@ -199,7 +220,6 @@ window.CharStore = {
       updatedAt: now,
     });
     this.saveIndex(index);
-    localStorage.setItem(this.CHAR_PREFIX + id, JSON.stringify(data));
     return id;
   },
 
@@ -213,7 +233,7 @@ window.CharStore = {
     if (!id) return;
     const now = new Date().toISOString();
     if (data._meta) data._meta.updatedAt = now;
-    localStorage.setItem(this.CHAR_PREFIX + id, JSON.stringify(data));
+    this.safeSet(this.CHAR_PREFIX + id, JSON.stringify(data));
 
     // Update index summary
     const index = this.getIndex();
@@ -246,8 +266,9 @@ window.CharStore = {
     this._wasAlreadyDirty = typeof FileSync !== 'undefined' && FileSync.isDirty(id);
     this.activeId = id;
     this.activeData = this.loadCharacter(id);
-    this._migrateSpeciesToRace(this.activeData);
-    this._migrateResourceNames(this.activeData);
+    if (this.migrateCharacter(this.activeData)) {
+      this.safeSet(this.CHAR_PREFIX + id, JSON.stringify(this.activeData));
+    }
     this._undoStack = [];
     this._redoStack = [];
     this._updateUndoButtons();
@@ -295,6 +316,57 @@ window.CharStore = {
     return JSON.stringify({ ...data, _exportName: summary?.name || 'character' }, null, 2);
   },
 
+  // Every character plus all other app data (notes, themes, settings) in one object.
+  exportEverything() {
+    const characters = this.listCharacters().map(c => this.loadCharacter(c.id));
+    const settings = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (this._isBackedUpSetting(key)) settings[key] = localStorage.getItem(key);
+    }
+    return { _format: this.BACKUP_FORMAT, createdAt: new Date().toISOString(), characters, settings };
+  },
+
+  // The rules data commit stays per-device: it describes this browser's cache.
+  _isBackedUpSetting(key) {
+    return key.startsWith('dnd14_') && !key.startsWith(this.CHAR_PREFIX)
+      && key !== this.INDEX_KEY && !key.startsWith('dnd14_rules_commit');
+  },
+
+  isBackup(parsed) { return parsed?._format === this.BACKUP_FORMAT; },
+
+  // Characters with the same id are replaced; others on this device are left alone.
+  // Returns the number of characters restored.
+  restoreEverything(backup) {
+    const characters = backup.characters || [];
+    const withId = characters.filter(data => data._meta?.id);
+    const index = this.getIndex();
+    let restored = 0;
+    withId.forEach(data => {
+      const id = data._meta.id;
+      if (!this.safeSet(this.CHAR_PREFIX + id, JSON.stringify(data))) return;
+      const summary = {
+        id,
+        name: data.charName || 'New Character',
+        class: data.charClass || '',
+        race: data.charRace || '',
+        level: parseInt(data.charLevel) || 1,
+        createdAt: data._meta.createdAt,
+        updatedAt: data._meta.updatedAt,
+      };
+      const at = index.characters.findIndex(c => c.id === id);
+      if (at === -1) index.characters.push(summary);
+      else index.characters[at] = summary;
+      restored++;
+    });
+    this.saveIndex(index);
+    characters.filter(data => !data._meta?.id).forEach(data => { this.createCharacter(data); restored++; });
+    Object.entries(backup.settings || {}).forEach(([key, value]) => {
+      if (this._isBackedUpSetting(key)) this.safeSet(key, value);
+    });
+    return restored;
+  },
+
   importCharacter(jsonString) {
     const data = JSON.parse(jsonString);
     delete data._meta; // Will be recreated
@@ -306,28 +378,45 @@ window.CharStore = {
 
   // ---- MIGRATION ----
 
-  // Migrate charSpecies -> charRace for characters created before the rename.
-  _migrateSpeciesToRace(data) {
-    if (data.charSpecies && !data.charRace) {
-      data.charRace = data.charSpecies;
-      delete data.charSpecies;
-      localStorage.setItem(this.CHAR_PREFIX + this.activeId, JSON.stringify(data));
-    }
-  },
+  // Save-format upgrades, run in order, once per character, when it is opened.
+  // To change the format, append a function; never edit or reorder existing ones.
+  // Fixes that need rules data stay in Sheet (migrateSubclassGrants, renderInventory, ...)
+  // because rules data may not be loaded yet at this point.
+  MIGRATIONS: [
+    // 1: charSpecies renamed to charRace
+    (data) => {
+      if (data.charSpecies && !data.charRace) {
+        data.charRace = data.charSpecies;
+        delete data.charSpecies;
+      }
+    },
+    // 2: 2014 rules corrections to tracked resources
+    (data) => {
+      if (!Array.isArray(data.resources)) return;
+      const RENAMES = { 'Discipline Points': 'Ki Points' };
+      // 2024 or UA features, and traits with no use limit in the 2014 rules.
+      const GONE = new Set([
+        'Innate Sorcery', 'Sorcerous Restoration', 'Foe Slayer', 'Psionic Energy Dice', 'Psionic Restoration',
+        'Fiendish Legacy', 'Intimidating Presence', 'Otherworldly Wings', 'Ancestral Avatar', 'Total Defilement',
+        'Spellfire Mastery', "Avatar's Touch", 'Phantasmal Creatures (Free Cast)', 'Spirit Guardians (Free Cast)',
+        'Modified Spirit Guardians', 'Spirit Session (Free Cast)', 'Spirit Session (Modified)', 'Healer',
+        'Astral Knowledge', 'Psychic Resilience', 'Sanguine Feast', 'Toughened Flesh', 'Bend Life Energy',
+        'Minor Foreknowledge', 'Emotional Sense', 'Flexible Flesh', 'Limited Telepathy', 'Cunning Mind', 'Psi Boost',
+      ]);
+      data.resources.forEach(r => { if (RENAMES[r.name]) r.name = RENAMES[r.name]; });
+      data.resources = data.resources.filter(r => !GONE.has(r.name));
+      if (typeof ClassResources !== 'undefined') ClassResources.reconcileResources(data);
+    },
+  ],
 
-  // Rename resources that were saved under old names to match current definitions.
-  _migrateResourceNames(data) {
-    const RENAMES = {
-      'Spirit Guardians (Free Cast)': 'Spirit Session (Free Cast)',
-      'Modified Spirit Guardians':    'Spirit Session (Modified)',
-    };
-    const resources = data.resources;
-    if (!Array.isArray(resources)) return;
-    let changed = false;
-    resources.forEach(r => {
-      if (RENAMES[r.name]) { r.name = RENAMES[r.name]; changed = true; }
-    });
-    if (changed) localStorage.setItem(this.CHAR_PREFIX + this.activeId, JSON.stringify(data));
+  // Upgrades data in place. Returns true if anything ran, so the caller can save it.
+  migrateCharacter(data) {
+    if (!data || !Object.keys(data).length) return false;
+    const from = data._meta?.schemaVersion || 0;
+    if (from >= this.MIGRATIONS.length) return false;
+    this.MIGRATIONS.slice(from).forEach(migrate => migrate(data));
+    data._meta = { ...(data._meta || {}), schemaVersion: this.MIGRATIONS.length };
+    return true;
   },
 
   migrateV1() {

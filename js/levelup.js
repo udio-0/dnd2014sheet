@@ -84,13 +84,11 @@ function _luAttachSpellTooltip(row, spell) {
 window.LevelUp = {
   ASI_LEVELS: [4, 8, 12, 16, 19],
   EXTRA_ASI_LEVELS: { 'Fighter': [6, 14], 'Rogue': [10] },
-  EXPERTISE_LEVELS: { 'Rogue': [6], 'Bard': [2, 9], 'Wizard': [2] },
-  // How many skills to pick (default 2; Wizard Scholar picks only 1)
-  EXPERTISE_COUNTS: { 'Wizard': 1 },
+  EXPERTISE_LEVELS: { 'Rogue': [6], 'Bard': [3, 10] },
+  // How many skills to pick (default 2)
+  EXPERTISE_COUNTS: {},
   // Skills restricted for expertise; null = all proficient skills
-  EXPERTISE_SKILL_FILTERS: {
-    'Wizard': ['arcana', 'history', 'investigation', 'medicine', 'nature', 'religion'],
-  },
+  EXPERTISE_SKILL_FILTERS: {},
   SUBCLASS_LEVELS: {
     'Barbarian': 3, 'Bard': 3, 'Cleric': 1, 'Druid': 2, 'Fighter': 3,
     'Monk': 3, 'Paladin': 3, 'Ranger': 3, 'Rogue': 3, 'Sorcerer': 1,
@@ -332,17 +330,14 @@ window.LevelUp = {
   _isExpertiseLevel(level, className) {
     return (this.EXPERTISE_LEVELS[className] || []).includes(level);
   },
+  _metamagicGain(level) { return level === 3 ? 2 : (level === 10 || level === 17) ? 1 : 0; },
   _expertiseCount(className) { return this.EXPERTISE_COUNTS[className] ?? 2; },
   _expertiseSkillFilter(className) { return this.EXPERTISE_SKILL_FILTERS[className] ?? null; },
 
   // Subclass features that should be absorbed into a parent feature during rendering.
   // Key: 'ClassName:SubclassName:ParentFeatureName'
   // Value: array of child feature names to merge into the parent's tooltip HTML.
-  SUBCLASS_FEATURE_MERGES: {
-    'Sorcerer:Spellfire Sorcery:Spellfire Burst':   ['Bolstering Flames', 'Radiant Fire'], // FRHoF name
-    'Sorcerer:Spellfire Sorcerer:Spellfire Burst':  ['Bolstering Flames', 'Radiant Fire'], // UA2024 name
-    'Sorcerer:Spellfire:Spellfire Burst':           ['Bolstering Flames', 'Radiant Fire'], // shortName fallback
-  },
+  SUBCLASS_FEATURE_MERGES: {},
 
   // Subclass mechanical grants: spells, tool proficiencies, spell modifications
   SUBCLASS_GRANTS: {
@@ -350,56 +345,6 @@ window.LevelUp = {
       3: {
         spells: [{ name: 'Guidance', level: 0, prepared: true, subclass: true }],
         spellMods: { 'Guidance': { rangeOverride: '60 feet' } },
-        toolProficiencies: ['Playing Cards'],
-        grantedItems: [{ name: 'Playing Cards', type: 'Gaming Set', typeCode: 'GS', weight: 0, category: 'gear' }],
-      },
-      6: {
-        spells: [{ name: 'Spirit Guardians', level: 3, prepared: true, alwaysPrepared: true, subclass: true }],
-      },
-    },
-    'Wizard:Illusionist': {
-      3: {
-        // Improved Illusions: grant Minor Illusion, or let user pick any Wizard cantrip if already known
-        conditionalCantrip: { primary: 'Minor Illusion', altClass: 'Wizard' },
-        // Illusion Savant: pick 2 Illusion Wizard spells of level 1–2 for free spellbook
-        spellPicks: { count: 2, school: 'I', minLevel: 1, maxLevel: 2, label: 'Illusion Savant' },
-      },
-      5:  { spellPicks: { count: 1, school: 'I', minLevel: 3, maxLevel: 3, label: 'Illusion Savant' } },
-      6:  { spells: [
-        { name: 'Summon Beast', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Summon Fey', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7:  { spellPicks: { count: 1, school: 'I', minLevel: 4, maxLevel: 4, label: 'Illusion Savant' } },
-      9:  { spellPicks: { count: 1, school: 'I', minLevel: 5, maxLevel: 5, label: 'Illusion Savant' } },
-      11: { spellPicks: { count: 1, school: 'I', minLevel: 6, maxLevel: 6, label: 'Illusion Savant' } },
-      13: { spellPicks: { count: 1, school: 'I', minLevel: 7, maxLevel: 7, label: 'Illusion Savant' } },
-      15: { spellPicks: { count: 1, school: 'I', minLevel: 8, maxLevel: 8, label: 'Illusion Savant' } },
-      17: { spellPicks: { count: 1, school: 'I', minLevel: 9, maxLevel: 9, label: 'Illusion Savant' } },
-    },
-    // Sorcerer subclasses that grant specific always-known spells
-    'Sorcerer:Draconic Sorcery': {
-      3: { spells: [
-        { name: 'Alter Self',       level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Chromatic Orb',    level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Command',          level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: "Dragon's Breath",  level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Fear', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Fly',  level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: 'Arcane Eye',    level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Charm Monster', level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Legend Lore',   level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Summon Dragon', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-    },
-    'Sorcerer:Divine Soul': {
-      3: {
-        spells: [{ name: 'Cure Wounds', level: 1, prepared: true, alwaysPrepared: true, subclass: true }],
       },
     },
     'Sorcerer:Shadow Magic': {
@@ -407,69 +352,9 @@ window.LevelUp = {
         spells: [{ name: 'Darkness', level: 2, prepared: true, alwaysPrepared: true, subclass: true }],
       },
     },
-    'Sorcerer:Spellfire Sorcery': {
-      3: { spells: [
-        { name: 'Cure Wounds',       level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Guiding Bolt',      level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Lesser Restoration',level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Scorching Ray',     level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Aura of Vitality',  level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Dispel Magic',      level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      6: { spells: [
-        { name: 'Counterspell',      level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: 'Fire Shield',       level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Wall of Fire',      level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Greater Restoration', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Flame Strike',        level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-    },
-    'Sorcerer:Spellfire Sorcerer': {  // UA2024 name alias
-      3: { spells: [
-        { name: 'Cure Wounds',       level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Guiding Bolt',      level: 1, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Lesser Restoration',level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Scorching Ray',     level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      5: { spells: [
-        { name: 'Aura of Vitality',  level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Dispel Magic',      level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      6: { spells: [
-        { name: 'Counterspell',      level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7: { spells: [
-        { name: 'Fire Shield',       level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Wall of Fire',      level: 4, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      9: { spells: [
-        { name: 'Greater Restoration', level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Flame Strike',        level: 5, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-    },
-    // 2014 PHB naming alias
     'Wizard:School of Illusion': {
-      3: {
-        conditionalCantrip: { primary: 'Minor Illusion', altClass: 'Wizard' },
-        spellPicks: { count: 2, school: 'I', minLevel: 1, maxLevel: 2, label: 'Illusion Savant' },
-      },
-      5:  { spellPicks: { count: 1, school: 'I', minLevel: 3, maxLevel: 3, label: 'Illusion Savant' } },
-      6:  { spells: [
-        { name: 'Summon Beast', level: 2, prepared: true, alwaysPrepared: true, subclass: true },
-        { name: 'Summon Fey', level: 3, prepared: true, alwaysPrepared: true, subclass: true },
-      ]},
-      7:  { spellPicks: { count: 1, school: 'I', minLevel: 4, maxLevel: 4, label: 'Illusion Savant' } },
-      9:  { spellPicks: { count: 1, school: 'I', minLevel: 5, maxLevel: 5, label: 'Illusion Savant' } },
-      11: { spellPicks: { count: 1, school: 'I', minLevel: 6, maxLevel: 6, label: 'Illusion Savant' } },
-      13: { spellPicks: { count: 1, school: 'I', minLevel: 7, maxLevel: 7, label: 'Illusion Savant' } },
-      15: { spellPicks: { count: 1, school: 'I', minLevel: 8, maxLevel: 8, label: 'Illusion Savant' } },
-      17: { spellPicks: { count: 1, school: 'I', minLevel: 9, maxLevel: 9, label: 'Illusion Savant' } },
+      // Improved Minor Illusion: grant Minor Illusion, or let user pick any Wizard cantrip if already known
+      2: { conditionalCantrip: { primary: 'Minor Illusion', altClass: 'Wizard' } },
     },
   },
 
@@ -627,10 +512,7 @@ window.LevelUp = {
   },
 
   // Maps alias subclass names → canonical display name (prevents duplicate warnings)
-  SUBCLASS_CANONICAL: {
-    'Spellfire Sorcerer': 'Spellfire Sorcery',
-    'School of Illusion':  'Illusionist',
-  },
+  SUBCLASS_CANONICAL: {},
 
   _canonicalSubclass(name) {
     return this.SUBCLASS_CANONICAL[name] || name;
@@ -1323,14 +1205,10 @@ window.LevelUp = {
         </div>`;
     }
 
-    // Metamagic (Sorcerer) — gain at levels 2/10/17; replace 1 every level from 2+
-    const MM_TOTALS = { 2: 2, 10: 4, 17: 6 };
-    const mmGain = (className === 'Sorcerer' && MM_TOTALS[level] != null)
-      ? MM_TOTALS[level] - (MM_TOTALS[level - 1] ?? (level > 2 ? 2 : 0))
-      : 0;
-    const mmGainFixed = (className === 'Sorcerer' && level === 2) ? 2
-      : (className === 'Sorcerer' && (level === 10 || level === 17)) ? 2 : 0;
-    const mmSwapAllowed = className === 'Sorcerer' && level > 2;
+    // Metamagic (Sorcerer) — 2 options at level 3, then 1 more at 10 and 17.
+    // Replacing one is Tasha's Sorcerous Versatility, at Ability Score Improvement levels.
+    const mmGainFixed = className === 'Sorcerer' ? this._metamagicGain(level) : 0;
+    const mmSwapAllowed = className === 'Sorcerer' && this.ASI_LEVELS.includes(level);
     if (mmGainFixed > 0 || mmSwapAllowed) {
       this._pending[level].newMetamagic ??= [];
       this._pending[level].mmSwapOut ??= null;
@@ -1860,8 +1738,6 @@ window.LevelUp = {
     const currentCantrips = new Set(
       (Sheet.lv('charSpells', []) || []).filter(s => s.level === 0).map(s => s.name.toLowerCase())
     );
-    // Also block cantrips auto-granted by class features (e.g. Mage Hand for Psion)
-    (ClassResources?.CLASS_AUTO_CANTRIPS?.[className] || []).forEach(n => currentCantrips.add(n.toLowerCase()));
 
     // Collect cantrips chosen at other pending levels to prevent duplicates
     const _otherPendingCantrips = () => {
@@ -2014,8 +1890,7 @@ window.LevelUp = {
 
   // ---- Metamagic picks + swap (Sorcerer) ----
   _bindMetamagicForLevel(_sectionEl, level) {
-    const MM_GAIN = { 2: 2, 10: 2, 17: 2 };
-    const gain = MM_GAIN[level] || 0;
+    const gain = this._metamagicGain(level);
     const mmOptions = ClassResources?.METAMAGIC_OPTIONS || [];
 
     // Known metamagic so far (from charMetamagic)
@@ -3490,58 +3365,6 @@ window.LevelUp = {
 
   },
 
-  // ---- Psionic Discipline binding ----
-  _bindDisciplinesForLevel(sectionEl, level) {
-    const gainCount = level === 2 ? 2 : 1;
-    const _getTip = () => {
-      let t = document.getElementById('lu-discipline-tooltip');
-      if (!t) {
-        t = document.createElement('div');
-        t.id = 'lu-discipline-tooltip';
-        t.className = 'wiz-spell-tooltip';
-        t.style.maxWidth = '340px';
-        document.body.appendChild(t);
-      }
-      return t;
-    };
-    sectionEl.querySelectorAll('.lu-discipline-label').forEach(lbl => {
-      const rawText = lbl.dataset.disciplineText || '';
-      const name = lbl.querySelector('input')?.value || '';
-      lbl.addEventListener('mouseenter', e => {
-        const tip = _getTip();
-        const highlighted = typeof _highlightSpellKeywords === 'function'
-          ? _highlightSpellKeywords(_highlightPsionicKeywords(rawText))
-          : rawText;
-        tip.innerHTML = `<div class="wiz-tip-header"><span class="wiz-tip-name">${name}</span><span class="wiz-tip-level">Psionic Discipline</span></div><div class="wiz-tip-body">${highlighted}</div>`;
-        tip.style.display = 'block';
-        if (typeof _positionSpellTooltip === 'function') _positionSpellTooltip(tip, e);
-      });
-      lbl.addEventListener('mousemove', e => {
-        const tip = document.getElementById('lu-discipline-tooltip');
-        if (tip && typeof _positionSpellTooltip === 'function') _positionSpellTooltip(tip, e);
-      });
-      lbl.addEventListener('mouseleave', () => {
-        const tip = document.getElementById('lu-discipline-tooltip');
-        if (tip) tip.style.display = 'none';
-      });
-    });
-    const disciplineCbs = sectionEl.querySelectorAll('.lu-discipline-cb');
-    disciplineCbs.forEach(cb => {
-      cb.addEventListener('change', () => {
-        const lvl = parseInt(cb.dataset.level);
-        const chosen = [...sectionEl.querySelectorAll('.lu-discipline-cb:checked')].map(c => c.value);
-        if (chosen.length > gainCount) { cb.checked = false; return; }
-        if (!this._pending[lvl]) this._pending[lvl] = {};
-        this._pending[lvl].psionicDisciplines = chosen;
-        const leftEl = sectionEl.querySelector(`#lu-discipline-left-${lvl}`);
-        if (leftEl) leftEl.textContent = gainCount - chosen.length;
-        disciplineCbs.forEach(other => {
-          if (!other.checked) other.disabled = chosen.length >= gainCount;
-        });
-      });
-    });
-  },
-
   // ---- Confirm ----
   confirm() {
     // Save current tab, then process every tab that has a pending level change
@@ -3713,9 +3536,9 @@ window.LevelUp = {
           }
         }
         // Metamagic gain — must pick required number
-        const mmGainNeeded = (className === 'Sorcerer' && (lvl === 2 || lvl === 10 || lvl === 17)) ? 2 : 0;
+        const mmGainNeeded = className === 'Sorcerer' ? this._metamagicGain(lvl) : 0;
         if (mmGainNeeded > 0 && (!p.newMetamagic || p.newMetamagic.length < mmGainNeeded)) {
-          alert(`Please choose ${mmGainNeeded} Metamagic options at level ${lvl}.`); return;
+          alert(`Please choose ${mmGainNeeded} Metamagic option${mmGainNeeded > 1 ? 's' : ''} at level ${lvl}.`); return;
         }
         // Metamagic swap — if one side is set, both must be
         if (className === 'Sorcerer' && lvl >= 2 && p.mmSwapOut && !p.mmSwapIn) {
@@ -3984,13 +3807,6 @@ window.LevelUp = {
           Sheet.sv('charSpells', spells);
         }
 
-        // Apply psionic discipline choices
-        if (p.psionicDisciplines?.length) {
-          const current = CharStore.lv('charPsionicDisciplines', []) || [];
-          p.psionicDisciplines.forEach(d => { if (!current.includes(d)) current.push(d); });
-          CharStore.sv('charPsionicDisciplines', current);
-        }
-
         // Apply conditional cantrip grant (e.g. Improved Illusions)
         const _scKeyApp = `${className}:${p.subclass || activeSubclass}`;
         const _scGrantsApp = this.SUBCLASS_GRANTS[_scKeyApp]?.[lvl] || {};
@@ -4058,7 +3874,7 @@ window.LevelUp = {
 
     // Update class/race resources for new level
     if (typeof ClassResources !== 'undefined') {
-      ClassResources.updateResourcesOnLevelUp(newLevel);
+      ClassResources.updateResourcesOnLevelUp();
     }
 
     // Racial spells
@@ -4087,8 +3903,9 @@ window.LevelUp = {
     }
 
     // Auto-set spell slots based on class progression
-    if (className && typeof getSpellSlots === 'function') {
-      const slots = getSpellSlots(className, newLevel);
+    if (className && typeof getCharacterSpellSlots === 'function') {
+      const slots = getCharacterSpellSlots(Sheet._characterClasses().map(c =>
+        (c.className === className ? { ...c, level: newLevel } : c)));
       for (let i = 0; i < 9; i++) {
         const slotKey = `slotMax_${i + 1}`;
         Sheet.sv(slotKey, slots[i]);

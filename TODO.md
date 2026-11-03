@@ -18,6 +18,17 @@ Ongoing list of features to build, bugs to fix, and improvements to make.
 
 ---
 
+## Rules gaps
+
+- [ ] Ability increases the player chooses (Half-Elf's two +1s, Variant Human) aren't applied by the wizard; add them on the sheet
+- [ ] Characters made before subrace bonuses were applied keep their old scores; check any with a subrace
+- [ ] Races with several versions (Aasimar, Goliath) use the first one found, with no way to pick the book
+- [ ] Divine Soul's affinity spell (Divine Magic) isn't granted automatically
+- [ ] Damage resistance editor has no "from nonmagical attacks" option
+- [ ] Subclass features other than those in `SUBCLASS_RESOURCES` aren't tracked as limited resources
+
+---
+
 ## Features — In Progress / Planned
 
 ### Magic Items

@@ -1,12 +1,12 @@
 'use strict';
 
 // ---- MULTICLASSING SYSTEM ----
-// D&D 2024 PHB multiclassing ability score prerequisites, data management,
+// PHB multiclassing ability score prerequisites, data management,
 // and the class-picker modal (opened from the "+" tab in the level-up modal).
 
 const Multiclass = {
 
-  // D&D 2024 PHB multiclassing prerequisites.
+  // PHB multiclassing prerequisites.
   // Each entry is an array of requirement objects evaluated with AND logic.
   // A { ab, min, or } object = "ab >= min OR or >= min" (Fighter rule).
   REQUIREMENTS: {

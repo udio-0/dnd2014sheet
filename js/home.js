@@ -30,6 +30,11 @@ window.Home = {
       const reader = new FileReader();
       reader.onload = e => {
         try {
+          const parsed = JSON.parse(e.target.result);
+          if (CharStore.isBackup(parsed)) {
+            Home._restoreBackup(parsed);
+            return;
+          }
           const id = CharStore.importCharacter(e.target.result);
           // Immediately save to folder if connected
           if (typeof FileSync !== 'undefined' && FileSync.hasFolder()) {
@@ -41,6 +46,8 @@ window.Home = {
       reader.readAsText(file);
       this.value = '';
     });
+
+    document.getElementById('btn-backup-all')?.addEventListener('click', () => FileSync.downloadBackup());
 
     // Folder picker
     const folderBtn = document.getElementById('btn-open-folder');
@@ -55,6 +62,16 @@ window.Home = {
     if (changeBtn) {
       changeBtn.addEventListener('click', () => this._openFolder());
     }
+  },
+
+  _restoreBackup(backup) {
+    const count = (backup.characters || []).length;
+    const when = backup.createdAt ? new Date(backup.createdAt).toLocaleString() : 'an unknown date';
+    if (!confirm(`Restore ${count} character(s), notes and settings from the backup made ${when}?\n\nCharacters and notes in the backup replace their current versions. A backup of what you have now downloads first.`)) return;
+    FileSync.downloadBackup();
+    const restored = CharStore.restoreEverything(backup);
+    alert(`Restored ${restored} of ${count} character(s).`);
+    location.reload();
   },
 
   async _openFolder() {

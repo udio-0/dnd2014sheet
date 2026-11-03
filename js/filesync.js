@@ -203,7 +203,7 @@ window.FileSync = {
       if (data._format !== 'dnd2024-notes-v1') return false;
       // Merge into NotesManager store
       const store = { folders: data.folders || [], notes: data.notes || [], lastOpen: data.lastOpen || null, _migrated: true };
-      localStorage.setItem('dnd14_campaign_notes_v1', JSON.stringify(store));
+      CharStore.safeSet('dnd14_campaign_notes_v1', JSON.stringify(store));
       return true;
     } catch (e) {
       // File doesn't exist yet — that's fine
@@ -233,6 +233,20 @@ window.FileSync = {
     const a = document.createElement('a');
     a.href = url;
     a.download = `${(data.charName || 'character').replace(/[^a-z0-9]/gi, '_')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  },
+
+  // ---- BACK UP EVERYTHING ----
+  downloadBackup() {
+    const json = JSON.stringify(CharStore.exportEverything(), null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dnd14-backup-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -302,7 +316,7 @@ window.FileSync = {
         if (data && (data.charName || data._meta)) {
           data._fileName = fileName;
           // Write directly to localStorage to bypass markDirty
-          localStorage.setItem(CharStore.CHAR_PREFIX + id, JSON.stringify(data));
+          CharStore.safeSet(CharStore.CHAR_PREFIX + id, JSON.stringify(data));
           return true;
         }
       } catch (e) { /* file renamed or missing — fall through to scan */ }
@@ -317,7 +331,7 @@ window.FileSync = {
           const data = JSON.parse(text);
           if (data?._meta?.id === id) {
             data._fileName = entry.name;
-            localStorage.setItem(CharStore.CHAR_PREFIX + id, JSON.stringify(data));
+            CharStore.safeSet(CharStore.CHAR_PREFIX + id, JSON.stringify(data));
             return true;
           }
         } catch (e) { /* skip */ }

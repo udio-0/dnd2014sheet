@@ -5,7 +5,11 @@
 
 'use strict';
 
-const DATA_BASE = 'https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data';
+const DATA_BASE = RulesCache.baseUrl();
+
+// In the 2014 repo's class index, but not classes for this app: Mystic is Unearthed Arcana,
+// and Sidekick classes are for NPC companions.
+const EXCLUDED_CLASS_FILES = new Set(['class-mystic.json', 'class-sidekick.json']);
 
 const SCHOOL_MAP = {
   A: 'Abjuration', C: 'Conjuration', D: 'Divination', E: 'Enchantment',
@@ -249,6 +253,7 @@ const DndData = {
   classDetails: {},
   classIndex: {},
   charOptions: [],
+  loadErrors: [],
   loaded: false,
   loadingPromise: null,
   listeners: [],
@@ -268,12 +273,21 @@ const DndData = {
 // ---- FETCH HELPERS ----
 
 async function fetchJson(url) {
+  const cached = await RulesCache.get(url);
+  if (cached) {
+    try { return JSON.parse(cached); }
+    catch (e) { console.warn(`Ignoring corrupt cache entry for ${url}:`, e); }
+  }
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return await res.json();
+    const text = await res.text();
+    const data = JSON.parse(text);
+    await RulesCache.put(url, text);
+    return data;
   } catch (e) {
     console.warn(`Failed to fetch ${url}:`, e);
+    DndData.loadErrors.push(url.slice(DATA_BASE.length + 1));
     return null;
   }
 }
@@ -340,14 +354,14 @@ async function loadAllData(progressCallback) {
       DndData.allItems.push({
         name: c.name,
         weight: 0.02,
-        source: 'XPHB',
+        source: 'PHB',
         type: 'CUR',
         _type: 'Currency',
         _dmgStr: '',
         _propStr: '',
         _valueStr: '',
         _category: 'gear',
-        _src: 'XPHB',
+        _src: 'PHB',
         _coinKey: c.key,
         _iconHtml: `<span class="coin-icon coin-${c.key}" aria-hidden="true"></span>`,
         rarity: 'none',
@@ -524,7 +538,7 @@ async function loadAllData(progressCallback) {
     }
 
     progress('Loading classes...');
-    const classFiles = [...new Set(Object.values(DndData.classIndex || {}))];
+    const classFiles = [...new Set(Object.values(DndData.classIndex || {}))].filter(f => !EXCLUDED_CLASS_FILES.has(f));
 
     // Load class files in batches of 4
     for (let i = 0; i < classFiles.length; i += 4) {
@@ -1015,7 +1029,7 @@ const SPELL_SLOT_TABLE = {
     /*19 */ [0, 0, 0, 0, 0, 4, 0, 0, 0],
     /*20 */ [0, 0, 0, 0, 0, 4, 0, 0, 0],
   ],
-  // Artificer / 2024 Paladin progression: half-caster that gains slots at level 1
+  // Artificer progression: half-caster that gains slots at level 1
   artificer: [
     /* 1 */ [2, 0, 0, 0, 0, 0, 0, 0, 0],
     /* 2 */ [2, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1055,6 +1069,52 @@ function getSpellSlots(className, level) {
   return table[Math.min(level, 20) - 1] || [0,0,0,0,0,0,0,0,0];
 }
 
+// Slot table key for a class, or for its subclass when only the subclass casts
+// (Eldritch Knight and Arcane Trickster use "1/3").
+function _casterProgression(className, subclassName) {
+  const own = getClassInfo(className)?.casterProgression;
+  if (own) return CASTER_PROGRESSION_ALIAS[own] || own;
+  const subclasses = DndData.classDetails[className]?.subclasses || [];
+  const sub = subclassName ? subclasses.find(sc => sc.name === subclassName) : null;
+  return sub?.casterProgression === '1/3' ? 'third' : null;
+}
+
+/**
+ * Spell slots for a whole character. classes is [{ className, level, subclassName }].
+ * One casting class uses its own table. Several add up on the Multiclass Spellcaster
+ * table (PHB p.165): all levels of full casters, half rounded down for Paladin and
+ * Ranger, a third rounded down for Eldritch Knight and Arcane Trickster, half rounded
+ * up for Artificer (Tasha's p.9). Pact Magic is separate and is added on top.
+ */
+function getCharacterSpellSlots(classes) {
+  const none = [0,0,0,0,0,0,0,0,0];
+  const casters = classes
+    .map(c => ({ ...c, prog: _casterProgression(c.className, c.subclassName) }))
+    .filter(c => c.prog && SPELL_SLOT_TABLE[c.prog]);
+  const rowFor = (prog, level) => SPELL_SLOT_TABLE[prog][Math.min(level, 20) - 1] || none;
+  const pact = casters.filter(c => c.prog === 'pact');
+  const shared = casters.filter(c => c.prog !== 'pact');
+  let slots = none;
+  if (shared.length === 1) {
+    slots = rowFor(shared[0].prog, shared[0].level);
+  } else if (shared.length > 1) {
+    const total = shared.reduce((sum, c) => {
+      if (c.prog === 'full') return sum + c.level;
+      if (c.prog === 'half') return sum + Math.floor(c.level / 2);
+      if (c.prog === 'third') return sum + Math.floor(c.level / 3);
+      return sum + Math.ceil(c.level / 2);
+    }, 0);
+    slots = total > 0 ? rowFor('full', total) : none;
+  }
+  return pact.reduce((sum, c) => sum.map((n, i) => n + rowFor('pact', c.level)[i]), slots);
+}
+
+/** Pact Magic slots alone, which come back on a Short Rest. Array of 9 values. */
+function getPactSlots(classes) {
+  const warlock = classes.find(c => _casterProgression(c.className, c.subclassName) === 'pact');
+  return warlock ? SPELL_SLOT_TABLE.pact[Math.min(warlock.level, 20) - 1] : [0,0,0,0,0,0,0,0,0];
+}
+
 /** Get the max spell level a class can cast at a given character level. */
 function getMaxSpellLevel(className, level) {
   const slots = getSpellSlots(className, level);
@@ -1064,6 +1124,28 @@ function getMaxSpellLevel(className, level) {
   return 0;
 }
 
+
+const STANDARD_SUBRACE = 'Standard';
+
+/**
+ * Fixed ability score increases from a race and its chosen subrace: { str: 2, ... }.
+ * Increases the player chooses, like Half-Elf's two +1s, aren't included: they go on the sheet by hand.
+ */
+function getRacialAbilityBonuses(raceName, subraceName) {
+  const race = DndData.races?.find(r => r.name === raceName);
+  if (!race) return {};
+  const subrace = subraceName ? getRaceInfo(raceName)?.subraces?.find(sr => sr.name === subraceName) : null;
+  const entries = subrace?.overwrite?.ability
+    ? (subrace.ability || [])
+    : [...(race.ability || []), ...(subrace?.ability || [])];
+  const bonuses = {};
+  entries.forEach(entry => {
+    Object.entries(entry).forEach(([ab, value]) => {
+      if (typeof value === 'number') bonuses[ab] = (bonuses[ab] || 0) + value;
+    });
+  });
+  return bonuses;
+}
 
 function getRaceInfo(name, source) {
   // Try exact match by name and source first, then by name alone
@@ -1095,10 +1177,12 @@ function getRaceInfo(name, source) {
   }
   if (!race) return null;
 
-  // Exclude the nameless "base" subrace 5etools emits for races that have named
-  // variants (e.g. PHB Tiefling): it carries no lineage of its own, and a null name
-  // would throw when the lineage picker calls sr.name.replace(...).
-  let subraces = DndData.subraces.filter(sr => sr.raceName === race.name && sr.raceSource === race.source && sr.name);
+  // The nameless subrace 5etools emits for races with named variants is the race as the PHB
+  // prints it (standard Human, Dragonborn, Half-Elf, Half-Orc, Tiefling), so it's a real choice.
+  let subraces = DndData.subraces
+    .filter(sr => sr.raceName === race.name && sr.raceSource === race.source)
+    .map(sr => (sr.name ? sr : { ...sr, name: STANDARD_SUBRACE }))
+    .sort((a, b) => (b.name === STANDARD_SUBRACE) - (a.name === STANDARD_SUBRACE));
 
   // If no subraces but _versions exist, treat versions as lineage choices.
   // Skip versions that are optional-feature variants (name starts with "Variant") —

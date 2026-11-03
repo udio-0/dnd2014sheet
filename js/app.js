@@ -461,6 +461,14 @@ document.addEventListener('change', e => {
       else if (progress === 'Ready!') pct = 100;
       fill.style.width = pct + '%';
     }).then(() => {
+      if (DndData.loadErrors.length) {
+        const shown = DndData.loadErrors.slice(0, 3).join(', ') + (DndData.loadErrors.length > 3 ? ', …' : '');
+        AppNotice.show('rules-data',
+          `Rules data is incomplete: ${DndData.loadErrors.length} file(s) couldn't load (${shown}). Classes, spells or items may be missing, so avoid creating or levelling characters until this clears. It usually means there is no internet connection.`,
+          'Retry', () => location.reload());
+      } else {
+        RulesCache.prune();
+      }
       dataReady = true;
       populateGlobalDataLists();
       // If the wizard is currently showing, re-render the current step so dropdowns populate
@@ -678,6 +686,7 @@ document.addEventListener('change', e => {
 
     // Init home page event listeners
     Home.init();
+    RulesCache.initDialog();
 
     // Init save button
     initSaveButton();

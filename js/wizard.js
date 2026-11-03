@@ -366,15 +366,7 @@ window.Wizard = {
     // Apply race ability score increases (2014 rules: ASIs come from race, not background)
     if (d._raceInfo) {
       const clamp = (ab, n) => Math.min(20, (d[ab] || 10) + n);
-      const raceData = DndData.races?.find(r => r.name === d.charRace);
-      if (raceData?.ability) {
-        for (const entry of raceData.ability) {
-          if (entry.choose) continue; // skip chooseable bonuses for now
-          for (const [k, v] of Object.entries(entry)) {
-            if (typeof v === 'number') d[k] = clamp(k, v);
-          }
-        }
-      }
+      Object.entries(getRacialAbilityBonuses(d.charRace, d.charSubrace)).forEach(([ab, n]) => { d[ab] = clamp(ab, n); });
     }
 
     // Set hit dice
@@ -698,7 +690,7 @@ window.Wizard = {
 
     // Auto-set spell slots based on class at level 1
     if (d.charClass && typeof getSpellSlots === 'function') {
-      const slots = getSpellSlots(d.charClass, 1);
+      const slots = getCharacterSpellSlots([{ className: d.charClass, level: 1, subclassName: d.charSubclass || '' }]);
       for (let i = 0; i < 9; i++) {
         d[`slotMax_${i + 1}`] = slots[i];
       }
@@ -2618,15 +2610,8 @@ window.Wizard = {
       }
     }
 
-    // Class-auto-granted cantrips (excluded from cantrip picks)
-    const classAutoCantrips = (ClassResources?.CLASS_AUTO_CANTRIPS?.[className] || []);
-    const classGrantedCantripNames = new Set(classAutoCantrips.map(n => n.toLowerCase()));
-    // Ensure class-granted cantrips are in d.charSpells so levelup and spell list know about them
-    classAutoCantrips.forEach(name => {
-      if (!d.charSpells.some(s => s.name === name && s.level === 0)) {
-        d.charSpells.push({ name, level: 0, prepared: true, classGranted: true });
-      }
-    });
+    // Cantrips granted by a class feature would be excluded from cantrip picks; no 2014 class has one
+    const classGrantedCantripNames = new Set();
 
     // Determine limits from class data
     const classInfo = className ? getClassInfo(className) : null;
@@ -2642,7 +2627,7 @@ window.Wizard = {
       maxSpells = classInfo.spellbookSpellsAtL1; // 6 for Wizard
     } else {
       maxSpells = classInfo?.spellsKnownAtL1 ?? null;
-      // Prepared spells progression (2024 Bard, Sorcerer, Ranger, etc.)
+      // Prepared spells progression, for data that has one
       if (maxSpells === null && classInfo?.preparedSpellsProgression?.length) {
         maxSpells = classInfo.preparedSpellsProgression[0]; // level 1 value
       }
@@ -2688,13 +2673,7 @@ window.Wizard = {
     let _finalAbScore = d[_spAbKey] || 10;
     if (d._raceInfo) {
       const _clampAb = (s, n) => Math.min(20, s + n);
-      const raceData = DndData.races?.find(r => r.name === d.charRace);
-      if (raceData?.ability) {
-        for (const entry of raceData.ability) {
-          if (entry.choose) continue;
-          if (typeof entry[_spAbKey] === 'number') _finalAbScore = _clampAb(_finalAbScore, entry[_spAbKey]);
-        }
-      }
+      _finalAbScore = _clampAb(_finalAbScore, getRacialAbilityBonuses(d.charRace, d.charSubrace)[_spAbKey] || 0);
     }
     const _preparedDescCount = Math.max(1, 1 + Math.floor((_finalAbScore - 10) / 2));
     const descText = isSpellbook
@@ -3005,17 +2984,7 @@ window.Wizard = {
             <h4>Ability Scores</h4>
             ${(() => {
               // Compute race ASI bonuses for display (2014 rules)
-              const raceBonus = {};
-              ABS.forEach(ab => { raceBonus[ab] = 0; });
-              const raceData = DndData.races?.find(r => r.name === d.charRace);
-              if (raceData?.ability) {
-                for (const entry of raceData.ability) {
-                  if (entry.choose) continue;
-                  for (const [k, v] of Object.entries(entry)) {
-                    if (typeof v === 'number' && raceBonus[k] !== undefined) raceBonus[k] = v;
-                  }
-                }
-              }
+              const raceBonus = getRacialAbilityBonuses(d.charRace, d.charSubrace);
               return ABS.map(ab => {
                 const base = d[ab] || 10;
                 const bonus = raceBonus[ab] || 0;

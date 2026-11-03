@@ -98,6 +98,71 @@ window.Sheet = {
   getAbilityScore(ab) { return parseInt(this.$(ab)?.value) || 10; },
   getLevel() { return Math.max(1, Math.min(20, parseInt(this.$('charLevel')?.value) || 1)); },
 
+  // Every class on this character, primary first: [{ className, level, subclassName }]
+  _characterClasses(primaryClass = this.lv('charClass', ''), primaryLevel = this.getLevel()) {
+    const classes = primaryClass ? [{ className: primaryClass, level: primaryLevel, subclassName: this.lv('charSubclass', '') }] : [];
+    (typeof Multiclass !== 'undefined' ? Multiclass.getMulticlasses() : []).forEach(mc => {
+      classes.push({ className: mc.className, level: parseInt(mc.level) || 1, subclassName: this.lv(`mcSubclass_${mc.className}`, '') });
+    });
+    return classes;
+  },
+
+  // ---- PACT MAGIC ----
+  // Pact slots share the slot rows with other classes' slots, so a Short Rest only
+  // gives back as many used slots at each level as Pact Magic provides there.
+  _pactSlotInfo() {
+    const pact = typeof getPactSlots === 'function' ? getPactSlots(this._characterClasses()) : [];
+    const info = [];
+    pact.forEach((count, i) => {
+      if (!count) return;
+      const lvl = i + 1;
+      const max = this.lv(`slotMax_${lvl}`, 0);
+      let used = 0;
+      for (let s = 0; s < max; s++) { if (this.lv(`slotUsed_${lvl}_${s}`, false)) used++; }
+      if (used > 0) info.push(`Level ${lvl}: ${Math.min(used, count)}/${count} used`);
+    });
+    return info;
+  },
+
+  _restorePactSlots() {
+    const pact = typeof getPactSlots === 'function' ? getPactSlots(this._characterClasses()) : [];
+    let restored = false;
+    pact.forEach((count, i) => {
+      const lvl = i + 1;
+      const max = this.lv(`slotMax_${lvl}`, 0);
+      let left = count;
+      for (let s = 0; s < max && left > 0; s++) {
+        if (this.lv(`slotUsed_${lvl}_${s}`, false)) {
+          this.sv(`slotUsed_${lvl}_${s}`, false);
+          left--;
+          restored = true;
+        }
+      }
+    });
+    if (restored) this.buildSpellSlots();
+    return pact.some(Boolean);
+  },
+
+  // Sorcerous Restoration (Sorcerer 20): regain 4 Sorcery Points on every Short Rest.
+  _applySorcerousRestoration() {
+    if (this.lv('charClass', '') !== 'Sorcerer' || this.getLevel() < 20) return;
+    const resources = this.lv('resources', []) || [];
+    const points = resources.find(r => r.name === 'Sorcery Points');
+    if (!points || !points.used) return;
+    points.used = Math.max(0, points.used - 4);
+    this.sv('resources', resources);
+    this.renderResources();
+  },
+
+  _sorcerousRestorationHtml() {
+    if (this.lv('charClass', '') !== 'Sorcerer' || this.getLevel() < 20) return '';
+    return `
+      <div class="rest-modal-section">
+        <div class="rest-modal-section-title">Sorcerous Restoration</div>
+        <p class="rest-modal-desc">You regain 4 expended Sorcery Points when this Short Rest ends.</p>
+      </div>`;
+  },
+
   // ---- CUSTOM ITEM EFFECTS ----
   // An item's effects apply while it is "on": attunement-required items must be
   // attuned; other items respect their active flag (default on).
@@ -503,10 +568,10 @@ window.Sheet = {
     const initEl = this.$('initiative');
     let _hasAlert = false;
     if (initEl) {
-      // Alert feat (2024): adds Proficiency Bonus to initiative
+      // Alert feat: +5 to initiative
       const _feats = this.lv('feats', []);
       _hasAlert = _feats.some(f => this._featName(f).toLowerCase() === 'alert');
-      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? prof : 0) + (itemFx.initiative || 0);
+      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? 5 : 0) + (itemFx.initiative || 0);
       initEl.textContent = this.fmtMod(initMod);
       if (!initEl.dataset.rollBound) {
         initEl.dataset.rollBound = '1';
@@ -518,7 +583,7 @@ window.Sheet = {
       }
       const initParts = [{ label: 'Dexterity modifier', value: mods.dex }];
       if (_jackOfAllTrades) initParts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
-      if (_hasAlert) initParts.push({ label: 'Alert feat', value: prof, note: 'adds proficiency bonus' });
+      if (_hasAlert) initParts.push({ label: 'Alert feat', value: 5 });
       (itemFx.sources['initiative'] || []).forEach(s => initParts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       this._setCalcTip(initEl, {
         title: 'Initiative',
@@ -710,6 +775,10 @@ window.Sheet = {
 
     // Auto-calculate prepared spells max and spell slots
     this._calcPreparedMax(mods, level);
+    if (typeof ClassResources !== 'undefined' && ClassResources.syncAbilityLimits(CharStore.activeData, mods)) {
+      this.sv('resources', CharStore.activeData.resources);
+      this.renderResources();
+    }
     this.buildSpellSlots();
 
     this.refreshFeatList();
@@ -1391,10 +1460,6 @@ window.Sheet = {
             // Optional class-feature variants (e.g. Steady Aim) show only when enabled.
             if (f.isVariant && !enabledOptional.includes(f.name)) return;
             let html = f.html || f.text || '';
-            // Append chosen Psionic Disciplines to the Psionic Discipline feature tooltip
-            if (f.name === 'Psionic Discipline') {
-              html = this._appendPsionicDisciplines(html);
-            }
             // Append chosen Metamagic options to the Metamagic feature tooltip
             if (/^Metamagic$/i.test(f.name)) {
               html = this._appendMetamagicChoices(html, 'Metamagic');
@@ -1526,9 +1591,6 @@ window.Sheet = {
           }
 
           let featureHtml = f.html || f.text || '';
-          if (f.name === 'Psionic Discipline') {
-            featureHtml = this._appendPsionicDisciplines(featureHtml);
-          }
           if (/^Metamagic$/i.test(f.name)) {
             featureHtml = this._appendMetamagicChoices(featureHtml, 'Metamagic');
           }
@@ -3369,12 +3431,12 @@ window.Sheet = {
     });
   },
 
-  // 2024 PHB prepared spell tables for fixed-list casters
+  // Spells known by level for classes that know a fixed number (PHB class tables)
   _PREPARED_TABLES: {
-    bard:     [0, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
-    sorcerer: [0, 2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
+    bard:     [0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22],
+    ranger:   [0, 0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11],
+    sorcerer: [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 14, 15, 15, 15, 15],
     warlock:  [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
-    psion:    [0, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
   },
 
   _calcPreparedMax(mods, level) {
@@ -3400,8 +3462,8 @@ window.Sheet = {
     // Half-casters
     else if (className === 'paladin') {
       max = Math.max(1, Math.floor(level / 2) + (mods.cha || 0));
-    } else if (className === 'ranger') {
-      max = Math.max(1, Math.floor(level / 2) + (mods.wis || 0));
+    } else if (className === 'artificer') {
+      max = Math.max(1, Math.ceil(level / 2) + (mods.int || 0));
     }
 
     if (max !== null) {
@@ -3984,8 +4046,8 @@ window.Sheet = {
     // Auto-calculate from class + level
     const className = this.lv('charClass', '');
     const level = this.getLevel();
-    if (className && typeof getSpellSlots === 'function') {
-      const slots = getSpellSlots(className, level);
+    if (className && typeof getCharacterSpellSlots === 'function') {
+      const slots = getCharacterSpellSlots(this._characterClasses(className, level));
       for (let i = 0; i < 9; i++) {
         this.sv(`slotMax_${i + 1}`, slots[i]);
       }
@@ -6186,7 +6248,7 @@ window.Sheet = {
     // 6. Look up the feat that owns this resource and return its description
     if (ClassResources?.FEAT_RESOURCES && typeof getFeatInfo === 'function') {
       for (const [featName, defs] of Object.entries(ClassResources.FEAT_RESOURCES)) {
-        // exact match OR prefix match (e.g. "Fey-Touched: Silvery Barbs" → feat "Fey-Touched")
+        // exact match OR prefix match (e.g. "Fey Touched: Bless" → feat "Fey Touched")
         const owned = defs.some(d => d.name === resourceName)
           || resourceName.toLowerCase().startsWith(featName.toLowerCase() + ':');
         if (owned) {
@@ -6201,17 +6263,6 @@ window.Sheet = {
     if (res?.notes) return res.notes;
 
     return null;
-  },
-
-  _appendPsionicDisciplines(baseText) {
-    const options = ClassResources?.PSIONIC_DISCIPLINE_OPTIONS || [];
-    const chosen = this.lv('charPsionicDisciplines', []);
-    if (!chosen.length) return baseText;
-    const lines = chosen.map(name => {
-      const opt = options.find(o => o.name === name);
-      return opt ? `<p style="margin:6px 0 0"><span style="color:var(--red);font-weight:600">${opt.name}</span>: ${opt.text}</p>` : `<p style="margin:6px 0 0">${name}</p>`;
-    });
-    return baseText + '<p style="margin:8px 0 2px;font-weight:600">Chosen disciplines:</p>' + lines.join('');
   },
 
   _appendMetamagicChoices(baseText, resourceName) {
@@ -7591,25 +7642,15 @@ window.Sheet = {
     const charClass = this.lv('charClass', '');
     const charLevel = parseInt(this.lv('charLevel', 1)) || 1;
     let warlockSlotHtml = '';
-    if (charClass === 'Warlock') {
-      const slotInfo = [];
-      for (let lvl = 1; lvl <= 5; lvl++) {
-        const max = this.lv(`slotMax_${lvl}`, 0);
-        if (max > 0) {
-          let used = 0;
-          for (let i = 0; i < max; i++) { if (this.lv(`slotUsed_${lvl}_${i}`, false)) used++; }
-          if (used > 0) slotInfo.push(`Level ${lvl}: ${used}/${max} used`);
-        }
-      }
-      if (slotInfo.length) {
-        warlockSlotHtml = `
-        <div class="rest-modal-section">
-          <div class="rest-modal-section-title">Pact Magic — Slots Restored on Short Rest</div>
-          <ul class="rest-feature-list">
-            ${slotInfo.map(s => `<li><span class="rest-feature-name">${s}</span> <span class="rest-feature-uses">→ will restore</span></li>`).join('')}
-          </ul>
-        </div>`;
-      }
+    const slotInfo = this._pactSlotInfo();
+    if (slotInfo.length) {
+      warlockSlotHtml = `
+      <div class="rest-modal-section">
+        <div class="rest-modal-section-title">Pact Magic — Slots Restored on Short Rest</div>
+        <ul class="rest-feature-list">
+          ${slotInfo.map(s => `<li><span class="rest-feature-name">${s}</span> <span class="rest-feature-uses">→ will restore</span></li>`).join('')}
+        </ul>
+      </div>`;
     }
 
     body.innerHTML = `
@@ -7629,28 +7670,7 @@ window.Sheet = {
         <div class="rest-roll-log" id="rest-roll-log"></div>
       </div>
       ${warlockSlotHtml}
-      ${(() => {
-        if (charClass !== 'Sorcerer' || charLevel < 5) return '';
-        const spRes = resources.find(r => r.name === 'Sorcery Points');
-        const srRes = resources.find(r => r.name === 'Sorcerous Restoration');
-        if (!srRes || srRes.used >= srRes.max) return `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Sorcerous Restoration</div>
-        <p class="rest-modal-desc rest-modal-used">Already used — resets on Long Rest.</p>
-      </div>`;
-        const currentSP = spRes ? (spRes.max - spRes.used) : 0;
-        const maxSP = spRes ? spRes.max : 0;
-        const canRecover = spRes ? Math.min(4, spRes.used) : 4;
-        return `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Sorcerous Restoration <span class="rest-modal-optional-badge">Optional</span></div>
-        <p class="rest-modal-desc">You can regain up to <strong>4 Sorcery Points</strong> on this Short Rest. Currently: <strong>${currentSP}/${maxSP} SP</strong> remaining${canRecover > 0 ? ` — would recover <strong>+${canRecover} SP</strong>` : ' — already at max'}.</p>
-        <label class="rest-sorcery-opt">
-          <input type="checkbox" id="sr-sorcerous-restoration"${canRecover <= 0 ? ' disabled' : ''}>
-          Recover ${canRecover} Sorcery Point${canRecover !== 1 ? 's' : ''} (uses Sorcerous Restoration)
-        </label>
-      </div>`;
-      })()}
+      ${this._sorcerousRestorationHtml()}
       ${srResources.length ? `
       <div class="rest-modal-section">
         <div class="rest-modal-section-title">Features Refreshed on Short Rest</div>
@@ -7945,31 +7965,8 @@ window.Sheet = {
   _doShortRest() {
     this.resetResourcesByType(['sr']);
 
-    // Sorcerer: Sorcerous Restoration (opt-in, once per LR)
-    const srCheckbox = document.getElementById('sr-sorcerous-restoration');
-    if (srCheckbox && srCheckbox.checked) {
-      const resources = this.lv('resources', []);
-      const spRes = resources.find(r => r.name === 'Sorcery Points');
-      const srFeat = resources.find(r => r.name === 'Sorcerous Restoration');
-      if (spRes && srFeat && srFeat.used < srFeat.max) {
-        const recover = Math.min(4, spRes.used);
-        spRes.used = Math.max(0, spRes.used - recover);
-        srFeat.used = srFeat.max;
-        this.sv('resources', resources);
-        this.renderResources();
-      }
-    }
-
-    const charClass = this.lv('charClass', '');
-    if (charClass === 'Warlock') {
-      for (let lvl = 1; lvl <= 9; lvl++) {
-        const max = this.lv(`slotMax_${lvl}`, 0);
-        for (let i = 0; i < max; i++) {
-          this.sv(`slotUsed_${lvl}_${i}`, false);
-        }
-      }
-      this.buildSpellSlots();
-    }
+    this._applySorcerousRestoration();
+    this._restorePactSlots();
 
     // Apply any attunement changes chosen during the Short Rest
     this._applyPendingAttune();
@@ -8937,7 +8934,7 @@ window.Sheet = {
     if (!grid) return;
     grid.innerHTML = '';
 
-    // Magical BPS resistance/vulnerability/immunity isn't a thing in 2024 rules —
+    // Magical BPS resistance/vulnerability/immunity isn't offered as a defensive keyword —
     // the "magical" variants only exist as damage types, not as defensive keywords.
     const MAGICAL_BPS = new Set(['slashing-magical', 'piercing-magical', 'bludgeoning-magical']);
     const PHYSICAL_BPS = new Set(['slashing', 'piercing', 'bludgeoning']);

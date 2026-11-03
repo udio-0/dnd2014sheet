@@ -66,7 +66,7 @@ window.NotesManager = {
   },
 
   _saveStore(store) {
-    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(store));
+    CharStore.safeSet(this.STORAGE_KEY, JSON.stringify(store));
     // Mark notes dirty for file sync
     if (typeof FileSync !== 'undefined') FileSync.markNotesDirty();
   },

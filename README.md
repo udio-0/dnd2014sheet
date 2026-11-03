@@ -15,9 +15,10 @@ A browser-based character sheet for **Dungeons & Dragons 5th Edition (2014)**, b
 - **Themes** — multiple light and dark visual themes with font selection
 - **Local Storage** — all character data is saved in the browser; nothing is sent to a server
 
-## Data Source
+## Where your data goes
 
-Game content (races, classes, spells, items, feats, backgrounds) is loaded from [5etools](https://github.com/5etools-mirror-3/5etools-src), filtered to 2014 (5th Edition) sources only.
+- Characters, notes, and settings stay in your browser's `localStorage`, plus a local folder if you connect one. Use **Back Up Everything** on the home page to download it all as one file; importing that file restores it.
+- Game content is downloaded from the [5etools 2014 mirror](https://github.com/5etools-mirror-3/5etools-2014-src), pinned to one commit (see `js/rules-cache.js`) and kept in the browser's IndexedDB. The first load needs internet access; after that the app works offline, and data only changes when you choose **Rules Data → Check for Updates**.
 
 ## Getting Started
 
@@ -25,7 +26,7 @@ Game content (races, classes, spells, items, feats, backgrounds) is loaded from 
 2. Open `index.html` in any modern browser
 3. Click **New Character** and follow the creation wizard
 
-No build step, no dependencies, no account required.
+No build step, no dependencies, no account required. The first load needs internet access.
 
 ## Project Structure
 
@@ -33,9 +34,11 @@ No build step, no dependencies, no account required.
 index.html          — main entry point and app shell
 style.css           — all styles and themes
 js/
+  notice.js         — warning banners
+  rules-cache.js    — pinned rules data, offline cache, update dialog
   app.js            — app bootstrap, themes, data loading
   router.js         — hash-based SPA router
-  store.js          — central state management (localStorage)
+  store.js          — central state management (localStorage), backups, save-format migrations
   data.js           — 5etools data fetching and game helpers
   wizard.js         — character creation wizard
   sheet.js          — main character sheet view
@@ -47,7 +50,23 @@ js/
   dice.js           — dice rolling engine and result toasts
   conditions.js     — condition system
   filesync.js       — optional file system persistence
+tests/              — unit tests
+tools/
+  audit-rules.js    — compares rule tables with 5etools 2014 data
+  browser-check.js  — end-to-end checks in headless Edge or Chrome
 ```
+
+## Development
+
+These need [Node.js](https://nodejs.org) 22 or newer. The app itself doesn't.
+
+```
+node --test "tests/*.test.js"    # unit tests
+node tools/audit-rules.js        # rule tables vs source data; exits 1 on mismatches
+node tools/browser-check.js      # end-to-end, using throwaway browser profiles
+```
+
+To change the save format, append a function to `CharStore.MIGRATIONS` in `js/store.js`.
 
 ## Browser Support
 

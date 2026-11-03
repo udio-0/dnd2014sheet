@@ -187,7 +187,7 @@ window.Combat = {
   },
 
   _rollDeathSave() {
-    // D&D 2024: DC 10, roll d20 with no modifier. 10+ = success, <10 = fail, 1 = 2 fails, 20 = regain 1 HP
+    // DC 10, roll d20 with no modifier. 10+ = success, <10 = fail, 1 = 2 fails, 20 = regain 1 HP
     const result = Dice.rollD20(0);
     const roll = result.total;
     let label = 'Death Save';
@@ -604,25 +604,15 @@ window.Combat = {
     const charClass = CharStore.lv('charClass', '');
     const charLevel = parseInt(CharStore.lv('charLevel', 1)) || 1;
     let warlockSlotHtml = '';
-    if (charClass === 'Warlock') {
-      const slotInfo = [];
-      for (let lvl = 1; lvl <= 5; lvl++) {
-        const max = CharStore.lv(`slotMax_${lvl}`, 0);
-        if (max > 0) {
-          let used = 0;
-          for (let i = 0; i < max; i++) { if (CharStore.lv(`slotUsed_${lvl}_${i}`, false)) used++; }
-          if (used > 0) slotInfo.push(`Level ${lvl}: ${used}/${max} used`);
-        }
-      }
-      if (slotInfo.length) {
-        warlockSlotHtml = `
+    const slotInfo = Sheet._pactSlotInfo();
+    if (slotInfo.length) {
+      warlockSlotHtml = `
         <div class="rest-modal-section">
           <div class="rest-modal-section-title">Pact Magic — Slots Restored on Short Rest</div>
           <ul class="rest-feature-list">
             ${slotInfo.map(s => `<li><span class="rest-feature-name">${s}</span> <span class="rest-feature-uses">→ will restore</span></li>`).join('')}
           </ul>
         </div>`;
-      }
     }
 
     body.innerHTML = `
@@ -642,28 +632,7 @@ window.Combat = {
         <div class="rest-roll-log" id="rest-roll-log"></div>
       </div>
       ${warlockSlotHtml}
-      ${(() => {
-        if (charClass !== 'Sorcerer' || charLevel < 5) return '';
-        const spRes = resources.find(r => r.name === 'Sorcery Points');
-        const srRes = resources.find(r => r.name === 'Sorcerous Restoration');
-        if (!srRes || srRes.used >= srRes.max) return `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Sorcerous Restoration</div>
-        <p class="rest-modal-desc rest-modal-used">Already used — resets on Long Rest.</p>
-      </div>`;
-        const currentSP = spRes ? (spRes.max - spRes.used) : 0;
-        const maxSP = spRes ? spRes.max : 0;
-        const canRecover = spRes ? Math.min(4, spRes.used) : 4;
-        return `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Sorcerous Restoration <span class="rest-modal-optional-badge">Optional</span></div>
-        <p class="rest-modal-desc">You can regain up to <strong>4 Sorcery Points</strong> on this Short Rest. Currently: <strong>${currentSP}/${maxSP} SP</strong> remaining${canRecover > 0 ? ` — would recover <strong>+${canRecover} SP</strong>` : ' — already at max'}.</p>
-        <label class="rest-sorcery-opt">
-          <input type="checkbox" id="sr-sorcerous-restoration"${canRecover <= 0 ? ' disabled' : ''}>
-          Recover ${canRecover} Sorcery Point${canRecover !== 1 ? 's' : ''} (uses Sorcerous Restoration)
-        </label>
-      </div>`;
-      })()}
+      ${Sheet._sorcerousRestorationHtml()}
       ${srResources.length ? `
       <div class="rest-modal-section">
         <div class="rest-modal-section-title">Features Refreshed on Short Rest</div>
@@ -971,32 +940,8 @@ window.Combat = {
     // Hit dice were already rolled live in the modal; just reset SR resources
     if (typeof Sheet !== 'undefined') Sheet.resetResourcesByType(['sr']);
 
-    // Sorcerer: Sorcerous Restoration (opt-in, once per LR)
-    const srCheckbox = document.getElementById('sr-sorcerous-restoration');
-    if (srCheckbox && srCheckbox.checked) {
-      const resources = CharStore.lv('resources', []);
-      const spRes = resources.find(r => r.name === 'Sorcery Points');
-      const srFeat = resources.find(r => r.name === 'Sorcerous Restoration');
-      if (spRes && srFeat && srFeat.used < srFeat.max) {
-        const recover = Math.min(4, spRes.used);
-        spRes.used = Math.max(0, spRes.used - recover);
-        srFeat.used = srFeat.max; // mark as used for the day
-        CharStore.sv('resources', resources);
-        if (typeof Sheet !== 'undefined') Sheet.renderResources();
-      }
-    }
-
-    // Warlock: restore ALL spell slots on Short Rest
-    const charClass = CharStore.lv('charClass', '');
-    if (charClass === 'Warlock') {
-      for (let lvl = 1; lvl <= 9; lvl++) {
-        const max = CharStore.lv(`slotMax_${lvl}`, 0);
-        for (let i = 0; i < max; i++) {
-          CharStore.sv(`slotUsed_${lvl}_${i}`, false);
-        }
-      }
-      if (typeof Sheet !== 'undefined') Sheet.buildSpellSlots();
-    }
+    if (typeof Sheet !== 'undefined') Sheet._applySorcerousRestoration();
+    const hasPactMagic = typeof Sheet !== 'undefined' && Sheet._restorePactSlots();
 
     // Apply any attunement changes chosen during the Short Rest
     this._applyPendingAttune();
@@ -1004,7 +949,7 @@ window.Combat = {
     this._resetTurn();
     this.renderHitDice();
     const info = this.$('rest-info');
-    if (info) info.textContent = `Short Rest complete.${charClass === 'Warlock' ? ' All spell slots restored.' : ''}`;
+    if (info) info.textContent = `Short Rest complete.${hasPactMagic ? ' Pact Magic slots restored.' : ''}`;
   },
 
   /* ---- EXECUTE LONG REST ---- */

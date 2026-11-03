@@ -124,6 +124,8 @@
             <input type="file" id="import-file-home" accept=".json" hidden>
             <button id="btn-save-all" class="btn btn-lg btn-save-all" title="Save all characters with unsaved changes">Save All</button>
             <button id="btn-open-folder" class="btn btn-lg btn-folder" title="Open a local folder to load and save characters">Open Folder</button>
+            <button id="btn-backup-all" class="btn btn-lg" title="Download one file with every character, your notes and your settings. Import it to restore.">Back Up Everything</button>
+            <button id="btn-rules-data" class="btn btn-lg" title="See which rules data version is in use and check for updates">Rules Data</button>
           </div>
           <div id="folder-status" class="folder-status">
             <span class="folder-status-dot"></span>
@@ -752,6 +754,8 @@
   <datalist id="charopt-list"></datalist>
 
   <!-- SCRIPTS (dependency order) -->
+  <script src="js/notice.js"></script>
+  <script src="js/rules-cache.js"></script>
   <script src="js/data.js"></script>
   <script src="js/filesync.js"></script>
   <script src="js/store.js"></script>
@@ -1155,6 +1159,29 @@
       });
     })();
   </script>
+  <!-- Warning banners (see js/notice.js) -->
+  <div id="app-notices" class="app-notices"></div>
+
+  <!-- Rules Data Modal -->
+  <div id="rules-data-modal" class="dmg-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="rules-data-title">
+    <div class="dmg-modal rules-data-dialog">
+      <div class="dmg-modal-header">
+        <span class="dmg-modal-title" id="rules-data-title">Rules Data</span>
+        <button class="dmg-modal-close" id="rules-data-close" title="Close">✕</button>
+      </div>
+      <div class="dmg-modal-subtitle" id="rules-data-current"></div>
+      <div class="rules-data-body">
+        <p id="rules-data-result" class="rules-data-result" aria-live="polite"></p>
+        <ul id="rules-data-files" class="rules-data-files"></ul>
+        <div class="rules-data-actions">
+          <button id="rules-data-check" class="btn">Check for Updates</button>
+          <button id="rules-data-apply" class="btn btn-primary" hidden>Update and Reload</button>
+          <button id="rules-data-revert" class="btn" hidden>Revert to Previous</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="js/combat.js"></script>
   <script src="js/notes.js"></script>
   <script src="js/sheet.js"></script>

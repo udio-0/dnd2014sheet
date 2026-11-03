@@ -18,7 +18,7 @@ window.ClassResources = {
     'Rage': {
       text: 'You can enter a Rage as a Bonus Action. While raging you have advantage on Strength checks and saving throws, gain a bonus to melee damage, and have resistance to Bludgeoning, Piercing, and Slashing damage. Rage lasts for 1 minute.',
       extra: [
-        { level: 1, note: 'Rage damage at current level: +2' }, { level: 9, note: 'Rage damage at current level: +3' }, { level: 17, note: 'Rage damage at current level: +4' },
+        { level: 1, note: 'Rage damage at current level: +2' }, { level: 9, note: 'Rage damage at current level: +3' }, { level: 16, note: 'Rage damage at current level: +4' },
       ],
     },
     'Bardic Inspiration': {
@@ -29,10 +29,10 @@ window.ClassResources = {
       ],
     },
     'Channel Divinity': {
-      text: 'You can channel divine energy to fuel magical effects. You start with Turn Undead and gain additional options from your subclass.',
+      text: 'You can channel divine energy to fuel magical effects. Each option provided by your class or subclass explains how to use it. When you use your Channel Divinity, you choose which option to use, then must finish a Short or Long Rest to use it again.',
     },
     'Wild Shape': {
-      text: 'As a Bonus Action, you can magically assume the shape of a beast you have seen before. You can stay in beast shape for a number of hours equal to half your Druid level (rounded down).',
+      text: 'As an action, you can magically assume the shape of a beast you have seen before. You can stay in beast shape for a number of hours equal to half your Druid level (rounded down). You regain expended uses when you finish a Short or Long Rest.',
     },
     'Second Wind': {
       text: 'On your turn, you can use a Bonus Action to regain Hit Points equal to 1d10 + your Fighter level.',
@@ -43,8 +43,8 @@ window.ClassResources = {
     'Indomitable': {
       text: 'You can reroll a saving throw that you fail. You must use the new roll.',
     },
-    'Discipline Points': {
-      text: 'You have a pool of Discipline Points (formerly Ki Points) used to fuel various Monk features like Flurry of Blows, Patient Defense, and Step of the Wind.',
+    'Ki Points': {
+      text: 'You have a pool of Ki Points used to fuel various Monk features like Flurry of Blows, Patient Defense, and Step of the Wind. You regain all expended Ki when you finish a Short or Long Rest, and must spend at least 30 minutes of the rest meditating to do so.',
     },
     'Lay on Hands': {
       text: 'You have a pool of healing power that replenishes on a Long Rest. As an action, you can touch a creature and restore Hit Points from this pool, or spend 5 points to cure a disease or neutralize a poison.',
@@ -52,7 +52,7 @@ window.ClassResources = {
     'Sorcery Points': {
       text: `You can tap into the wellspring of magic within yourself. This wellspring is represented by Sorcery Points, which allow you to create a variety of magical effects. You gain more Sorcery Points as you reach higher levels, as shown in the Sorcerer Features table. You can't have more Sorcery Points than the number shown for your level. You regain all expended Sorcery Points when you finish a Long Rest.
 
-<b>Converting Spell Slots to Sorcery Points.</b> You can expend a spell slot to gain a number of Sorcery Points equal to the slot's level (no action required).
+<b>Converting Spell Slots to Sorcery Points.</b> As a Bonus Action, you can expend one spell slot and gain a number of Sorcery Points equal to the slot's level.
 
 <b>Creating Spell Slots.</b> As a Bonus Action, you can transform unexpended Sorcery Points into one spell slot. You can create a spell slot no higher than level 5. Any spell slot you create with this feature vanishes when you finish a Long Rest.
 
@@ -60,19 +60,15 @@ window.ClassResources = {
   <thead><tr style="border-bottom:1px solid var(--border)">
     <th style="text-align:left;padding:3px 8px 3px 0;color:var(--ink-faint)">Spell Slot Level</th>
     <th style="text-align:center;padding:3px 8px;color:var(--ink-faint)">Sorcery Point Cost</th>
-    <th style="text-align:center;padding:3px 0 3px 8px;color:var(--ink-faint)">Min. Sorcerer Level</th>
   </tr></thead>
   <tbody>
-    <tr><td style="padding:2px 8px 2px 0">1st</td><td style="text-align:center;padding:2px 8px">2</td><td style="text-align:center;padding:2px 0 2px 8px">2</td></tr>
-    <tr><td style="padding:2px 8px 2px 0">2nd</td><td style="text-align:center;padding:2px 8px">3</td><td style="text-align:center;padding:2px 0 2px 8px">3</td></tr>
-    <tr><td style="padding:2px 8px 2px 0">3rd</td><td style="text-align:center;padding:2px 8px">5</td><td style="text-align:center;padding:2px 0 2px 8px">5</td></tr>
-    <tr><td style="padding:2px 8px 2px 0">4th</td><td style="text-align:center;padding:2px 8px">6</td><td style="text-align:center;padding:2px 0 2px 8px">7</td></tr>
-    <tr><td style="padding:2px 8px 2px 0">5th</td><td style="text-align:center;padding:2px 8px">7</td><td style="text-align:center;padding:2px 0 2px 8px">9</td></tr>
+    <tr><td style="padding:2px 8px 2px 0">1st</td><td style="text-align:center;padding:2px 8px">2</td></tr>
+    <tr><td style="padding:2px 8px 2px 0">2nd</td><td style="text-align:center;padding:2px 8px">3</td></tr>
+    <tr><td style="padding:2px 8px 2px 0">3rd</td><td style="text-align:center;padding:2px 8px">5</td></tr>
+    <tr><td style="padding:2px 8px 2px 0">4th</td><td style="text-align:center;padding:2px 8px">6</td></tr>
+    <tr><td style="padding:2px 8px 2px 0">5th</td><td style="text-align:center;padding:2px 8px">7</td></tr>
   </tbody>
 </table>`,
-    },
-    'Innate Sorcery': {
-      text: 'As a Bonus Action, you unleash your innate magic for 1 minute. While active: your Sorcerer spell save DC increases by 1, and you have Advantage on the attack rolls of Sorcerer spells you cast. You have 2 uses and regain all expended uses on a Long Rest.',
     },
     'Superiority Dice': {
       text: 'You have Superiority Dice (d8s, upgrading to d10s at 10th and d12s at 18th level) used to fuel Battle Master Maneuvers. You add the die roll to the maneuver effect.',
@@ -84,7 +80,7 @@ window.ClassResources = {
       text: 'After a Long Rest, roll two d20s and record the numbers. You can replace any attack roll, saving throw, or ability check made by you or a creature you can see with one of these foretelling rolls.',
     },
     'Arcane Recovery': {
-      text: 'During a Short Rest, you can recover expended spell slots with a combined level equal to no more than half your Wizard level (rounded up). None of the slots can be 6th level or higher.',
+      text: 'Once per day when you finish a Short Rest, you can recover expended spell slots with a combined level equal to no more than half your Wizard level (rounded up). None of the slots can be 6th level or higher.',
     },
     'Tides of Chaos': {
       text: 'You can gain Advantage on one attack roll, ability check, or saving throw. Once used, you must finish a Long Rest before using again — unless you trigger a Wild Magic Surge.',
@@ -105,107 +101,45 @@ window.ClassResources = {
       text: "You don't need to sleep, and magic can't put you to sleep. You can finish a Long Rest in 4 hours in a trancelike meditation. After each trance, you gain proficiency in one skill and one weapon or tool of your choice until your next Long Rest.",
     },
     'Healing Hands': {
-      text: 'As an action, you can touch a creature and restore a number of Hit Points equal to your Proficiency Bonus. Once used, you must finish a Long Rest to use it again.',
+      text: 'As an action, you can touch a creature and restore Hit Points to it: equal to your level (Volo\'s Guide), or a number of d4s equal to your Proficiency Bonus (Monsters of the Multiverse). Once used, you must finish a Long Rest to use it again.',
     },
     "Stone's Endurance": {
       text: 'When you take damage, you can use your Reaction to roll a d12 + your Constitution modifier and reduce the damage by that amount.',
     },
-    'Fiendish Legacy': {
-      text: 'You can cast a spell granted by your Fiendish Legacy once without a spell slot. You regain this ability after a Long Rest.',
+    'Infernal Legacy': {
+      text: 'You can cast the spell this trait gives you once with this trait, without a spell slot. You regain the ability to cast it this way when you finish a Long Rest.',
     },
     'Magic Initiate Spell': {
       text: 'You can cast the 1st-level spell you chose from the Magic Initiate feat once without expending a spell slot. You regain the ability to cast it in this way after a Long Rest.',
     },
-    'Bend Life Energy': {
-      text: 'When a spell you cast restores Hit Points to a creature, you can roll 1d4 and add the number rolled to the total Hit Points restored.',
-    },
-    'Minor Foreknowledge': {
-      text: 'When you take the Search action, you can give yourself Advantage on any ability check made as part of that action.',
-    },
-    'Emotional Sense': {
-      text: 'When you take the Influence action, you can give yourself Advantage on any ability check made as part of that action.',
-    },
-    'Flexible Flesh': {
-      text: 'When you make a Dexterity (Acrobatics or Sleight of Hand) check, you gain a bonus equal to your Intelligence modifier (minimum of +1).',
-    },
-    'Limited Telepathy': {
-      text: 'As a Magic action, choose one creature you can see within 120 feet. You form a telepathic connection to that creature for 1 hour, allowing telepathic communication while within 120 feet of each other. Refreshes on Short or Long Rest.',
-    },
-    'Cunning Mind': {
-      text: 'When you make a Charisma (Deception or Persuasion) check, you gain a bonus equal to your Intelligence modifier (minimum of +1).',
-    },
-    'Psi Boost': {
-      text: 'When you take the Dash action, you can increase your Speed by 10 feet until the start of your next turn.',
-    },
-    'Healer': {
-      text: 'As an Action, you can spend one use of a Healer\'s Kit to tend to a creature and restore 1d6 + 4 Hit Points to it, plus additional HP equal to the creature\'s maximum number of Hit Dice. The creature can\'t regain HP from this feat again until it finishes a Short or Long Rest.',
-    },
-    'Toughened Flesh': {
-      text: 'When you take damage, you can use your Reaction to harden your body. You gain resistance to that damage, and you can\'t benefit from this again until you finish a Short or Long Rest.',
-    },
-    'Sanguine Feast': {
-      text: 'When you reduce a creature to 0 HP, you can feed on its life force as a Bonus Action. You regain HP equal to your Proficiency Bonus and gain Temporary HP equal to your Proficiency Bonus.',
-    },
-    'Fey-Touched: Misty Step': {
+    'Fey Touched: Misty Step': {
       text: 'You can cast Misty Step once without expending a spell slot. You regain the ability after a Long Rest.',
     },
-    'Fey-Touched': {
+    'Fey Touched': {
       text: 'You can cast this spell once without expending a spell slot (chosen from Divination or Enchantment when you took the feat). You regain the ability after a Long Rest.',
     },
-    'Shadow-Touched: Invisibility': {
+    'Shadow Touched: Invisibility': {
       text: 'You can cast Invisibility once without expending a spell slot. You regain the ability after a Long Rest.',
     },
-    'Shadow-Touched': {
+    'Shadow Touched': {
       text: 'You can cast this spell once without expending a spell slot (chosen from Illusion or Necromancy when you took the feat). You regain the ability after a Long Rest.',
-    },
-    'Sorcerous Restoration': {
-      text: `<b>5th-Level Sorcerer Feature.</b> When you finish a Short Rest, you can choose to regain up to <b>4 Sorcery Points</b>. Once you use this feature, you can't use it again until you finish a Long Rest.`,
     },
     'Metamagic Sorcery Points': {
       text: `Granted by the <b>Metamagic Adept</b> feat. You gain 2 Sorcery Points usable only for Metamagic options. These are added to any Sorcery Points you already have from the Sorcerer class.
 
 <b>Spend SP to modify a spell when you cast it</b> (one option per spell unless noted). Chosen options appear in your Sorcery Points tooltip.`,
     },
-    'Phantasmal Creatures (Free Cast)': {
-      text: 'Once per Long Rest, you can cast Summon Beast or Summon Fey without expending a spell slot. The spell automatically uses an Illusion version of the creature.',
-    },
     'Illusory Self': {
       text: 'When a creature makes an attack roll against you, you can use your Reaction to interpose an illusory duplicate. The attack automatically misses. Once used, you must finish a Short or Long Rest before using it again.',
     },
-    'Psionic Energy Dice': {
-      text: 'You harbor a wellspring of psionic energy represented by Psionic Energy Dice. You expend these dice to fuel Telekinetic Propel, Telepathic Connection, Psionic Disciplines, and other Psion features. You regain 1 die on a Short Rest and all dice on a Long Rest.\n\nAt level 5, Psionic Restoration lets you regain all dice via 1-minute meditation (once per Long Rest).\n\nAt level 18, Psionic Reserves restores dice to 4 whenever you roll Initiative.',
-      extra: [
-        { level: 1,  note: 'Current: 4d6'  },
-        { level: 5,  note: 'Current: 6d8'  },
-        { level: 9,  note: 'Current: 8d8'  },
-        { level: 11, note: 'Current: 8d10' },
-        { level: 13, note: 'Current: 10d10' },
-        { level: 17, note: 'Current: 12d12' },
-      ],
-    },
-    'Psionic Restoration': {
-      text: 'You perform a meditation that focuses the mind for 1 minute. At the end of it, you regain all expended Psionic Energy Dice. Once you use this feature, you can\'t do so again until you finish a Long Rest.',
-    },
     'Favored by the Gods': {
       text: 'If you fail a saving throw or miss with an attack roll, you can roll 2d4 and add it to the total, possibly changing the outcome. Once you use this feature, you can\'t use it again until you finish a Short or Long Rest.',
-    },
-    'Otherworldly Wings': {
-      text: 'As a Bonus Action, you manifest a pair of spectral wings from your back, gaining a Fly Speed of 30 feet for 1 minute. You can use this feature a number of times equal to your Charisma modifier (minimum 1), and regain all expended uses on a Long Rest.',
     },
     'Unearthly Recovery': {
       text: 'When you are below half your Hit Point maximum, you can use a Bonus Action to regain Hit Points equal to half your Hit Point maximum. Once you use this feature, you can\'t do so again until you finish a Long Rest.',
     },
     'Strength of the Grave': {
       text: 'When damage reduces you to 0 Hit Points, you can make a Charisma saving throw (DC 5 + the damage taken). On a success, you instead drop to 1 Hit Point. Radiant damage and critical hits automatically fail this save. Once you succeed, you can\'t use this feature again until you finish a Long Rest.',
-    },
-    'Ancestral Avatar': {
-      text: 'As an Action, you fully manifest your magical ancestor for 1 minute. During this time your spell save DC increases by 2, your ancestral spirit damage increases to 2d8, and you are immune to the Frightened condition. Once used, you must finish a Long Rest before using it again.',
-    },
-    'Total Defilement': {
-      text: 'Once per Long Rest, you can cast any spell you know at its highest level without expending a spell slot. Doing so permanently defertilizes all land within 100 feet for 1 year.',
-    },
-    'Spellfire Mastery': {
-      text: 'You can absorb spells of 6th level or lower with Spellfire Absorption. Additionally, once per Long Rest when you reduce a creature to 0 Hit Points with radiant damage, you regain all your Hit Points.',
     },
     'Bladesong': {
       text: 'As a Bonus Action, you invoke an elven magic called the Bladesong (provided you aren\'t wearing medium or heavy armor or using a shield). For 1 minute: your AC increases by your Intelligence modifier (minimum +1), your Speed increases by 10 feet, you have Advantage on Acrobatics checks, and you add your Intelligence modifier to Constitution saving throws to maintain Concentration. You can use this feature a number of times equal to your Proficiency Bonus, and regain all expended uses on a Long Rest.',
@@ -214,10 +148,7 @@ window.ClassResources = {
       text: 'As a Bonus Action, you transform for 1 minute. While transformed: you gain Temporary Hit Points equal to 1d10 + your Warlock level; once per turn when you hit a creature with an attack roll you can force it to make a Wisdom saving throw or become Frightened of you until the end of your next turn; and you are immune to the Frightened condition. You can use this feature a number of times equal to your Proficiency Bonus, and regain all uses on a Long Rest.',
     },
     'Spirit Projection': {
-      text: 'As an Action, your spirit leaves your body. Your body is Incapacitated and stays in place. Your spirit can move up to twice your Speed per turn, can pass through creatures (but not objects), and can cast spells as if in its space. When you move within 5 feet of a creature, you can make an attack roll dealing 8d8 + your spellcasting modifier as Necrotic damage. Once used, you must finish a Long Rest before using it again.',
-    },
-    "Avatar's Touch": {
-      text: 'Once per Short Rest, when you deal Sneak Attack damage, you can choose to trigger the effects of all three Dead Three blessings simultaneously (Bane\'s Grasp, Bhaal\'s Mark, and Myrkul\'s Touch).',
+      text: 'As an action, you can project your spirit from your body for up to 1 hour or until your concentration is broken (as if concentrating on a spell). Your spirit can pass through creatures and objects, and your body is unconscious while it is away. Once used, you must finish a Long Rest before using it again.',
     },
   },
 
@@ -259,6 +190,7 @@ window.ClassResources = {
     { level: 6,  uses: 4, damage: 2 },
     { level: 9,  uses: 4, damage: 3 },
     { level: 12, uses: 5, damage: 3 },
+    { level: 16, uses: 5, damage: 4 },
     { level: 17, uses: 6, damage: 4 },
     { level: 20, uses: 99, damage: 4 }, // Unlimited
   ],
@@ -269,6 +201,7 @@ window.ClassResources = {
        name       : display name
        maxAt      : array of { level, max } — max uses at each threshold
                     OR a string like 'PB' for proficiency bonus, 'LEVEL' for class level
+                    OR { ability, bonus? } for an ability modifier plus bonus (minimum 1)
        refresh    : 'sr' | 'lr' | 'dawn' | 'manual'
        startLevel : level at which this resource is gained (default 1)
        notes      : optional flavor text
@@ -282,16 +215,17 @@ window.ClassResources = {
       ], refresh: 'lr', startLevel: 1 },
     ],
     Bard: [
-      { name: 'Bardic Inspiration', maxAt: 'PB', refresh: 'lr', refreshAt: [{ level: 5, refresh: 'sr' }], startLevel: 1 },
+      { name: 'Bardic Inspiration', maxAt: { ability: 'cha' }, refresh: 'lr', refreshAt: [{ level: 5, refresh: 'sr' }], startLevel: 1 },
     ],
     Cleric: [
       { name: 'Channel Divinity', maxAt: [
-        { level: 1, max: 1 }, { level: 6, max: 2 }, { level: 18, max: 3 },
-      ], refresh: 'sr', startLevel: 1 },
-      { name: 'Divine Intervention', maxAt: [{ level: 17, max: 1 }], refresh: 'lr', startLevel: 17 },
+        { level: 2, max: 1 }, { level: 6, max: 2 }, { level: 18, max: 3 },
+      ], refresh: 'sr', startLevel: 2 },
+      { name: 'Divine Intervention', maxAt: [{ level: 10, max: 1 }], refresh: 'lr', startLevel: 10 },
     ],
     Druid: [
-      { name: 'Wild Shape', maxAt: 'PB', refresh: 'lr', startLevel: 2 },
+      // Archdruid (level 20) makes it unlimited.
+      { name: 'Wild Shape', maxAt: [{ level: 2, max: 2 }, { level: 20, max: 99 }], refresh: 'sr', startLevel: 2 },
     ],
     Fighter: [
       { name: 'Second Wind', maxAt: [{ level: 1, max: 1 }], refresh: 'sr', startLevel: 1 },
@@ -303,26 +237,23 @@ window.ClassResources = {
       ], refresh: 'lr', startLevel: 9 },
     ],
     Monk: [
-      { name: 'Discipline Points', maxAt: 'LEVEL', refresh: 'sr', startLevel: 2 },
+      { name: 'Ki Points', maxAt: 'LEVEL', refresh: 'sr', startLevel: 2 },
     ],
     Paladin: [
-      { name: 'Lay on Hands', maxAt: 'LEVELx5', refresh: 'lr', startLevel: 2 },
-      { name: 'Channel Divinity', maxAt: [{ level: 3, max: 2 }], refresh: 'sr', startLevel: 3 },
-    ],
-    Ranger: [
-      // Ranger has no tracked limited-use features at low levels in 2024
-      { name: 'Foe Slayer', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
+      { name: 'Divine Sense', maxAt: { ability: 'cha', bonus: 1 }, refresh: 'lr', startLevel: 1 },
+      { name: 'Lay on Hands', maxAt: 'LEVELx5', refresh: 'lr', startLevel: 1 },
+      { name: 'Channel Divinity', maxAt: [{ level: 3, max: 1 }], refresh: 'sr', startLevel: 3 },
+      { name: 'Cleansing Touch', maxAt: { ability: 'cha' }, refresh: 'lr', startLevel: 14 },
     ],
     Rogue: [
-      { name: 'Stroke of Luck', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
+      { name: 'Stroke of Luck', maxAt: [{ level: 20, max: 1 }], refresh: 'sr', startLevel: 20 },
     ],
     Sorcerer: [
+      // Sorcerous Restoration (level 20) has no use limit: see Sheet._doShortRest.
       { name: 'Sorcery Points', maxAt: 'LEVEL', refresh: 'lr', startLevel: 2 },
-      { name: 'Innate Sorcery', maxAt: [{ level: 1, max: 2 }], refresh: 'lr', startLevel: 1 },
-      { name: 'Sorcerous Restoration', maxAt: [{ level: 5, max: 1 }], refresh: 'lr', startLevel: 5 },
     ],
     Warlock: [
-      // Warlock spell slots refresh on SR — handled specially in combat.js
+      // Pact Magic slots refresh on SR — see Sheet._restorePactSlots
       // Mystic Arcanum: one use per LR per level 6/7/8/9
       { name: 'Mystic Arcanum (6th)', maxAt: [{ level: 11, max: 1 }], refresh: 'lr', startLevel: 11 },
       { name: 'Mystic Arcanum (7th)', maxAt: [{ level: 13, max: 1 }], refresh: 'lr', startLevel: 13 },
@@ -331,19 +262,11 @@ window.ClassResources = {
       { name: 'Eldritch Master', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
     ],
     Wizard: [
-      { name: 'Arcane Recovery', maxAt: [{ level: 2, max: 1 }], refresh: 'lr', startLevel: 2,
+      { name: 'Arcane Recovery', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1,
         usableOnShortRest: true },
     ],
-    Psion: [
-      { name: 'Psionic Energy Dice', maxAt: [
-        { level: 1,  max: 4  },
-        { level: 5,  max: 6  },
-        { level: 9,  max: 8  },
-        { level: 13, max: 10 },
-        { level: 17, max: 12 },
-      ], refresh: 'lr', startLevel: 1,
-        notes: 'Short Rest: regain 1 expended die. Level 5: Psionic Restoration lets you regain all dice (1× per Long Rest). Level 18: On Initiative, regain dice until you have 4.' },
-      { name: 'Psionic Restoration', maxAt: [{ level: 5, max: 1 }], refresh: 'lr', startLevel: 5 },
+    Artificer: [
+      { name: 'Flash of Genius', maxAt: { ability: 'int' }, refresh: 'lr', startLevel: 7 },
     ],
   },
 
@@ -352,9 +275,6 @@ window.ClassResources = {
      Key format: "ClassName:SubclassName"
      ================================================================ */
   SUBCLASS_RESOURCES: {
-    'Barbarian:Path of the Berserker': [
-      { name: 'Intimidating Presence', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
-    ],
     'Fighter:Battle Master': [
       { name: 'Superiority Dice', maxAt: [
         { level: 3, max: 4 }, { level: 7, max: 5 }, { level: 15, max: 6 },
@@ -363,62 +283,46 @@ window.ClassResources = {
     'Sorcerer:Wild Magic': [
       { name: 'Tides of Chaos', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1 },
     ],
-    'Sorcerer:Draconic Bloodline': [],
     'Sorcerer:Divine Soul': [
-      { name: 'Favored by the Gods', maxAt: [{ level: 3, max: 1 }], refresh: 'sr', startLevel: 3 },
-      { name: 'Otherworldly Wings', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14,
-        notes: 'Uses per Long Rest = your Charisma modifier (minimum 1). Update this max to match your CHA modifier.' },
+      { name: 'Favored by the Gods', maxAt: [{ level: 1, max: 1 }], refresh: 'sr', startLevel: 1 },
       { name: 'Unearthly Recovery', maxAt: [{ level: 18, max: 1 }], refresh: 'lr', startLevel: 18 },
     ],
     'Sorcerer:Shadow Magic': [
-      { name: 'Strength of the Grave', maxAt: [{ level: 3, max: 1 }], refresh: 'lr', startLevel: 3 },
+      { name: 'Strength of the Grave', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1 },
     ],
-    'Sorcerer:Ancestral Sorcery': [
-      { name: 'Ancestral Avatar', maxAt: [{ level: 18, max: 1 }], refresh: 'lr', startLevel: 18 },
+    'Warlock:The Fiend': [
+      { name: "Dark One's Own Luck", maxAt: [{ level: 6, max: 1 }], refresh: 'sr', startLevel: 6 },
+      { name: 'Hurl Through Hell', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
     ],
-    'Sorcerer:Defiled Sorcerer': [
-      { name: 'Total Defilement', maxAt: [{ level: 18, max: 1 }], refresh: 'lr', startLevel: 18 },
+    'Warlock:The Archfey': [
+      { name: 'Fey Presence', maxAt: [{ level: 1, max: 1 }], refresh: 'sr', startLevel: 1 },
+      { name: 'Misty Escape', maxAt: [{ level: 6, max: 1 }], refresh: 'sr', startLevel: 6 },
+      { name: 'Dark Delirium', maxAt: [{ level: 14, max: 1 }], refresh: 'sr', startLevel: 14 },
     ],
-    'Sorcerer:Spellfire Sorcerer': [
-      { name: 'Spellfire Mastery', maxAt: [{ level: 18, max: 1 }], refresh: 'lr', startLevel: 18 },
+    'Warlock:The Undead': [
+      { name: 'Form of Dread', maxAt: 'PB', refresh: 'lr', startLevel: 1 },
+      { name: 'Spirit Projection', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
     ],
-    'Warlock:The Fiend': [],
-    'Warlock:The Archfey': [],
-    'Wizard:School of Evocation': [],
-    'Wizard:Evoker': [],
     'Wizard:School of Divination': [
       { name: 'Portent', maxAt: [
         { level: 2, max: 2 }, { level: 14, max: 3 },
       ], refresh: 'lr', startLevel: 2 },
     ],
-    'Wizard:Diviner': [
-      { name: 'Portent', maxAt: [
-        { level: 2, max: 2 }, { level: 14, max: 3 },
-      ], refresh: 'lr', startLevel: 2 },
+    'Wizard:School of Illusion': [
+      { name: 'Illusory Self', maxAt: [{ level: 10, max: 1 }], refresh: 'sr', startLevel: 10 },
+    ],
+    'Wizard:Bladesinging': [
+      { name: 'Bladesong', maxAt: 'PB', refresh: 'lr', startLevel: 2 },
     ],
     'Bard:College of Spirits': [
-      { name: 'Spirit Session (Free Cast)', maxAt: [{ level: 6, max: 1 }], refresh: 'lr', startLevel: 6, notes: 'Spiritual Manifestation. You always have the Spirit Guardians spell prepared. You can cast it once without expending a spell slot, and you regain the ability to do so when you finish a Long Rest.\n\nPower from Beyond. Once per turn, when you cast a Bard spell that either deals damage or restores Hit Points, roll a d6. You gain a bonus to one of the spell\'s damage rolls or the total healing equal to the number rolled.' },
-      { name: 'Spirit Session (Modified)', maxAt: [{ level: 6, max: 1 }], refresh: 'sr', startLevel: 6, notes: 'Spiritual Manifestation. Whenever you cast Spirit Guardians, you can modify it so the spirits also guard against worldly threats. When cast in this way, you and your allies within the spell\'s Emanation gain Half Cover. Once you modify the spell this way, you can\'t do so again until you finish a Short or Long Rest.' },
+      { name: 'Spirit Session', maxAt: [{ level: 6, max: 1 }], refresh: 'lr', startLevel: 6 },
     ],
-    'Paladin:Oath of Devotion': [],
-    'Paladin:Oath of the Ancients': [],
-    'Wizard:Bladesinging': [
-      { name: 'Bladesong', maxAt: 'PB', refresh: 'lr', startLevel: 3 },
+    'Paladin:Oath of Devotion': [
+      { name: 'Holy Nimbus', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
     ],
-    'Warlock:The Undead': [
-      { name: 'Form of Dread', maxAt: 'PB', refresh: 'lr', startLevel: 3 },
-      { name: 'Spirit Projection', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
-    ],
-    'Rogue:Scion of the Three': [
-      { name: "Avatar's Touch", maxAt: [{ level: 13, max: 1 }], refresh: 'sr', startLevel: 13 },
-    ],
-    'Wizard:Illusionist': [
-      { name: 'Phantasmal Creatures (Free Cast)', maxAt: [{ level: 6, max: 1 }], refresh: 'lr', startLevel: 6 },
-      { name: 'Illusory Self', maxAt: [{ level: 10, max: 1 }], refresh: 'sr', startLevel: 10 },
-    ],
-    'Wizard:School of Illusion': [
-      { name: 'Phantasmal Creatures (Free Cast)', maxAt: [{ level: 6, max: 1 }], refresh: 'lr', startLevel: 6 },
-      { name: 'Illusory Self', maxAt: [{ level: 10, max: 1 }], refresh: 'sr', startLevel: 10 },
+    'Paladin:Oath of the Ancients': [
+      { name: 'Undying Sentinel', maxAt: [{ level: 15, max: 1 }], refresh: 'lr', startLevel: 15 },
+      { name: 'Elder Champion', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
     ],
   },
 
@@ -427,20 +331,22 @@ window.ClassResources = {
      ================================================================ */
   RACE_RESOURCES: {
     'Dragonborn': [
+      { name: 'Breath Weapon', maxAt: [{ level: 1, max: 1 }], refresh: 'sr' },
+    ],
+    'Dragonborn (Chromatic)': [
       { name: 'Breath Weapon', maxAt: 'PB', refresh: 'lr' },
     ],
-    'Chromatic Dragonborn': [
+    'Dragonborn (Metallic)': [
       { name: 'Breath Weapon', maxAt: 'PB', refresh: 'lr' },
+      { name: 'Metallic Breath Weapon', maxAt: [{ level: 5, max: 1 }], refresh: 'lr' },
     ],
-    'Metallic Dragonborn': [
+    'Dragonborn (Gem)': [
       { name: 'Breath Weapon', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Gem Dragonborn': [
-      { name: 'Breath Weapon', maxAt: 'PB', refresh: 'lr' },
-      { name: 'Gem Flight', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
+      { name: 'Gem Flight', maxAt: [{ level: 5, max: 1 }], refresh: 'lr' },
     ],
     'Tiefling': [
-      { name: 'Fiendish Legacy', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
+      { name: 'Infernal Legacy (3rd level)', maxAt: [{ level: 3, max: 1 }], refresh: 'lr' },
+      { name: 'Infernal Legacy (5th level)', maxAt: [{ level: 5, max: 1 }], refresh: 'lr' },
     ],
     'Half-Orc': [
       { name: 'Relentless Endurance', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
@@ -454,12 +360,6 @@ window.ClassResources = {
     'Goliath': [
       { name: "Stone's Endurance", maxAt: 'PB', refresh: 'lr' },
     ],
-    'Githyanki': [
-      { name: 'Astral Knowledge', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-    ],
-    'Githzerai': [
-      { name: 'Psychic Resilience', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-    ],
     'Astral Elf': [
       { name: 'Starlight Step', maxAt: 'PB', refresh: 'lr' },
     ],
@@ -469,64 +369,25 @@ window.ClassResources = {
   },
 
   /* ================================================================
-     ORIGIN FEAT RESOURCE DEFINITIONS
+     FEAT RESOURCE DEFINITIONS
      ================================================================ */
-  /*
-   * Cantrips granted automatically by class features (not chosen by the player).
-   * These are excluded from cantrip pick counts and blocked in the level-up picker.
-   */
-  CLASS_AUTO_CANTRIPS: {
-    'Psion': ['Mage Hand'],
-  },
-
   FEAT_RESOURCES: {
     'Lucky': [
-      { name: 'Luck Points', maxAt: 'PB', refresh: 'lr' },
+      { name: 'Luck Points', maxAt: [{ level: 1, max: 3 }], refresh: 'lr' },
     ],
     'Magic Initiate': [
       { name: 'Magic Initiate Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
     ],
-    'Healer': [
-      { name: 'Healer', maxAt: [{ level: 1, max: 1 }], refresh: 'sr' },
+    'Fey Touched': [
+      { name: 'Fey Touched: Misty Step', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
+      { name: 'Fey Touched: Bonus Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
     ],
-    'Fey-Touched': [
-      { name: 'Fey-Touched: Misty Step', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-      { name: 'Fey-Touched: Bonus Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-    ],
-    'Shadow-Touched': [
-      { name: 'Shadow-Touched: Invisibility', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-      { name: 'Shadow-Touched: Bonus Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
+    'Shadow Touched': [
+      { name: 'Shadow Touched: Invisibility', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
+      { name: 'Shadow Touched: Bonus Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
     ],
     'Metamagic Adept': [
       { name: 'Metamagic Sorcery Points', maxAt: [{ level: 1, max: 2 }], refresh: 'lr' },
-    ],
-    'Bloodlust': [
-      { name: 'Sanguine Feast', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Delicious Pain': [
-      { name: 'Toughened Flesh', maxAt: [{ level: 1, max: 1 }], refresh: 'sr' },
-    ],
-    // Wild Talent Feats
-    'Biokinesis': [
-      { name: 'Bend Life Energy', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Clairsentience': [
-      { name: 'Minor Foreknowledge', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Empath': [
-      { name: 'Emotional Sense', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Flesh Morpher': [
-      { name: 'Flexible Flesh', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Mind Whisperer': [
-      { name: 'Limited Telepathy', maxAt: [{ level: 1, max: 1 }], refresh: 'sr' },
-    ],
-    'Psi Trickster': [
-      { name: 'Cunning Mind', maxAt: 'PB', refresh: 'lr' },
-    ],
-    'Psykineticist': [
-      { name: 'Psi Boost', maxAt: 'PB', refresh: 'lr' },
     ],
   },
 
@@ -543,13 +404,13 @@ window.ClassResources = {
         { label: 'Level 1 Spell', count: 1, level: 1, filter: 'class' },
       ],
     },
-    'Fey-Touched': {
+    'Fey Touched': {
       autoSpells: ['Misty Step'],
       picks: [
         { label: 'Level 1 Divination or Enchantment', count: 1, level: 1, filter: 'school', schools: ['D', 'E'] },
       ],
     },
-    'Shadow-Touched': {
+    'Shadow Touched': {
       autoSpells: ['Invisibility'],
       picks: [
         { label: 'Level 1 Illusion or Necromancy', count: 1, level: 1, filter: 'school', schools: ['I', 'N'] },
@@ -557,47 +418,10 @@ window.ClassResources = {
     },
     'Ritual Caster': {
       picks: [
-        { label: 'Level 1 Ritual Spells', count: 2, level: 1, filter: 'classAndRitual', classOptions: ['Cleric', 'Druid', 'Wizard'] },
+        { label: 'Level 1 Ritual Spells', count: 2, level: 1, filter: 'classAndRitual', classOptions: ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard'] },
       ],
     },
     // Spell Sniper: "Increased Range" applies to all attack roll spells automatically — no pick needed
-    // Wild Talent Feats — all spells are auto-granted (no picks), ability chosen via customConfig
-    'Atmokinesis': {
-      autoSpells: ['Shocking Grasp', 'Fog Cloud'],
-      levelSpells: [{ minLevel: 3, spells: ['Gust of Wind'] }],
-    },
-    'Biokinesis': {
-      autoSpells: ['Spare the Dying', 'Healing Word'],
-      levelSpells: [{ minLevel: 3, spells: ['Arcane Vigor'] }],
-    },
-    'Clairsentience': {
-      autoSpells: ['Guidance', 'Detect Evil and Good'],
-      levelSpells: [{ minLevel: 3, spells: ['See Invisibility'] }],
-    },
-    'Cryokinesis': {
-      autoSpells: ['Ray of Frost', 'Armor of Agathys', 'Ice Knife'],
-    },
-    'Empath': {
-      autoSpells: ['Charm Person'],
-      levelSpells: [{ minLevel: 3, spells: ['Calm Emotions'] }],
-    },
-    'Flesh Morpher': {
-      autoSpells: ['Longstrider'],
-      levelSpells: [{ minLevel: 3, spells: ['Alter Self'] }],
-    },
-    'Mind Whisperer': {
-      autoSpells: ['Mind Sliver', 'Dissonant Whispers'],
-    },
-    'Psi Trickster': {
-      autoSpells: ['Minor Illusion', 'Disguise Self'],
-    },
-    'Psykineticist': {
-      autoSpells: ['Telekinetic Fling', 'Thunderwave'],
-    },
-    'Pyrokinesis': {
-      autoSpells: ['Produce Flame', 'Burning Hands'],
-      levelSpells: [{ minLevel: 3, spells: ['Scorching Ray'] }],
-    },
   },
 
   /* ================================================================
@@ -611,51 +435,23 @@ window.ClassResources = {
       count: 2,
       hint: 'Choose 2 Metamagic options. You can use them with your Sorcery Points.',
     },
-    // Wild Talent Feats — spellcasting ability choice (INT / WIS / CHA)
-    'Atmokinesis':    { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Shocking Grasp, Fog Cloud, Gust of Wind).' },
-    'Biokinesis':     { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Spare the Dying, Healing Word, Arcane Vigor).' },
-    'Clairsentience': { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Guidance, Detect Evil and Good, See Invisibility).' },
-    'Cryokinesis':    { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Ray of Frost, Armor of Agathys, Ice Knife).' },
-    'Empath':         { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Charm Person, Calm Emotions).' },
-    'Flesh Morpher':  { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Longstrider, Alter Self).' },
-    'Mind Whisperer': { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Mind Sliver, Dissonant Whispers).' },
-    'Psi Trickster':  { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Minor Illusion, Disguise Self).' },
-    'Psykineticist':  { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Telekinetic Fling, Thunderwave).' },
-    'Pyrokinesis':    { type: 'spellAbility', label: 'Psionic Spellcasting Ability', hint: 'Choose the ability score used for your psionic spells (Produce Flame, Burning Hands, Scorching Ray).' },
   },
 
   /* ================================================================
      METAMAGIC OPTIONS — used by Sorcerer and Metamagic Adept feat.
      Each entry: { name, cost, text }
      ================================================================ */
-  /* ================================================================
-     PSIONIC DISCIPLINE OPTIONS — used by Psion class (level 2+)
-     ================================================================ */
-  PSIONIC_DISCIPLINE_OPTIONS: [
-    { name: 'Biofeedback',           text: 'When you cast a Psion spell from the Necromancy or Transmutation school, you can expend a number of Psionic Energy Dice up to your Intelligence modifier, roll them, and gain Temporary Hit Points equal to the total rolled plus your Intelligence modifier (minimum 1).' },
-    { name: 'Bolstering Precognition', text: 'When you cast a Psion spell from the Abjuration or Divination school, you can expend one Psionic Energy Die. Roll the die and choose a creature you can see within 60 feet (including yourself). Until the end of your next turn, the creature gains a bonus to the next D20 Test it makes equal to the number rolled.' },
-    { name: 'Destructive Thoughts',  text: 'When you cast a Psion spell from the Conjuration or Evocation school that forces a creature you can see to make a saving throw, you can expend a number of Psionic Energy Dice up to your Intelligence modifier and roll them. The creature takes Psychic damage equal to the total rolled plus your Intelligence modifier (minimum 1), regardless of the saving throw result.' },
-    { name: 'Devilish Tongue',       text: 'When you take the Influence action, you can roll one Psionic Energy Die and add the number rolled to the ability check. If this causes you to succeed on the ability check, the die is expended.' },
-    { name: 'Expanded Awareness',    text: 'When you take the Search action, you can roll one Psionic Energy Die and add the number rolled to the ability check. If this causes you to succeed on the ability check, the die is expended.' },
-    { name: 'Id Insinuation',        text: 'When you cast a Psion spell from the Enchantment or Illusion school that forces a creature to make a saving throw, you can expend one Psionic Energy Die and roll it. One target of the spell you can see subtracts half the number rolled (round up) from its saving throw against the spell.' },
-    { name: 'Inerrant Aim',          text: 'When you make an attack roll against a creature and miss, you can roll one Psionic Energy Die and add the number rolled to the attack roll, potentially turning the miss into a hit. If this causes the attack to hit, the die is expended.' },
-    { name: 'Observant Mind',        text: 'When you take the Study action, you can roll one Psionic Energy Die and add the number rolled to the ability check. If this causes you to succeed on the ability check, the die is expended.' },
-    { name: 'Psionic Backlash',      text: 'Immediately after a creature you can see hits you with an attack roll, you can take a Reaction to expend one Psionic Energy Die, roll it, and reduce the damage you take equal to two times the number rolled plus your Intelligence modifier (minimum 2). You can also force the attacker to make a Wisdom saving throw; on a failure, the target takes Psychic damage equal to the damage you reduced.' },
-    { name: 'Psionic Guards',        text: 'At the start of your turn, you can expend one Psionic Energy Die. Until the start of your next turn, you have Immunity to the Charmed and Frightened conditions and Advantage on Intelligence saving throws. If you are Charmed or Frightened when you use this discipline, the condition ends on you. When you use Psionic Guards, you can also use a different Psionic Discipline this turn.' },
-    { name: 'Sharpened Mind',        text: 'At the start of your turn, you can expend one Psionic Energy Die to hone your destructive psionics. Roll the die and record the number. For 1 minute or until Incapacitated: your weapon attacks, Psion spells, and Psion features ignore Resistance to Psychic damage; and once per turn when you deal Psychic damage, you can replace one damage die with the recorded number. When you use Sharpened Mind, you can also use a different Psionic Discipline this turn.' },
-  ],
-
   METAMAGIC_OPTIONS: [
-    { name: 'Careful Spell',    cost: 1, text: 'When you cast a spell that forces other creatures to make a saving throw, choose up to your Charisma modifier (minimum 1) of those creatures — they automatically succeed on their save and take no damage if they would normally take half on a success.' },
-    { name: 'Distant Spell',    cost: 1, text: 'When you cast a spell with a range of 5+ feet, double its range. When you cast a spell with a range of Touch, its range becomes 30 feet.' },
-    { name: 'Empowered Spell',  cost: 1, text: 'When you roll damage for a spell, reroll up to your Charisma modifier (minimum 1) of the damage dice and use the new rolls. You can use Empowered Spell even if you\'ve already used a different Metamagic option during the casting.' },
-    { name: 'Extended Spell',   cost: 1, text: 'When you cast a spell with a duration of 1 minute or longer, double its duration (max 24 hours). If the spell requires Concentration, you have Advantage on saves to maintain that Concentration.' },
-    { name: 'Heightened Spell', cost: 2, text: 'When you cast a spell that forces a creature to make a saving throw, one target of the spell has Disadvantage on saves against the spell.' },
-    { name: 'Quickened Spell',  cost: 2, text: 'When you cast a spell with a casting time of an action, change its casting time to a Bonus Action for this casting. You can\'t modify a spell this way if you\'ve already cast a level 1+ spell on the current turn, nor can you cast a level 1+ spell on this turn after using Quickened Spell.' },
-    { name: 'Seeking Spell',    cost: 1, text: 'If you make an attack roll for a spell and miss, reroll the d20 and use the new roll. You can use Seeking Spell even if you\'ve already used a different Metamagic option during the casting.' },
-    { name: 'Subtle Spell',     cost: 1, text: 'When you cast a spell, you can do so without any Verbal, Somatic, or Material components, except Material components that are consumed by the spell or that have a cost specified in the spell.' },
-    { name: 'Transmuted Spell', cost: 1, text: 'When you cast a spell that deals Acid, Cold, Fire, Lightning, Poison, or Thunder damage, you can change that damage type to any other type from that list.' },
-    { name: 'Twinned Spell',    cost: 1, text: 'When you cast a spell, such as Charm Person, that can be cast with a higher-level spell slot to target an additional creature, you can spend 1 Sorcery Point to increase the spell\'s effective level by 1.' },
+    { name: 'Careful Spell',    cost: 1, text: "When you cast a spell that forces other creatures to make a saving throw, choose up to your Charisma modifier (minimum 1) of those creatures. A chosen creature automatically succeeds on its saving throw against the spell." },
+    { name: 'Distant Spell',    cost: 1, text: 'When you cast a spell with a range of 5 feet or greater, double its range. When you cast a spell with a range of touch, its range becomes 30 feet.' },
+    { name: 'Empowered Spell',  cost: 1, text: 'When you roll damage for a spell, reroll up to your Charisma modifier (minimum 1) of the damage dice. You must use the new rolls. You can use Empowered Spell even if you have already used a different Metamagic option during the casting.' },
+    { name: 'Extended Spell',   cost: 1, text: 'When you cast a spell with a duration of 1 minute or longer, double its duration, to a maximum of 24 hours.' },
+    { name: 'Heightened Spell', cost: 3, text: 'When you cast a spell that forces a creature to make a saving throw to resist its effects, give one target of the spell disadvantage on its first saving throw against the spell.' },
+    { name: 'Quickened Spell',  cost: 2, text: 'When you cast a spell with a casting time of 1 action, change the casting time to 1 bonus action for this casting.' },
+    { name: 'Seeking Spell',    cost: 2, text: "If you make an attack roll for a spell and miss, reroll the d20. You must use the new roll. You can use Seeking Spell even if you have already used a different Metamagic option during the casting. (Tasha's)" },
+    { name: 'Subtle Spell',     cost: 1, text: 'When you cast a spell, you can cast it without any somatic or verbal components.' },
+    { name: 'Transmuted Spell', cost: 1, text: "When you cast a spell that deals acid, cold, fire, lightning, poison, or thunder damage, change that damage type to another type from the list. (Tasha's)" },
+    { name: 'Twinned Spell',    cost: 'Spell level', text: "When you cast a spell that targets only one creature and doesn't have a range of self, spend sorcery points equal to the spell's level (1 for a cantrip) to target a second creature in range. The spell must be incapable of targeting more than one creature at its current level." },
   ],
 
   /**
@@ -699,7 +495,7 @@ window.ClassResources = {
   /* ================================================================
      PREPARED SPELL CLASSES — classes that change prepared spells on LR
      ================================================================ */
-  PREPARED_SPELL_CLASSES: ['Wizard', 'Cleric', 'Druid', 'Paladin'],
+  PREPARED_SPELL_CLASSES: ['Wizard', 'Cleric', 'Druid', 'Paladin', 'Artificer'],
 
   /* ================================================================
      HELPER FUNCTIONS
@@ -711,8 +507,10 @@ window.ClassResources = {
   },
 
   /** Resolve a maxAt definition to a concrete number for a given level */
-  _resolveMax(maxAt, level, className) {
-    if (maxAt === 'PB') return this._profBonus(level);
+  // ctx: { totalLevel, mods }. Proficiency bonus uses total character level, not class level.
+  _resolveMax(maxAt, level, className, ctx = {}) {
+    if (maxAt === 'PB') return this._profBonus(ctx.totalLevel || level);
+    if (maxAt?.ability) return Math.max(1, (maxAt.bonus || 0) + (ctx.mods?.[maxAt.ability] || 0));
     if (maxAt === 'LEVEL') return Math.max(1, parseInt(level) || 1);
     if (maxAt === 'LEVELx5') return (Math.max(1, parseInt(level) || 1)) * 5;
     if (Array.isArray(maxAt)) {
@@ -738,13 +536,13 @@ window.ClassResources = {
    * Get all resources a class should have at a given level.
    * Returns [{name, max, used, refresh, notes?}]
    */
-  getClassResources(className, level) {
+  getClassResources(className, level, ctx = {}) {
     const defs = this.CLASS_RESOURCES[className] || [];
     const resources = [];
     for (const def of defs) {
       const startLevel = def.startLevel || 1;
       if (level < startLevel) continue;
-      const max = this._resolveMax(def.maxAt, level, className);
+      const max = this._resolveMax(def.maxAt, level, className, ctx);
       if (max <= 0) continue;
       // Resolve level-dependent refresh (e.g. Bardic Inspiration: LR at 1-4, SR at 5+)
       let refresh = def.refresh;
@@ -767,13 +565,13 @@ window.ClassResources = {
   /**
    * Get subclass resources at a given level.
    */
-  getSubclassResources(className, subclassName, level) {
+  getSubclassResources(className, subclassName, level, ctx = {}) {
     const key = `${className}:${subclassName}`;
     const defs = this.SUBCLASS_RESOURCES[key] || [];
     const resources = [];
     for (const def of defs) {
       if (level < (def.startLevel || 1)) continue;
-      const max = this._resolveMax(def.maxAt, level, className);
+      const max = this._resolveMax(def.maxAt, level, className, ctx);
       if (max <= 0) continue;
       resources.push({ name: def.name, max, used: 0, refresh: def.refresh });
     }
@@ -847,116 +645,122 @@ window.ClassResources = {
     });
   },
 
+  // Every class on a character, primary first. Works on a draft or a saved character.
+  _classesOf(data) {
+    const classes = data.charClass
+      ? [{ className: data.charClass, level: parseInt(data.charLevel) || 1, subclassName: data.charSubclass || '' }]
+      : [];
+    (data.multiclasses || []).forEach(mc => {
+      classes.push({ className: mc.className, level: parseInt(mc.level) || 1, subclassName: data[`mcSubclass_${mc.className}`] || '' });
+    });
+    return classes;
+  },
+
+  _contextOf(data, classes = this._classesOf(data)) {
+    const mods = {};
+    ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(ab => {
+      mods[ab] = Math.floor(((parseInt(data[ab]) || 10) - 10) / 2);
+    });
+    const totalLevel = Math.min(20, classes.reduce((sum, c) => sum + c.level, 0)) || 1;
+    return { totalLevel, mods };
+  },
+
+  /** Every resource this character should have, with its limit. */
+  targetResources(data) {
+    const classes = this._classesOf(data);
+    const ctx = this._contextOf(data, classes);
+    const byName = new Map();
+    const add = r => {
+      const existing = byName.get(r.name);
+      // A feature gained from two classes, like Channel Divinity, gives no extra uses.
+      if (existing) existing.max = Math.max(existing.max, r.max);
+      else byName.set(r.name, r);
+    };
+    classes.forEach(c => {
+      this.getClassResources(c.className, c.level, ctx).forEach(add);
+      if (c.subclassName) this.getSubclassResources(c.className, c.subclassName, c.level, ctx).forEach(add);
+    });
+    if (data.charRace) this.getRaceResources(data.charRace, ctx.totalLevel, data.charSubrace || '').forEach(add);
+    (data.feats || []).forEach(f => {
+      this.getFeatResources(f, ctx.totalLevel).forEach(r => {
+        // Metamagic Adept's points join a Sorcerer's existing pool
+        const pool = byName.get('Sorcery Points');
+        if (r.name === 'Metamagic Sorcery Points' && pool) { pool.max += r.max; return; }
+        add(r);
+      });
+    });
+    return [...byName.values()];
+  },
+
+  /**
+   * Brings data.resources in line with the tables: corrects limits and refresh, adds what's
+   * missing, and removes class features the character's levels no longer reach. Used counts
+   * and anything the player added by hand are kept.
+   */
+  reconcileResources(data) {
+    if (!data.charClass) return;
+    const classes = this._classesOf(data);
+    const target = this.targetResources(data);
+    const targetNames = new Set(target.map(r => r.name));
+    const tableNames = new Set();
+    classes.forEach(c => {
+      (this.CLASS_RESOURCES[c.className] || []).forEach(d => tableNames.add(d.name));
+      (this.SUBCLASS_RESOURCES[`${c.className}:${c.subclassName}`] || []).forEach(d => tableNames.add(d.name));
+    });
+    const resources = (data.resources || []).filter(r => targetNames.has(r.name) || !tableNames.has(r.name));
+    target.forEach(t => {
+      const existing = resources.find(r => r.name === t.name);
+      if (!existing) { resources.push(t); return; }
+      existing.max = t.max;
+      existing.used = Math.min(existing.used || 0, t.max);
+      existing.refresh = t.refresh;
+      if (t.usableOnShortRest) existing.usableOnShortRest = true;
+    });
+    data.resources = resources;
+    const barbarian = classes.find(c => c.className === 'Barbarian');
+    if (barbarian) data.rageDamageBonus = this.getRageDamageBonus(barbarian.level);
+  },
+
   /**
    * Add starting resources to a wizard draft object.
    * Called from wizard.js finish().
    */
   addStartingResources(draft) {
-    if (!draft.resources) draft.resources = [];
-    const level = parseInt(draft.charLevel) || 1;
-    const className = draft.charClass || '';
-    const subclassName = draft.charSubclass || '';
-    const raceName = draft.charRace || '';
-    const subraceName = draft.charSubrace || '';
+    this.reconcileResources(draft);
+  },
 
-    // Class resources
-    const classRes = this.getClassResources(className, level);
-    classRes.forEach(r => {
-      if (!draft.resources.some(x => x.name === r.name)) draft.resources.push(r);
-    });
-
-    // Subclass resources
-    if (subclassName) {
-      const subRes = this.getSubclassResources(className, subclassName, level);
-      subRes.forEach(r => {
-        if (!draft.resources.some(x => x.name === r.name)) draft.resources.push(r);
-      });
-    }
-
-    // Race resources
-    if (raceName) {
-      const specRes = this.getRaceResources(raceName, level, subraceName);
-      specRes.forEach(r => {
-        if (!draft.resources.some(x => x.name === r.name)) draft.resources.push(r);
-      });
-    }
-
-    // Feat resources (from feats array — supports string or {name} objects)
-    (draft.feats || []).forEach(f => {
-      const featRes = this.getFeatResources(f);
-      featRes.forEach(r => {
-        // Metamagic Adept grants extra Sorcery Points — for Sorcerers, add to their existing pool
-        if (r.name === 'Metamagic Sorcery Points' && className === 'Sorcerer') {
-          const sp = draft.resources.find(x => x.name === 'Sorcery Points');
-          if (sp) { sp.max += r.max; return; }
-        }
-        if (!draft.resources.some(x => x.name === r.name)) draft.resources.push(r);
-      });
-    });
-
-    // Barbarian rage damage bonus
-    if (className === 'Barbarian') {
-      draft.rageDamageBonus = this.getRageDamageBonus(level);
+  /**
+   * Update resources on level-up, once the new level is saved.
+   * Called from levelup.js confirm().
+   */
+  updateResourcesOnLevelUp() {
+    this.reconcileResources(CharStore.activeData);
+    CharStore.sv('resources', CharStore.activeData.resources);
+    if (CharStore.activeData.rageDamageBonus !== undefined) {
+      CharStore.sv('rageDamageBonus', CharStore.activeData.rageDamageBonus);
     }
   },
 
   /**
-   * Update resources on level-up.
-   * Called from levelup.js confirm().
-   * Updates existing resource max values and adds new resources gained at newLevel.
+   * Limits that follow an ability modifier change when the score does.
+   * Returns true if a saved limit changed. mods is the sheet's current modifiers.
    */
-  updateResourcesOnLevelUp(newLevel) {
-    const className = CharStore.lv('charClass', '');
-    const subclassName = CharStore.lv('charSubclass', '');
-    const raceName = CharStore.lv('charRace', '');
-    const subraceName = CharStore.lv('charSubrace', '');
-    const resources = CharStore.lv('resources', []) || [];
-
-    // Get what resources SHOULD exist at newLevel
-    const targetClassRes = this.getClassResources(className, newLevel);
-    const targetSubRes = subclassName ? this.getSubclassResources(className, subclassName, newLevel) : [];
-    const targetSpecRes = raceName ? this.getRaceResources(raceName, newLevel, subraceName) : [];
-    const feats = CharStore.lv('feats', []) || [];
-    const targetFeatRes = feats.flatMap(f => this.getFeatResources(f, newLevel));
-
-    // Metamagic Adept grants extra Sorcery Points — for Sorcerers, merge into their pool
-    const mergedFeatRes = [];
-    for (const r of targetFeatRes) {
-      if (r.name === 'Metamagic Sorcery Points' && className === 'Sorcerer') {
-        const sp = targetClassRes.find(x => x.name === 'Sorcery Points');
-        if (sp) { sp.max += r.max; continue; }
-      }
-      mergedFeatRes.push(r);
-    }
-
-    const allTarget = [...targetClassRes, ...targetSubRes, ...targetSpecRes, ...mergedFeatRes];
-
-    // Update existing or add new
-    for (const target of allTarget) {
-      const existing = resources.find(r => r.name === target.name);
-      if (existing) {
-        // Update max if it changed
-        if (existing.max !== target.max) {
-          existing.max = target.max;
-          // Don't reset used count — player may have used some already
-          existing.used = Math.min(existing.used, existing.max);
-        }
-        // Update refresh if it changed
-        if (target.refresh && existing.refresh !== target.refresh) {
-          existing.refresh = target.refresh;
-        }
-      } else {
-        // New resource gained at this level
-        resources.push(target);
-      }
-    }
-
-    CharStore.sv('resources', resources);
-
-    // Barbarian rage damage bonus
-    if (className === 'Barbarian') {
-      CharStore.sv('rageDamageBonus', this.getRageDamageBonus(newLevel));
-    }
+  syncAbilityLimits(data, mods) {
+    const resources = data.resources;
+    if (!Array.isArray(resources)) return false;
+    let changed = false;
+    this._classesOf(data).forEach(c => {
+      (this.CLASS_RESOURCES[c.className] || []).forEach(def => {
+        if (!def.maxAt?.ability || c.level < (def.startLevel || 1)) return;
+        const existing = resources.find(r => r.name === def.name);
+        const max = this._resolveMax(def.maxAt, c.level, c.className, { mods });
+        if (!existing || existing.max === max) return;
+        existing.max = max;
+        existing.used = Math.min(existing.used || 0, max);
+        changed = true;
+      });
+    });
+    return changed;
   },
 
   /**
