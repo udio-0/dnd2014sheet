@@ -50,6 +50,8 @@ js/
   dice.js           — dice rolling engine and result toasts
   conditions.js     — condition system
   filesync.js       — optional file system persistence
+  content-packs.js  — registers subclass packs and tracks choices made from them
+  content/          — one file per subclass, 124 in all
 tests/              — unit tests
 tools/
   audit-rules.js    — compares rule tables with 5etools 2014 data
@@ -67,6 +69,12 @@ node tools/browser-check.js      # end-to-end, using throwaway browser profiles
 ```
 
 To change the save format, append a function to `CharStore.MIGRATIONS` in `js/store.js`.
+
+### Subclass packs
+
+Rules text comes from the rules data, so a pack in `js/content/` only says what the sheet automates for that subclass: limited-use features, granted spells, expanded spell lists, and choices the player makes. `js/content-packs.js` describes each field. To add one, copy a file, name it exactly as the rules data does, and add its `<script>` tag to `index.html`.
+
+Every pack starts as `review: { status: 'unreviewed' }`: its values come from 5etools, not the book. Change it to `verified` once you've compared it with your copy. If they disagree, the book wins, so change the pack.
 
 ## Browser Support
 

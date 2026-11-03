@@ -407,6 +407,10 @@ window.CharStore = {
       data.resources = data.resources.filter(r => !GONE.has(r.name));
       if (typeof ClassResources !== 'undefined') ClassResources.reconcileResources(data);
     },
+    // 3: subclass features tracked by content packs
+    (data) => {
+      if (typeof ClassResources !== 'undefined') ClassResources.reconcileResources(data);
+    },
   ],
 
   // Upgrades data in place. Returns true if anything ran, so the caller can save it.

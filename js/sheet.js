@@ -3451,6 +3451,10 @@ window.Sheet = {
     if (this._PREPARED_TABLES[className]) {
       max = this._PREPARED_TABLES[className][Math.min(level, 20)] || 0;
     }
+    // Eldritch Knight and Arcane Trickster
+    else if (getClassInfoFor(this.lv('charClass', ''))?.spellsKnownProgression) {
+      max = getClassInfoFor(this.lv('charClass', '')).spellsKnownProgression[Math.min(level, 20) - 1] || 0;
+    }
     // Level + ability mod casters
     else if (className === 'wizard') {
       max = Math.max(1, level + (mods.int || 0));
@@ -7096,9 +7100,94 @@ window.Sheet = {
     if (typeof LevelUp === 'undefined') return;
     const className  = (this.lv('charClass',    '') || '').trim();
     const subclass   = (this.lv('charSubclass', '') || '').trim();
-    const level      = parseInt(this.lv('charLevel', '1')) || 1;
-    if (!className || !subclass) return;
-    LevelUp._applySubclassGrants(subclass, className, level);
+    if (!className) return;
+    this._characterClasses(className, parseInt(this.lv('charLevel', '1')) || 1).forEach(c => {
+      if (c.subclassName) LevelUp._applySubclassGrants(c.subclassName, c.className, c.level);
+    });
+    // A subclass that casts gives a class without its own casting a spellcasting ability.
+    const caster = typeof getClassInfoFor === 'function' ? getClassInfoFor(className, subclass) : null;
+    if (caster?.spellcastingAbility && !this.lv('spellcastingAbility', '')) {
+      this.sv('spellcastingAbility', caster.spellcastingAbility);
+    }
+    this._promptSubclassChoices();
+  },
+
+  // ---- SUBCLASS CHOICES ----
+  // Decisions a content pack leaves to the player, offered one at a time. "Later" leaves
+  // the rest until the sheet next opens.
+  _promptSubclassChoices() {
+    if (typeof ContentPacks === 'undefined' || document.getElementById('subclass-choice-modal')) return;
+    // Don't stack on top of the lineage prompt.
+    if (document.getElementById('subrace-modal')) {
+      setTimeout(() => this._promptSubclassChoices(), 500);
+      return;
+    }
+    const data = CharStore.activeData;
+    const next = ContentPacks.pendingChoices(data, this._characterClasses()).find(p => !this._deferredChoices?.has(p.key));
+    if (!next) return;
+    this._showSubclassChoice(next);
+  },
+
+  _subclassChoiceSpells(choice) {
+    const pool = choice.class ? getSpellsForClass(choice.class, '') : DndData.spells;
+    return pool
+      .filter(s => choice.spellLevels.includes(s.level) && (!choice.school || s.school === choice.school))
+      .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+  },
+
+  _showSubclassChoice({ pack, choice, key }) {
+    const isOption = !!choice.options;
+    const inputType = !isOption && choice.count > 1 ? 'checkbox' : 'radio';
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const items = isOption
+      ? Object.keys(choice.options).map(name => ({ value: name, label: name }))
+      : this._subclassChoiceSpells(choice).map(s => ({ value: s.name, label: `${s.name}${s.level ? ` (level ${s.level})` : ' (cantrip)'}` }));
+    const modal = document.createElement('div');
+    modal.id = 'subclass-choice-modal';
+    modal.className = 'levelup-backdrop';
+    modal.style.display = 'flex';
+    modal.innerHTML = `
+      <div class="levelup-modal">
+        <div class="levelup-header">
+          <h2 class="levelup-title">${esc(pack.name)}</h2>
+        </div>
+        <div class="levelup-body">
+          <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">${esc(choice.label)}</p>
+          <div class="lu-subclass-list">${items.map(it => `
+            <label class="lu-subclass-option">
+              <input type="${inputType}" name="subclass-choice" value="${esc(it.value)}">
+              <div><div class="lu-subclass-name">${esc(it.label)}</div></div>
+            </label>`).join('')}</div>
+        </div>
+        <div class="levelup-footer">
+          <button class="btn levelup-btn-cancel" id="subclass-choice-later">Later</button>
+          <button class="btn levelup-btn-confirm" id="subclass-choice-confirm">Confirm</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    modal.querySelector('#subclass-choice-later').addEventListener('click', () => {
+      (this._deferredChoices ??= new Set()).add(key);
+      modal.remove();
+      this._promptSubclassChoices();
+    });
+    modal.querySelector('#subclass-choice-confirm').addEventListener('click', () => {
+      const picked = [...modal.querySelectorAll('input[name="subclass-choice"]:checked')].map(el => el.value);
+      const needed = isOption ? 1 : choice.count;
+      if (picked.length !== needed) { alert(`Please choose ${needed}.`); return; }
+      const choices = { ...this.lv('subclassChoices', {}), [key]: isOption ? picked[0] : picked };
+      this.sv('subclassChoices', choices);
+      if (!isOption) {
+        const spells = this.lv('charSpells', []) || [];
+        picked.forEach(name => {
+          const spell = DndData.spells.find(s => s.name === name);
+          if (spell && !spells.some(s => s.name === name)) spells.push(...ContentPacks.spells([[name, spell.level]]));
+        });
+        this.sv('charSpells', spells);
+      }
+      modal.remove();
+      this.migrateSubclassGrants();
+      if (typeof this.renderSpells === 'function') this.renderSpells();
+    });
   },
 
   migrateHitDice() {

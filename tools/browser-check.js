@@ -268,6 +268,78 @@ async function mainProfile() {
     check('Fighter keeps Indomitable and Action Surge', res['Indomitable']?.max === 1 && res['Action Surge']?.max === 1, JSON.stringify(res));
     check('Barbarian gains its Rage', res['Rage']?.max === 2, JSON.stringify(res['Rage']));
 
+    console.log('\n-- Subclass packs');
+    const packs = await b.evaluate(`({ count: ContentPacks.all.length, bad: document.querySelectorAll('[data-notice-key^="pack-"]').length })`);
+    check('all 124 packs load', packs.count === 124 && packs.bad === 0, JSON.stringify(packs));
+    const missing = await b.evaluate(`ContentPacks.all.filter(p => !(DndData.classDetails[p.className]?.subclasses || []).some(s => s.name === p.name)).map(p => p.className + ':' + p.name)`);
+    check('every pack matches a subclass the app offers', missing.length === 0, missing.join());
+    const unlisted = await b.evaluate(`DndData.classes.flatMap(c => DndData.classDetails[c.name].subclasses.map(s => c.name + ':' + s.name)).filter(k => { const [c, ...r] = k.split(':'); return !ContentPacks.get(c, r.join(':')); })`);
+    check('every subclass the app offers has a pack', unlisted.length === 0, unlisted.join());
+
+    await openFixture(b, { charClass: 'Cleric', charLevel: '3', charSubclass: 'Life Domain' });
+    const domain = await b.evaluate(`CharStore.lv('charSpells').filter(s => s.alwaysPrepared).map(s => s.name).sort().join()`);
+    check('Life Domain 3 has its domain spells always prepared', domain === 'Bless,Cure Wounds,Lesser Restoration,Spiritual Weapon', domain);
+
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Battle Master', multiclasses: [{ className: 'Warlock', level: 1 }], mcSubclass_Warlock: 'The Hexblade' });
+    res = await resources(b);
+    check('resources from both subclasses appear', res['Superiority Dice']?.max === 4 && !!res["Hexblade's Curse"], JSON.stringify(res));
+
+    console.log('\n-- Choices made on the sheet');
+    await openFixture(b, { charClass: 'Druid', charLevel: '3', charSubclass: 'Circle of the Land' });
+    check('Circle of the Land asks for a land', await b.evaluate(`!!document.getElementById('subclass-choice-modal') && document.getElementById('subclass-choice-modal').textContent.includes('Arctic')`));
+    await b.evaluate(`document.querySelector('#subclass-choice-modal input[value="Arctic"]').click(); document.getElementById('subclass-choice-confirm').click()`);
+    await sleep(500);
+    const land = await b.evaluate(`CharStore.lv('charSpells').filter(s => s.alwaysPrepared).map(s => s.name).sort().join()`);
+    check('the chosen land grants its spells', land === 'Hold Person,Spike Growth', land);
+    check('it asks for the bonus cantrip next', await b.evaluate(`document.getElementById('subclass-choice-modal')?.textContent.includes('cantrip') === true`));
+    await b.evaluate(`document.querySelector('#subclass-choice-modal input[value="Druidcraft"]').click(); document.getElementById('subclass-choice-confirm').click()`);
+    await sleep(500);
+    check('the chosen cantrip is added', await b.evaluate(`CharStore.lv('charSpells').some(s => s.name === 'Druidcraft' && s.level === 0)`));
+    check('no more prompts once decided', await b.evaluate(`!document.getElementById('subclass-choice-modal')`));
+
+    await openFixture(b, { charClass: 'Sorcerer', charLevel: '1', charSubclass: 'Divine Soul', spellcastingAbility: 'cha' });
+    check('Divine Soul asks for an affinity', await b.evaluate(`document.getElementById('subclass-choice-modal')?.textContent.includes('Neutrality') === true`));
+    await b.evaluate(`document.querySelector('#subclass-choice-modal input[value="Law"]').click(); document.getElementById('subclass-choice-confirm').click()`);
+    await sleep(500);
+    check('the affinity grants its spell', await b.evaluate(`CharStore.lv('charSpells').some(s => s.name === 'Bless' && s.alwaysPrepared)`));
+    check('Divine Soul can pick from the Cleric list', await b.evaluate(`getSpellsForClass('Sorcerer').some(s => s.name === 'Bless') && !getSpellsForClass('Sorcerer', '').some(s => s.name === 'Bless')`));
+
+    console.log('\n-- Expanded spell lists');
+    await openFixture(b, { charClass: 'Warlock', charLevel: '1', charSubclass: 'The Fiend', spellcastingAbility: 'cha' });
+    const lists = await b.evaluate(`({ fiend: getSpellsForClass('Warlock').some(s => s.name === 'Burning Hands'), none: getSpellsForClass('Warlock', '').some(s => s.name === 'Burning Hands'), goo: getSpellsForClass('Warlock', 'The Great Old One').some(s => s.name === 'Burning Hands') })`);
+    check('The Fiend adds Burning Hands to the Warlock list, only for The Fiend', lists.fiend && !lists.none && !lists.goo, JSON.stringify(lists));
+
+    console.log('\n-- Eldritch Knight casting');
+    titles = await titlesAt({ charClass: 'Fighter', charLevel: '3', charSubclass: 'Eldritch Knight', int: 14 });
+    check('Eldritch Knight 4 learns a spell through level-up', titles.some(t => /Known Spells/.test(t)), titles.join(' | '));
+    check('its list is the Wizard list', await b.evaluate(`getSpellsForClass('Fighter').some(s => s.name === 'Shield')`));
+    await closeLevelUp();
+    check('its spellcasting ability is Intelligence', (await b.evaluate(`CharStore.lv('spellcastingAbility')`)) === 'int');
+    check('it shows 3 spells known at level 3', (await b.evaluate(`parseInt(document.getElementById('spellPreparedMax')?.value)`)) === 3);
+
+    console.log('\n-- Choosing a casting subclass in the level-up modal');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '2', int: 14 });
+    await b.evaluate('LevelUp.open()');
+    await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`);
+    await sleep(800);
+    await b.evaluate(`(() => { const s = document.getElementById('lu-subclass-select-3'); s.value = 'Eldritch Knight'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await sleep(800);
+    const ekTitles = await b.evaluate(`[...document.querySelectorAll('#levelup-body .lu-section-title')].map(e => e.textContent.trim())`);
+    check('picking Eldritch Knight at level 3 offers its spells and cantrips', ekTitles.some(t => /Known Spells/.test(t)) && ekTitles.some(t => /Cantrip/i.test(t)), ekTitles.join(' | '));
+    check('the choice survives the modal rebuilding', (await b.evaluate(`document.getElementById('lu-subclass-select-3').value`)) === 'Eldritch Knight');
+    await b.evaluate(`(() => {
+      const tick = (id, n) => { for (let i = 0; i < n; i++) { const box = [...document.querySelectorAll('#' + id + ' input[type=checkbox]')].find(el => !el.checked && !el.disabled); box?.click(); } };
+      tick('lu-cantrip-list-3', 2);
+      tick('lu-prep-list-3', 3);
+    })()`);
+    b.dialogs.length = 0;
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`);
+    await sleep(1200);
+    check('the level-up completes', b.dialogs.length === 0, b.dialogs.join(' | '));
+    const ek = await b.evaluate(`({ spells: CharStore.lv('charSpells').map(s => s.level), sub: CharStore.lv('charSubclass'), slots: [1,2].map(i => CharStore.lv('slotMax_' + i, 0)).join() })`);
+    check('Eldritch Knight 3 has its subclass, 2 cantrips, 3 spells and 2 slots', ek.sub === 'Eldritch Knight' && ek.spells.filter(l => l === 0).length === 2 && ek.spells.filter(l => l === 1).length === 3 && ek.slots === '2,0', JSON.stringify(ek));
+
     console.log('\n-- Storage stays in its own namespace');
     const foreign = await b.evaluate(`Object.keys(localStorage).filter(k => !k.startsWith('dnd14_') && !k.startsWith('dnd2014_'))`);
     check('only dnd14_ keys in localStorage', foreign.length === 0, foreign.join());

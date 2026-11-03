@@ -201,7 +201,10 @@ window.ClassResources = {
        name       : display name
        maxAt      : array of { level, max } — max uses at each threshold
                     OR a string like 'PB' for proficiency bonus, 'LEVEL' for class level
-                    OR { ability, bonus? } for an ability modifier plus bonus (minimum 1)
+                    OR a formula: { ability, times, bonus, perLevel, pb, min } adds up
+                    times x ability modifier + bonus + perLevel x class level + pb x proficiency
+                    bonus. The result is at least min, or 1 if min isn't given.
+       optional   : true if it needs the named optional class feature switched on
        refresh    : 'sr' | 'lr' | 'dawn' | 'manual'
        startLevel : level at which this resource is gained (default 1)
        notes      : optional flavor text
@@ -222,6 +225,9 @@ window.ClassResources = {
         { level: 2, max: 1 }, { level: 6, max: 2 }, { level: 18, max: 3 },
       ], refresh: 'sr', startLevel: 2 },
       { name: 'Divine Intervention', maxAt: [{ level: 10, max: 1 }], refresh: 'lr', startLevel: 10 },
+      { name: 'Harness Divine Power', feature: 'Channel Divinity: Harness Divine Power', optional: true, maxAt: [
+        { level: 2, max: 1 }, { level: 6, max: 2 }, { level: 18, max: 3 },
+      ], refresh: 'lr', startLevel: 2 },
     ],
     Druid: [
       // Archdruid (level 20) makes it unlimited.
@@ -244,6 +250,13 @@ window.ClassResources = {
       { name: 'Lay on Hands', maxAt: 'LEVELx5', refresh: 'lr', startLevel: 1 },
       { name: 'Channel Divinity', maxAt: [{ level: 3, max: 1 }], refresh: 'sr', startLevel: 3 },
       { name: 'Cleansing Touch', maxAt: { ability: 'cha' }, refresh: 'lr', startLevel: 14 },
+      { name: 'Harness Divine Power', feature: 'Channel Divinity: Harness Divine Power', optional: true, maxAt: [
+        { level: 3, max: 1 }, { level: 7, max: 2 }, { level: 15, max: 3 },
+      ], refresh: 'lr', startLevel: 3 },
+    ],
+    Ranger: [
+      { name: 'Favored Foe', optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 1 },
+      { name: "Nature's Veil", optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 10 },
     ],
     Rogue: [
       { name: 'Stroke of Luck', maxAt: [{ level: 20, max: 1 }], refresh: 'sr', startLevel: 20 },
@@ -264,67 +277,19 @@ window.ClassResources = {
     Wizard: [
       { name: 'Arcane Recovery', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1,
         usableOnShortRest: true },
+      { name: 'Cantrip Formulas', optional: true, maxAt: [{ level: 3, max: 1 }], refresh: 'lr', startLevel: 3 },
     ],
     Artificer: [
       { name: 'Flash of Genius', maxAt: { ability: 'int' }, refresh: 'lr', startLevel: 7 },
+      { name: 'Spell-Storing Item', maxAt: { ability: 'int', times: 2, min: 2 }, refresh: 'manual', startLevel: 11 },
     ],
   },
 
   /* ================================================================
      SUBCLASS RESOURCE DEFINITIONS
-     Key format: "ClassName:SubclassName"
+     Key format: "ClassName:SubclassName". Filled in by js/content/.
      ================================================================ */
-  SUBCLASS_RESOURCES: {
-    'Fighter:Battle Master': [
-      { name: 'Superiority Dice', maxAt: [
-        { level: 3, max: 4 }, { level: 7, max: 5 }, { level: 15, max: 6 },
-      ], refresh: 'sr', startLevel: 3 },
-    ],
-    'Sorcerer:Wild Magic': [
-      { name: 'Tides of Chaos', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1 },
-    ],
-    'Sorcerer:Divine Soul': [
-      { name: 'Favored by the Gods', maxAt: [{ level: 1, max: 1 }], refresh: 'sr', startLevel: 1 },
-      { name: 'Unearthly Recovery', maxAt: [{ level: 18, max: 1 }], refresh: 'lr', startLevel: 18 },
-    ],
-    'Sorcerer:Shadow Magic': [
-      { name: 'Strength of the Grave', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1 },
-    ],
-    'Warlock:The Fiend': [
-      { name: "Dark One's Own Luck", maxAt: [{ level: 6, max: 1 }], refresh: 'sr', startLevel: 6 },
-      { name: 'Hurl Through Hell', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
-    ],
-    'Warlock:The Archfey': [
-      { name: 'Fey Presence', maxAt: [{ level: 1, max: 1 }], refresh: 'sr', startLevel: 1 },
-      { name: 'Misty Escape', maxAt: [{ level: 6, max: 1 }], refresh: 'sr', startLevel: 6 },
-      { name: 'Dark Delirium', maxAt: [{ level: 14, max: 1 }], refresh: 'sr', startLevel: 14 },
-    ],
-    'Warlock:The Undead': [
-      { name: 'Form of Dread', maxAt: 'PB', refresh: 'lr', startLevel: 1 },
-      { name: 'Spirit Projection', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
-    ],
-    'Wizard:School of Divination': [
-      { name: 'Portent', maxAt: [
-        { level: 2, max: 2 }, { level: 14, max: 3 },
-      ], refresh: 'lr', startLevel: 2 },
-    ],
-    'Wizard:School of Illusion': [
-      { name: 'Illusory Self', maxAt: [{ level: 10, max: 1 }], refresh: 'sr', startLevel: 10 },
-    ],
-    'Wizard:Bladesinging': [
-      { name: 'Bladesong', maxAt: 'PB', refresh: 'lr', startLevel: 2 },
-    ],
-    'Bard:College of Spirits': [
-      { name: 'Spirit Session', maxAt: [{ level: 6, max: 1 }], refresh: 'lr', startLevel: 6 },
-    ],
-    'Paladin:Oath of Devotion': [
-      { name: 'Holy Nimbus', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
-    ],
-    'Paladin:Oath of the Ancients': [
-      { name: 'Undying Sentinel', maxAt: [{ level: 15, max: 1 }], refresh: 'lr', startLevel: 15 },
-      { name: 'Elder Champion', maxAt: [{ level: 20, max: 1 }], refresh: 'lr', startLevel: 20 },
-    ],
-  },
+  SUBCLASS_RESOURCES: {},
 
   /* ================================================================
      SPECIES RESOURCE DEFINITIONS
@@ -510,7 +475,13 @@ window.ClassResources = {
   // ctx: { totalLevel, mods }. Proficiency bonus uses total character level, not class level.
   _resolveMax(maxAt, level, className, ctx = {}) {
     if (maxAt === 'PB') return this._profBonus(ctx.totalLevel || level);
-    if (maxAt?.ability) return Math.max(1, (maxAt.bonus || 0) + (ctx.mods?.[maxAt.ability] || 0));
+    if (maxAt && typeof maxAt === 'object' && !Array.isArray(maxAt)) {
+      const total = (maxAt.ability ? (maxAt.times ?? 1) * (ctx.mods?.[maxAt.ability] || 0) : 0)
+        + (maxAt.bonus || 0)
+        + (maxAt.perLevel || 0) * (Math.max(1, parseInt(level) || 1))
+        + (maxAt.pb || 0) * this._profBonus(ctx.totalLevel || level);
+      return Math.max(maxAt.min ?? 1, total);
+    }
     if (maxAt === 'LEVEL') return Math.max(1, parseInt(level) || 1);
     if (maxAt === 'LEVELx5') return (Math.max(1, parseInt(level) || 1)) * 5;
     if (Array.isArray(maxAt)) {
@@ -542,6 +513,7 @@ window.ClassResources = {
     for (const def of defs) {
       const startLevel = def.startLevel || 1;
       if (level < startLevel) continue;
+      if (def.optional && !ctx.optionalFeatures?.includes(def.feature || def.name)) continue;
       const max = this._resolveMax(def.maxAt, level, className, ctx);
       if (max <= 0) continue;
       // Resolve level-dependent refresh (e.g. Bardic Inspiration: LR at 1-4, SR at 5+)
@@ -573,7 +545,13 @@ window.ClassResources = {
       if (level < (def.startLevel || 1)) continue;
       const max = this._resolveMax(def.maxAt, level, className, ctx);
       if (max <= 0) continue;
-      resources.push({ name: def.name, max, used: 0, refresh: def.refresh });
+      resources.push({
+        name: def.name,
+        max,
+        used: 0,
+        refresh: def.refresh,
+        ...(def.usableOnShortRest && { usableOnShortRest: true }),
+      });
     }
     return resources;
   },
@@ -662,7 +640,7 @@ window.ClassResources = {
       mods[ab] = Math.floor(((parseInt(data[ab]) || 10) - 10) / 2);
     });
     const totalLevel = Math.min(20, classes.reduce((sum, c) => sum + c.level, 0)) || 1;
-    return { totalLevel, mods };
+    return { totalLevel, mods, optionalFeatures: data.optionalFeatures || [] };
   },
 
   /** Every resource this character should have, with its limit. */
@@ -750,7 +728,7 @@ window.ClassResources = {
     if (!Array.isArray(resources)) return false;
     let changed = false;
     this._classesOf(data).forEach(c => {
-      (this.CLASS_RESOURCES[c.className] || []).forEach(def => {
+      [...(this.CLASS_RESOURCES[c.className] || []), ...(this.SUBCLASS_RESOURCES[`${c.className}:${c.subclassName}`] || [])].forEach(def => {
         if (!def.maxAt?.ability || c.level < (def.startLevel || 1)) return;
         const existing = resources.find(r => r.name === def.name);
         const max = this._resolveMax(def.maxAt, c.level, c.className, { mods });

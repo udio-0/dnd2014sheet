@@ -41,7 +41,13 @@ function loadScripts(...files) {
   return sandbox;
 }
 
+// The app's rule tables with every content pack registered.
+function loadWithPacks(...before) {
+  const packs = fs.readdirSync(path.join(ROOT, 'js/content')).filter(f => f.endsWith('.js')).map(f => `js/content/${f}`);
+  return loadScripts(...before, 'js/resources.js', 'js/levelup.js', 'js/content-packs.js', ...packs);
+}
+
 // Objects from the sandbox have foreign prototypes; this makes them comparable with deepStrictEqual.
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-module.exports = { ROOT, loadScripts, plain };
+module.exports = { ROOT, loadScripts, loadWithPacks, plain };

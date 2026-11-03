@@ -2574,7 +2574,7 @@ window.Wizard = {
     const ua     = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
     const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
     const show14 = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-    const allSpells = className ? getSpellsForClass(className) : DndData.spells;
+    const allSpells = className ? getSpellsForClass(className, d.charSubclass || '') : DndData.spells;
     const spells = allSpells.filter(s => {
       if (s.source === 'UA2024') return ua && show24;
       if (typeof is2024Source === 'function' && is2024Source(s.source)) return show24;
@@ -2698,7 +2698,7 @@ window.Wizard = {
 
     // Build subclass overlap map for warning badges (all subclasses of this class)
     const _wizScOverlapMap = (typeof LevelUp !== 'undefined' && typeof LevelUp._getSubclassOverlapMap === 'function')
-      ? LevelUp._getSubclassOverlapMap(className) : new Map();
+      ? LevelUp._getSubclassOverlapMap(className, d.charSubclass || '') : new Map();
 
     const renderSpellList = (spellsToRender, containerId, level) => {
       const el = document.getElementById(containerId);

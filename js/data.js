@@ -724,7 +724,32 @@ function formatComponents(comp) {
 // ---- SPELL CLASS FILTERING ----
 // Check ALL source books in spellSources
 
-function getSpellsForClass(className) {
+// The subclass a class on the open character has, or is being given in the level-up modal.
+function _activeSubclassOf(className) {
+  if (typeof LevelUp !== 'undefined' && LevelUp._activeClassTab === className) {
+    const pending = Object.values(LevelUp._pending || {}).find(p => p.subclass);
+    if (pending) return pending.subclass;
+  }
+  if (typeof CharStore === 'undefined') return '';
+  return (CharStore.lv('charClass', '') === className
+    ? CharStore.lv('charSubclass', '')
+    : CharStore.lv(`mcSubclass_${className}`, '')) || '';
+}
+
+// Pass subclassName to say which subclass's expanded list applies ('' for none);
+// leave it out to use the open character's.
+function getSpellsForClass(className, subclassName = _activeSubclassOf(className)) {
+  const base = _baseSpellsForClass(className);
+  if (typeof ContentPacks === 'undefined' || !subclassName) return base;
+  const data = typeof CharStore !== 'undefined' ? CharStore.activeData : null;
+  const { classes, spells } = ContentPacks.expandedList(className, subclassName, data);
+  if (!classes.length && !spells.length) return base;
+  const names = new Set([...base.map(s => s.name.toLowerCase()), ...spells]);
+  classes.forEach(c => _baseSpellsForClass(c).forEach(s => names.add(s.name.toLowerCase())));
+  return DndData.spells.filter(s => names.has(s.name.toLowerCase()));
+}
+
+function _baseSpellsForClass(className) {
   // UA classes can define their spell list explicitly via spellListNames
   const details = DndData.classDetails[className];
   if (details?.class?.spellListNames?.length) {
@@ -855,6 +880,22 @@ function _parseSkillChoices(skillsArr) {
     return { from: ALL_SKILL_KEYS, count: typeof entry.any === 'number' ? entry.any : 2 };
   }
   return null;
+}
+
+// getClassInfo, plus the casting of a subclass that casts when its class doesn't
+// (Eldritch Knight, Arcane Trickster).
+function getClassInfoFor(className, subclassName = _activeSubclassOf(className)) {
+  const info = getClassInfo(className);
+  if (!info || info.casterProgression || !subclassName) return info;
+  const sub = (DndData.classDetails[className]?.subclasses || []).find(sc => sc.name === subclassName);
+  if (!sub?.casterProgression) return info;
+  return {
+    ...info,
+    casterProgression: sub.casterProgression,
+    cantripProgression: sub.cantripProgression || null,
+    spellsKnownProgression: sub.spellsKnownProgression || null,
+    spellcastingAbility: sub.spellcastingAbility || null,
+  };
 }
 
 function getClassInfo(className) {
@@ -1116,8 +1157,8 @@ function getPactSlots(classes) {
 }
 
 /** Get the max spell level a class can cast at a given character level. */
-function getMaxSpellLevel(className, level) {
-  const slots = getSpellSlots(className, level);
+function getMaxSpellLevel(className, level, subclassName = _activeSubclassOf(className)) {
+  const slots = getCharacterSpellSlots([{ className, level, subclassName }]);
   for (let i = 8; i >= 0; i--) {
     if (slots[i] > 0) return i + 1;
   }

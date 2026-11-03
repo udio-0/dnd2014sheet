@@ -10,7 +10,7 @@
 // 5etools is not the final word: check your book before changing a rule.
 // Exits 1 if there are any MISMATCH items.
 'use strict';
-const { loadScripts } = require('../tests/helpers');
+const { loadWithPacks } = require('../tests/helpers');
 
 const CLASSES = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard', 'artificer'];
 
@@ -38,6 +38,21 @@ const REVIEWED = {
   'Wizard:Arcane Recovery': 'Once per day, used during its own Short Rest prompt.',
   'Warlock:Eldritch Master': 'Once per Long Rest; the rest it mentions is how it restores slots.',
   'Sorcerer:Sorcery Points': 'The refresh is in the Sorcery Points sub-entry of Font of Magic, on a Long Rest.',
+  'Bard:College of Spirits:Spirit Session': 'The ritual can happen during a Short Rest; it is once per Long Rest.',
+  'Druid:Circle of Dreams:Walker in Dreams': 'Cast when finishing a Short Rest; it is once per Long Rest.',
+  'Druid:Circle of Stars:Star Map: Guiding Bolt': 'The Short Rest is for replacing the map; the casts come back on a Long Rest.',
+  'Druid:Circle of the Land:Natural Recovery': 'Used during a Short Rest; it is once per Long Rest.',
+  'Fighter:Psi Warrior:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
+  'Fighter:Rune Knight:Rune Invocations': 'The rest is stated on each rune, not on Rune Carver.',
+  'Rogue:Soulknife:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
+  'Wizard:Order of Scribes:Awakened Spellbook': 'The Short Rest is for replacing the book; the benefit comes back on a Long Rest.',
+};
+
+// Reads as limited use: a person checked each match below and chose not to track it.
+const LIMITED_USE = /number of times|times equal to|regain (all )?expended uses|once you (use|do|cast|create|take|enter|bind|assume|capture|animate)\b[^.]*\bagain until you finish|you can't use (this feature|it) again until you finish/i;
+const UNTRACKED = {
+  'Fighter:Rune Knight:Master of Runes': 'Counted in Rune Invocations, which doubles at 15th level.',
+  'Sorcerer:Lunar Sorcery:Waxing and Waning': 'Counted in Lunar Embodiment, which rises to 3 at 6th level.',
 };
 
 const stripTags = s => String(s).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1');
@@ -69,8 +84,8 @@ const findFeature = (features, name) => features
   .sort((a, b) => a.level - b.level)[0];
 
 async function main() {
-  const app = loadScripts('js/rules-cache.js', 'js/resources.js', 'js/levelup.js');
-  const { ClassResources, RulesCache, LevelUp } = app;
+  const app = loadWithPacks('js/rules-cache.js');
+  const { ClassResources, RulesCache, LevelUp, ContentPacks } = app;
   const ref = process.argv[2] || RulesCache.PINNED_COMMIT;
   const base = `https://raw.githubusercontent.com/${RulesCache.REPO}/${ref}/data`;
   const getJson = async path => {
@@ -82,6 +97,7 @@ async function main() {
 
   const findings = [];
   const subclassFeatures = new Map();
+  const subclassData = new Map();
   const levels = Array.from({ length: 20 }, (_, i) => i + 1);
   const maxByLevel = (name, cls) => levels.map(level => {
     const def = (ClassResources.CLASS_RESOURCES[cls] || []).find(d => d.name === name);
@@ -95,6 +111,7 @@ async function main() {
     const name = cls.name;
     (data.subclass || []).filter(s => s.classSource === cls.source).forEach(s => {
       subclassFeatures.set(`${name}:${s.name}`, (data.subclassFeature || []).filter(f => f.subclassShortName === s.shortName && f.subclassSource === s.source));
+      subclassData.set(`${name}:${s.name}`, s);
     });
 
     const columns = {};
@@ -129,8 +146,11 @@ async function main() {
 
     // Start levels and rest text vs the feature itself.
     for (const def of ClassResources.CLASS_RESOURCES[name] || []) {
-      const featureName = RESOURCE_TO_FEATURE[def.name] || def.name;
+      const featureName = def.feature || RESOURCE_TO_FEATURE[def.name] || def.name;
       const feature = findFeature(features, featureName);
+      if (def.optional && feature && !feature.isClassFeatureVariant) {
+        findings.push({ kind: 'MISMATCH', text: `${name}: ${def.name} is marked optional, but the feature isn't an optional class feature.` });
+      }
       if (!feature) {
         if (!NOT_A_FEATURE.test(def.name)) findings.push({ kind: 'REVIEW', text: `${name}: no 2014 feature is named "${featureName}", so ${def.name} could not be checked.` });
         continue;
@@ -154,25 +174,89 @@ async function main() {
     }
   }
 
-  // Subclass tables: lookups are exact, so a key matching no subclass never applies.
-  for (const [key, defs] of Object.entries(ClassResources.SUBCLASS_RESOURCES)) {
+  // Every subclass has one pack, and every pack matches a subclass.
+  for (const key of subclassFeatures.keys()) {
+    const [className, ...rest] = key.split(':');
+    if (!ContentPacks.get(className, rest.join(':'))) findings.push({ kind: 'MISMATCH', text: `${key} has no content pack.` });
+  }
+  const spellsByName = new Map();
+  const spellIndex = await getJson('spells/index.json');
+  for (const file of Object.values(spellIndex)) {
+    (await getJson(`spells/${file}`)).spell.forEach(s => spellsByName.set(s.name.toLowerCase(), s));
+  }
+  const lowerName = raw => String(raw).split('|')[0].split('#')[0].toLowerCase().trim();
+  const stringsIn = v => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(stringsIn) : v && typeof v === 'object' && !v.choose && !v.all ? Object.values(v).flatMap(stringsIn) : []);
+
+  for (const pack of ContentPacks.all) {
+    const key = `${pack.className}:${pack.name}`;
     const features = subclassFeatures.get(key);
     if (!features) {
-      findings.push({ kind: 'MISMATCH', text: `SUBCLASS_RESOURCES["${key}"] matches no 2014 subclass.` });
+      findings.push({ kind: 'MISMATCH', text: `Pack ${key} matches no 2014 subclass.` });
       continue;
     }
-    for (const def of defs) {
-      const featureName = RESOURCE_TO_FEATURE[def.name] || def.name;
+    const sub = subclassData.get(key);
+    if (pack.source.code !== sub.source) findings.push({ kind: 'MISMATCH', text: `${key}: pack cites ${pack.source.code}, the data says ${sub.source}.` });
+
+    // Spells the pack names must exist at the stated level.
+    const grantSets = [pack.grants, ...(pack.choices || []).flatMap(c => Object.values(c.options || {}).map(o => o.grants))].filter(Boolean);
+    const granted = new Set();
+    grantSets.forEach(set => Object.values(set).forEach(g => (g.spells || []).forEach(s => {
+      granted.add(s.name.toLowerCase());
+      const real = spellsByName.get(s.name.toLowerCase());
+      if (!real) findings.push({ kind: 'MISMATCH', text: `${key}: granted spell "${s.name}" isn't in the 2014 data.` });
+      else if (real.level !== s.level) findings.push({ kind: 'MISMATCH', text: `${key}: ${s.name} is level ${real.level}, the pack says ${s.level}.` });
+    })));
+    const expanded = new Set();
+    [pack.expanded, ...(pack.choices || []).flatMap(c => Object.values(c.options || {}).map(o => o.expanded))].filter(Boolean).forEach(e => {
+      (e.spells || []).forEach(n => {
+        expanded.add(n.toLowerCase());
+        if (!spellsByName.has(n.toLowerCase())) findings.push({ kind: 'MISMATCH', text: `${key}: expanded spell "${n}" isn't in the 2014 data.` });
+      });
+    });
+
+    // Every spell the data lists for this subclass must be in the pack.
+    (sub.additionalSpells || []).forEach(entry => {
+      ['prepared', 'known', 'innate'].forEach(kind => stringsIn(entry[kind]).forEach(raw => {
+        const n = lowerName(raw);
+        if (!granted.has(n) && !(pack.grants && Object.values(pack.grants).some(g => g.conditionalCantrip?.primary.toLowerCase() === n))) {
+          findings.push({ kind: 'MISMATCH', text: `${key}: the data grants "${n}", the pack doesn't.` });
+        }
+      }));
+      stringsIn(entry.expanded).forEach(raw => {
+        if (!expanded.has(lowerName(raw))) findings.push({ kind: 'MISMATCH', text: `${key}: the data expands the list with "${lowerName(raw)}", the pack doesn't.` });
+      });
+    });
+
+    // Resources vs the feature they track.
+    const tracked = new Set();
+    for (const def of ClassResources.SUBCLASS_RESOURCES[key] || []) {
+      const featureName = def.feature || RESOURCE_TO_FEATURE[def.name] || def.name;
+      tracked.add(featureName.toLowerCase());
       const feature = findFeature(features, featureName);
       if (!feature) {
-        findings.push({ kind: 'REVIEW', text: `${key}: no feature is named "${featureName}", so ${def.name} could not be checked.` });
-      } else if (feature.level !== (def.startLevel || 1)) {
+        findings.push({ kind: 'MISMATCH', text: `${key}: no feature is named "${featureName}", so ${def.name} could not be checked.` });
+        continue;
+      }
+      if (feature.level !== (def.startLevel || 1)) {
         findings.push({ kind: 'MISMATCH', text: `${key}: ${def.name} starts at level ${def.startLevel || 1} in the app, but the feature is level ${feature.level}` });
       }
+      if (REVIEWED[`${key}:${def.name}`]) continue;
+      const text = stripTags(flatten(feature.entries));
+      const mentionsShort = /short (or long )?rest/i.test(text);
+      if (def.refresh === 'sr' && !mentionsShort && !/finish a rest/i.test(text)) findings.push({ kind: 'REVIEW', text: `${key}: ${def.name} refreshes on a Short Rest, but the feature text doesn't mention one.` });
+      if (def.refresh === 'lr' && mentionsShort) findings.push({ kind: 'REVIEW', text: `${key}: ${def.name} refreshes on a Long Rest, but the feature text also mentions a Short Rest.` });
+    }
+
+    // Limited-use wording on a feature nothing tracks.
+    for (const feature of features) {
+      if (tracked.has(feature.name.toLowerCase()) || UNTRACKED[`${key}:${feature.name}`]) continue;
+      const text = stripTags(flatten(feature.entries));
+      if (LIMITED_USE.test(text)) findings.push({ kind: 'REVIEW', text: `${key}: "${feature.name}" (level ${feature.level}) reads as limited use, but no resource tracks it.` });
     }
   }
-  for (const key of Object.keys(LevelUp.SUBCLASS_GRANTS)) {
-    if (!subclassFeatures.has(key)) findings.push({ kind: 'MISMATCH', text: `SUBCLASS_GRANTS["${key}"] matches no 2014 subclass.` });
+  for (const key of Object.keys(ClassResources.SUBCLASS_RESOURCES)) {
+    const [className, ...rest] = key.split(':');
+    if (!ContentPacks.get(className, rest.join(':'))) findings.push({ kind: 'MISMATCH', text: `SUBCLASS_RESOURCES["${key}"] has no pack.` });
   }
 
   // Feats named in the tables must exist.

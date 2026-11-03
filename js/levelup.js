@@ -340,31 +340,17 @@ window.LevelUp = {
   SUBCLASS_FEATURE_MERGES: {},
 
   // Subclass mechanical grants: spells, tool proficiencies, spell modifications
-  SUBCLASS_GRANTS: {
-    'Bard:College of Spirits': {
-      3: {
-        spells: [{ name: 'Guidance', level: 0, prepared: true, subclass: true }],
-        spellMods: { 'Guidance': { rangeOverride: '60 feet' } },
-      },
-    },
-    'Sorcerer:Shadow Magic': {
-      3: {
-        spells: [{ name: 'Darkness', level: 2, prepared: true, alwaysPrepared: true, subclass: true }],
-      },
-    },
-    'Wizard:School of Illusion': {
-      // Improved Minor Illusion: grant Minor Illusion, or let user pick any Wizard cantrip if already known
-      2: { conditionalCantrip: { primary: 'Minor Illusion', altClass: 'Wizard' } },
-    },
-  },
+  SUBCLASS_GRANTS: {},
 
   _applySubclassGrants(subclassName, className, level) {
     const key = `${className}:${subclassName}`;
-    const allGrants = this.SUBCLASS_GRANTS[key];
-    if (!allGrants) return;
+    const grantSets = [
+      this.SUBCLASS_GRANTS[key] || {},
+      ...(typeof ContentPacks !== 'undefined' ? ContentPacks.chosenGrants(className, subclassName, CharStore.activeData) : []),
+    ];
 
     // Apply grants for this level and all lower subclass levels being gained
-    for (const [grantLevel, grants] of Object.entries(allGrants)) {
+    for (const [grantLevel, grants] of grantSets.flatMap(set => Object.entries(set))) {
       if (parseInt(grantLevel) > level) continue;
 
       // Add granted spells
@@ -519,17 +505,18 @@ window.LevelUp = {
   },
 
   /**
-   * Build a map of spellName (lowercase) → [{subclass, grantLevel}] for all subclasses
-   * of the given class that grant that spell via SUBCLASS_GRANTS.
+   * Build a map of spellName (lowercase) → [{subclass, grantLevel}] for the spells this
+   * character's subclass grants via SUBCLASS_GRANTS.
    * Aliases are collapsed to their canonical name to avoid duplicate warnings.
    */
-  _getSubclassOverlapMap(className) {
+  _getSubclassOverlapMap(className, chosenSubclass = this._getEffectiveSubclass(20)) {
     const result = new Map();
+    const chosenKey = `${className}:${chosenSubclass}`.toLowerCase();
     for (const [key, grants] of Object.entries(this.SUBCLASS_GRANTS)) {
       const colonIdx = key.indexOf(':');
       const cls = key.slice(0, colonIdx);
       const sc  = this._canonicalSubclass(key.slice(colonIdx + 1));
-      if (cls.toLowerCase() !== (className || '').toLowerCase()) continue;
+      if (key.toLowerCase() !== chosenKey) continue;
       for (const [lvl, grant] of Object.entries(grants)) {
         for (const sp of (grant.spells || [])) {
           const lower = sp.name.toLowerCase();
@@ -944,7 +931,7 @@ window.LevelUp = {
     if (!container) return;
 
     const className = this._getActiveClass();
-    const classInfo = className ? getClassInfo(className) : null;
+    const classInfo = className ? getClassInfoFor(className, this._getEffectiveSubclass(level)) : null;
     const features = className ? getClassFeaturesByLevel(className) : {};
     const featuresAtLevel = features[level] || [];
 
@@ -2868,7 +2855,14 @@ window.LevelUp = {
 
     sel.addEventListener('change', () => {
       if (!this._pending[level]) this._pending[level] = {};
+      const castingBefore = getClassInfoFor(className, this._pending[level].subclass || '')?.casterProgression;
       this._pending[level].subclass = sel.value || existingSubclass || null;
+
+      // A subclass that brings its own casting needs spell and cantrip sections this level.
+      if (getClassInfoFor(className, this._pending[level].subclass || '')?.casterProgression !== castingBefore) {
+        this._buildModal();
+        return;
+      }
 
       // Re-render spell/cantrip pickers so subclass-granted spells update their warning badges
       (this._preparedRenderers || []).forEach(fn => fn());
@@ -3920,6 +3914,8 @@ window.LevelUp = {
 
       if (className) Sheet.displayClassFeatures(className);
     } // end for (const [cls, tabState] of tabs)
+
+    Sheet.migrateSubclassGrants();
 
     // Final cleanup — runs once after all tabs are confirmed
     const totalLevel = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();

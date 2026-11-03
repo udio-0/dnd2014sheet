@@ -27,6 +27,20 @@ test('level-based limits scale with level', () => {
   assert.equal(ClassResources._resolveMax('LEVELx5', 7), 35);
 });
 
+test('formula limits add up their parts', () => {
+  const ctx = { mods: { int: 3 }, totalLevel: 9 };
+  assert.equal(ClassResources._resolveMax({ perLevel: 1, bonus: 1 }, 5, 'Warlock', ctx), 6);
+  assert.equal(ClassResources._resolveMax({ perLevel: 2, ability: 'int' }, 5, 'Wizard', ctx), 13);
+  assert.equal(ClassResources._resolveMax({ pb: 2 }, 3, 'Fighter', ctx), 8);
+  assert.equal(ClassResources._resolveMax({ ability: 'int', times: 2, min: 2 }, 11, 'Artificer', { mods: { int: -1 } }), 2);
+});
+
+test('optional class features stay off until switched on', () => {
+  const names = optionalFeatures => plain(ClassResources.getClassResources('Ranger', 10, { optionalFeatures })).map(r => r.name);
+  assert.deepEqual(names([]), []);
+  assert.deepEqual(names(['Favored Foe', "Nature's Veil"]), ['Favored Foe', "Nature's Veil"]);
+});
+
 test('ability-based limits use the modifier plus bonus, minimum 1', () => {
   const ctx = { mods: { cha: 3 } };
   assert.equal(ClassResources._resolveMax({ ability: 'cha' }, 1, 'Bard', ctx), 3);
