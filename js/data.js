@@ -186,10 +186,23 @@ const PROPERTY_NAMES = {
   S: 'Special', T: 'Thrown', '2H': 'Two-Handed', V: 'Versatile',
 };
 
+// Title-case a spell/name reference (e.g. "disguise self" → "Disguise Self"),
+// leaving connective words lowercase ("wall of fire" → "Wall of Fire").
+const _NAME_MINOR_WORDS = new Set(['of', 'the', 'and', 'in', 'on', 'to', 'a', 'an', 'from', 'with', 'per', 'at', 'by', 'for', 'or']);
+function titleCaseName(s) {
+  return (s || '').trim().toLowerCase().split(/\s+/).map((w, i) =>
+    (i > 0 && _NAME_MINOR_WORDS.has(w)) ? w : w.charAt(0).toUpperCase() + w.slice(1)
+  ).join(' ');
+}
+
 function stripTags(text) {
   if (typeof text !== 'string') return '';
   return text
     .replace(/\{@filter ([^|]+)\|[^}]*\}/g, '$1')   // {@filter display|...} → display text only
+    // Spell references: prefer an explicit display segment, else title-case the name
+    // ({@spell disguise self} → "Disguise Self") rather than passing raw lowercase through.
+    .replace(/\{@spell ([^|}]+)\|[^|}]*\|([^}]+)\}/g, '$2')
+    .replace(/\{@spell ([^|}]+)(?:\|[^}]*)?\}/g, (_, name) => titleCaseName(name))
     .replace(/\{@scaledice [^}]*\|[^}]*\|([^}|]+)[^}]*\}/g, '$1')
     .replace(/\{@(?:hit|atk) ([^}]+)\}/g, '$1')
     .replace(/\{@dc (\d+)\}/g, 'DC $1')
@@ -732,6 +745,8 @@ function getClassFeaturesByLevel(className) {
       name: f.name,
       text: entriesToText(f.entries),
       html: entriesToHtml(f.entries),
+      source: f.source,
+      isVariant: !!f.isClassFeatureVariant,
     });
   });
   return byLevel;
@@ -841,9 +856,12 @@ function getClassInfo(className) {
   const cantripCount = cls.cantripProgression?.[0] ?? null;
   // Full cantrip progression array (indexed by level-1)
   const cantripProgression = cls.cantripProgression || null;
-  // Prepared spells at level 1: fixed number from spellsKnown, or a formula string for prepared casters
-  const spellsKnownAtL1 = cls.spellsKnown?.[0] ?? null;
-  const spellsKnownProgression = cls.spellsKnown || null;
+  // Spells-known progression for "known" casters (2014 Ranger, Sorcerer, Bard, Warlock).
+  // 5etools stores this under `spellsKnownProgression` (indexed by level-1); older data
+  // used `spellsKnown`. Accept either so the wizard's level-1 count and the level-up
+  // "learn new spells" picker both work.
+  const spellsKnownProgression = cls.spellsKnown || cls.spellsKnownProgression || null;
+  const spellsKnownAtL1 = spellsKnownProgression?.[0] ?? null;
   const preparedSpellsFormula = cls.preparedSpells || null;
   // Prepared spells progression (indexed by level-1) — some classes have this instead of formula
   const preparedSpellsProgression = cls.preparedSpellsProgression || null;
@@ -1022,13 +1040,17 @@ const SPELL_SLOT_TABLE = {
   ],
 };
 
+// 5etools encodes caster progression as "full", "1/2", "1/3", "pact", "artificer";
+// the slot tables above are keyed "full"/"half"/"third"/"pact"/"artificer".
+const CASTER_PROGRESSION_ALIAS = { '1/2': 'half', '1/3': 'third' };
+
 /** Get spell slots for a class at a given level. Returns array of 9 values (1st-9th). */
 function getSpellSlots(className, level) {
   const info = getClassInfo(className);
   if (!info) return [0,0,0,0,0,0,0,0,0];
   const prog = info.casterProgression;
   if (!prog) return [0,0,0,0,0,0,0,0,0];
-  const table = SPELL_SLOT_TABLE[prog];
+  const table = SPELL_SLOT_TABLE[prog] || SPELL_SLOT_TABLE[CASTER_PROGRESSION_ALIAS[prog]];
   if (!table) return [0,0,0,0,0,0,0,0,0];
   return table[Math.min(level, 20) - 1] || [0,0,0,0,0,0,0,0,0];
 }
@@ -1073,7 +1095,10 @@ function getRaceInfo(name, source) {
   }
   if (!race) return null;
 
-  let subraces = DndData.subraces.filter(sr => sr.raceName === race.name && sr.raceSource === race.source);
+  // Exclude the nameless "base" subrace 5etools emits for races that have named
+  // variants (e.g. PHB Tiefling): it carries no lineage of its own, and a null name
+  // would throw when the lineage picker calls sr.name.replace(...).
+  let subraces = DndData.subraces.filter(sr => sr.raceName === race.name && sr.raceSource === race.source && sr.name);
 
   // If no subraces but _versions exist, treat versions as lineage choices.
   // Skip versions that are optional-feature variants (name starts with "Variant") —
@@ -1200,7 +1225,10 @@ function getRaceInfo(name, source) {
 // Parse racial additionalSpells into a simple { cantrips, level3, level5 } structure.
 // subraceName is used to select the right entry when additionalSpells entries have a "name" field.
 function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosenBlockIndex) {
-  const cleanSpellName = s => stripTags(s.replace(/#[a-z]$/i, '').replace(/\|[^|]*/g, '').trim());
+  // Strip the 5etools trailing marker (`#c` concentration, `#2` cast level, etc.)
+  // AND any `|source` segment, in either order (e.g. "hellish rebuke#2",
+  // "thaumaturgy|xphb#c"). The marker always sits at the very end of the string.
+  const cleanSpellName = s => stripTags(s.replace(/#.*$/, '').replace(/\|[^|]*/g, '').trim());
 
   const result = { cantrips: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
   if (!additionalSpells?.length) return result;
@@ -1394,9 +1422,29 @@ function getFeatInfo(name, src) {
   };
 }
 
-function getFightingStyles() {
+// ---- 2014 Ranger feature option lists ----
+// Favored Enemy creature types (PHB), plus the "two humanoid races" option.
+const FAVORED_ENEMY_TYPES = [
+  'Aberrations', 'Beasts', 'Celestials', 'Constructs', 'Dragons', 'Elementals',
+  'Fey', 'Fiends', 'Giants', 'Monstrosities', 'Oozes', 'Plants', 'Undead',
+  'Two humanoid races',
+];
+// Natural Explorer favored terrains (PHB).
+const FAVORED_TERRAINS = [
+  'Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp', 'Underdark',
+];
+// Fighting Styles a 2014 Ranger may choose (FS:R).
+const RANGER_FIGHTING_STYLES = ['Archery', 'Defense', 'Dueling', 'Two-Weapon Fighting'];
+
+// Returns fighting-style feats. When className is given, restricts to styles that
+// class may legally choose (currently only Ranger is restricted).
+function getFightingStyles(className) {
   if (!DndData.feats) return [];
-  return DndData.feats.filter(f => f.category === 'FS');
+  const styles = DndData.feats.filter(f => f.category === 'FS');
+  if (className === 'Ranger') {
+    return styles.filter(f => RANGER_FIGHTING_STYLES.some(n => new RegExp(n, 'i').test(f.name)));
+  }
+  return styles;
 }
 
 function getCharOptionInfo(name) {

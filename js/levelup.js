@@ -160,7 +160,9 @@ window.LevelUp = {
     this._activeClassTab = (lastClass === primary || mcClasses.includes(lastClass)) ? lastClass : primary;
 
     this._startLevel = this._getClassCurrentLevel(this._getActiveClass());
-    this._newLevel   = Math.min(this._getMaxLevelForClass(this._getActiveClass()), this._startLevel + 1);
+    // Default the target to the current level — leveling the current class is a
+    // manual choice (the user may instead want to multiclass). No auto-increment.
+    this._newLevel   = this._startLevel;
     this._pending = {};
     this._statsByClass = {};
     this._cantripRenderers = [];
@@ -208,7 +210,9 @@ window.LevelUp = {
       const savedHpMethod = Sheet.lv('hpMethod', null);
       this._hp         = { choice: savedHpMethod || 'avg', rolls: [], manualValue: null };
       this._startLevel = this._getClassCurrentLevel(className);
-      this._newLevel   = Math.min(this._getMaxLevelForClass(className), this._startLevel + 1);
+      // Default the target to the current level — no auto-increment when just
+      // switching to an existing class tab; the user chooses whether to level it.
+      this._newLevel   = this._startLevel;
     }
     this._buildModal();
     const levelupBody = document.getElementById('levelup-body');
@@ -285,7 +289,7 @@ window.LevelUp = {
       this._activeClassTab = CharStore.lv('charClass', '');
     }
     this._startLevel = this._getClassCurrentLevel(this._getActiveClass());
-    this._newLevel   = Math.min(this._getMaxLevelForClass(this._getActiveClass()), this._startLevel + 1);
+    this._newLevel   = this._startLevel; // no auto-increment after removing a tab
     this._pending    = {};
     this._hp         = { choice: Sheet.lv('hpMethod', null) || 'avg', rolls: [], manualValue: null };
     this._buildModal();
@@ -770,6 +774,57 @@ window.LevelUp = {
     return [...result];
   },
 
+  // Evaluate a feat's prerequisites against the current character.
+  // Returns { met: bool, unmet: [readable strings] }. Only race, ability, and
+  // level are reliably checkable here; other prereq types (proficiency,
+  // spellcasting, etc.) are left unflagged to avoid false warnings.
+  _evalFeatPrereqs(featInfo, level) {
+    const groups = featInfo?.prerequisite || [];
+    if (!groups.length) return { met: true, unmet: [] };
+
+    const ABBR = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+    const raceLower = (Sheet.lv('charRace', '') || '').toLowerCase();
+    const totalLevel = typeof this._getPendingTotalLevel === 'function' ? this._getPendingTotalLevel() : Sheet.getLevel();
+    const cap = s => s.replace(/\b\w/g, c => c.toUpperCase());
+
+    // Each top-level group is OR'd; a group is met when it has no unmet conditions.
+    let bestUnmet = null;
+    for (const g of groups) {
+      const unmet = [];
+
+      if (g.race) {
+        // Race options with vague names (e.g. "small race") can't be verified — skip if present.
+        const checkable = g.race.filter(r => !/\b(race|size|small|medium|large|tiny|huge)\b/i.test(r.name || ''));
+        const hasUncheckable = g.race.length > checkable.length;
+        const matched = checkable.some(r => raceLower.includes((r.name || '').toLowerCase()));
+        if (!matched && !hasUncheckable) {
+          unmet.push('Race: ' + g.race.map(r => cap(r.displayEntry || r.name || '')).join(' or '));
+        }
+      }
+
+      if (g.ability) {
+        // g.ability is a list of ability-requirement objects, OR'd together.
+        const meets = g.ability.some(o =>
+          Object.entries(o).every(([ab, req]) => Sheet.getAbilityScore(ab) >= req));
+        if (!meets) {
+          const txt = g.ability.map(o =>
+            Object.entries(o).map(([ab, req]) => `${ABBR[ab] || ab.toUpperCase()} ${req}`).join(' & ')
+          ).join(' or ');
+          unmet.push('Ability: ' + txt);
+        }
+      }
+
+      if (g.level != null) {
+        const req = typeof g.level === 'object' ? g.level.level : g.level;
+        if (req && totalLevel < req) unmet.push(`Level ${req}+`);
+      }
+
+      if (unmet.length === 0) return { met: true, unmet: [] };
+      if (!bestUnmet || unmet.length < bestUnmet.length) bestUnmet = unmet;
+    }
+    return { met: false, unmet: bestUnmet || [] };
+  },
+
   // Get UA subclass features for a specific level by parsing entry name prefixes
   _getUASubclassFeaturesByLevel(subclassName, className, level) {
     const ORDINALS = {
@@ -1053,8 +1108,22 @@ window.LevelUp = {
     const _hl = typeof _highlightSpellKeywords === 'function' ? _highlightSpellKeywords : t => t;
 
     if (filteredClassFeatures.length) {
+      this._pending[level].optionalFeatures ??= [];
+      const enabledOpt = this._pending[level].optionalFeatures;
       const featureHtml = filteredClassFeatures.map(f => {
         const body = f.html || f.text || '';
+        // Optional class-feature variants (e.g. Steady Aim) are opt-in toggles, off by default.
+        if (f.isVariant) {
+          const on = enabledOpt.includes(f.name);
+          return `
+        <li class="lu-optional-feature">
+          <label class="lu-opt-toggle">
+            <input type="checkbox" class="lu-opt-feat-check" data-feat="${f.name}" ${on ? 'checked' : ''}>
+            <span class="lu-feature-name">${f.name} <span class="lu-opt-badge">optional</span></span>
+          </label>
+          ${body ? `<div class="lu-feature-desc lu-feature-desc--html">${body}</div>` : ''}
+        </li>`;
+        }
         return `
         <li>
           <div class="lu-feature-name">${f.name}</div>
@@ -1163,6 +1232,7 @@ window.LevelUp = {
             <input class="lu-feat-search" id="lu-feat-input-${level}" list="lu-feat-datalist-${level}"
               placeholder="Search feats…" autocomplete="off">
             <datalist id="lu-feat-datalist-${level}">${featDatalist}</datalist>
+            <div id="lu-feat-prereq-${level}" class="lu-feat-prereq" style="display:none;"></div>
             <div id="lu-feat-desc-${level}" class="lu-feat-desc" style="display:none;"></div>
             <div id="lu-feat-ability-panel-${level}" style="display:none; margin-top:0.85rem;">
               <div class="lu-feat-ability-header">This feat grants <strong>+1</strong> to one ability score:</div>
@@ -1393,6 +1463,13 @@ window.LevelUp = {
     }
     // Inject Additional Fighting Style picker if subclass grants one at this level
     this._injectFightingStylePicker(sectionEl, level, className, existingSubclass);
+    // Bind opt-in toggles for optional class-feature variants (e.g. Steady Aim)
+    this._bindOptionalFeaturesForLevel(sectionEl, level);
+    // Inject base (non-subclass) Fighting Style picker (e.g. Ranger level 2)
+    this._injectBaseFightingStylePicker(sectionEl, level, className);
+    // Inject Ranger Favored Enemy / Favored Terrain pickers
+    this._injectFavoredEnemyPicker(sectionEl, level, className);
+    this._injectFavoredTerrainPicker(sectionEl, level, className);
     // Bind spellbook spell selection
     if (hasNewSpellbookSlots) {
       this._bindSpellbookForLevel(sectionEl, level, className, classInfo);
@@ -2106,6 +2183,150 @@ window.LevelUp = {
         const fInfo = typeof getFeatInfo === 'function' ? getFeatInfo(radio.value) : null;
         if (fsPreview && fInfo) fsPreview.innerHTML = `<strong>${fInfo.name}</strong>: ${fInfo.description}`;
       });
+    });
+  },
+
+  // ---- Optional class-feature variant toggles (e.g. Steady Aim) ----
+  _bindOptionalFeaturesForLevel(sec, level) {
+    this._pending[level].optionalFeatures ??= [];
+    sec.querySelectorAll('.lu-opt-feat-check').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const name = cb.dataset.feat;
+        const arr = this._pending[level].optionalFeatures;
+        const idx = arr.indexOf(name);
+        if (cb.checked) { if (idx === -1) arr.push(name); }
+        else if (idx !== -1) arr.splice(idx, 1);
+      });
+    });
+  },
+
+  // ---- Base (non-subclass) Fighting Style picker (e.g. Ranger level 2) ----
+  _injectBaseFightingStylePicker(sec, level, className) {
+    sec.querySelector(`#lu-base-fs-section-${level}`)?.remove();
+    const classInfo = className ? getClassInfo(className) : null;
+    if (!classInfo?.fightingStyleLevel || classInfo.fightingStyleLevel !== level) return;
+
+    const styles = typeof getFightingStyles === 'function' ? getFightingStyles(className) : [];
+    if (!styles.length) return;
+    // Exclude styles already held (as feats) or chosen at another pending level.
+    const existing = (Sheet.lv('feats', []) || []).map(f => (typeof f === 'string' ? f : f.name).toLowerCase());
+    for (const [, p] of Object.entries(this._pending)) {
+      if (p.fightingStyle) existing.push(p.fightingStyle.toLowerCase());
+    }
+    const available = styles.filter(s => !existing.includes(s.name.toLowerCase()));
+    if (!available.length) return;
+
+    this._pending[level].fightingStyle ??= null;
+    const chosen = this._pending[level].fightingStyle;
+
+    const div = document.createElement('div');
+    div.className = 'lu-section';
+    div.id = `lu-base-fs-section-${level}`;
+    div.innerHTML = `
+      <div class="lu-section-title">Fighting Style</div>
+      <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
+        Choose a Fighting Style feat granted by your class.
+      </div>
+      <div class="lu-fs-grid" id="lu-base-fs-grid-${level}">
+        ${available.map(f => `
+          <label class="lu-asi-choice" style="cursor:pointer;">
+            <input type="radio" name="lu-base-fs-${level}" value="${f.name}">
+            <div class="lu-asi-label">${f.name} <span style="font-size:0.8rem;color:var(--ink-faint)">${f._src || ''}</span></div>
+          </label>`).join('')}
+      </div>
+      <div id="lu-base-fs-preview-${level}" style="font-size:0.85rem;color:var(--ink-faint);margin-top:6px;"></div>`;
+    sec.appendChild(div);
+
+    const preview = div.querySelector(`#lu-base-fs-preview-${level}`);
+    div.querySelectorAll('input[type="radio"]').forEach(radio => {
+      if (chosen && radio.value === chosen) {
+        radio.checked = true;
+        const fInfo = typeof getFeatInfo === 'function' ? getFeatInfo(radio.value) : null;
+        if (preview && fInfo) preview.innerHTML = `<strong>${fInfo.name}</strong>: ${fInfo.description}`;
+      }
+      radio.addEventListener('change', () => {
+        this._pending[level].fightingStyle = radio.value;
+        const fInfo = typeof getFeatInfo === 'function' ? getFeatInfo(radio.value) : null;
+        if (preview && fInfo) preview.innerHTML = `<strong>${fInfo.name}</strong>: ${fInfo.description}`;
+      });
+    });
+  },
+
+  // ---- Ranger Favored Enemy picker (level 1, +6, +14) ----
+  _injectFavoredEnemyPicker(sec, level, className) {
+    sec.querySelector(`#lu-fav-enemy-section-${level}`)?.remove();
+    if (className !== 'Ranger' || ![1, 6, 14].includes(level)) return;
+    const options = typeof FAVORED_ENEMY_TYPES !== 'undefined' ? FAVORED_ENEMY_TYPES : [];
+    if (!options.length) return;
+    this._injectSimpleChoicePicker(sec, level, {
+      id: `lu-fav-enemy-section-${level}`,
+      key: 'favoredEnemy',
+      radioName: `lu-fav-enemy-${level}`,
+      title: 'Favored Enemy',
+      desc: 'Choose a type of favored enemy. You also learn a language spoken by that enemy.',
+      options,
+    });
+  },
+
+  // ---- Ranger Natural Explorer / Favored Terrain picker (level 1, +6, +10) ----
+  _injectFavoredTerrainPicker(sec, level, className) {
+    sec.querySelector(`#lu-fav-terrain-section-${level}`)?.remove();
+    if (className !== 'Ranger' || ![1, 6, 10].includes(level)) return;
+    const options = typeof FAVORED_TERRAINS !== 'undefined' ? FAVORED_TERRAINS : [];
+    if (!options.length) return;
+    this._injectSimpleChoicePicker(sec, level, {
+      id: `lu-fav-terrain-section-${level}`,
+      key: 'favoredTerrain',
+      radioName: `lu-fav-terrain-${level}`,
+      title: 'Natural Explorer — Favored Terrain',
+      desc: 'Choose one type of favored terrain you are adept at traveling and surviving in.',
+      options,
+    });
+  },
+
+  // Shared radio-list picker with a "Custom…" free-text option. Stores the chosen
+  // string (or the custom text) into this._pending[level][cfg.key].
+  _injectSimpleChoicePicker(sec, level, cfg) {
+    const stored = this._pending[level][cfg.key] ?? null;
+    const isCustom = stored != null && !cfg.options.includes(stored);
+
+    const div = document.createElement('div');
+    div.className = 'lu-section';
+    div.id = cfg.id;
+    div.innerHTML = `
+      <div class="lu-section-title">${cfg.title}</div>
+      <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">${cfg.desc}</div>
+      <div class="lu-fs-grid">
+        ${cfg.options.map(o => `
+          <label class="lu-asi-choice" style="cursor:pointer;">
+            <input type="radio" name="${cfg.radioName}" value="${o}" ${stored === o ? 'checked' : ''}>
+            <div class="lu-asi-label">${o}</div>
+          </label>`).join('')}
+        <label class="lu-asi-choice" style="cursor:pointer;">
+          <input type="radio" name="${cfg.radioName}" value="__custom__" ${isCustom ? 'checked' : ''}>
+          <div class="lu-asi-label">Custom…</div>
+        </label>
+      </div>
+      <input type="text" class="lu-custom-input wiz-search wiz-search-sm" id="${cfg.id}-custom"
+             placeholder="Enter a custom ${cfg.title.replace(/ —.*/, '').toLowerCase()}"
+             value="${isCustom ? stored : ''}" style="margin-top:8px;display:${isCustom ? 'block' : 'none'};">`;
+    sec.appendChild(div);
+
+    const customInput = div.querySelector(`#${cfg.id}-custom`);
+    div.querySelectorAll(`input[name="${cfg.radioName}"]`).forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (radio.value === '__custom__') {
+          customInput.style.display = 'block';
+          customInput.focus();
+          this._pending[level][cfg.key] = customInput.value.trim() || null;
+        } else {
+          customInput.style.display = 'none';
+          this._pending[level][cfg.key] = radio.value;
+        }
+      });
+    });
+    customInput.addEventListener('input', () => {
+      this._pending[level][cfg.key] = customInput.value.trim() || null;
     });
   },
 
@@ -2922,6 +3143,36 @@ window.LevelUp = {
 
         const featInfo = typeof getFeatInfo === 'function' ? getFeatInfo(name, src) : null;
 
+        // Prerequisite check — warn + require acknowledgment if unmet (homebrew override)
+        const prereqEl = sectionEl.querySelector(`#lu-feat-prereq-${level}`);
+        if (prereqEl) {
+          const pr = featInfo ? this._evalFeatPrereqs(featInfo, level) : { met: true, unmet: [] };
+          if (!pr.met) {
+            this._pending[level].asi.prereqOverride = false;
+            prereqEl.style.display = 'block';
+            prereqEl.innerHTML = `
+              <div class="lu-feat-prereq-warn">
+                <span class="lu-feat-prereq-icon">⚠</span>
+                <div>
+                  <div class="lu-feat-prereq-title">You don't meet this feat's prerequisite${pr.unmet.length > 1 ? 's' : ''}:</div>
+                  <ul class="lu-feat-prereq-list">${pr.unmet.map(u => `<li>${u}</li>`).join('')}</ul>
+                  <label class="lu-feat-prereq-ack">
+                    <input type="checkbox" id="lu-feat-prereq-ack-${level}">
+                    <span>I understand my character doesn't qualify, but I want to take it anyway (homebrew).</span>
+                  </label>
+                </div>
+              </div>`;
+            const ack = prereqEl.querySelector(`#lu-feat-prereq-ack-${level}`);
+            ack.addEventListener('change', () => {
+              if (this._pending[level]?.asi) this._pending[level].asi.prereqOverride = ack.checked;
+            });
+          } else {
+            prereqEl.style.display = 'none';
+            prereqEl.innerHTML = '';
+            if (this._pending[level]?.asi) this._pending[level].asi.prereqOverride = true;
+          }
+        }
+
         // Show/update feat description
         const descEl = sectionEl.querySelector(`#lu-feat-desc-${level}`);
         if (descEl) {
@@ -3350,6 +3601,28 @@ window.LevelUp = {
           });
         }
       }
+      // Ranger: pop Favored Enemy / Favored Terrain choices gained at removed levels
+      if (className === 'Ranger') {
+        const dropEnemies = [1, 6, 14].filter(l => l > newLevel && l <= currentLevel).length;
+        if (dropEnemies) {
+          const list = Sheet.lv('favoredEnemies', []) || [];
+          Sheet.sv('favoredEnemies', list.slice(0, Math.max(0, list.length - dropEnemies)));
+        }
+        const dropTerrains = [1, 6, 10].filter(l => l > newLevel && l <= currentLevel).length;
+        if (dropTerrains) {
+          const list = Sheet.lv('favoredTerrains', []) || [];
+          Sheet.sv('favoredTerrains', list.slice(0, Math.max(0, list.length - dropTerrains)));
+        }
+        // Remove base Fighting Style feat if dropping below the grant level
+        const fsLevel = classInfo?.fightingStyleLevel || 0;
+        if (fsLevel && newLevel < fsLevel && typeof Sheet.removeFeat === 'function') {
+          const styles = typeof getFightingStyles === 'function' ? getFightingStyles(className) : [];
+          (Sheet.lv('feats', []) || []).slice().forEach(f => {
+            const nm = (typeof f === 'string' ? f : f.name);
+            if (styles.some(s => s.name.toLowerCase() === nm.toLowerCase())) Sheet.removeFeat(f);
+          });
+        }
+      }
     } else {
       // Validate per-level choices
       for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
@@ -3369,6 +3642,12 @@ window.LevelUp = {
           if (p.asi.type === 'feat' && !p.asi.feat) { alert(`Please select a feat for level ${lvl}.`); return; }
           if (p.asi.type === 'feat' && p.asi.feat) {
             const fi = typeof getFeatInfo === 'function' ? getFeatInfo(p.asi.feat) : null;
+            // Prerequisite gate — allow override only if the user acknowledged it (homebrew)
+            const pr = fi ? this._evalFeatPrereqs(fi, lvl) : { met: true, unmet: [] };
+            if (!pr.met && !p.asi.prereqOverride) {
+              alert(`"${p.asi.feat}" requires ${pr.unmet.join('; ')} at level ${lvl}.\n\nTick the acknowledgment box under the feat to take it anyway (homebrew).`);
+              return;
+            }
             const abilOptions = fi?.ability?.length ? this._parseFeatAbilities(fi.ability) : [];
             const nonCapped = abilOptions.filter(ab => Sheet.getAbilityScore(ab) < 20);
             // For metamagic feats with no ability data, all 6 are valid — treat as requiring a choice
@@ -3405,6 +3684,18 @@ window.LevelUp = {
         // Additional Fighting Style — must pick one if section was shown
         if (p.additionalFightingStyle === null && document.getElementById(`lu-add-fs-section-${lvl}`)) {
           alert(`Please choose an Additional Fighting Style at level ${lvl}.`); return;
+        }
+        // Base Fighting Style — must pick one if section was shown
+        if (!p.fightingStyle && document.getElementById(`lu-base-fs-section-${lvl}`)) {
+          alert(`Please choose a Fighting Style at level ${lvl}.`); return;
+        }
+        // Favored Enemy — must pick one (or enter custom) if section was shown
+        if (!p.favoredEnemy && document.getElementById(`lu-fav-enemy-section-${lvl}`)) {
+          alert(`Please choose a Favored Enemy at level ${lvl}.`); return;
+        }
+        // Favored Terrain — must pick one (or enter custom) if section was shown
+        if (!p.favoredTerrain && document.getElementById(`lu-fav-terrain-section-${lvl}`)) {
+          alert(`Please choose a Favored Terrain at level ${lvl}.`); return;
         }
         // Cantrip gain — must pick the required number
         if (_classInfoLu?.cantripProgression && lvl > 1) {
@@ -3548,6 +3839,30 @@ window.LevelUp = {
         // Apply additional fighting style (e.g. Champion Fighter)
         if (p.additionalFightingStyle) {
           if (typeof Sheet.addFeatByName === 'function') Sheet.addFeatByName(p.additionalFightingStyle);
+        }
+
+        // Apply base (non-subclass) fighting style (e.g. Ranger level 2)
+        if (p.fightingStyle) {
+          if (typeof Sheet.addFeatByName === 'function') Sheet.addFeatByName(p.fightingStyle);
+        }
+
+        // Apply Favored Enemy / Favored Terrain (Ranger), appending each choice.
+        if (p.favoredEnemy) {
+          const list = Sheet.lv('favoredEnemies', []) || [];
+          if (!list.includes(p.favoredEnemy)) list.push(p.favoredEnemy);
+          Sheet.sv('favoredEnemies', list);
+        }
+        if (p.favoredTerrain) {
+          const list = Sheet.lv('favoredTerrains', []) || [];
+          if (!list.includes(p.favoredTerrain)) list.push(p.favoredTerrain);
+          Sheet.sv('favoredTerrains', list);
+        }
+
+        // Apply enabled optional class-feature variants (e.g. Steady Aim)
+        if (p.optionalFeatures?.length) {
+          const list = Sheet.lv('optionalFeatures', []) || [];
+          p.optionalFeatures.forEach(n => { if (!list.includes(n)) list.push(n); });
+          Sheet.sv('optionalFeatures', list);
         }
 
         // Apply expertise choices
@@ -3754,8 +4069,12 @@ window.LevelUp = {
           const subraceName = Sheet.lv('charSubrace', '');
           if (raceName) {
             const raceInfo = getRaceInfo(raceName);
-            if (raceInfo?.additionalSpells?.length) {
-              const racialSpells = parseRacialSpells(raceInfo.additionalSpells, subraceName);
+            // Prefer the chosen subrace/legacy's own spell list (e.g. Tiefling "Glasya")
+            // over the base race's default set, matching _applyRacialSpells / the wizard.
+            const _subraceObj = raceInfo?.subraces?.find(sr => sr.name === subraceName);
+            const _addSpells = _subraceObj?.additionalSpells?.length ? _subraceObj.additionalSpells : raceInfo?.additionalSpells;
+            if (_addSpells?.length) {
+              const racialSpells = parseRacialSpells(_addSpells, subraceName, _subraceObj?.entries);
               const existing = new Set((Sheet.lv('charSpells', []) || []).filter(s => s.racial).map(s => s.name));
               const toAdd = [];
               if (lvl === 3) racialSpells.level3.forEach(n => { if (n && !existing.has(n)) toAdd.push({ name: n, level: 1, prepared: true, racial: true }); });

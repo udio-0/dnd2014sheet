@@ -36,23 +36,33 @@ window.Combat = {
   /** Sync hit dice from current class/level. Call on class or level change. */
   syncHitDice() {
     const className = CharStore.lv('charClass', '');
-    const level = Math.max(1, Math.min(20, parseInt(document.getElementById('charLevel')?.value) || 1));
     if (!className) { this.saveHitDice([]); this.renderHitDice(); return; }
     const info = typeof getClassInfo === 'function' ? getClassInfo(className) : null;
     if (!info || !info.hitDieFaces) return;
 
+    // Pool hit dice by die-face across the primary class and every multiclass.
+    // Classes that share a die size (e.g. two d8 classes) stack into one pool.
+    const totals = {};
+    const primaryLevel = Math.max(1, Math.min(20, parseInt(document.getElementById('charLevel')?.value) || 1));
+    totals[info.hitDieFaces] = (totals[info.hitDieFaces] || 0) + primaryLevel;
+
+    const multiclasses = (typeof Multiclass !== 'undefined') ? Multiclass.getMulticlasses() : [];
+    multiclasses.forEach(mc => {
+      const mcInfo = typeof getClassInfo === 'function' ? getClassInfo(mc.className) : null;
+      if (!mcInfo || !mcInfo.hitDieFaces) return;
+      const lvl = Math.max(1, parseInt(mc.level) || 1);
+      totals[mcInfo.hitDieFaces] = (totals[mcInfo.hitDieFaces] || 0) + lvl;
+    });
+
+    // Rebuild the die list, preserving spent (used) counts per die type and
+    // dropping any die type no longer present in the character's classes.
     const dice = this.getHitDice();
-    const existing = dice.find(hd => hd.die === info.hitDieFaces);
-    if (existing) {
-      existing.total = level;
-      existing.used = Math.min(existing.used, existing.total);
-    } else {
-      // New class die — preserve other types (future multiclass), reset this one
-      dice.push({ die: info.hitDieFaces, total: level, used: 0 });
-    }
-    // Remove any die types that no longer match (single-class: keep only current)
-    const filtered = dice.filter(hd => hd.die === info.hitDieFaces);
-    this.saveHitDice(filtered);
+    const result = Object.keys(totals).map(Number).sort((a, b) => a - b).map(faces => {
+      const total = totals[faces];
+      const existing = dice.find(hd => hd.die === faces);
+      return { die: faces, total, used: existing ? Math.min(existing.used, total) : 0 };
+    });
+    this.saveHitDice(result);
     this.renderHitDice();
   },
 
@@ -219,11 +229,12 @@ window.Combat = {
       el.innerHTML = '<span class="rest-hd-empty">—</span>';
       return;
     }
-    el.innerHTML = dice.map(hd => {
-      const rem = hd.total - hd.used;
-      const low = rem === 0 ? ' depleted' : rem <= Math.ceil(hd.total / 4) ? ' low' : '';
-      return `<div class="rest-hd-row${low}"><span class="rest-hd-rem">${rem}</span><span class="rest-hd-sep">/</span><span class="rest-hd-tot">${hd.total}</span><span class="rest-hd-die">d${hd.die}</span></div>`;
-    }).join('');
+    // Show a single pooled total (across all die types) to keep the button uncluttered.
+    // The per-die breakdown remains available in the short-rest modal.
+    const rem = dice.reduce((s, hd) => s + Math.max(0, hd.total - hd.used), 0);
+    const total = dice.reduce((s, hd) => s + hd.total, 0);
+    const low = rem === 0 ? ' depleted' : rem <= Math.ceil(total / 4) ? ' low' : '';
+    el.innerHTML = `<div class="rest-hd-row${low}"><span class="rest-hd-rem">${rem}</span><span class="rest-hd-sep">/</span><span class="rest-hd-tot">${total}</span><span class="rest-hd-die">HD</span></div>`;
   },
 
   init() {
@@ -667,6 +678,7 @@ window.Combat = {
           ${srUsable.map(r => `<li><span class="rest-feature-name">${r.name}</span> <span class="rest-feature-uses">(available — use before finishing rest)</span></li>`).join('')}
         </ul>
       </div>` : ''}
+      ${this._attuneSectionHtml()}
     `;
 
     // Build hit dice buttons
@@ -714,6 +726,9 @@ window.Combat = {
       });
     };
     renderHdButtons();
+
+    // Wire up attunement toggles (attuning needs only a Short Rest / 1 hour)
+    this._wireAttuneSection(body);
   },
 
   /* ---- LONG REST body ---- */
@@ -730,28 +745,7 @@ window.Combat = {
     const exhaustion = CharStore.lv('combat_exhaustion', 0);
 
     // Attunement section — items requiring attunement
-    const inv = CharStore.lv('inventory', []);
-    const attunableItems = inv.filter(i => i.reqAttune);
-    const attuneCount = attunableItems.filter(i => i.attuned).length;
-    const MAX_ATTUNE = 3;
-    const attunedNote = attunableItems.length ? `
-      <div class="rest-modal-section" id="rest-attune-section">
-        <div class="rest-modal-section-title">Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${attuneCount}/${MAX_ATTUNE} slots used)</span></div>
-        <p class="rest-modal-desc">Click items to attune or un-attune. Maximum 3 items can be attuned at once.</p>
-        <div class="rest-attune-list">
-          ${attunableItems.map((it, idx) => `
-            <label class="rest-attune-row" data-attune-idx="${idx}">
-              <span class="rest-attune-cb${it.attuned ? ' checked' : ''}" data-attune-idx="${idx}"></span>
-              <span class="rest-attune-name">${it.name}</span>
-              <span class="rest-attune-req">${typeof it.reqAttune === 'string' ? it.reqAttune : ''}</span>
-            </label>`).join('')}
-        </div>
-        <div class="rest-attune-warning" id="rest-attune-warning" style="display:none"></div>
-      </div>` : `
-      <div class="rest-modal-section">
-        <div class="rest-modal-section-title">Attunement</div>
-        <p class="rest-modal-empty">No items in inventory require attunement.</p>
-      </div>`;
+    const attunedNote = this._attuneSectionHtml();
 
     const lrResourcesHtml = lrResources.length ? `
       <div class="rest-modal-section">
@@ -853,41 +847,86 @@ window.Combat = {
     }
 
     // Wire up attunement toggles
-    if (attunableItems.length) {
-      const MAX_ATTUNE = 3;
-      // Live copy of attunement state for this session
-      const liveAttune = attunableItems.map(it => ({ name: it.name, attuned: !!it.attuned }));
+    this._wireAttuneSection(body);
+  },
 
-      const updateAttuneDisplay = () => {
-        const count = liveAttune.filter(a => a.attuned).length;
-        const section = body.querySelector('#rest-attune-section');
-        if (!section) return;
-        const titleEl = section.querySelector('.rest-modal-section-title');
-        if (titleEl) titleEl.innerHTML = `Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${count}/${MAX_ATTUNE} slots used)</span>`;
-        liveAttune.forEach((a, idx) => {
-          const cb = section.querySelector(`.rest-attune-cb[data-attune-idx="${idx}"]`);
-          if (cb) cb.classList.toggle('checked', a.attuned);
-        });
-      };
+  /* ---- Attunement section (shared by Short & Long Rest) ----
+     Attuning to a magic item requires 1 uninterrupted hour, which can be
+     part of either a Short or a Long Rest (PHB "Attunement"). Both rest
+     modals therefore expose the same attune/un-attune UI. */
+  _attuneSectionHtml() {
+    const inv = CharStore.lv('inventory', []);
+    const attunableItems = inv.filter(i => i.reqAttune);
+    const attuneCount = attunableItems.filter(i => i.attuned).length;
+    const MAX_ATTUNE = 3;
+    return attunableItems.length ? `
+      <div class="rest-modal-section" id="rest-attune-section">
+        <div class="rest-modal-section-title">Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${attuneCount}/${MAX_ATTUNE} slots used)</span></div>
+        <p class="rest-modal-desc">Click items to attune or un-attune. Attuning requires 1 uninterrupted hour (a Short or Long Rest). Maximum 3 items can be attuned at once.</p>
+        <div class="rest-attune-list">
+          ${attunableItems.map((it, idx) => `
+            <label class="rest-attune-row" data-attune-idx="${idx}">
+              <span class="rest-attune-cb${it.attuned ? ' checked' : ''}" data-attune-idx="${idx}"></span>
+              <span class="rest-attune-name">${it.name}</span>
+              <span class="rest-attune-req">${typeof it.reqAttune === 'string' ? it.reqAttune : ''}</span>
+            </label>`).join('')}
+        </div>
+        <div class="rest-attune-warning" id="rest-attune-warning" style="display:none"></div>
+      </div>` : `
+      <div class="rest-modal-section">
+        <div class="rest-modal-section-title">Attunement</div>
+        <p class="rest-modal-empty">No items in inventory require attunement.</p>
+      </div>`;
+  },
 
-      body.querySelectorAll('.rest-attune-row').forEach((row, idx) => {
-        row.addEventListener('click', () => {
-          const a = liveAttune[idx];
-          const warning = body.querySelector('#rest-attune-warning');
-          if (!a.attuned && liveAttune.filter(x => x.attuned).length >= MAX_ATTUNE) {
-            if (warning) { warning.textContent = 'You can only be attuned to 3 items at once.'; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
-            return;
-          }
-          a.attuned = !a.attuned;
-          updateAttuneDisplay();
-        });
+  _wireAttuneSection(body) {
+    const inv = CharStore.lv('inventory', []);
+    const attunableItems = inv.filter(i => i.reqAttune);
+    if (!attunableItems.length) { this._pendingAttune = null; return; }
+    const MAX_ATTUNE = 3;
+    // Live copy of attunement state for this session
+    const liveAttune = attunableItems.map(it => ({ name: it.name, attuned: !!it.attuned }));
+
+    const updateAttuneDisplay = () => {
+      const count = liveAttune.filter(a => a.attuned).length;
+      const section = body.querySelector('#rest-attune-section');
+      if (!section) return;
+      const titleEl = section.querySelector('.rest-modal-section-title');
+      if (titleEl) titleEl.innerHTML = `Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${count}/${MAX_ATTUNE} slots used)</span>`;
+      liveAttune.forEach((a, idx) => {
+        const cb = section.querySelector(`.rest-attune-cb[data-attune-idx="${idx}"]`);
+        if (cb) cb.classList.toggle('checked', a.attuned);
       });
+    };
 
-      // Store pending attunement state for _doLongRest to apply
-      this._pendingAttune = liveAttune;
-    } else {
-      this._pendingAttune = null;
-    }
+    body.querySelectorAll('.rest-attune-row').forEach((row, idx) => {
+      row.addEventListener('click', () => {
+        const a = liveAttune[idx];
+        const warning = body.querySelector('#rest-attune-warning');
+        if (!a.attuned && liveAttune.filter(x => x.attuned).length >= MAX_ATTUNE) {
+          if (warning) { warning.textContent = 'You can only be attuned to 3 items at once.'; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
+          return;
+        }
+        a.attuned = !a.attuned;
+        updateAttuneDisplay();
+      });
+    });
+
+    // Store pending attunement state for _doShortRest / _doLongRest to apply
+    this._pendingAttune = liveAttune;
+  },
+
+  // Persist any attunement changes chosen in a rest modal to the inventory.
+  _applyPendingAttune() {
+    if (!this._pendingAttune) return;
+    const inv = CharStore.lv('inventory', []);
+    this._pendingAttune.forEach(a => {
+      const it = inv.find(i => i.name === a.name);
+      if (it) it.attuned = a.attuned;
+    });
+    CharStore.sv('inventory', inv);
+    this._pendingAttune = null;
+    if (typeof Sheet !== 'undefined') { Sheet.renderMagicItems(); Sheet.recalcAll?.(); }
   },
 
   /* ---- DAWN body ---- */
@@ -959,6 +998,9 @@ window.Combat = {
       if (typeof Sheet !== 'undefined') Sheet.buildSpellSlots();
     }
 
+    // Apply any attunement changes chosen during the Short Rest
+    this._applyPendingAttune();
+
     this._resetTurn();
     this.renderHitDice();
     const info = this.$('rest-info');
@@ -1018,17 +1060,8 @@ window.Combat = {
     CharStore.sv('combat_concentrating', false);
     CharStore.sv('combat_concSpell', '');
 
-    // Apply pending attunement changes from long rest modal
-    if (this._pendingAttune) {
-      const inv = CharStore.lv('inventory', []);
-      this._pendingAttune.forEach(a => {
-        const it = inv.find(i => i.name === a.name);
-        if (it) it.attuned = a.attuned;
-      });
-      CharStore.sv('inventory', inv);
-      this._pendingAttune = null;
-      if (typeof Sheet !== 'undefined') { Sheet.renderMagicItems(); Sheet.recalcAll?.(); }
-    }
+    // Apply pending attunement changes from the rest modal
+    this._applyPendingAttune();
 
     if (body) {
       // Apply Artificer cantrip swap if selected

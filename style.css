@@ -9219,8 +9219,11 @@ textarea::placeholder { color: var(--ink-faint); }
 .btn-create-item { white-space: nowrap; flex: 0 0 auto; }
 
 /* ---- Custom Item Builder Modal ---- */
-.custom-item-dialog { width: min(680px, 100%); }
-.custom-item-form { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 4px; }
+/* Fixed height so the modal doesn't resize (and re-center/jump) when switching
+   tabs. The tab body scrolls internally instead. */
+.custom-item-dialog { width: min(680px, 100%); height: min(88vh, 760px); overflow: hidden; }
+.custom-item-form { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 4px; flex: 1; min-height: 0; }
+.custom-item-form .ci-tab-body { flex: 1; min-height: 0; overflow-y: auto; }
 
 .ci-section { padding: 10px 0; border-top: 1px solid var(--border); }
 .ci-section:first-child { border-top: none; padding-top: 4px; }
@@ -9416,6 +9419,19 @@ textarea::placeholder { color: var(--ink-faint); }
 .inv-fx-toggle.on { background: color-mix(in srgb, #28a745 20%, transparent); color: #1c7a33; border-color: #28a745; }
 .inv-fx-toggle.off { background: var(--parchment-dk, var(--parchment)); color: var(--ink-faint); }
 .inv-fx-attune-note { font-size: 0.68rem; color: var(--ink-light); white-space: nowrap; }
+
+/* Equip toggle for armor & shields (inventory armor column) */
+.inv-card-equip-footer {
+  display: flex; align-items: center; justify-content: flex-end;
+  margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border);
+}
+.inv-equip-toggle {
+  font-size: 0.68rem; padding: 2px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); font-weight: 700;
+  background: var(--parchment-dk, var(--parchment)); color: var(--ink-faint);
+}
+.inv-equip-toggle.on { background: color-mix(in srgb, #2f6fb0 20%, transparent); color: #1f5385; border-color: #2f6fb0; }
+.inv-card-equipped { box-shadow: inset 3px 0 0 #2f6fb0; }
 .inv-fx-edit, .feat-card-edit {
   border: none; background: none; cursor: pointer; color: var(--ink-light);
   font-size: 0.8rem; padding: 2px 5px; border-radius: var(--radius);

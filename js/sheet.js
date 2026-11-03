@@ -217,6 +217,7 @@ window.Sheet = {
     this.initCharOptions();
     this.initResources();
     this.initCustomItemModal();
+    this.initCustomItemsManager();
     this.initHpControls();
     this.initWeightTracking();
     this._initSpellConcentration();
@@ -717,16 +718,23 @@ window.Sheet = {
     this.syncHitDice();
     this.applyConditionEffects();
 
-    // Subclass unarmored defense (e.g. College of Dance: 10 + Dex + Cha)
-    const unarmoredDef = this.lv('subclassUnarmoredDefense', null);
-    if (unarmoredDef?.abilities?.length) {
-      const unarmoredAC = 10 + unarmoredDef.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0);
-      const acEl = this.$('armorClass');
-      if (acEl) {
-        // Only auto-set if not wearing armor (check if equipped armor exists)
-        const inv = this.lv('inventory', []) || [];
-        const hasEquippedArmor = inv.some(i => i.equipped && /^(LA|MA|HA)$/.test(i.typeCode));
-        if (!hasEquippedArmor) {
+    // Equipped armor/shield drives the base AC when present. When nothing is
+    // equipped, fall back to subclass Unarmored Defense (or leave the manual value).
+    const equippedBase = this._equippedACBase(mods);
+    this._acArmorBreakdown = equippedBase;
+    if (equippedBase) {
+      this.sv('armorClass', equippedBase.ac);
+      this._baseAC = equippedBase.ac;
+      this._armorACActive = true;
+      this._unarmoredACActive = false;
+    } else {
+      this._armorACActive = false;
+      // Subclass unarmored defense (e.g. College of Dance: 10 + Dex + Cha)
+      const unarmoredDef = this.lv('subclassUnarmoredDefense', null);
+      if (unarmoredDef?.abilities?.length) {
+        const unarmoredAC = 10 + unarmoredDef.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0);
+        const acEl = this.$('armorClass');
+        if (acEl) {
           // Compare against the stored *base* AC, not the displayed value (which may
           // already include item bonuses applied by _applyItemACBonus).
           const currentAC = parseInt(this.lv('armorClass', 10)) || 10;
@@ -736,8 +744,6 @@ window.Sheet = {
             this._baseAC = unarmoredAC;
             this._unarmoredACActive = true;
           }
-        } else {
-          this._unarmoredACActive = false;
         }
       }
     }
@@ -759,22 +765,27 @@ window.Sheet = {
     if (!acEl) return;
     const fx = itemFx || this._itemEffectsCache || this._activeItemEffects();
     const bonus = fx.ac || 0;
+    // When armor/shield is equipped, its computed value is the base and its
+    // breakdown seeds the tooltip; otherwise the manual field value is the base.
+    const armorBd = this._acArmorBreakdown;
     const stored = this.lv('armorClass', '');
     const hasBase = stored !== '' && stored != null;
-    const base = hasBase ? (parseInt(stored) || 0) : 0;
+    const base = armorBd ? armorBd.ac : (hasBase ? (parseInt(stored) || 0) : 0);
     acEl.dataset.acItemBonus = bonus;
     // Don't stomp the field while the user is actively editing it.
     if (document.activeElement !== acEl) {
       if (bonus) acEl.value = base + bonus;
-      else if (hasBase) acEl.value = base;   // restore base if a bonus was just removed
+      else if (armorBd || hasBase) acEl.value = base;   // restore base if a bonus was just removed
       // else leave the empty field untouched (placeholder)
     }
-    if (bonus) {
-      const parts = [{ label: 'Base AC', value: base, signed: false }];
+    if (bonus || armorBd) {
+      const parts = armorBd
+        ? armorBd.parts.slice()
+        : [{ label: 'Base AC', value: base, signed: false }];
       (fx.sources['ac'] || []).forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       this._setCalcTip(acEl, {
         title: 'Armor Class',
-        subtitle: 'base AC + active item bonuses',
+        subtitle: armorBd ? armorBd.subtitle : 'base AC + active item bonuses',
         parts,
         total: base + bonus,
         totalFormatted: String(base + bonus),
@@ -785,6 +796,92 @@ window.Sheet = {
       acEl.removeAttribute('data-has-calc');
       acEl._calcBreakdown = null;
     }
+  },
+
+  // A shield is armor whose type code is 'S' (or whose name/type says "shield").
+  _isShield(item) {
+    if (!item) return false;
+    const tc = (item.typeCode || '').toUpperCase();
+    return tc === 'S' || /shield/i.test(item.name || '') || /shield/i.test(item.type || '');
+  },
+
+  // Computes the base AC from equipped body armor + shield, or null when neither
+  // is equipped (leaving AC to the manual field / subclass Unarmored Defense).
+  // Returns { ac, parts, subtitle } — parts feed the AC calc tooltip.
+  _equippedACBase(mods) {
+    const inv = this.lv('inventory', []) || [];
+    const bodyArmor = inv.find(i => i.equipped && i.category === 'armor' && !this._isShield(i));
+    const shield    = inv.find(i => i.equipped && this._isShield(i));
+    if (!bodyArmor && !shield) return null;
+
+    const ABBR = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+    const dex = mods.dex || 0;
+    const parts = [];
+    let ac, subtitle;
+
+    if (bodyArmor) {
+      const armorBase = parseInt(bodyArmor.ac) || 10;
+      const tc = (bodyArmor.typeCode || '').toUpperCase();
+      parts.push({ label: bodyArmor.name || 'Armor', value: armorBase, signed: false, note: 'base AC' });
+      if (tc === 'HA') {
+        ac = armorBase;
+        subtitle = 'Heavy armor (no Dex)';
+      } else if (tc === 'MA') {
+        const capped = Math.min(dex, 2);
+        ac = armorBase + capped;
+        parts.push({ label: 'Dexterity modifier', value: capped, note: dex > 2 ? 'capped at +2 (medium armor)' : null });
+        subtitle = 'Medium armor (Dex max +2)';
+      } else {
+        ac = armorBase + dex;
+        parts.push({ label: 'Dexterity modifier', value: dex });
+        subtitle = 'Light armor';
+      }
+    } else {
+      // Shield only — build off the Unarmored (Defense) base.
+      const ud = this.lv('subclassUnarmoredDefense', null);
+      ac = 10;
+      parts.push({ label: 'Base', value: 10, signed: false });
+      if (ud?.abilities?.length) {
+        ud.abilities.forEach(ab => {
+          const m = mods[ab] || 0;
+          ac += m;
+          parts.push({ label: `${ABBR[ab] || ab} modifier`, value: m });
+        });
+        subtitle = 'Unarmored Defense';
+      } else {
+        ac += dex;
+        parts.push({ label: 'Dexterity modifier', value: dex });
+        subtitle = 'Unarmored';
+      }
+    }
+
+    if (shield) {
+      const sAc = parseInt(shield.ac) || 2;
+      ac += sAc;
+      parts.push({ label: shield.name || 'Shield', value: sAc });
+    }
+
+    return { ac, parts, subtitle };
+  },
+
+  // Toggle whether an armor/shield item is equipped. Only one body armor and one
+  // shield can be equipped at a time; equipping a second unequips the first.
+  toggleEquipArmor(itemId) {
+    const inv = this.lv('inventory', []);
+    const item = inv.find(i => i.itemId === itemId);
+    if (!item) return;
+    const willEquip = !item.equipped;
+    if (willEquip) {
+      const asShield = this._isShield(item);
+      inv.forEach(i => {
+        if (i.itemId === itemId) return;
+        if (i.category === 'armor' && this._isShield(i) === asShield) i.equipped = false;
+      });
+    }
+    item.equipped = willEquip;
+    this.sv('inventory', inv);
+    this.renderInventory();
+    this.recalcAll();
   },
 
   // ---- BIND SIMPLE FIELDS ----
@@ -3964,7 +4061,6 @@ window.Sheet = {
     }
 
     const close = () => this._closeCustomItemModal();
-    this.$('btn-create-item')?.addEventListener('click', () => this.openCustomItemModal());
     this.$('custom-item-close')?.addEventListener('click', close);
     this.$('custom-item-cancel')?.addEventListener('click', close);
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
@@ -4166,10 +4262,11 @@ window.Sheet = {
     this.$('custom-item-status').textContent = '';
     this._populateCiSpellList();
     this._ciShowTab('basics');
-    this._editingItemId = existing?.itemId || null;
+    // `existing` is a library definition when editing, or null when creating.
+    this._editingLibraryId = existing?.id || null;
 
     this.$('custom-item-title').textContent = existing ? '✦ Edit Custom Item' : '✦ Create Custom Item';
-    this.$('custom-item-submit').textContent = existing ? 'Save Changes' : 'Add Item';
+    this.$('custom-item-submit').textContent = existing ? 'Save Changes' : 'Save to Library';
 
     if (existing) this._populateCustomItemForm(existing);
 
@@ -4187,7 +4284,7 @@ window.Sheet = {
     if (!modal) return;
     modal.hidden = true;
     modal.style.display = 'none';
-    this._editingItemId = null;
+    this._editingLibraryId = null;
   },
 
   _populateCustomItemForm(item) {
@@ -4230,13 +4327,10 @@ window.Sheet = {
     (e.advantage || []).forEach(a => this._addCiAdvRow(a));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); this._addCiSpellRow(n.name, n.cost); });
     (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || ''));
-    // Rechargeable resource
-    const res = (this.lv('resources', []) || []).find(r => r.name === item.linkedResourceName);
-    if (res) {
-      form.charges.value = res.max || '';
-      form.chargeRefresh.value = res.refresh || 'dawn';
-      form.chargeRoll.value = res.rechargeRoll || '';
-    }
+    // Rechargeable charges (stored on the definition)
+    form.charges.value = item.charges || '';
+    form.chargeRefresh.value = item.chargeRefresh || 'dawn';
+    form.chargeRoll.value = item.chargeRoll || '';
   },
 
   _readCustomItemForm() {
@@ -4336,7 +4430,7 @@ window.Sheet = {
       ac: def.category === 'armor' ? (def.baseArmorAC || 0) : 0,
       rarity: def.rarity || 'none',
       category: def.category,
-      qty: def.qty || 1,
+      qty: base.qty !== undefined ? base.qty : (def.qty || 1),
       reqAttune: def.reqAttune || false,
       attuned: base.attuned || false,
       active: base.active !== undefined ? base.active : true,
@@ -4347,6 +4441,7 @@ window.Sheet = {
       itemId: base.itemId || (Date.now().toString(36) + Math.random().toString(36).slice(2)),
       custom: true,
       effects: def.effects,
+      ...(def.id ? { defId: def.id } : {}),
       ...(base.linkedResourceName ? { linkedResourceName: base.linkedResourceName } : {}),
     };
   },
@@ -4377,49 +4472,67 @@ window.Sheet = {
     return resName;
   },
 
+  // Save the builder form to the custom-items LIBRARY (not directly to inventory).
+  // Editing updates the definition and propagates to any copies already on the sheet.
   saveCustomItem() {
     const def = this._readCustomItemForm();
     if (!def) return;
-    const inv = this.lv('inventory', []);
+    const lib = this._ensureLibraryIds();
 
-    if (this._editingItemId) {
-      const idx = inv.findIndex(i => i.itemId === this._editingItemId);
+    if (this._editingLibraryId) {
+      const idx = lib.findIndex(d => d.id === this._editingLibraryId);
       if (idx >= 0) {
-        const prev = inv[idx];
-        const linkedName = this._syncLinkedResource(def, prev.linkedResourceName);
-        inv[idx] = this._customDefToInvItem(def, {
-          itemId: prev.itemId, attuned: prev.attuned, active: prev.active,
-          linkedResourceName: linkedName || undefined,
-        });
+        def.id = this._editingLibraryId;
+        lib[idx] = def;
+        this.sv('customItems', lib);
+        this._propagateDefEdit(def);
       }
     } else {
-      const linkedName = this._syncLinkedResource(def, null);
-      const item = this._customDefToInvItem(def, { linkedResourceName: linkedName || undefined });
-      inv.push(item);
-      this._saveCustomLibraryDef(def);
+      def.id = this._genId();
+      lib.push(def);
+      this.sv('customItems', lib);
     }
 
-    this.sv('inventory', inv);
-    this.renderInventory();
-    this.renderResources();
-    this.recalcAll();
-    this._syncItemSpells();
     this._closeCustomItemModal();
+    this._renderCustomItemsList();
   },
 
-  // Persist the definition so it can be re-added later from the item search.
-  _saveCustomLibraryDef(def) {
-    const lib = this.lv('customItems', []);
-    const clean = { ...def };
-    delete clean.qty; // quantity is per-instance, not part of the definition
-    const i = lib.findIndex(d => d.name.toLowerCase() === def.name.toLowerCase());
-    if (i >= 0) lib[i] = clean; else lib.push(clean);
-    this.sv('customItems', lib);
+  _genId() { return 'ci_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); },
+
+  // Backfill stable ids on any library defs that predate them.
+  _ensureLibraryIds() {
+    const lib = this.lv('customItems', []) || [];
+    let changed = false;
+    lib.forEach(d => { if (!d.id) { d.id = this._genId(); changed = true; } });
+    if (changed) this.sv('customItems', lib);
+    return lib;
   },
 
-  // Add a saved custom-library definition to inventory as a fresh instance.
+  // When a library definition changes, refresh any inventory copies linked to it.
+  _propagateDefEdit(def) {
+    const inv = this.lv('inventory', []);
+    let changed = false;
+    inv.forEach((it, idx) => {
+      if (it.defId !== def.id) return;
+      const linkedName = this._syncLinkedResource(def, it.linkedResourceName);
+      inv[idx] = this._customDefToInvItem(def, {
+        itemId: it.itemId, attuned: it.attuned, active: it.active, qty: it.qty,
+        linkedResourceName: linkedName || undefined,
+      });
+      changed = true;
+    });
+    if (changed) {
+      this.sv('inventory', inv);
+      this.renderInventory();
+      this.renderResources();
+      this.recalcAll();
+      this._syncItemSpells();
+    }
+  },
+
+  // Add a library definition to inventory as a fresh instance (from the manager or search).
   addCustomLibraryItem(name) {
-    const def = (this.lv('customItems', []) || []).find(d => d.name.toLowerCase() === name.toLowerCase());
+    const def = (this._ensureLibraryIds()).find(d => d.name.toLowerCase() === name.toLowerCase());
     if (!def) return;
     const inv = this.lv('inventory', []);
     const linkedName = this._syncLinkedResource(def, null);
@@ -4431,9 +4544,221 @@ window.Sheet = {
     this._syncItemSpells();
   },
 
-  editCustomItem(itemId) {
-    const item = (this.lv('inventory', []) || []).find(i => i.itemId === itemId);
-    if (item) this.openCustomItemModal(item);
+  editCustomLibraryItem(id) {
+    const def = (this.lv('customItems', []) || []).find(d => d.id === id);
+    if (def) this.openCustomItemModal(def);
+  },
+
+  // ---- CUSTOM ITEMS MANAGER ----
+  initCustomItemsManager() {
+    const modal = this.$('custom-items-modal');
+    if (!modal || modal._ciMgrInited) return;
+    modal._ciMgrInited = true;
+    this.$('btn-custom-items')?.addEventListener('click', () => this.openCustomItemsManager());
+    this.$('custom-items-close')?.addEventListener('click', () => this._closeCustomItemsManager());
+    modal.addEventListener('click', e => { if (e.target === modal) this._closeCustomItemsManager(); });
+    this.$('ci-mgr-create')?.addEventListener('click', () => this.openCustomItemModal());
+    this.$('ci-mgr-selectall')?.addEventListener('change', e => this._ciMgrSelectAll(e.target.checked));
+    this.$('ci-mgr-delete')?.addEventListener('click', () => this._ciMgrDeleteSelected());
+    this.$('ci-mgr-export')?.addEventListener('click', () => this._ciMgrExport());
+    this.$('ci-mgr-import')?.addEventListener('click', () => this.$('ci-mgr-import-file')?.click());
+    this.$('ci-mgr-import-file')?.addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (file) this._ciMgrImport(file);
+      e.target.value = '';
+    });
+  },
+
+  openCustomItemsManager() {
+    const modal = this.$('custom-items-modal');
+    if (!modal) return;
+    this._ensureLibraryIds();
+    this._renderCustomItemsList();
+    modal.hidden = false;
+    modal.style.display = 'flex';
+  },
+
+  _closeCustomItemsManager() {
+    const modal = this.$('custom-items-modal');
+    if (!modal) return;
+    modal.hidden = true;
+    modal.style.display = 'none';
+  },
+
+  _esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+
+  _TRASH_SVG: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>',
+
+  _renderCustomItemsList() {
+    const list = this.$('ci-manager-list');
+    if (!list) return;
+    const table = this.$('ci-mgr-table');
+    const empty = this.$('ci-manager-empty');
+    const lib = this.lv('customItems', []) || [];
+    list.innerHTML = '';
+    if (table) table.style.display = lib.length ? '' : 'none';
+    if (empty) empty.style.display = lib.length ? 'none' : 'block';
+    const onSheetIds = new Set((this.lv('inventory', []) || []).filter(i => i.defId).map(i => i.defId));
+    lib.forEach(def => {
+      const tr = document.createElement('tr');
+      tr.className = 'ci-mgr-row';
+      tr.dataset.id = def.id;
+      const meta = [
+        def.category,
+        def.rarity && def.rarity !== 'none' ? def.rarity : '',
+        this._customEffectSummary(def.effects),
+        def.charges ? `${def.charges} charges` : '',
+      ].filter(Boolean).join(' · ');
+      const onSheet = onSheetIds.has(def.id);
+      tr.innerHTML = `
+        <td class="ci-mgr-col-check"><input type="checkbox" class="ci-mgr-check" aria-label="Select ${this._esc(def.name)}"></td>
+        <td class="ci-mgr-name">${this._esc(def.name)}${onSheet ? ' <span class="ci-mgr-onsheet" title="A copy is already on this character">on sheet</span>' : ''}</td>
+        <td class="ci-mgr-meta" title="${this._esc(meta)}">${this._esc(meta)}</td>
+        <td class="ci-mgr-row-actions">
+          <button type="button" class="ci-mgr-add" title="${onSheet ? 'Add another copy to this character' : "Add a copy to this character's inventory"}">+ Add</button>
+          <button type="button" class="ci-mgr-edit" title="Edit">✎</button>
+        </td>`;
+      tr.querySelector('.ci-mgr-check').addEventListener('change', () => this._ciMgrUpdateSelection());
+      tr.querySelector('.ci-mgr-add').addEventListener('click', () => { this.addCustomLibraryItem(def.name); this._renderCustomItemsList(); this._toastMsg(`${def.name} added to your inventory.`); });
+      tr.querySelector('.ci-mgr-edit').addEventListener('click', () => this.editCustomLibraryItem(def.id));
+      list.appendChild(tr);
+    });
+    this._ciMgrUpdateSelection();
+  },
+
+  _ciMgrSelectedIds() {
+    return [...this.$('ci-manager-list').querySelectorAll('.ci-mgr-row')]
+      .filter(r => r.querySelector('.ci-mgr-check')?.checked)
+      .map(r => r.dataset.id);
+  },
+
+  _ciMgrUpdateSelection() {
+    const ids = this._ciMgrSelectedIds();
+    const total = this.$('ci-manager-list').querySelectorAll('.ci-mgr-row').length;
+    const delBtn = this.$('ci-mgr-delete');
+    if (delBtn) {
+      delBtn.disabled = ids.length === 0;
+      delBtn.title = ids.length ? `Delete selected (${ids.length})` : 'Delete selected';
+      const cnt = delBtn.querySelector('.ci-mgr-trash-count');
+      if (cnt) cnt.textContent = ids.length || '';
+    }
+    const exportBtn = this.$('ci-mgr-export');
+    if (exportBtn) {
+      exportBtn.disabled = ids.length === 0;
+      exportBtn.title = ids.length ? `Export ${ids.length} selected item${ids.length > 1 ? 's' : ''} to a file` : 'Select items to export';
+    }
+    const selAll = this.$('ci-mgr-selectall');
+    if (selAll) {
+      selAll.checked = total > 0 && ids.length === total;
+      selAll.indeterminate = ids.length > 0 && ids.length < total;
+    }
+  },
+
+  _ciMgrSelectAll(checked) {
+    this.$('ci-manager-list').querySelectorAll('.ci-mgr-check').forEach(cb => { cb.checked = checked; });
+    this._ciMgrUpdateSelection();
+  },
+
+  _ciMgrDeleteSelected() {
+    const ids = this._ciMgrSelectedIds();
+    if (!ids.length) return;
+    if (!confirm(`Delete ${ids.length} custom item${ids.length > 1 ? 's' : ''} from your library?\n\nThis cannot be undone. Copies already on a character are not removed.`)) return;
+    const idSet = new Set(ids);
+    this.sv('customItems', (this.lv('customItems', []) || []).filter(d => !idSet.has(d.id)));
+    this._renderCustomItemsList();
+  },
+
+  // Strip default/empty values so exported files stay small and readable.
+  _cleanEffectsForExport(e) {
+    if (!e) return null;
+    const out = {};
+    ['ac', 'initiative', 'spellAtk', 'spellDc', 'weaponBonus', 'speed', 'hpMax'].forEach(k => { if (e[k]) out[k] = e[k]; });
+    const ab = {}; this.ABILITIES.forEach(a => { if (e.abilities?.[a]) ab[a] = e.abilities[a]; });
+    if (Object.keys(ab).length) out.abilities = ab;
+    const abSet = {}; this.ABILITIES.forEach(a => { if (e.abilitiesSet?.[a] != null) abSet[a] = e.abilitiesSet[a]; });
+    if (Object.keys(abSet).length) out.abilitiesSet = abSet;
+    const sv = {}; ['all', ...this.ABILITIES].forEach(a => { if (e.saves?.[a]) sv[a] = e.saves[a]; });
+    if (Object.keys(sv).length) out.saves = sv;
+    const sk = {}; Object.entries(e.skills || {}).forEach(([k, v]) => { if (v) sk[k] = v; });
+    if (Object.keys(sk).length) out.skills = sk;
+    if (e.advantage?.length) out.advantage = e.advantage;
+    if (e.spells?.length) out.spells = e.spells.map(s => { const n = this._normSpell(s); return n.cost ? { name: n.name, cost: n.cost } : { name: n.name }; });
+    if (e.customAbilities?.length) out.customAbilities = e.customAbilities.map(p => { const o = { name: p.name }; if (p.cost) o.cost = p.cost; if (p.desc) o.desc = p.desc; return o; });
+    return Object.keys(out).length ? out : null;
+  },
+
+  _cleanDefForExport(def) {
+    const out = { name: def.name, category: def.category || 'gear' };
+    if (def.rarity && def.rarity !== 'none') out.rarity = def.rarity;
+    if (def.weight) out.weight = def.weight;
+    if (def.value) out.value = def.value;
+    if (def.qty && def.qty > 1) out.qty = def.qty;
+    if (def.category === 'weapon') {
+      if (def.damage) out.damage = def.damage;
+      if (def.properties) out.properties = def.properties;
+      if (def.rangeNormal) out.rangeNormal = def.rangeNormal;
+      if (def.rangeLong) out.rangeLong = def.rangeLong;
+    }
+    if (def.category === 'armor' && def.baseArmorAC) out.baseArmorAC = def.baseArmorAC;
+    if (def.description) out.description = def.description;
+    if (def.reqAttune) out.reqAttune = def.reqAttune;
+    if (def.charges) {
+      out.charges = def.charges;
+      out.chargeRefresh = def.chargeRefresh || 'dawn';
+      if (def.chargeRoll) out.chargeRoll = def.chargeRoll;
+    }
+    const fx = this._cleanEffectsForExport(def.effects);
+    if (fx) out.effects = fx;
+    return out;
+  },
+
+  _ciMgrExport() {
+    const ids = this._ciMgrSelectedIds();
+    if (!ids.length) { this._toastMsg('Select the items you want to export first.', true); return; }
+    const lib = this.lv('customItems', []) || [];
+    const chosen = lib.filter(d => ids.includes(d.id));
+    if (!chosen.length) return;
+    const payload = { type: 'dnd-custom-items', version: 1, items: chosen.map(d => this._cleanDefForExport(d)) };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `custom-items-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this._toastMsg(`Exported ${chosen.length} item${chosen.length > 1 ? 's' : ''}.`);
+  },
+
+  _ciMgrImport(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let items;
+      try {
+        const data = JSON.parse(reader.result);
+        items = Array.isArray(data) ? data : (data.items || data.customItems);
+      } catch { this._toastMsg('Could not read that file (invalid JSON).', true); return; }
+      if (!Array.isArray(items) || !items.length) { this._toastMsg('No custom items found in that file.', true); return; }
+      const lib = this.lv('customItems', []) || [];
+      const existingNames = new Set(lib.map(d => (d.name || '').toLowerCase()));
+      let added = 0;
+      items.forEach(raw => {
+        if (!raw || !raw.name || typeof raw.name !== 'string') return;
+        const def = { ...raw };
+        // Ensure a unique name so an import never clobbers an existing item.
+        let name = def.name, n = 2;
+        while (existingNames.has(name.toLowerCase())) name = `${def.name} (${n++})`;
+        def.name = name;
+        def.id = this._genId();
+        existingNames.add(name.toLowerCase());
+        lib.push(def);
+        added++;
+      });
+      this.sv('customItems', lib);
+      this._renderCustomItemsList();
+      this._toastMsg(added ? `Imported ${added} item${added > 1 ? 's' : ''}.` : 'Nothing valid to import.', !added);
+    };
+    reader.onerror = () => this._toastMsg('Could not read that file.', true);
+    reader.readAsText(file);
   },
 
   // Toggle a non-attunement custom item's active state (effects on/off).
@@ -5199,22 +5524,32 @@ window.Sheet = {
     });
     card.addEventListener('mouseleave', () => this._hideInvTooltip());
 
-    // Custom-item footer: effect badges + Active/Attune state + Edit.
+    // Custom-item footer. Attunement is shown/managed in the Magic Items panel
+    // and the Custom Items manager, so attunement items stay plain here (no note,
+    // no greying). Non-attunement items keep their Active/Off toggle.
     if (item.custom) {
       card.classList.add('inv-card-custom');
-      const gated = this._itemEffectActive(item);
-      const badgeList = this._effectBadgeList(item);
-      if (item.effects && this._hasAnyEffect(item.effects) && !gated) card.classList.add('inv-card-inactive');
+      if (!item.reqAttune) {
+        const gated = this._itemEffectActive(item);
+        if (item.effects && this._hasAnyEffect(item.effects) && !gated) card.classList.add('inv-card-inactive');
+        const footer = document.createElement('div');
+        footer.className = 'inv-card-custom-footer';
+        footer.innerHTML = `<div class="inv-fx-actions"><button class="inv-fx-toggle ${item.active === false ? 'off' : 'on'}" title="Toggle whether this item's effects apply">${item.active === false ? 'Off' : 'Active'}</button></div>`;
+        card.appendChild(footer);
+        footer.querySelector('.inv-fx-toggle')?.addEventListener('click', e => { e.stopPropagation(); this.toggleItemActive(item.itemId); });
+      }
+    }
+
+    // Equip toggle for armor & shields — drives the character's AC while equipped.
+    if (item.category === 'armor' && !item.isCoin) {
+      const on = !!item.equipped;
+      if (on) card.classList.add('inv-card-equipped');
+      const kind = this._isShield(item) ? 'shield' : 'armor';
       const footer = document.createElement('div');
-      footer.className = 'inv-card-custom-footer';
-      const badges = badgeList.map(b => `<span class="inv-fx-badge">${b}</span>`).join('');
-      const stateCtl = item.reqAttune
-        ? `<span class="inv-fx-attune-note" title="Attune in the Magic Items panel during a Short or Long Rest">${item.attuned ? '★ Attuned' : '☆ Attune to activate'}</span>`
-        : `<button class="inv-fx-toggle ${item.active === false ? 'off' : 'on'}" title="Toggle whether this item's effects apply">${item.active === false ? 'Off' : 'Active'}</button>`;
-      footer.innerHTML = `<div class="inv-fx-badges">${badges}</div><div class="inv-fx-actions">${stateCtl}<button class="inv-fx-edit" title="Edit item">✎</button></div>`;
+      footer.className = 'inv-card-equip-footer';
+      footer.innerHTML = `<button class="inv-equip-toggle ${on ? 'on' : ''}" title="${on ? `Equipped — this ${kind} is contributing to your AC` : `Equip this ${kind} to apply it to your AC`}">${on ? '✔ Equipped' : 'Equip'}</button>`;
       card.appendChild(footer);
-      footer.querySelector('.inv-fx-toggle')?.addEventListener('click', e => { e.stopPropagation(); this.toggleItemActive(item.itemId); });
-      footer.querySelector('.inv-fx-edit')?.addEventListener('click', e => { e.stopPropagation(); this.editCustomItem(item.itemId); });
+      footer.querySelector('.inv-equip-toggle').addEventListener('click', e => { e.stopPropagation(); this.toggleEquipArmor(item.itemId); });
     }
 
     return card;
@@ -5631,7 +5966,9 @@ window.Sheet = {
       const attuneTxt = reqAttune
         ? (typeof reqAttune === 'string' ? `Requires attunement (${reqAttune})` : 'Requires attunement')
         : '';
-      const stats = [item.type, this._itemRangeStr(item), item.properties, item.value || '', item.weight ? `${item.weight} lb.` : '']
+      // Custom items already show their full stats on the equipment card, so
+      // skip the repeated stats line here to keep the Magic Items entry concise.
+      const stats = item.custom ? '' : [item.type, this._itemRangeStr(item), item.properties, item.value || '', item.weight ? `${item.weight} lb.` : '']
         .filter(Boolean).join(' · ');
 
       // Activated powers (spells + custom abilities) with charge-spend buttons.
@@ -5664,16 +6001,11 @@ window.Sheet = {
           </div>
           <div class="feat-card-actions">
             ${reqAttune ? `<label class="attune-check-label" title="Attunement is changed during a Short or Long Rest. Open a Short or Long Rest to attune or un-attune this item."><span class="attune-cb-display${item.attuned ? ' attuned' : ''}" aria-label="${item.attuned ? 'Attuned' : 'Not attuned'}"></span> <span class="attune-cb-text">${item.attuned ? 'Attuned' : 'Attune'}</span></label>` : ''}
-            ${item.custom ? `<button class="feat-card-edit" title="Edit item">✎</button>` : ''}
             ${bodyContent ? `<button class="feat-card-toggle" title="Show details">▶</button>` : ''}
             <button class="feat-card-del" title="Remove">✕</button>
           </div>
         </div>
         ${bodyContent ? `<div class="feat-card-body" style="display:none"><div class="feat-card-desc">${bodyContent}</div></div>` : ''}`;
-
-      if (item.custom) {
-        card.querySelector('.feat-card-edit')?.addEventListener('click', () => this.editCustomItem(item.itemId));
-      }
 
       card.querySelectorAll('.magic-power-use').forEach(btn => {
         btn.addEventListener('click', e => {

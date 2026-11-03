@@ -140,6 +140,23 @@ window.Wizard = {
     }
   },
 
+  // 2014 rules: languages are granted by the race (Common + a racial language, sometimes
+  // plus a choice) and the background (choices). Returns the fixed languages known and how
+  // many additional languages of choice the character gets in total.
+  _langRequirements(d) {
+    const parse = typeof parseLanguageProf === 'function'
+      ? parseLanguageProf : () => ({ fixed: [], chooseCount: 0 });
+    const raceProf = Array.isArray(d._raceInfo?.languageProf)
+      ? (d._raceInfo.languageProf[0] || {})
+      : (d._raceInfo?.languageProf || {});
+    const raceLang = parse(raceProf);
+    const bgLang = parse(d._bgInfo?.languageProf || {});
+    const fixed = [];
+    raceLang.fixed.concat(bgLang.fixed).forEach(l => { if (!fixed.includes(l)) fixed.push(l); });
+    if (!fixed.includes('Common')) fixed.unshift('Common');
+    return { fixed, chooseCount: raceLang.chooseCount + bgLang.chooseCount };
+  },
+
   _validateStep() {
     const d = this.draft;
     const step = this.steps[this.currentStep];
@@ -166,8 +183,11 @@ window.Wizard = {
     if (step === 'background' && d._bgInfo?.toolProf && Object.keys(d._bgInfo.toolProf).some(k => /anyMusicalInstrument/i.test(k)) && !d._bgInstrumentChoice) return 'Please choose a musical instrument proficiency for your background.';
     if (step === 'background' && d._bgInfo?.toolProf && Object.keys(d._bgInfo.toolProf).some(k => /anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set') && !d._bgGamingSetChoice) return 'Please choose a gaming set proficiency for your background.';
     if (step === 'background') {
-      const chosenLangs = (d._bgLanguages || []).filter(l => l !== 'Common');
-      if (chosenLangs.length < 2) return `Please choose 2 languages (${chosenLangs.length}/2 chosen).`;
+      const { fixed, chooseCount } = this._langRequirements(d);
+      if (chooseCount > 0) {
+        const chosenLangs = (d._bgLanguages || []).filter(l => !fixed.includes(l));
+        if (chosenLangs.length < chooseCount) return `Please choose ${chooseCount} language${chooseCount > 1 ? 's' : ''} (${chosenLangs.length}/${chooseCount} chosen).`;
+      }
     }
     if (step === 'class') {
       if (!d.charClass) return 'Please select a class before continuing.';
@@ -667,6 +687,10 @@ window.Wizard = {
       }
     }
 
+    // Apply Ranger Favored Enemy / Favored Terrain (level 1 choices)
+    if (d._favoredEnemy) d.favoredEnemies = [d._favoredEnemy];
+    if (d._favoredTerrain) d.favoredTerrains = [d._favoredTerrain];
+
     // Auto-populate class, race, and feat resources
     if (typeof ClassResources !== 'undefined') {
       ClassResources.addStartingResources(d);
@@ -696,6 +720,16 @@ window.Wizard = {
 
     // Init combat state
     d.combat = { actionUsed: false, bonusActionUsed: false, reactionUsed: false, movementUsed: 0, freeInteractionUsed: false, concentratingOn: null, conditions: [], exhaustionLevel: 0, equippedMainHand: null, equippedOffHand: null };
+
+    // Save a snapshot of the just-finished character so the sheet can offer a
+    // "Reset to creation state" button. Excludes _meta (recreated by the store)
+    // and _creationSnapshot itself to avoid nesting a copy inside the copy.
+    {
+      const snap = { ...d };
+      delete snap._meta;
+      delete snap._creationSnapshot;
+      d._creationSnapshot = JSON.stringify(snap);
+    }
 
     const id = CharStore.createCharacter(d);
     Router.navigate('#sheet/' + id);
@@ -1126,25 +1160,32 @@ window.Wizard = {
     };
 
     const renderLangPicker = () => {
-      // All characters know Common + 2 languages of choice
-      const fixed = ['Common'];
-      const chooseCount = 2;
-      if (!d._bgLanguages) d._bgLanguages = [...fixed];
-      if (!d._bgLanguages.includes('Common')) d._bgLanguages.unshift('Common');
+      // 2014 rules: languages come from the race (Common + a racial language, sometimes plus
+      // a choice) and the background (choices). Compute both from the selected race/background.
+      const { fixed, chooseCount } = this._langRequirements(d);
 
-      const chosen = d._bgLanguages.filter(l => !fixed.includes(l));
+      // Reconcile stored selections: keep previously chosen languages that aren't already
+      // granted as fixed, capped at the current choose count (race/background may have changed).
+      const prevChosen = (d._bgLanguages || []).filter(l => !fixed.includes(l)).slice(0, chooseCount);
+      d._bgLanguages = [...fixed, ...prevChosen];
+
       let html = `<div class="lu-section" style="margin-top:12px"><div class="lu-section-title">Languages</div>`;
-      html += `<div style="font-size:0.85rem;margin-bottom:6px">All characters know <strong>Common</strong>. Choose 2 additional languages (${chosen.length}/${chooseCount} chosen):</div>`;
-      html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
-      STANDARD_LANGUAGES.filter(l => l !== 'Common').forEach(lang => {
-        const isChosen = chosen.includes(lang);
-        const disabled = !isChosen && chosen.length >= chooseCount;
-        html += `<label class="lu-asi-choice${isChosen ? ' selected' : ''}${disabled ? ' disabled' : ''}" style="flex:none;padding:4px 10px;font-size:0.82rem;${disabled ? 'opacity:0.4;cursor:not-allowed' : ''}">
-          <input type="checkbox" name="bg-lang" value="${lang}" ${isChosen ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
-          ${lang}
-        </label>`;
-      });
-      html += `</div></div>`;
+      html += `<div style="font-size:0.85rem;margin-bottom:6px">Granted by your race and background: <strong>${fixed.join(', ')}</strong>.`;
+      if (chooseCount > 0) html += ` Choose ${chooseCount} additional language${chooseCount > 1 ? 's' : ''} (${prevChosen.length}/${chooseCount} chosen):`;
+      html += `</div>`;
+      if (chooseCount > 0) {
+        html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
+        STANDARD_LANGUAGES.filter(l => !fixed.includes(l)).forEach(lang => {
+          const isChosen = prevChosen.includes(lang);
+          const disabled = !isChosen && prevChosen.length >= chooseCount;
+          html += `<label class="lu-asi-choice${isChosen ? ' selected' : ''}${disabled ? ' disabled' : ''}" style="flex:none;padding:4px 10px;font-size:0.82rem;${disabled ? 'opacity:0.4;cursor:not-allowed' : ''}">
+            <input type="checkbox" name="bg-lang" value="${lang}" ${isChosen ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+            ${lang}
+          </label>`;
+        });
+        html += `</div>`;
+      }
+      html += `</div>`;
       langDiv.innerHTML = html;
 
       langDiv.querySelectorAll('input[name="bg-lang"]').forEach(cb => {
@@ -1284,12 +1325,17 @@ window.Wizard = {
           <strong>⚠ Duplicate Proficiency:</strong> Your race already grants proficiency in <strong>${_overlappingSkills.join(', ')}</strong>. You will not gain any extra benefit from this background granting the same skill${_overlappingSkills.length > 1 ? 's' : ''} again.
         </div>` : '';
 
+      // 2014: a background grants languages of its own (Common + a racial language come from the race).
+      const _bgLang = typeof parseLanguageProf === 'function' ? parseLanguageProf(info.languageProf) : { fixed: [], chooseCount: 0 };
+      const _bgLangDesc = _bgLang.chooseCount
+        ? `${_bgLang.chooseCount} of your choice`
+        : (_bgLang.fixed.length ? _bgLang.fixed.join(', ') : 'None');
       preview.innerHTML = `
         <div class="wiz-preview-card">
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
           <div class="wiz-stat-row"><strong>Skill Proficiencies:</strong> ${skills}</div>
           <div class="wiz-stat-row"><strong>Tool Proficiencies:</strong> ${tools}</div>
-          <div class="wiz-stat-row"><strong>Languages:</strong> Common + 2 of your choice</div>
+          <div class="wiz-stat-row"><strong>Languages:</strong> ${_bgLangDesc}</div>
           <div class="wiz-traits">${traitsHtml}</div>
           ${overlapWarningHtml}
         </div>`;
@@ -1647,6 +1693,74 @@ window.Wizard = {
           fsSection.appendChild(descEl);
 
           skillDiv.appendChild(fsSection);
+        }
+      }
+
+      // ---- Ranger Favored Enemy / Natural Explorer (level 1 choices) ----
+      if (d.charClass === 'Ranger') {
+        const buildChoice = (title, desc, options, draftKey, customPlaceholder) => {
+          const section = document.createElement('div');
+          section.className = 'wiz-fighting-style-section';
+          const heading = document.createElement('h4');
+          heading.className = 'wiz-subtitle';
+          heading.textContent = title;
+          section.appendChild(heading);
+          const note = document.createElement('p');
+          note.className = 'wiz-desc';
+          note.textContent = desc;
+          section.appendChild(note);
+
+          const grid = document.createElement('div');
+          grid.className = 'wiz-checkbox-grid';
+          const stored = d[draftKey] || null;
+          const isCustom = stored != null && !options.includes(stored);
+
+          const customInput = document.createElement('input');
+          customInput.type = 'text';
+          customInput.className = 'wiz-search wiz-search-sm wiz-custom-input';
+          customInput.placeholder = customPlaceholder;
+          customInput.value = isCustom ? stored : '';
+          customInput.style.marginTop = '8px';
+          customInput.style.display = isCustom ? 'block' : 'none';
+
+          const radioName = 'wiz-' + draftKey;
+          const opts = [...options, '__custom__'];
+          opts.forEach(o => {
+            const isCustomOpt = o === '__custom__';
+            const checked = isCustomOpt ? isCustom : stored === o;
+            const label = document.createElement('label');
+            label.className = 'wiz-checkbox-label' + (checked ? ' selected' : '');
+            label.innerHTML = `<input type="radio" name="${radioName}" value="${o}" ${checked ? 'checked' : ''}> ${isCustomOpt ? 'Custom…' : o}`;
+            label.querySelector('input').addEventListener('change', function () {
+              grid.querySelectorAll('.wiz-checkbox-label').forEach(l => l.classList.remove('selected'));
+              label.classList.add('selected');
+              if (isCustomOpt) {
+                customInput.style.display = 'block';
+                customInput.focus();
+                d[draftKey] = customInput.value.trim() || null;
+              } else {
+                customInput.style.display = 'none';
+                d[draftKey] = this.value;
+              }
+            });
+            grid.appendChild(label);
+          });
+          customInput.addEventListener('input', () => { d[draftKey] = customInput.value.trim() || null; });
+
+          section.appendChild(grid);
+          section.appendChild(customInput);
+          skillDiv.appendChild(section);
+        };
+
+        if (typeof FAVORED_ENEMY_TYPES !== 'undefined') {
+          buildChoice('Choose a Favored Enemy',
+            'You also learn a language spoken by your favored enemies, if they speak one.',
+            FAVORED_ENEMY_TYPES, '_favoredEnemy', 'Enter a custom favored enemy');
+        }
+        if (typeof FAVORED_TERRAINS !== 'undefined') {
+          buildChoice('Choose a Favored Terrain (Natural Explorer)',
+            'You are adept at traveling and surviving in this type of natural environment.',
+            FAVORED_TERRAINS, '_favoredTerrain', 'Enter a custom favored terrain');
         }
       }
 

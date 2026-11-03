@@ -118,31 +118,59 @@ const Multiclass = {
 
   // ---- Main-sheet multiclass section ----
 
-  // Render (or re-render) the multiclass row below the char-header.
+  // Render (or re-render) the consolidated class field: the summary button label
+  // (e.g. "Cleric 1 / Fighter 1") and the read-only breakdown popover.
   renderSection() {
     const el = document.getElementById('class-summary-text');
-    const section = document.getElementById('mc-section');
     if (!el) return;
 
     const multiclasses = this.getMulticlasses();
-
-    // Only show the class summary when the character actually multiclasses.
-    if (!multiclasses.length) {
-      el.textContent = '';
-      if (section) section.style.display = 'none';
-      return;
-    }
-
-    // Build the full class breakdown: primary class (with its own level) first, then
-    // each multiclass — e.g. "Cleric 1 / Fighter 1".
     const primaryClass = (typeof Sheet !== 'undefined') ? Sheet.lv('charClass', '') : '';
     const primaryLevel = (typeof Sheet !== 'undefined') ? Sheet.getLevel() : 1;
+    const primarySub   = (typeof Sheet !== 'undefined') ? Sheet.lv('charSubclass', '') : '';
+
+    // Summary label: primary class (with its own level) first, then each multiclass.
     const parts = [];
     if (primaryClass) parts.push(`${primaryClass} ${primaryLevel}`);
     multiclasses.forEach(mc => parts.push(`${mc.className} ${mc.level}`));
+    el.textContent = parts.length ? parts.join(' / ') : '—';
 
-    el.textContent = parts.join(' / ');
-    if (section) section.style.display = '';
+    // Mirror the full breakdown into the button's tooltip.
+    const btn = document.getElementById('class-summary-btn');
+    if (btn) btn.title = parts.length ? parts.join('\n') : 'Class breakdown';
+
+    // ---- Popover chips ----
+    const setChip = (id, text, empty) => {
+      const chip = document.getElementById(id);
+      if (!chip) return;
+      chip.textContent = text;
+      chip.classList.toggle('is-empty', !!empty);
+    };
+    setChip('class-chip-name',  primaryClass || '—', !primaryClass);
+    setChip('class-chip-sub',   primarySub || '—',   !primarySub);
+    setChip('class-chip-level', `Lv ${primaryLevel}`, false);
+
+    const mcWrap = document.getElementById('class-popover-mc');
+    if (mcWrap) {
+      mcWrap.innerHTML = multiclasses.map(mc => {
+        const sub = (typeof Sheet !== 'undefined') ? Sheet.lv(`mcSubclass_${mc.className}`, '') : '';
+        return `<div class="class-popover-row">` +
+          `<div class="class-chip class-chip-name">${mc.className}</div>` +
+          `<div class="class-chip class-chip-sub${sub ? '' : ' is-empty'}">${sub || '—'}</div>` +
+          `<div class="class-chip class-chip-level">Lv ${mc.level}</div>` +
+          `</div>`;
+      }).join('');
+    }
+  },
+
+  // Toggle / close the read-only class breakdown popover.
+  _toggleClassPopover(force) {
+    const pop = document.getElementById('class-popover');
+    const btn = document.getElementById('class-summary-btn');
+    if (!pop) return;
+    const show = (typeof force === 'boolean') ? force : pop.hidden;
+    pop.hidden = !show;
+    if (btn) btn.classList.toggle('is-open', show);
   },
 
   // ---- Picker Modal ----
@@ -159,6 +187,23 @@ const Multiclass = {
     const backdrop = document.getElementById('mc-picker-backdrop');
     if (backdrop) backdrop.addEventListener('click', e => {
       if (e.target === backdrop) this._closePicker();
+    });
+
+    // Class summary button toggles the read-only breakdown popover.
+    const summaryBtn = document.getElementById('class-summary-btn');
+    if (summaryBtn) {
+      summaryBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        this._toggleClassPopover();
+      });
+    }
+    // Close the popover on outside click or Escape.
+    document.addEventListener('click', e => {
+      const field = document.getElementById('class-summary-btn')?.closest('.class-field');
+      if (field && !field.contains(e.target)) this._toggleClassPopover(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') this._toggleClassPopover(false);
     });
 
     this.renderSection();
