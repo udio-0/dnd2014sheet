@@ -164,8 +164,7 @@ window.Wizard = {
     if (step === 'race' && d._raceInfo?.subraces?.length && !d.charSubrace) return 'Please choose a lineage before continuing.';
     if (step === 'race' && d.charRace) {
       const subraceObj = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
-      const addSpells = subraceObj?.additionalSpells?.length
-        ? subraceObj.additionalSpells : (d._raceInfo?.additionalSpells || []);
+      const addSpells = getLineageSpells(d._raceInfo, subraceObj);
       const racialSpells = typeof parseRacialSpells === 'function'
         ? parseRacialSpells(addSpells, d.charSubrace || '', null, d._racialCantripChoice) : null;
       if (racialSpells?.abilityChoices?.length && !d._racialSpellAbility) return 'Please choose a spellcasting ability for your racial spells.';
@@ -557,8 +556,7 @@ window.Wizard = {
 
     // Apply racial spells from race
     const _subraceObj = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
-    const _addSpells = _subraceObj?.additionalSpells?.length
-      ? _subraceObj.additionalSpells : (d._raceInfo?.additionalSpells || []);
+    const _addSpells = getLineageSpells(d._raceInfo, _subraceObj);
     if (_addSpells.length) {
       const racialSpells = parseRacialSpells(_addSpells, d.charSubrace || '', null, d._racialCantripChoice);
       const racialEntries = [];
@@ -789,6 +787,48 @@ window.Wizard = {
   },
 
   // ========== STEP: RACE ==========
+  // One row per lineage, with a column only for what at least one of them has.
+  _lineageTableHtml(info, chosen) {
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const names = list => list.map(spellDisplayName).join(', ');
+    const rows = info.subraces.map(sr => {
+      const s = getLineageSummary(info, sr);
+      const other = [
+        ...s.traits.map(t => `<span class="wiz-lineage-trait" title="${esc(t.text)}">${esc(t.name)}</span>`),
+        ...(s.darkvision ? [`Darkvision ${s.darkvision} ft.`] : []),
+        ...(s.speed?.fly ? [`Fly ${s.speed.fly === true ? 'speed' : `${s.speed.fly} ft.`}`] : []),
+        ...(s.speed?.swim ? [`Swim ${s.speed.swim === true ? 'speed' : `${s.speed.swim} ft.`}`] : []),
+        ...s.resist.map(r => `Resist ${esc(r)}`),
+      ];
+      return {
+        sr,
+        source: s.source,
+        label: sr.name.replace(/^Variant; (.+)$/, '$1 (variant)'),
+        columns: {
+          'Ability Scores': esc(s.ability),
+          Cantrip: esc(s.spells.cantripChoices ? s.spells.cantripChoices.map(spellDisplayName).join(' or ') : names(s.spells.cantrips)),
+          'Level 3': esc(names(s.spells.level3)),
+          'Level 5': esc(names(s.spells.level5)),
+          'Other Traits': other.join(', '),
+        },
+      };
+    });
+    // A column only for what at least one lineage has.
+    const shown = Object.keys(rows[0].columns).filter(label => rows.some(r => r.columns[label] && r.columns[label] !== 'None'));
+    const cell = (label, html) => `<td data-label="${label}"${html ? '' : ' class="is-empty"'}>${html || '—'}</td>`;
+    return `
+      <div class="wiz-lineage-title">Choose a Lineage</div>
+      <table class="wiz-lineage-table">
+        <thead><tr><th>Lineage</th>${shown.map(label => `<th>${label}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r => `
+          <tr class="wiz-lineage-row${chosen === r.sr.name ? ' selected' : ''}" data-lineage="${esc(r.sr.name)}"
+              tabindex="0" role="button" aria-pressed="${chosen === r.sr.name}">
+            <td data-label="Lineage"><span class="wiz-lineage-name">${esc(r.label)}</span>${r.source ? ` <span class="wiz-lineage-source">${esc(r.source)}</span>` : ''}</td>
+            ${shown.map(label => cell(label, r.columns[label])).join('')}
+          </tr>`).join('')}</tbody>
+      </table>`;
+  },
+
   _step_race(container) {
     const d = this.draft;
     container.innerHTML = `
@@ -809,10 +849,7 @@ window.Wizard = {
       const flySpeed = (typeof sr?.speed === 'object' && sr.speed?.fly) ? sr.speed.fly : info.flySpeed;
       const swimSpeed = (typeof sr?.speed === 'object' && sr.speed?.swim) ? sr.speed.swim : info.swimSpeed;
       const resist = (sr?.resist?.length ? sr.resist : info.resist) || [];
-      // Prefer subrace's own additionalSpells, fall back to parent race's
-      const additionalSpells = subraceInfo?.additionalSpells?.length
-        ? subraceInfo.additionalSpells
-        : (info.additionalSpells || []);
+      const additionalSpells = getLineageSpells(info, subraceInfo);
       const racialSpells = typeof parseRacialSpells === 'function'
         ? parseRacialSpells(additionalSpells, subraceName, subraceInfo?.entries, d._racialCantripChoice) : { cantrips: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
       const hasSpells = racialSpells.cantrips.length || racialSpells.level3.length || racialSpells.level5.length;
@@ -828,7 +865,7 @@ window.Wizard = {
               </label>`).join('')}
           </div>
         </div>` : (racialSpells.ability ? `<div class="wiz-stat-row" style="margin-top:4px;font-size:0.82rem"><strong>Spellcasting Ability:</strong> ${abilityNames[racialSpells.ability] || racialSpells.ability.toUpperCase()}</div>` : '');
-      const capSpell = n => n ? n.replace(/\b\w/g, c => c.toUpperCase()) : n;
+      const capSpell = n => (n ? spellDisplayName(n) : n);
       // Hide racial spells until the player has picked a lineage
       const lineageChosen = !info.subraces.length || !!subraceInfo;
       // Cantrip choice picker (e.g. Astral Elf: choose one of Dancing Lights / Light / Sacred Flame)
@@ -890,7 +927,7 @@ window.Wizard = {
       preview.innerHTML = `
         <div class="wiz-preview-card">
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
-          <div class="wiz-stat-row"><strong>Ability Score Increases:</strong> ${info.abilityBonus || 'None'}</div>
+          <div class="wiz-stat-row"><strong>Ability Score Increases:</strong> ${(subraceInfo ? getLineageSummary(info, subraceInfo).ability : info.abilityBonus) || 'None'}</div>
           <div class="wiz-stat-row"><strong>Size:</strong> ${info.size}</div>
           <div class="wiz-stat-row"><strong>Speed:</strong> ${info.speed} ft.${flySpeed ? ` | <strong>Fly:</strong> ${flySpeed} ft.` : ''}${swimSpeed ? ` | <strong>Swim:</strong> ${swimSpeed} ft.` : ''}</div>
           ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
@@ -959,32 +996,21 @@ window.Wizard = {
 
       renderPreview(info, subraceInfo);
 
-      // If this race has lineage choices, insert a picker at the top of the preview
-      // so it's immediately visible without scrolling.
+      // If this race has lineage choices, insert a comparison table at the top of the preview
+      // so every option's differences are visible at once, without selecting each in turn.
       if (info.subraces.length > 0) {
         const pickerEl = document.createElement('div');
         pickerEl.className = 'wiz-lineage-picker';
-        pickerEl.innerHTML = `<div class="wiz-lineage-title">Choose a Lineage</div>` +
-          info.subraces.map(sr => {
-            // Only show a subtitle for resist-only subraces (e.g. Dragonborn ancestries)
-            // where there is no description text above to reference.
-            // Elf lineages etc. show only the name — the full text is already in the traits above.
-            const resistStr = (sr.resist || [])
-              .filter(r => typeof r === 'string')
-              .map(r => r.charAt(0).toUpperCase() + r.slice(1))
-              .join(', ');
-            const subtitle = resistStr && !sr.entries?.length
-              ? `<div class="wiz-lineage-subtitle">Resistance: ${resistStr}</div>` : '';
-            return `
-            <div class="wiz-lineage-card${d.charSubrace === sr.name ? ' selected' : ''}" data-lineage="${sr.name.replace(/"/g,'&quot;')}">
-              <div class="wiz-lineage-name">${sr.name}</div>
-              ${subtitle}
-            </div>`;
-          }).join('');
-        pickerEl.querySelectorAll('.wiz-lineage-card').forEach(card => {
-          card.addEventListener('click', () => {
-            d.charSubrace = card.dataset.lineage;
-            showPreview(d.charRace);
+        pickerEl.innerHTML = this._lineageTableHtml(info, d.charSubrace);
+        const choose = row => {
+          d.charSubrace = row.dataset.lineage;
+          showPreview(d.charRace);
+          preview.querySelector(`.wiz-lineage-row[data-lineage="${CSS.escape(d.charSubrace)}"]`)?.focus();
+        };
+        pickerEl.querySelectorAll('.wiz-lineage-row').forEach(row => {
+          row.addEventListener('click', () => choose(row));
+          row.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(row); }
           });
         });
         preview.insertBefore(pickerEl, preview.firstChild);
@@ -2588,8 +2614,7 @@ window.Wizard = {
     const racialCantripNames = new Set();
     if (d._raceInfo && typeof parseRacialSpells === 'function') {
       const _srObj = d.charSubrace ? d._raceInfo.subraces?.find(sr => sr.name === d.charSubrace) : null;
-      const _racialAddSpells = _srObj?.additionalSpells?.length
-        ? _srObj.additionalSpells : (d._raceInfo.additionalSpells || []);
+      const _racialAddSpells = getLineageSpells(d._raceInfo, _srObj);
       if (_racialAddSpells.length) {
         const _racialParsed = parseRacialSpells(_racialAddSpells, d.charSubrace || '', _srObj?.entries);
         (_racialParsed.cantrips || []).filter(Boolean).forEach(n => racialCantripNames.add(n.toLowerCase()));
@@ -3049,8 +3074,7 @@ window.Wizard = {
               let racialHtml = '';
               let racialAbility = null;
               const _revSubrace = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
-              const _revSpells = _revSubrace?.additionalSpells?.length
-                ? _revSubrace.additionalSpells : (d._raceInfo?.additionalSpells || []);
+              const _revSpells = getLineageSpells(d._raceInfo, _revSubrace);
               if (_revSpells.length) {
                 const rs = parseRacialSpells(_revSpells, d.charSubrace || '');
                 racialAbility = d._racialSpellAbility || rs.ability;

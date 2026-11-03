@@ -1442,17 +1442,54 @@ function formatAbilityBonus(race) {
   }
   const parts = [];
   race.ability.forEach(ab => {
+    Object.entries(ab).forEach(([key, val]) => {
+      if (typeof val === 'number') parts.push(`${key.toUpperCase()} +${val}`);
+    });
     if (ab.choose) {
-      parts.push(`Choose from: ${ab.choose.from?.join(', ') || 'any'}`);
-    } else {
-      Object.entries(ab).forEach(([key, val]) => {
-        if (key !== 'choose' && typeof val === 'number') {
-          parts.push(`${key.toUpperCase()} +${val}`);
-        }
-      });
+      const { from, count = 1, amount = 1 } = ab.choose;
+      const options = from?.map(a => a.toUpperCase()).join(' or ') || 'any';
+      parts.push(`+${amount} to ${count > 1 ? `${count} of ` : ''}${options}`);
     }
   });
   return parts.join('; ') || 'None';
+}
+
+// The spells a chosen lineage gives. A lineage with its own list uses it. One whose trait
+// replaces the race's spell trait (Winged Tiefling) has none. The rest keep the race's.
+function getLineageSpells(raceInfo, subrace) {
+  if (subrace?.additionalSpells?.length) return subrace.additionalSpells;
+  if (subrace?.entries?.some(e => e?.data?.overwrite)) return [];
+  return raceInfo?.additionalSpells || [];
+}
+
+// What the lineage picker compares: { ability, spells, traits, darkvision, speed, resist, source }.
+function getLineageSummary(raceInfo, subrace) {
+  const race = DndData.races.find(r => r.name === raceInfo.name && r.source === raceInfo.source);
+  const ability = subrace.overwrite?.ability
+    ? (subrace.ability || [])
+    : [...(race?.ability || []), ...(subrace.ability || [])];
+  const ownSpells = subrace.additionalSpells?.length > 0;
+  const traits = (subrace.entries || [])
+    .filter(e => e && typeof e === 'object' && e.name && e.name !== 'Appearance')
+    // With its own spell list, a trait that replaces the race's spells would only repeat that list.
+    .filter(e => !(ownSpells && e.data?.overwrite))
+    .map(e => ({ name: e.name, text: entriesToText(e.entries) }));
+  return {
+    ability: formatAbilityBonus({ ability }),
+    spells: parseRacialSpells(getLineageSpells(raceInfo, subrace), subrace.name, subrace.entries),
+    traits,
+    darkvision: subrace.darkvision && subrace.darkvision !== raceInfo.darkvision ? subrace.darkvision : null,
+    speed: subrace.speed ?? null,
+    resist: (subrace.resist || []).filter(r => typeof r === 'string'),
+    source: subrace.source || '',
+  };
+}
+
+// A spell's name as the rules data writes it, from the lower-case form racial spell lists use.
+function spellDisplayName(name) {
+  const lower = String(name).toLowerCase();
+  return DndData.spells.find(s => s.name.toLowerCase() === lower)?.name
+    || String(name).replace(/\b\w/g, c => c.toUpperCase());
 }
 
 function _extractSuggestedCharacteristics(entries) {

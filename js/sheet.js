@@ -1800,7 +1800,7 @@ window.Sheet = {
     // replaces the base race's. Prefer it; fall back to the base race spells (which for
     // Tiefling are the default Asmodeus legacy) only when the subrace defines none.
     const subrace = info.subraces?.find(sr => sr.name === subraceName);
-    const addSpells = subrace?.additionalSpells?.length ? subrace.additionalSpells : info.additionalSpells;
+    const addSpells = getLineageSpells(info, subrace);
     if (!addSpells?.length) return;
     const subraceEntries = subrace?.entries;
     const cantripChoice = this.lv('racialCantripChoice', null);

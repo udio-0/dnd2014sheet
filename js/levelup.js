@@ -3882,7 +3882,7 @@ window.LevelUp = {
             // Prefer the chosen subrace/legacy's own spell list (e.g. Tiefling "Glasya")
             // over the base race's default set, matching _applyRacialSpells / the wizard.
             const _subraceObj = raceInfo?.subraces?.find(sr => sr.name === subraceName);
-            const _addSpells = _subraceObj?.additionalSpells?.length ? _subraceObj.additionalSpells : raceInfo?.additionalSpells;
+            const _addSpells = getLineageSpells(raceInfo, _subraceObj);
             if (_addSpells?.length) {
               const racialSpells = parseRacialSpells(_addSpells, subraceName, _subraceObj?.entries);
               const existing = new Set((Sheet.lv('charSpells', []) || []).filter(s => s.racial).map(s => s.name));

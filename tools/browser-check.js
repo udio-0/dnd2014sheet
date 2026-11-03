@@ -340,6 +340,33 @@ async function mainProfile() {
     const ek = await b.evaluate(`({ spells: CharStore.lv('charSpells').map(s => s.level), sub: CharStore.lv('charSubclass'), slots: [1,2].map(i => CharStore.lv('slotMax_' + i, 0)).join() })`);
     check('Eldritch Knight 3 has its subclass, 2 cantrips, 3 spells and 2 slots', ek.sub === 'Eldritch Knight' && ek.spells.filter(l => l === 0).length === 2 && ek.spells.filter(l => l === 1).length === 3 && ek.slots === '2,0', JSON.stringify(ek));
 
+    console.log('\n-- Comparing lineages in the wizard');
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(400);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`);
+    await sleep(800);
+    const pickRace = name => b.evaluate(`(() => { const i = document.getElementById('wiz-race-search'); i.value = ${JSON.stringify(name)}; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await pickRace('Tiefling');
+    await sleep(500);
+    const rowText = name => b.evaluate(`document.querySelector('.wiz-lineage-row[data-lineage=' + CSS.escape(${JSON.stringify(name)}) + ']')?.textContent.replace(/\\s+/g, ' ').trim()`);
+    check('every Tiefling lineage has a row', (await b.evaluate(`document.querySelectorAll('.wiz-lineage-row').length`)) === 14);
+    check('Zariel shows its own scores and spells', /STR \+1; CHA \+2.*Searing Smite.*Branding Smite/.test(await rowText('Zariel')), await rowText('Zariel'));
+    check('Standard shows the PHB legacy', /INT \+1; CHA \+2.*Hellish Rebuke.*Darkness/.test(await rowText('Standard')), await rowText('Standard'));
+    check('spell names keep the rules data spelling', /Tenser's Floating Disk/.test(await rowText('Mammon')), await rowText('Mammon'));
+    check('all 14 rows fit on one screen at 1000px tall', (await b.evaluate(`document.querySelector('.wiz-lineage-table').offsetHeight`)) < 700, String(await b.evaluate(`document.querySelector('.wiz-lineage-table').offsetHeight`)));
+    const winged = await rowText('Variant; Winged');
+    check('Winged shows its trait, its full scores, and no replaced spells', /INT \+1; \+2 to DEX or CHA/.test(winged) && /Winged/.test(winged) && !/Hellish Rebuke/.test(winged), winged);
+    await b.evaluate(`document.querySelector('.wiz-lineage-row[data-lineage="Zariel"]').click()`);
+    await sleep(300);
+    check('choosing a row selects it and keeps the table', await b.evaluate(`Wizard.draft.charSubrace === 'Zariel' && document.querySelector('.wiz-lineage-row.selected')?.dataset.lineage === 'Zariel' && document.querySelectorAll('.wiz-lineage-row').length === 14`));
+    check('the details below show the lineage scores', await b.evaluate(`document.querySelector('.wiz-preview-card').textContent.includes('STR +1; CHA +2')`));
+    await pickRace('Elf');
+    await sleep(400);
+    check('Elf subraces compare too', /High/.test(await rowText('High')) && /DEX \+2; INT \+1/.test(await rowText('High')), await rowText('High'));
+    await pickRace('Dwarf');
+    await sleep(400);
+    check('the row picks with the keyboard too', await b.evaluate(`(() => { const r = document.querySelector('.wiz-lineage-row[data-lineage="Hill"]'); r.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return Wizard.draft.charSubrace === 'Hill'; })()`));
+
     console.log('\n-- Storage stays in its own namespace');
     const foreign = await b.evaluate(`Object.keys(localStorage).filter(k => !k.startsWith('dnd14_') && !k.startsWith('dnd2014_'))`);
     check('only dnd14_ keys in localStorage', foreign.length === 0, foreign.join());
