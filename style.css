@@ -6426,7 +6426,7 @@ textarea::placeholder { color: var(--ink-faint); }
 .wizard:has(.wiz-lineage-table) { max-width: min(1040px, 96vw); }
 .levelup-modal:has(.wiz-lineage-table) { width: min(1040px, 96vw); }
 /* Grid, not table layout: 1fr rows are all as tall as the tallest, so nothing is cut off. */
-.wiz-lineage-table { display: block; width: 100%; font-size: 0.76rem; margin-bottom: 8px; }
+.wiz-lineage-table { display: block; width: 100%; font-size: 0.86rem; margin-bottom: 8px; }
 .wiz-lineage-table thead { display: block; }
 .wiz-lineage-table tbody { display: grid; grid-auto-rows: 1fr; }
 .wiz-lineage-table tr { display: grid; grid-template-columns: var(--lineage-cols); align-items: center; }
@@ -6442,7 +6442,8 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 .wiz-lineage-table thead tr { border-bottom: 1px solid var(--border); }
 .wiz-lineage-table th { border-bottom: none; }
-.wiz-lineage-table td { padding: 4px 6px; color: var(--ink-light); line-height: 1.3; min-width: 0; overflow-wrap: anywhere; }
+.wiz-lineage-table td { padding: 4px 6px; color: var(--ink-light); line-height: 1.3; min-width: 0; overflow-wrap: break-word; }
+.wiz-lineage-table th { min-width: 0; }
 .wiz-lineage-table td.is-empty { color: var(--ink-faint); }
 .wiz-lineage-row { cursor: pointer; border-bottom: 1px solid var(--border); transition: background 0.15s; }
 .wiz-lineage-row:hover, .wiz-lineage-row:focus-visible { background: var(--parchment-dk); outline: none; }
@@ -6454,7 +6455,7 @@ textarea::placeholder { color: var(--ink-faint); }
   color: var(--ink);
 }
 .wiz-lineage-row.selected .wiz-lineage-name { color: var(--gold); }
-.wiz-lineage-source { font-size: 0.66rem; color: var(--ink-faint); }
+.wiz-lineage-source { font-size: 0.72rem; color: var(--ink-faint); }
 .wiz-lineage-trait[title] { cursor: help; text-decoration: underline dotted; }
 @media (max-width: 640px) {
   .wiz-lineage-table thead { display: none; }

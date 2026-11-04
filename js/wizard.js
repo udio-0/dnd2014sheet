@@ -1093,9 +1093,21 @@ window.Wizard = {
     // A column only for what at least one lineage has.
     const shown = Object.keys(rows[0].columns).filter(label => rows.some(r => r.columns[label] && r.columns[label] !== 'None'));
     const cell = (label, html) => `<td data-label="${label}"${html ? '' : ' class="is-empty"'}>${html || '—'}</td>`;
-    // Fractions, not content sizes, so the header and every row share the same columns.
-    const WIDTH = { 'Ability Scores': 1.3, Cantrip: 1, 'Level 3': 1, 'Level 5': 1, 'Other Traits': 1.7 };
-    const columns = ['1.5fr', ...shown.map(label => `${WIDTH[label]}fr`)].join(' ');
+    // Each column's share follows its longest text, so none sits half empty. Fractions, not
+    // content sizes, so the header and every row share the same columns. The cap stops one
+    // long list of traits squeezing the rest: it wraps instead. The minimum keeps the longest
+    // word whole when the window is narrow.
+    const textOf = html => String(html || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
+    const track = (label, texts) => {
+      const all = [label, ...texts.map(textOf)];
+      const share = Math.min(44, Math.max(...all.map(t => t.length)));
+      const word = Math.max(...all.flatMap(t => t.split(/s+/)).map(w => w.length));
+      return `minmax(calc(${word}ch + 12px), ${share}fr)`;
+    };
+    const columns = [
+      track('Lineage', rows.map(r => `${r.label} ${r.source || ''}`)),
+      ...shown.map(label => track(label, rows.map(r => r.columns[label]))),
+    ].join(' ');
     return `
       <div class="wiz-lineage-title">Choose a Lineage</div>
       <table class="wiz-lineage-table" style="--lineage-cols: ${columns}">
