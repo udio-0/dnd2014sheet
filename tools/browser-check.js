@@ -155,6 +155,7 @@ const slotRow = b => b.evaluate(`[1,2,3,4,5].map(i => parseInt(CharStore.lv('slo
 async function mainProfile() {
   const b = await launch(9343);
   try {
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
     console.log('\n-- First load, online');
     check('data finishes loading', await b.load());
     const online = await b.evaluate(COUNTS);
@@ -493,7 +494,7 @@ async function driveWizard(spec) {
   if (spec.featChoices) d()._raceFeatChoices = spec.featChoices;
   if (Wizard._raceMixedCount()) d()._raceMixedChoices = spec.raceMixed || ALL_SKILL_KEYS.slice(0, Wizard._raceMixedCount()).map(sk => 'skill:' + _normalizeSkillKey(sk));
   if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
-  document.querySelectorAll('.wiz-race-tool-pick').forEach(sel => { sel.selectedIndex = 1; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  await window.__fillNeeds(/^Tool/);
   if (!(await next('race'))) return { blocked };
   setInput('wiz-bg-search', bg); await wait(100);
   const lang = Wizard._langRequirements(d());
@@ -515,7 +516,7 @@ async function driveWizard(spec) {
   });
   if (ci?.skillChoices) d()._classSkillChoices = ci.skillChoices.from.slice(0, ci.skillChoices.count || 2);
   if (ci?.expertiseCount) d()._expertiseChoices = (d()._classSkillChoices || []).slice(0, ci.expertiseCount);
-  if (ci?.fightingStyleLevel === 1) { const s = getFightingStyles()[0]; d()._fightingStyle = s?.name || s; }
+  if (ci?.fightingStyleLevel === 1) d()._fightingStyle = getFightingStyles(cls)[0].name;
   if (ci?.toolProfChoices?.length) {
     const artisan = ["Brewer's Supplies", "Cobbler's Tools", "Mason's Tools"];
     const instruments = ['Flute', 'Drum', 'Horn'];
@@ -561,6 +562,7 @@ const dismissPrompts = b => b.evaluate("document.getElementById('subclass-choice
 async function wizardEveryClass() {
   const b = await launch(9345);
   try {
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
     await b.load();
     console.log('\n-- Wizard, start to finish, every class');
     const specs = [
@@ -852,11 +854,12 @@ async function wizardEveryClass() {
       const d = Wizard.draft;
       // Dwarf picks a tool in the race step.
       const race = document.getElementById('wiz-race-search'); race.value = 'Dwarf'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      out.beforeLineage = document.querySelectorAll('.wiz-race-tool-pick').length;
+      out.beforeLineage = __tile('Tool') ? 1 : 0;
       document.querySelector('.wiz-lineage-row[data-lineage="Hill"]').click(); await wait(50);
-      const raceSel = document.querySelector('.wiz-race-tool-pick');
-      out.dwarf = { options: [...raceSel.options].map(o => o.value).filter(Boolean).join(), blocked: Wizard._validateStep() };
-      setSel(raceSel, "Smith's Tools"); await wait(20);
+      await __open('Tool');
+      out.dwarf = { options: __opts('slot0').map(o => o.value).join(), blocked: Wizard._validateStep() };
+      await __tap('slot0', "Smith's Tools");
+      await __done();
       // Background: Folk Hero's list closes it, and the class step does too.
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
       const bg = document.getElementById('wiz-bg-search'); bg.value = 'Folk Hero'; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
@@ -866,10 +869,9 @@ async function wizardEveryClass() {
       await __done();
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls = document.getElementById('wiz-class-search'); cls.value = 'Monk'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      out.monkSelects = document.querySelectorAll('#wizard-body select.wiz-tool-select').length;
-      [...document.querySelectorAll('#wizard-body .bg-asi-card')].find(b => /Artisan/.test(b.textContent))?.click(); await wait(30);
-      const classSel = [...document.querySelectorAll('#wizard-body select.wiz-tool-select')].find(s => opt(s, "Smith's Tools"));
-      out.classClosed = classSel ? { smith: opt(classSel, "Smith's Tools").disabled, mason: opt(classSel, "Mason's Tools").disabled, brewer: opt(classSel, "Brewer's Supplies").disabled } : null;
+      await __open('Tool');
+      out.classClosed = { smith: __opt('tool0', "Smith's Tools").closed, mason: __opt('tool0', "Mason's Tools").closed, brewer: __opt('tool0', "Brewer's Supplies").closed };
+      await __cancel();
       // A pick made twice through going back is refused.
       d._classToolChoices = ["Mason's Tools"];
       out.twice = Wizard._validateStep();
@@ -880,9 +882,12 @@ async function wizardEveryClass() {
       const bg2 = document.getElementById('wiz-bg-search'); bg2.value = 'Criminal'; bg2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls2 = document.getElementById('wiz-class-search'); cls2.value = 'Rogue'; cls2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      const rep = document.querySelector('.wiz-tool-replacement');
-      out.overlap = { shown: !!rep, tool: rep?.dataset.tool, note: document.querySelector('.wiz-tool-overlaps .wiz-char-note')?.textContent, thievesClosed: rep && opt(rep, "Thieves' Tools").disabled, blocked: Wizard._validateStep() };
-      setSel(rep, 'Disguise Kit'); await wait(20);
+      await __open('Tool');
+      const swapSection = document.querySelector('.cp-section[data-section^="swap:"]');
+      const swapKey = swapSection?.dataset.section;
+      out.overlap = { shown: !!swapSection, tool: swapKey?.slice(5), note: swapSection?.querySelector('.cp-note')?.textContent, thievesClosed: swapKey && __opt(swapKey, "Thieves' Tools").closed, blocked: Wizard._validateStep() };
+      await __tap(swapKey, 'Disguise Kit');
+      await __done();
       out.replacement = d._toolReplacements;
       return out;
     })()`);
@@ -986,20 +991,26 @@ async function wizardEveryClass() {
         race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
         if (lineage) { document.querySelector('.wiz-lineage-row[data-lineage="' + lineage + '"]').click(); await wait(40); }
       };
-      const boxes = () => [...document.querySelectorAll('input[name="wiz-race-skill"]')];
+      const boxes = async () => {
+        if (!__tile('Skill')?.matches('[data-pick="raceSkills"]')) return 0;
+        await __open('Skill');
+        const n = __opts('raceSkills').length;
+        await __cancel();
+        return n;
+      };
 
       await pickRace('Half-Elf', 'Standard');
-      out.halfElf = { boxes: boxes().length, choice: Wizard._raceSkillChoice() };
+      out.halfElf = { boxes: await boxes(), choice: Wizard._raceSkillChoice() };
       await pickRace('Human', 'Variant');
-      out.variant = { boxes: boxes().length, feat: Wizard._raceGivesFeat() };
+      out.variant = { boxes: await boxes(), feat: Wizard._raceGivesFeat() };
       d._raceAbilityPicks = ['str', 'dex'];
       out.variant.needsSkill = Wizard._validateStep();
       await pickRace('Human', 'Standard');
-      out.standard = { boxes: boxes().length, feat: Wizard._raceGivesFeat() };
+      out.standard = { boxes: await boxes(), feat: Wizard._raceGivesFeat() };
       await pickRace('Human', 'Keldon');
       out.keldon = [...Wizard._raceSkillKeys()].join();
       await pickRace('Warforged');
-      out.warforged = document.querySelectorAll('.wiz-lineage-row').length ? 'lineage' : boxes().length;
+      out.warforged = document.querySelectorAll('.wiz-lineage-row').length ? 'lineage' : await boxes();
       await pickRace('Elf', 'High');
       out.elf = [...Wizard._raceSkillKeys()].join();
       return out;
@@ -1028,8 +1039,13 @@ async function wizardEveryClass() {
       out.far.after = { stealth: !!d.skillProf_stealth, perception: !!d.skillProf_perception, insight: !!d.skillProf_insight, keys: d._bgSkillKeys.join() };
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls = document.getElementById('wiz-class-search'); cls.value = 'Rogue'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      const lockText = sk => { const label = [...document.querySelectorAll('.wiz-checkbox-label')].find(l => l.querySelector('input')?.value === sk); return label ? { disabled: label.querySelector('input').disabled, title: label.title } : null; };
-      out.classLocks = { stealth: lockText('stealth'), perception: lockText('perception'), insight: lockText('insight'), acrobatics: lockText('acrobatics') };
+      const locks = async names => {
+        await __open('Skill');
+        const out2 = Object.fromEntries(names.map(sk => { const o = __opt('skills', sk); return [sk, o ? { disabled: o.closed, title: o.text } : null]; }));
+        await __cancel();
+        return out2;
+      };
+      out.classLocks = await locks(['stealth', 'perception', 'insight', 'acrobatics']);
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
       await pickBg('Soldier');
       out.gone = { stealth: !!d.skillProf_stealth, panel: !!__tile('Skill'), perception: !!d.skillProf_perception, replacements: JSON.stringify(d._skillReplacements) };
@@ -1038,7 +1054,7 @@ async function wizardEveryClass() {
       await __pick('Skill', { skills: ['arcana'] });
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls2 = document.getElementById('wiz-class-search'); cls2.value = 'Wizard'; cls2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      out.chosenLock = lockText('arcana');
+      out.chosenLock = (await locks(['arcana'])).arcana;
       return out;
     })()`);
     check('a skill from race and background offers another', skillOverlap.far.shown && skillOverlap.far.skill === 'perception' && /race and your background/.test(skillOverlap.far.note || ''), JSON.stringify(skillOverlap.far));
@@ -1068,30 +1084,35 @@ async function wizardEveryClass() {
         race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
         if (lineage) { document.querySelector('.wiz-lineage-row[data-lineage="' + lineage + '"]').click(); await wait(40); }
       };
-      const sels = () => [...document.querySelectorAll('.wiz-race-mixed-pick')];
+      const slots = async () => {
+        if (!__tile('Skill or Tool')) return 0;
+        await __open('Skill or Tool');
+        const n = Number(document.querySelector('.cp-count').textContent.split('/')[1]);
+        await __cancel();
+        return n;
+      };
       await pickRace('Gith', 'Githyanki');
-      out.githyanki = { selects: sels().length, blocked: Wizard._validateStep() };
-      const one = sels()[0];
-      one.value = 'tool:Disguise Kit'; one.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+      out.githyanki = { selects: await slots(), blocked: Wizard._validateStep() };
+      await __pick('Skill or Tool', { raceMixed: ['tool:Disguise Kit'] });
       out.githyanki.after = Wizard._validateStep();
       out.githyanki.tool = Wizard._heldToolNames().has('disguise kit');
       await pickRace('Human (Innistrad)', 'Nephalia');
-      out.nephalia = { selects: sels().length, cleared: Wizard._heldToolNames().has('disguise kit') };
-      const [first, second] = sels();
-      first.value = 'skill:stealth'; first.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
-      const stealth = [...second.options].find(o => o.value === 'skill:stealth');
-      out.nephalia.closed = stealth.disabled;
-      out.nephalia.label = stealth.textContent;
+      out.nephalia = { selects: await slots(), cleared: Wizard._heldToolNames().has('disguise kit') };
+      await __pick('Skill or Tool', { raceMixed: ['skill:stealth'] });
+      await __open('Skill or Tool');
+      out.nephalia.closed = __opt('raceMixed', 'skill:stealth').on;
+      out.nephalia.groups = [...document.querySelectorAll('.cp-group')].map(g => g.textContent).join();
+      await __cancel();
       out.nephalia.counted = Wizard._raceSkillKeys().has('stealth');
       await pickRace('Elf (Zendikar)', 'Tajuru Nation');
-      out.tajuru = sels().length;
+      out.tajuru = await slots();
       await pickRace('Dwarf', 'Hill');
-      out.dwarf = sels().length;
+      out.dwarf = await slots();
       return out;
     })()`);
     check('Githyanki chooses a skill or tool, and must', mixed.githyanki.selects === 1 && /skill or tool/.test(mixed.githyanki.blocked || '') && !/skill or tool/.test(mixed.githyanki.after || '') && mixed.githyanki.tool, JSON.stringify(mixed.githyanki));
     check('Nephalia gets 4 picks, and a lineage change clears the old ones', mixed.nephalia.selects === 4 && !mixed.nephalia.cleared, JSON.stringify(mixed.nephalia));
-    check('a skill or tool picked once closes in the other lists', mixed.nephalia.closed && /already proficient/.test(mixed.nephalia.label) && mixed.nephalia.counted, JSON.stringify(mixed.nephalia));
+    check('a skill or tool pick stays chosen and counts, from a list of both', mixed.nephalia.closed && /Skills/.test(mixed.nephalia.groups) && /Artisan/.test(mixed.nephalia.groups) && mixed.nephalia.counted, JSON.stringify(mixed.nephalia));
     check('Tajuru Nation gets 2 picks, other lineages none', mixed.tajuru === 2 && mixed.dwarf === 0, JSON.stringify([mixed.tajuru, mixed.dwarf]));
     const tajuruMade = await callWizard(b, { race: 'Elf (Zendikar)', lineage: 'Tajuru Nation', bg: 'Hermit', cls: 'Fighter', abilityPicks: ['str', 'dex'], raceMixed: ['skill:stealth', 'tool:Disguise Kit'] });
     const tajuruSheet = await b.evaluate("({ stealth: CharStore.lv('skillProf_stealth'), tools: CharStore.lv('toolProficiencies', []) })");
@@ -1553,7 +1574,7 @@ async function wizardEveryClass() {
     await b.evaluate("document.getElementById('levelup-cancel').click()");
 
     // Lineage tables stay inside their box, whatever the race and window.
-    for (const width of [1400, 1000, 880, 800, 710, 420]) {
+    for (const width of [1400, 1000, 880, 800, 770, 710, 420]) {
       await b.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(200);
       const wide = await b.evaluate(String.raw`(async () => {
@@ -1577,7 +1598,7 @@ async function wizardEveryClass() {
       check(`lineage tables fit at ${width}px`, wide.tables > 15 && !wide.bad.length, JSON.stringify(wide));
       await dismissPrompts(b);
     }
-    await b.send('Emulation.clearDeviceMetricsOverride', {});
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
 
     // Tiles that choose, and the pop-up.
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -1711,7 +1732,146 @@ async function wizardEveryClass() {
     check('your own words survive changing background', popups.ownSurvives && popups.soldierListsCleared, JSON.stringify([popups.ownSurvives, popups.soldierListsCleared]));
     check('your own words reach the Chronicle tab', /odd spoons/.test(popups.sheet.traits || '') && /forks/.test(popups.sheet.ideal || ''), JSON.stringify(popups.sheet));
     await dismissPrompts(b);
-    await b.send('Emulation.clearDeviceMetricsOverride', {});
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+
+    // Fighting styles at level up.
+    await openFixture(b, { charClass: 'Paladin', charLevel: '1', str: 16, cha: 14, hpMax: 12, hpCurrent: 12 });
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
+    const paladinStyle = await b.evaluate(`({ section: !!document.getElementById('lu-base-fs-section-2'), styles: [...document.querySelectorAll('#lu-base-fs-grid-2 input')].map(i => i.value) })`);
+    check('a Paladin chooses a Fighting Style at level 2', paladinStyle.section && paladinStyle.styles.includes('Defense') && !paladinStyle.styles.includes('Archery'), JSON.stringify(paladinStyle));
+    await b.evaluate("document.getElementById('levelup-cancel').click()");
+    await sleep(200);
+    await dismissPrompts(b);
+
+    // Race and class tiles.
+    const stepPicks = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(120);
+      document.getElementById('btn-new-char').click(); await wait(220);
+      const d = Wizard.draft;
+      const race = document.getElementById('wiz-race-search');
+      const pickRace = async (name, lineage) => {
+        race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+        if (lineage) { document.querySelector('.wiz-lineage-row[data-lineage="' + lineage + '"]').click(); await wait(40); }
+      };
+      const tiles = () => [...document.querySelectorAll('#wiz-race-preview .db-tile')].map(t => t.querySelector('.db-label').textContent);
+      const gone = sel => !document.querySelector(sel);
+      await pickRace('Half-Elf', 'Standard');
+      out.oldRace = gone('.wiz-race-ab-pick, .wiz-race-tool-pick, .wiz-race-mixed-pick, input[name="wiz-race-skill"], input[name="wiz-race-size"], input[name="wiz-racial-ab"]');
+      out.abilityNeeds = __tile('Abilities')?.classList.contains('is-needs');
+      await __open('Abilities');
+      const sections = [...document.querySelectorAll('.cp-section')].map(s => s.dataset.section);
+      out.abilitySections = sections;
+      await __tap('ab0', 'dex');
+      out.abilitySame = __opt('ab1', 'dex').closed;
+      document.querySelector('.cp-option[data-value="con"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.abilityDetail = document.querySelector('.cp-detail').textContent;
+      await __tap('ab1', 'con');
+      await __done();
+      out.abilityAfter = __tile('Abilities').textContent.replace(/\s+/g, ' ').trim();
+      out.abilityValid = !/ability/i.test(Wizard._validateStep() || '');
+      out.choice = Wizard._raceAbilityChoice();
+      await pickRace('Dwarf', 'Hill');
+      out.dwarfTool = __tile('Tool').classList.contains('is-needs');
+      await __pick('Tool', { slot0: ["Smith's Tools"] });
+      out.dwarfToolAfter = { done: __tile('Tool').classList.contains('is-done'), text: __tile('Tool').textContent.includes("Smith's Tools"), value: d._raceToolChoices[0] };
+      const anySized = [...new Set(DndData.races.map(r => r.name))].find(n => getRaceInfo(n)?.sizes?.length > 1);
+      await pickRace(anySized, (getRaceInfo(anySized).subraces[0] || {}).name);
+      out.sizedRace = anySized;
+      out.size = !!__tile('Size');
+      await __open('Size');
+      out.sizeOptions = __opts('size').map(o => o.value);
+      await __tap('size', out.sizeOptions[0]);
+      await __done();
+      out.sizeAfter = [d._raceSizeChoice, __tile('Size').querySelector('.db-value').textContent];
+
+      await pickRace('Human', 'Standard');
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      const bg = document.getElementById('wiz-bg-search'); bg.value = 'Cloistered Scholar'; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      await __pick('Skill', { skills: ['arcana'] });
+      Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
+      const cls = () => document.getElementById('wiz-class-search');
+      const pickClass = async name => { const c = cls(); c.value = name; c.dispatchEvent(new Event('change', { bubbles: true })); await wait(70); };
+      await pickClass('Rogue');
+      out.oldClass = gone('#wiz-skill-choices input, #wiz-skill-choices select, .wiz-tool-select, .wiz-tool-overlaps');
+      out.rogue = { skillNeeds: __tile('Skill').classList.contains('is-needs'), blocked: Wizard._validateStep() };
+      await __open('Skill');
+      const skillOpts = __opts('skills').filter(o => !o.closed).slice(0, 4).map(o => o.value);
+      out.rogue.warnFree = skillOpts.length === 4;
+      for (const k of skillOpts) await __tap('skills', k);
+      await __done();
+      out.rogue.prof = skillOpts.every(k => d['skillProf_' + k]);
+      await __open('Expertise');
+      out.rogue.expertiseHasBg = !!__opt('expertise', 'arcana');
+      out.rogue.expertiseOptions = __opts('expertise').length;
+      await __tap('expertise', 'arcana'); await __tap('expertise', skillOpts[0]);
+      await __done();
+      await __open('Skill');
+      await __tap('skills', skillOpts[0]);
+      await __done();
+      out.rogue.expertiseDropped = !d._expertiseChoices.includes(skillOpts[0]) && d._expertiseChoices.includes('arcana');
+      out.rogue.oldSkillGone = !d['skillProf_' + skillOpts[0]];
+
+      await pickClass('Fighter');
+      out.rogueSkillsLeft = skillOpts.slice(1).filter(k => d['skillProf_' + k]);
+      await __fillNeeds(/^Skill/);
+      out.fighter = { style: !!__tile('Fighting Style'), needs: __tile('Fighting Style')?.classList.contains('is-needs') };
+      await __open('Fighting Style');
+      out.fighter.options = __opts('style').map(o => o.value);
+      document.querySelector('.cp-option[data-value="Archery"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.fighter.detail = document.querySelector('.cp-detail').textContent;
+      await __cancel();
+      out.fighter.blocked = /Fighting Style/.test(Wizard._validateStep() || '');
+      await __pick('Fighting Style', { style: ['Archery'] });
+      out.fighter.after = !/Fighting Style/.test(Wizard._validateStep() || '') && __tile('Fighting Style').textContent.includes('Archery');
+      out.rangerStyles = getFightingStyles('Ranger').map(s => s.name);
+      out.anyStyles = getFightingStyles().length;
+      out.styleInfo = getFeatInfo('Archery');
+
+      await pickClass('Ranger');
+      out.ranger = { enemy: !!__tile('Favored Enemy'), terrain: !!__tile('Favored Terrain') };
+      await __open('Favored Enemy');
+      const own = document.querySelector('.cp-custom-input'); own.value = 'Sea hags'; document.querySelector('.cp-custom-add').click(); await wait(10);
+      await __done();
+      out.ranger.custom = [d._favoredEnemy, __tile('Favored Enemy').querySelector('.db-value').textContent];
+      await __open('Favored Enemy');
+      out.ranger.customKept = document.querySelector('.cp-custom-list')?.textContent.trim();
+      await __cancel();
+      await __pick('Favored Terrain', { terrain: ['Forest'] });
+      out.ranger.terrainPick = d._favoredTerrain;
+
+      await pickClass('Monk');
+      await __open('Tool');
+      out.monkGroups = [...document.querySelectorAll('.cp-group')].map(g => g.textContent).join();
+      await __tap('tool0', 'Lute');
+      await __done();
+      out.monk = { categories: d._classToolCategories, needs: __tile('Tool').classList.contains('is-needs'), blocked: /tool|artisan/i.test(Wizard._validateStep() || '') };
+      Object.assign(d, { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 });
+      await pickClass('Fighter');
+      await __fillNeeds(/^Skill/);
+      await __pick('Fighting Style', { style: ['Defense'] });
+      Wizard.finish(); await wait(1000);
+      out.sheet = { feats: CharStore.lv('feats', []).map(f => f.name || f), card: [...document.querySelectorAll('.feat-card-name')].map(x => x.textContent) };
+      return out;
+    })()`);
+    check('race pickers moved to tiles', stepPicks.oldRace === true, String(stepPicks.oldRace));
+    check('ability increases: one each, different abilities, and explained', stepPicks.abilityNeeds && stepPicks.abilitySections.includes('ab1') && stepPicks.abilitySame && /Constitution|hit points/.test(stepPicks.abilityDetail) && /DEX \+1/.test(stepPicks.abilityAfter) && /CON \+1/.test(stepPicks.abilityAfter) && stepPicks.abilityValid, JSON.stringify([stepPicks.abilitySections, stepPicks.abilitySame, stepPicks.abilityDetail, stepPicks.abilityAfter, stepPicks.choice]));
+    check('a racial tool is chosen from its tile', stepPicks.dwarfTool && stepPicks.dwarfToolAfter.done && stepPicks.dwarfToolAfter.text && stepPicks.dwarfToolAfter.value === "Smith's Tools", JSON.stringify(stepPicks.dwarfToolAfter));
+    check('a choice of size is chosen from its tile', stepPicks.size && stepPicks.sizeOptions.length > 1 && stepPicks.sizeAfter[0] === stepPicks.sizeOptions[0] && stepPicks.sizeAfter[1] === stepPicks.sizeOptions[0], JSON.stringify([stepPicks.sizeOptions, stepPicks.sizeAfter]));
+    check('class pickers moved to tiles', stepPicks.oldClass === true, String(stepPicks.oldClass));
+    check('class skills: required, granted, and swapped cleanly', stepPicks.rogue.skillNeeds && /skill/i.test(stepPicks.rogue.blocked || '') && stepPicks.rogue.prof && stepPicks.rogue.oldSkillGone, JSON.stringify(stepPicks.rogue));
+    check('expertise can use a skill a background let you choose', stepPicks.rogue.expertiseHasBg && stepPicks.rogue.expertiseOptions >= 5, JSON.stringify(stepPicks.rogue));
+    check('expertise drops a skill no longer held', stepPicks.rogue.expertiseDropped, JSON.stringify(stepPicks.rogue));
+    check("changing class takes the last class's skills away", stepPicks.rogueSkillsLeft.length === 0, JSON.stringify(stepPicks.rogueSkillsLeft));
+    check('a Fighter chooses a Fighting Style, with explanations', stepPicks.fighter.style && stepPicks.fighter.needs && stepPicks.fighter.options.includes('Archery') && stepPicks.fighter.options.length >= 6 && /ranged/i.test(stepPicks.fighter.detail) && stepPicks.fighter.blocked && stepPicks.fighter.after, JSON.stringify(stepPicks.fighter));
+    check('each class gets its own styles', stepPicks.rangerStyles.includes('Archery') && !stepPicks.rangerStyles.includes('Great Weapon Fighting') && stepPicks.anyStyles > 6, JSON.stringify([stepPicks.rangerStyles, stepPicks.anyStyles]));
+    check('a style is described like a feat', stepPicks.styleInfo?.category === 'Fighting Style' && /ranged/i.test(stepPicks.styleInfo?.description || ''), JSON.stringify(stepPicks.styleInfo).slice(0, 200));
+    check('a Ranger chooses from tiles, or writes their own', stepPicks.ranger.enemy && stepPicks.ranger.terrain && stepPicks.ranger.custom[0] === 'Sea hags' && stepPicks.ranger.custom[1] === 'Sea hags' && /Sea hags/.test(stepPicks.ranger.customKept || '') && stepPicks.ranger.terrainPick === 'Forest', JSON.stringify(stepPicks.ranger));
+    check('a Monk chooses a tool or instrument from one list', /Artisan/.test(stepPicks.monkGroups) && /Musical/.test(stepPicks.monkGroups) && stepPicks.monk.categories[0] === 'instrument' && !stepPicks.monk.needs && !stepPicks.monk.blocked, JSON.stringify(stepPicks.monk));
+    check('the Fighting Style reaches the sheet, described', stepPicks.sheet.feats.includes('Defense'), JSON.stringify(stepPicks.sheet));
+    await dismissPrompts(b);
 
     // The race, background and class boxes.
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -1830,7 +1990,7 @@ async function wizardEveryClass() {
       out.bad = bad;
       return out;
     })()`);
-    check('the race box shows its stats as tiles', boards.tiles.join('|') === 'Abilities=STR +1; CHA +2|Size=Medium|Speed=30 ft.|Darkvision=60 ft.|Resistance=Fire', boards.tiles.join('|'));
+    check('the race box shows its stats as tiles', boards.tiles.join('|') === 'Abilities=STR +1; CHA +2|Size=Medium|Speed=30 ft.|Darkvision=60 ft.|Resistance=Fire|Spell Ability=Charisma', boards.tiles.join('|'));
     check('a lineage\'s spells and trait replace the race\'s', boards.rungs.join('|') === 'Level 1 (cantrip)Thaumaturgy|Level 3Searing Smite|Level 5Branding Smite' && !boards.traits.includes('Infernal Legacy') && boards.traits[0] === 'Legacy of Avernus', JSON.stringify([boards.rungs, boards.traits]));
     check('what a tile says has no card of its own, and flavor sits at the end', !boards.traits.some(t => /^(Size|Age|Darkvision|Speed)$/.test(t)) && /mature/.test(boards.lore), JSON.stringify([boards.traits, boards.lore]));
     check('keywords are colored', boards.colors === true, String(boards.colors));
@@ -1847,7 +2007,7 @@ async function wizardEveryClass() {
     check('background: tiles, feature, and no repeat of the picker', boards.bgTiles.includes('Skill Proficiencies') && boards.bgTiles.includes('Tool Proficiencies') && boards.bgTraits.includes('Feature: Criminal Contact') && !boards.bgTraits.includes('Suggested Characteristics') && /proficiency bonus/.test(boards.bgTip || ''), JSON.stringify([boards.bgTiles, boards.bgTraits, boards.bgTip]));
     check('class: tiles, with spellcasting for casters', boards.classTiles.some(t => t === 'Hit Die d6') && boards.classTiles.some(t => t === 'Spellcasting Intelligence') && boards.classTiles.some(t => t.startsWith('Weapons Dagger')) && /hit points/.test(boards.hitDieTip || ''), JSON.stringify([boards.classTiles.slice(0, 5), boards.hitDieTip]));
     check('changing step clears an open explanation', boards.tipClearedByStep === null, String(boards.tipClearedByStep));
-    await b.send('Emulation.clearDeviceMetricsOverride', {});
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
     await dismissPrompts(b);
 
     console.log('\n-- Feats');

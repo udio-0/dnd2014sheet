@@ -89,6 +89,20 @@ const LANGUAGE_DETAILS = {
   Undercommon: 'Exotic. Spoken by traders in the Underdark. Written in Elvish script.',
 };
 
+const ABILITY_DETAILS = {
+  str: 'Physical power. Melee attacks, carrying, climbing and breaking things.',
+  dex: 'Agility and reflexes. Finesse and ranged attacks, stealth, and avoiding danger.',
+  con: 'Health and stamina. Adds to your hit points at every level.',
+  int: 'Reasoning and memory. Knowledge, investigation, and a wizard\'s spells.',
+  wis: 'Awareness and intuition. Perception, insight, and a cleric\'s or druid\'s spells.',
+  cha: 'Force of personality. Persuasion, deception, and a bard\'s, sorcerer\'s or warlock\'s spells.',
+};
+
+const SIZE_DETAILS = {
+  Small: 'About 3 to 4 feet tall. You have disadvantage on attack rolls with heavy weapons.',
+  Medium: 'About 4 to 8 feet tall. The size of most characters, with no special rules.',
+};
+
 const DetailBoard = {
   _esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); },
 
@@ -110,6 +124,21 @@ const DetailBoard = {
     return SKILL_DETAILS[label.toLowerCase()] || '';
   },
 
+  abilityDetail(ab) { return ABILITY_DETAILS[ab] || ''; },
+  sizeDetail(size) { return SIZE_DETAILS[size] || ''; },
+
+  // The first sentences of rules text.
+  shortText(entries, limit = 260) {
+    const text = (typeof entries === 'string' ? entries : entriesToText(entries || [])).replace(/\s+/g, ' ').trim();
+    if (text.length <= limit) return text;
+    let out = '';
+    for (const s of text.match(/[^.!?]+[.!?]+/g) || [text]) {
+      if (out && (out + s).length > limit) break;
+      out += s;
+    }
+    return out.trim().length > limit + 80 ? `${out.trim().slice(0, limit).replace(/\s+\S*$/, '')}...` : out.trim();
+  },
+
   languageDetail(name) {
     return LANGUAGE_DETAILS[String(name).split(' (')[0]] || '';
   },
@@ -119,15 +148,8 @@ const DetailBoard = {
     if (INSTRUMENT_NAMES.includes(name)) return `A musical instrument. You add your proficiency bonus to checks to play the ${name.toLowerCase()}.`;
     if (GAMING_SET_NAMES.includes(name)) return 'A game of skill and chance. You add your proficiency bonus to checks to play it.';
     const item = (DndData.allItems || []).find(i => i.name.toLowerCase() === String(name).toLowerCase());
-    const text = entriesToText((item?.entries?.length ? item.entries : item?.additionalEntries) || []).replace(/\s+/g, ' ').trim();
-    if (!text) return `You add your proficiency bonus to checks using ${String(name).toLowerCase()}.`;
-    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
-    let out = '';
-    for (const s of sentences) {
-      if (out && (out + s).length > 240) break;
-      out += s;
-    }
-    return out.trim();
+    const text = this.shortText((item?.entries?.length ? item.entries : item?.additionalEntries) || [], 240);
+    return text || `You add your proficiency bonus to checks using ${String(name).toLowerCase()}.`;
   },
 
   // { name, src, intro, tiles: [{ label, value, kind, tip, wide, pick: { key, state, cta } }], ladder: { title, tip, rungs: [{ label, spells }] },
@@ -407,6 +429,7 @@ const ChoicePopup = {
       const key = btn.dataset.section;
       const value = btn.dataset.value;
       const s = sections.find(x => x.key === key);
+      if (s.onPick) { s.onPick(value); return; }
       if (state[key].includes(value)) state[key] = state[key].filter(v => v !== value);
       else if (s.count === 1) state[key] = [value];
       else state[key] = [...state[key], value];

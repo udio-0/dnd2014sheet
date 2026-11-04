@@ -2049,7 +2049,12 @@ const STANDARD_LANGUAGES = [
 function getFeatInfo(name, src) {
   const lower = (name || '').toLowerCase();
   const matches = DndData.feats.filter(f => f.name.toLowerCase() === lower);
-  if (!matches.length) return null;
+  if (!matches.length) {
+    // A Fighting Style is stored among the feats, and described like one.
+    const style = getFightingStyles().find(s => s.name.toLowerCase() === lower);
+    if (!style) return null;
+    return { name: style.name, source: style.source, src: style._src, category: 'Fighting Style', prerequisite: [], description: entriesToHtml(style.entries), ability: [] };
+  }
   // If a source was specified, prefer that exact match
   let feat = src ? (matches.find(f => f._src === src) || matches[0]) : null;
   // Otherwise prefer PHB source
@@ -2082,15 +2087,19 @@ const FAVORED_TERRAINS = [
 // Fighting Styles a 2014 Ranger may choose (FS:R).
 const RANGER_FIGHTING_STYLES = ['Archery', 'Defense', 'Dueling', 'Two-Weapon Fighting'];
 
-// Returns fighting-style feats. When className is given, restricts to styles that
-// class may legally choose (currently only Ranger is restricted).
+// The Fighting Styles a class may choose (all of them, with no class given), stored by name
+// among the character's feats. In the 2014 data they are optional features.
+const FIGHTING_STYLE_TYPES = { Fighter: 'FS:F', Ranger: 'FS:R', Paladin: 'FS:P', Bard: 'FS:B' };
 function getFightingStyles(className) {
-  if (!DndData.feats) return [];
-  const styles = DndData.feats.filter(f => f.category === 'FS');
-  if (className === 'Ranger') {
-    return styles.filter(f => RANGER_FIGHTING_STYLES.some(n => new RegExp(n, 'i').test(f.name)));
-  }
-  return styles;
+  const type = FIGHTING_STYLE_TYPES[className];
+  const styles = (DndData.optionalFeatures || []).filter(o => (type
+    ? o.featureType?.includes(type)
+    : o.featureType?.some(t => t.startsWith('FS'))) && !(typeof is2024Source === 'function' && is2024Source(o.source)));
+  const byName = new Map();
+  styles.forEach(o => { if (!byName.has(o.name) || o.source === 'PHB') byName.set(o.name, o); });
+  return [...byName.values()]
+    .map(o => ({ ...o, _src: o._src || sourceName(o.source) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function getCharOptionInfo(name) {

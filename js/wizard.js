@@ -147,6 +147,42 @@ window.Wizard = {
   // plus a choice) and the background (choices). Returns the fixed languages known and how
   // many additional languages of choice the character gets in total.
   // ---- DETAIL BOARDS ----
+  // What a pick tile says for how much of it is answered.
+  _pickState(needed, done, swappable) {
+    if (needed > done) return { state: 'needs', cta: done ? `Choose ${needed - done} more` : `Choose ${needed}` };
+    if (needed) return { state: 'done', cta: 'Change' };
+    return swappable ? { state: 'optional', cta: 'Repeats another source: you can swap' } : null;
+  },
+
+  // Tool lists for a pop-up: what's held is closed, apart from what this pop-up itself holds.
+  _toolOptions(groups, own) {
+    const mine = own.filter(Boolean).map(t => t.toLowerCase());
+    const held = [...this._heldToolNames()].filter(t => !mine.includes(t));
+    return groups.flatMap(g => g.names.map(name => {
+      const closed = held.includes(name.toLowerCase());
+      return { value: name, label: name, group: g.group, disabled: closed, reason: closed ? 'already proficient' : '', detail: DetailBoard.toolDetail(name) };
+    }));
+  },
+
+  // The optional swap for a tool two sources give. Sections for the pop-up.
+  _toolSwapSections(overlaps, own) {
+    return overlaps.map(o => ({
+      key: `swap:${o.tool}`,
+      label: `Same Tool Twice: ${o.tool}`,
+      note: `${o.sources.join(' and ')} both give you this. You can take a different tool instead, or leave this empty to keep it.`,
+      count: 1,
+      optional: true,
+      selected: (this.draft._toolReplacements || {})[o.tool] ? [this.draft._toolReplacements[o.tool]] : [],
+      options: this._toolOptions(getToolSlots({ any: 1 })[0].options, own),
+    }));
+  },
+
+  _saveToolSwaps(overlaps, result) {
+    const swaps = { ...(this.draft._toolReplacements || {}) };
+    overlaps.forEach(o => { swaps[o.tool] = result[`swap:${o.tool}`]?.[0] || ''; });
+    this.draft._toolReplacements = swaps;
+  },
+
   // A race's traits with the lineage's on top: a lineage trait replaces the one it names.
   _raceTraits(info, subrace) {
     const out = (info.traitsRaw || []).filter(e => e && typeof e === 'object' && e.name).map(e => ({ ...e }));
@@ -158,11 +194,11 @@ window.Wizard = {
     return out;
   },
 
-  _raceBoardHtml(info, subrace, spells, extras) {
-    return DetailBoard.html(this._raceBoard(info, subrace, spells, extras));
+  _raceBoardHtml(info, subrace, spells, picks) {
+    return DetailBoard.html(this._raceBoard(info, subrace, spells, picks));
   },
 
-  _raceBoard(info, subrace, spells, extras) {
+  _raceBoard(info, subrace, spells, picks = {}) {
     const text = e => (e ? entriesToText(e.entries) : '');
     let traits = this._raceTraits(info, subrace);
     const take = pattern => {
@@ -183,13 +219,14 @@ window.Wizard = {
     const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
     const resistText = resist.map(r => (typeof r === 'string' ? cap(r) : (r?.choose?.from ? `${r.choose.from.map(cap).join(' or ')} (choose one)` : ''))).filter(Boolean).join(', ');
     const tiles = [
-      { label: 'Abilities', value: (subrace ? getLineageSummary(info, subrace).ability : info.abilityBonus) || 'None', tip: DetailBoard.tip('abilities') },
-      { label: 'Size', value: info.size, tip: DetailBoard.tip('size', text(sizeTrait)) },
+      { label: 'Abilities', value: (subrace ? getLineageSummary(info, subrace).ability : info.abilityBonus) || 'None', tip: DetailBoard.tip('abilities'), ...picks.abilities },
+      { label: 'Size', value: info.size, tip: DetailBoard.tip('size', text(sizeTrait)), ...picks.size },
       { label: 'Speed', value: `${info.speed} ft.`, kind: 'dice', tip: DetailBoard.tip('speed', text(speedTrait)) },
       ...(fly ? [{ label: 'Fly', value: `${fly === true ? walk : fly} ft.`, kind: 'dice', tip: DetailBoard.tip('fly') }] : []),
       ...(swim ? [{ label: 'Swim', value: `${swim === true ? walk : swim} ft.`, kind: 'dice', tip: DetailBoard.tip('swim') }] : []),
       ...(darkvision ? [{ label: 'Darkvision', value: `${darkvision} ft.`, kind: 'dice', tip: DetailBoard.tip('darkvision', text(darkTrait)) }] : []),
       ...(resistText ? [{ label: 'Resistance', value: resistText, kind: 'dmg', tip: DetailBoard.tip('resistance') }] : []),
+      ...(picks.more || []),
     ];
     // Spells by level. The trait they come from goes behind the ladder's title.
     const names = list => (list || []).map(spellDisplayName);
@@ -205,7 +242,7 @@ window.Wizard = {
       if (source) traits = traits.filter(e => e !== source);
       ladder = { title: source?.name || 'Racial Spells', tip: source ? text(source) : '', rungs };
     }
-    return { name: info.name, src: info.src, tiles, ladder, traits: DetailBoard.traitsFrom(traits), lore, body: extras };
+    return { name: info.name, src: info.src, tiles, ladder, traits: DetailBoard.traitsFrom(traits), lore };
   },
 
   // ---- RACE SKILLS AND FEAT ----
@@ -298,20 +335,6 @@ window.Wizard = {
     return new Set([...Object.values(fixed).flat(), ...picks].map(t => t.toLowerCase()));
   },
 
-  // In every tool list, what's already held is shown but closed, with the reason.
-  _refreshToolSelects() {
-    const held = this._heldToolNames();
-    document.querySelectorAll('#wizard-body select.wiz-tool-select').forEach(sel => {
-      [...sel.options].forEach(option => {
-        if (!option.value) return;
-        const taken = held.has(option.value.toLowerCase()) && option.value !== sel.value;
-        option.dataset.base = option.dataset.base || option.textContent;
-        option.textContent = taken ? `${option.dataset.base} (already proficient)` : option.dataset.base;
-        option.disabled = taken;
-      });
-    });
-  },
-
   // Tools given outright by one source and also held from another. The PHB lets the
   // player take a different tool instead: [{ tool, sources }].
   _toolOverlaps() {
@@ -328,34 +351,6 @@ window.Wizard = {
       if (entry) entry.picked = true;
     });
     return [...seen.values()].filter(e => e.sources.length > 1);
-  },
-
-  _renderToolOverlaps(host) {
-    const d = this.draft;
-    host.querySelector('.wiz-tool-overlaps')?.remove();
-    const overlaps = this._toolOverlaps();
-    if (!overlaps.length) return;
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const section = document.createElement('div');
-    section.className = 'wiz-tool-overlaps';
-    const groups = getToolSlots({ any: 1 })[0].options;
-    section.innerHTML = overlaps.map(({ tool, sources }) => `
-      <div class="lu-section" style="margin-top:12px">
-        <div class="lu-section-title">Same Tool Twice: ${esc(tool)}</div>
-        <div class="wiz-char-note">${esc(sources.join(' and '))} both give you this. You can take a different tool instead.</div>
-        <select class="wiz-select wiz-tool-select wiz-tool-replacement" data-tool="${esc(tool)}">
-          <option value="">Keep it as it is</option>
-          ${groups.map(g => `<optgroup label="${esc(g.group)}">${g.names.map(n => `<option value="${esc(n)}"${(d._toolReplacements || {})[tool] === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}
-        </select>
-      </div>`).join('');
-    host.appendChild(section);
-    section.querySelectorAll('.wiz-tool-replacement').forEach(sel => {
-      sel.addEventListener('change', () => {
-        d._toolReplacements = { ...(d._toolReplacements || {}), [sel.dataset.tool]: sel.value };
-        this._refreshToolSelects();
-      });
-    });
-    this._refreshToolSelects();
   },
 
   _duplicateToolPick() {
@@ -486,8 +481,7 @@ window.Wizard = {
         if (chosen < info.expertiseCount) return `Please choose ${info.expertiseCount} expertise skills (${chosen}/${info.expertiseCount} selected).`;
       }
       if (info?.fightingStyleLevel && info.fightingStyleLevel <= 1 && !d._fightingStyle) {
-        const styles = typeof getFightingStyles === 'function' ? getFightingStyles() : [];
-        if (styles.length) return 'Please choose a Fighting Style for your class.';
+        if (getFightingStyles(d.charClass).length) return 'Please choose a Fighting Style for your class.';
       }
       if (info?.toolProfChoices?.length) {
         const totalNeeded = info.toolProfChoices.reduce((s, g) => s + g.count, 0);
@@ -1169,7 +1163,7 @@ window.Wizard = {
       const share = Math.min(44, Math.max(...all.map(t => t.length)));
       // Capped: some text has no spaces to break at, like a list of abilities.
       const word = Math.min(14, Math.max(...all.flatMap(t => t.split(/s+/)).map(w => w.length)));
-      return `minmax(calc(${word}ch + 12px), ${share}fr)`;
+      return `minmax(calc(${word + 1}ch + 16px), ${share}fr)`;
     };
     const columns = [
       track('Lineage', rows.map(r => `${r.label} ${r.source || ''}`)),
@@ -1213,208 +1207,200 @@ window.Wizard = {
         ? parseRacialSpells(additionalSpells, subraceName, subraceInfo?.entries, d._racialCantripChoice) : { cantrips: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
       const hasSpells = racialSpells.cantrips.length || racialSpells.level3.length || racialSpells.level5.length;
       const abilityNames = { int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma', str: 'Strength', dex: 'Dexterity', con: 'Constitution' };
-      const abilityPickerHtml = racialSpells.abilityChoices ? `
-        <div class="wiz-stat-row" style="margin-top:8px">
-          <strong>Spellcasting Ability for Racial Spells:</strong>
-          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
-            ${racialSpells.abilityChoices.map(ab => `
-              <label class="lu-asi-choice${d._racialSpellAbility === ab ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-                <input type="radio" name="wiz-racial-ab" value="${ab}" ${d._racialSpellAbility === ab ? 'checked' : ''}>
-                ${abilityNames[ab] || ab.toUpperCase()}
-              </label>`).join('')}
-          </div>
-        </div>` : (racialSpells.ability ? `<div class="wiz-stat-row" style="margin-top:4px;font-size:0.82rem"><strong>Spellcasting Ability:</strong> ${abilityNames[racialSpells.ability] || racialSpells.ability.toUpperCase()}</div>` : '');
-      const capSpell = n => (n ? spellDisplayName(n) : n);
-      // Hide racial spells until the player has picked a lineage
       const lineageChosen = !info.subraces.length || !!subraceInfo;
-      // Cantrip choice picker (e.g. Astral Elf: choose one of Dancing Lights / Light / Sacred Flame)
-      const cantripChoiceHtml = racialSpells.cantripChoices ? `
-        <div style="margin-top:6px">
-          <strong>Choose a Cantrip:</strong>
-          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
-            ${racialSpells.cantripChoices.map((name, i) => `
-              <label class="lu-asi-choice${d._racialCantripChoice === i ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-                <input type="radio" name="wiz-racial-cantrip" value="${i}" ${d._racialCantripChoice === i ? 'checked' : ''}>
-                ${capSpell(name)}
-              </label>`).join('')}
-          </div>
-        </div>` : '';
-      const spellChoiceHtml = lineageChosen && (racialSpells.cantripChoices || racialSpells.abilityChoices) ? `
-        ${racialSpells.cantripChoices ? `<div class="wiz-stat-row" style="margin-top:6px"><strong>Racial Spells:</strong> ${cantripChoiceHtml}</div>` : ''}
-        ${abilityPickerHtml}` : '';
-      // Size picker (when race can be Small or Medium)
-      const hasSizeChoice = (info.sizes?.length || 0) > 1;
-      const sizePickerHtml = hasSizeChoice ? `
-        <div class="wiz-stat-row" style="margin-top:4px">
-          <strong>Size:</strong> <em>Choose one:</em>
-          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
-            ${info.sizes.map(s => `
-              <label class="lu-asi-choice${d._raceSizeChoice === s ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-                <input type="radio" name="wiz-race-size" value="${s}" ${d._raceSizeChoice === s ? 'checked' : ''}> ${s}
-              </label>`).join('')}
-          </div>
-        </div>` : '';
+      const handlers = {};
+      const picks = { more: [] };
+      const redraw = () => showPreview(d.charRace);
 
-      // Ability increases the player chooses (Half-Elf, Variant Human, Monsters of the Multiverse)
-      const _abilityModes = lineageChosen ? getRaceAbilityModes(d.charRace, subraceName) : [];
-      const _abilityMode = _abilityModes[d._raceAbilityMode || 0];
-      const abilityChoiceHtml = _abilityMode ? `
-        <div class="wiz-stat-row" style="margin-top:6px">
-          <strong>Choose Ability Increases:</strong>
-          ${_abilityModes.length > 1 ? `<div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">${_abilityModes.map((m, i) => `
-            <label class="lu-asi-choice${(d._raceAbilityMode || 0) === i ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-              <input type="radio" name="wiz-race-ab-mode" value="${i}" ${(d._raceAbilityMode || 0) === i ? 'checked' : ''}> ${m.label}
-            </label>`).join('')}</div>` : ''}
-          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">${_abilityMode.slots.map((slot, i) => `
-            <label style="font-size:0.82rem">+${slot.amount}
-              <select class="wiz-race-ab-pick" data-slot="${i}">
-                <option value="">Choose</option>
-                ${slot.from.map(ab => `<option value="${ab}"${(d._raceAbilityPicks || [])[i] === ab ? ' selected' : ''}>${abilityNames[ab] || ab}</option>`).join('')}
-              </select>
-            </label>`).join('')}</div>
-        </div>` : '';
-
-      // Skill proficiency picker (e.g. Changeling Instincts — choose 2 from a list)
-      const _raceSkillPick = lineageChosen ? this._raceSkillChoice() : null;
-      const _skillChooseEntry = _raceSkillPick ? { choose: _raceSkillPick } : null;
-      const SKILL_NAMES = { acrobatics:'Acrobatics', animalHandling:'Animal Handling', arcana:'Arcana', athletics:'Athletics', deception:'Deception', history:'History', insight:'Insight', intimidation:'Intimidation', investigation:'Investigation', medicine:'Medicine', nature:'Nature', perception:'Perception', performance:'Performance', persuasion:'Persuasion', religion:'Religion', sleightOfHand:'Sleight of Hand', stealth:'Stealth', survival:'Survival' };
-      const skillPickerHtml = _skillChooseEntry ? (() => {
-        const count = _skillChooseEntry.choose.count || 1;
-        const from = _skillChooseEntry.choose.from || [];
-        const chosen = d._raceSkillChoices || [];
-        return `
-        <div class="wiz-stat-row" style="margin-top:6px">
-          <strong>Skill Proficiencies:</strong> Choose ${count}
-          <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
-            ${from.map(sk => {
-              const label = SKILL_NAMES[sk] || sk.charAt(0).toUpperCase() + sk.slice(1);
-              const sel = chosen.includes(sk);
-              return `<label class="lu-asi-choice${sel ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-                <input type="checkbox" name="wiz-race-skill" value="${sk}" ${sel ? 'checked' : ''}> ${label}
-              </label>`;
-            }).join('')}
-          </div>
-          <div style="font-size:0.78rem;color:var(--ink-faint);margin-top:4px">${chosen.length}/${count} chosen</div>
-        </div>`;
-      })() : '';
-
-      // Tool proficiencies the race leaves to the player (Dwarf, Githyanki, ...)
-      const _raceToolSlots = lineageChosen ? getToolSlots(this._raceToolProf(), { includeSingleKinds: true }) : [];
-      const _mixedCount = lineageChosen ? this._raceMixedCount() : 0;
-      const _attr = s => String(s).replace(/"/g, '&quot;');
-      const raceMixedHtml = Array.from({ length: _mixedCount }, (_, i) => {
-        const current = (d._raceMixedChoices || [])[i];
-        const option = (value, label) => `<option value="${_attr(value)}"${current === value ? ' selected' : ''}>${label}</option>`;
-        return `
-        <div class="wiz-stat-row" style="margin-top:6px">
-          <strong>Skill or Tool${_mixedCount > 1 ? ` ${i + 1}` : ''}:</strong>
-          <select class="wiz-select wiz-race-mixed-pick" data-slot="${i}">
-            <option value="">Choose a skill or tool</option>
-            <optgroup label="Skills">${ALL_SKILL_KEYS.map(sk => _normalizeSkillKey(sk)).map(sk => option('skill:' + sk, _skillLabel(sk))).join('')}</optgroup>
-            ${getToolSlots({ any: 1 })[0].options.map(g => `<optgroup label="${_attr(g.group)}">${g.names.map(n => option('tool:' + n, n)).join('')}</optgroup>`).join('')}
-          </select>
-        </div>`;
-      }).join('');
-      const raceToolHtml = _raceToolSlots.map((slot, i) => `
-        <div class="wiz-stat-row" style="margin-top:6px">
-          <strong>Tool Proficiency${_raceToolSlots.length > 1 ? ` ${i + 1}` : ''}:</strong>
-          <select class="wiz-select wiz-tool-select wiz-race-tool-pick" data-slot="${i}">
-            <option value="">Choose a tool</option>
-            ${slot.options.map(g => `<optgroup label="${g.group.replace(/"/g, '&quot;')}">${g.names.map(n => `<option value="${n.replace(/"/g, '&quot;')}"${(d._raceToolChoices || [])[i] === n ? ' selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('')}
-          </select>
-        </div>`).join('');
-
-      preview.innerHTML = `
-${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
-          abilityChoiceHtml, raceToolHtml, raceMixedHtml, sizePickerHtml, skillPickerHtml, spellChoiceHtml,
-        ].join(''))}`;
-      // Anything already held, by this list or another, is shown but closed.
-      const refreshMixedPicks = () => {
-        const skills = this._raceSkillKeys();
-        const tools = this._heldToolNames();
-        preview.querySelectorAll('.wiz-race-mixed-pick').forEach(sel => {
-          [...sel.options].forEach(option => {
-            if (!option.value) return;
-            const name = option.value.slice(option.value.indexOf(':') + 1);
-            const held = option.value.startsWith('skill:') ? skills.has(name) : tools.has(name.toLowerCase());
-            const taken = held && option.value !== sel.value;
-            option.dataset.base = option.dataset.base || option.textContent;
-            option.textContent = taken ? `${option.dataset.base} (already proficient)` : option.dataset.base;
-            option.disabled = taken;
+      // ---- Ability increases (Half-Elf, Variant Human, Monsters of the Multiverse) ----
+      const abilityModes = lineageChosen ? getRaceAbilityModes(d.charRace, subraceName) : [];
+      const currentMode = abilityModes[d._raceAbilityMode || 0];
+      if (currentMode) {
+        const openAbilities = modeIndex => {
+          const mode = abilityModes[modeIndex];
+          const same = modeIndex === (d._raceAbilityMode || 0);
+          ChoicePopup.open({
+            title: 'Ability Score Increases',
+            sections: [
+              ...(abilityModes.length > 1 ? [{
+                key: 'mode', label: 'How to split them', count: 1, selected: [String(modeIndex)],
+                options: abilityModes.map((m, i) => ({ value: String(i), label: m.label })),
+                onPick: v => { if (Number(v) !== modeIndex) openAbilities(Number(v)); },
+              }] : []),
+              ...mode.slots.map((slot, i) => ({
+                key: `ab${i}`,
+                label: `+${slot.amount}`,
+                count: 1,
+                selected: same && (d._raceAbilityPicks || [])[i] ? [d._raceAbilityPicks[i]] : [],
+                options: slot.from.map(ab => ({ value: ab, label: abilityNames[ab] || ab, detail: DetailBoard.abilityDetail(ab) })),
+              })),
+            ],
+            onDone: result => {
+              d._raceAbilityMode = modeIndex;
+              d._raceAbilityPicks = mode.slots.map((_, i) => result[`ab${i}`]?.[0] || '');
+              redraw();
+            },
           });
-        });
-      };
-      preview.querySelectorAll('.wiz-race-mixed-pick').forEach(sel => {
-        sel.addEventListener('change', () => {
-          d._raceMixedChoices = d._raceMixedChoices || [];
-          d._raceMixedChoices[parseInt(sel.dataset.slot)] = sel.value;
-          refreshMixedPicks();
-          this._refreshToolSelects();
-        });
-      });
-      refreshMixedPicks();
-      preview.querySelectorAll('.wiz-race-tool-pick').forEach(sel => {
-        sel.addEventListener('change', () => {
-          d._raceToolChoices = d._raceToolChoices || [];
-          d._raceToolChoices[parseInt(sel.dataset.slot)] = sel.value;
-          this._refreshToolSelects();
-        });
-      });
-      this._refreshToolSelects();
-      // Bind chosen ability increases
-      preview.querySelectorAll('input[name="wiz-race-ab-mode"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-          d._raceAbilityMode = parseInt(radio.value);
-          d._raceAbilityPicks = [];
-          showPreview(d.charRace);
-        });
-      });
-      preview.querySelectorAll('.wiz-race-ab-pick').forEach(sel => {
-        sel.addEventListener('change', () => {
-          d._raceAbilityPicks = d._raceAbilityPicks || [];
-          d._raceAbilityPicks[parseInt(sel.dataset.slot)] = sel.value;
-        });
-      });
-      // Bind racial spellcasting ability picker
-      preview.querySelectorAll('input[name="wiz-racial-ab"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-          d._racialSpellAbility = radio.value;
-          preview.querySelectorAll('input[name="wiz-racial-ab"]').forEach(r => r.closest('label.lu-asi-choice').classList.remove('selected'));
-          radio.closest('label.lu-asi-choice').classList.add('selected');
-        });
-      });
-      // Bind racial cantrip choice picker (e.g. Astral Elf)
-      preview.querySelectorAll('input[name="wiz-racial-cantrip"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-          d._racialCantripChoice = parseInt(radio.value);
-          preview.querySelectorAll('input[name="wiz-racial-cantrip"]').forEach(r => r.closest('label.lu-asi-choice').classList.remove('selected'));
-          radio.closest('label.lu-asi-choice').classList.add('selected');
-        });
-      });
-      // Bind size choice picker
-      preview.querySelectorAll('input[name="wiz-race-size"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-          d._raceSizeChoice = radio.value;
-          preview.querySelectorAll('input[name="wiz-race-size"]').forEach(r => r.closest('label.lu-asi-choice').classList.remove('selected'));
-          radio.closest('label.lu-asi-choice').classList.add('selected');
-        });
-      });
-      // Bind race skill proficiency pickers
-      if (_skillChooseEntry) {
-        const count = _skillChooseEntry.choose.count || 1;
-        preview.querySelectorAll('input[name="wiz-race-skill"]').forEach(cb => {
-          cb.addEventListener('change', () => {
-            const chosen = Array.from(preview.querySelectorAll('input[name="wiz-race-skill"]:checked')).map(c => c.value);
-            if (cb.checked && chosen.length > count) { cb.checked = false; return; }
-            d._raceSkillChoices = Array.from(preview.querySelectorAll('input[name="wiz-race-skill"]:checked')).map(c => c.value);
-            preview.querySelectorAll('input[name="wiz-race-skill"]').forEach(c => {
-              c.closest('label.lu-asi-choice').classList.toggle('selected', c.checked);
-            });
-            const countEl = preview.querySelector('input[name="wiz-race-skill"]')?.closest('.wiz-stat-row')?.querySelector('div[style*="ink-faint"]');
-            if (countEl) countEl.textContent = `${d._raceSkillChoices.length}/${count} chosen`;
-          });
+        };
+        const done = (d._raceAbilityPicks || []).filter(Boolean).length;
+        const bonuses = Object.entries(getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice()));
+        picks.abilities = {
+          pick: { key: 'abilities', ...this._pickState(currentMode.slots.length, done) },
+          ...(done >= currentMode.slots.length && bonuses.length ? { value: bonuses.map(([ab, n]) => `${ab.toUpperCase()} +${n}`).join(', ') } : {}),
+        };
+        handlers.abilities = () => openAbilities(d._raceAbilityMode || 0);
+      }
+
+      // ---- Size ----
+      if ((info.sizes?.length || 0) > 1) {
+        picks.size = {
+          pick: { key: 'size', ...this._pickState(1, d._raceSizeChoice ? 1 : 0) },
+          ...(d._raceSizeChoice ? { value: d._raceSizeChoice } : {}),
+        };
+        handlers.size = () => ChoicePopup.open({
+          title: 'Size',
+          sections: [{
+            key: 'size', label: 'Choose 1', count: 1, selected: d._raceSizeChoice ? [d._raceSizeChoice] : [],
+            options: info.sizes.map(s => ({ value: s, label: s, detail: DetailBoard.sizeDetail(s) })),
+          }],
+          onDone: result => { d._raceSizeChoice = result.size[0] || null; redraw(); },
         });
       }
+
+      // ---- Skills ----
+      const skillChoice = lineageChosen ? this._raceSkillChoice() : null;
+      const fixedSkills = lineageChosen ? [...this._raceSkillKeys()].filter(k => !(d._raceSkillChoices || []).map(_normalizeSkillKey).includes(k) && !this._raceMixedPicks('skill').map(_normalizeSkillKey).includes(k)) : [];
+      if (skillChoice || fixedSkills.length) {
+        const chosen = d._raceSkillChoices || [];
+        const names = [...fixedSkills, ...chosen.map(_normalizeSkillKey)].map(_skillLabel);
+        picks.more.push({
+          label: 'Skill Proficiencies',
+          value: names.join(', ') || 'Nothing chosen yet',
+          wide: names.join(', ').length > 42,
+          tip: DetailBoard.tip('skills'),
+          ...(skillChoice ? { pick: { key: 'raceSkills', ...this._pickState(skillChoice.count, chosen.length) } } : {}),
+        });
+        if (skillChoice) {
+          handlers.raceSkills = () => ChoicePopup.open({
+            title: 'Skill Proficiencies',
+            sections: [{
+              key: 'raceSkills', label: `Choose ${skillChoice.count}`, count: skillChoice.count, selected: chosen,
+              options: skillChoice.from.map(sk => {
+                const key = _normalizeSkillKey(sk);
+                const held = fixedSkills.includes(key);
+                return { value: sk, label: _skillLabel(key), disabled: held, reason: held ? 'already proficient' : '', detail: DetailBoard.skillDetail(key) };
+              }),
+            }],
+            onDone: result => { d._raceSkillChoices = result.raceSkills; redraw(); },
+          });
+        }
+      }
+
+      // ---- Tools (Dwarf, Githyanki, ...) ----
+      const toolSlots = lineageChosen ? getToolSlots(this._raceToolProf(), { includeSingleKinds: true }) : [];
+      if (toolSlots.length) {
+        const chosen = (d._raceToolChoices || []).filter(Boolean);
+        picks.more.push({
+          label: 'Tool Proficiency',
+          value: chosen.join(', ') || 'Nothing chosen yet',
+          tip: DetailBoard.tip('tools'),
+          pick: { key: 'raceTools', ...this._pickState(toolSlots.length, chosen.length) },
+        });
+        handlers.raceTools = () => {
+          const own = d._raceToolChoices || [];
+          ChoicePopup.open({
+            title: 'Tool Proficiency',
+            sections: toolSlots.map((slot, i) => ({
+              key: `slot${i}`, label: toolSlots.length > 1 ? `Tool ${i + 1}` : 'Choose 1', count: 1,
+              selected: own[i] ? [own[i]] : [],
+              options: this._toolOptions(slot.options, own),
+            })),
+            onDone: result => {
+              d._raceToolChoices = toolSlots.map((_, i) => result[`slot${i}`]?.[0] || '');
+              redraw();
+            },
+          });
+        };
+      }
+
+      // ---- Any skill or tool (Githyanki, Tajuru Nation, Nephalia) ----
+      const mixedCount = lineageChosen ? this._raceMixedCount() : 0;
+      if (mixedCount) {
+        const chosen = (d._raceMixedChoices || []).filter(Boolean);
+        const nameOf = v => (v.startsWith('skill:') ? _skillLabel(v.slice(6)) : v.slice(v.indexOf(':') + 1));
+        picks.more.push({
+          label: 'Skill or Tool',
+          value: chosen.map(nameOf).join(', ') || 'Nothing chosen yet',
+          wide: chosen.map(nameOf).join(', ').length > 42,
+          tip: 'Choose skills, tools, or some of each. You add your proficiency bonus to checks with them.',
+          pick: { key: 'raceMixed', ...this._pickState(mixedCount, chosen.length) },
+        });
+        handlers.raceMixed = () => {
+          const fixed = fixedSkills;
+          ChoicePopup.open({
+            title: 'Skill or Tool',
+            sections: [{
+              key: 'raceMixed', label: `Choose ${mixedCount}`, count: mixedCount, selected: chosen,
+              options: [
+                ...ALL_SKILL_KEYS.map(sk => {
+                  const key = _normalizeSkillKey(sk);
+                  const held = fixed.includes(key);
+                  return { value: `skill:${key}`, label: _skillLabel(key), group: 'Skills', disabled: held, reason: held ? 'already proficient' : '', detail: DetailBoard.skillDetail(key) };
+                }),
+                ...this._toolOptions(getToolSlots({ any: 1 })[0].options, this._raceMixedPicks('tool')).map(o => ({ ...o, value: `tool:${o.value}` })),
+              ],
+            }],
+            onDone: result => { d._raceMixedChoices = result.raceMixed; redraw(); },
+          });
+        };
+      }
+
+      // ---- Spells (Astral Elf's cantrip, and spell abilities some races choose) ----
+      if (lineageChosen && racialSpells.cantripChoices) {
+        const chosen = d._racialCantripChoice;
+        picks.more.push({
+          label: 'Cantrip',
+          value: chosen != null ? spellDisplayName(racialSpells.cantripChoices[chosen]) : 'Nothing chosen yet',
+          tip: 'A spell you can cast whenever you like, without limit.',
+          pick: { key: 'raceCantrip', ...this._pickState(1, chosen != null ? 1 : 0) },
+        });
+        handlers.raceCantrip = () => ChoicePopup.open({
+          title: 'Cantrip',
+          sections: [{
+            key: 'raceCantrip', label: 'Choose 1', count: 1, selected: chosen != null ? [String(chosen)] : [],
+            options: racialSpells.cantripChoices.map((name, i) => {
+              const spell = DndData.spells.find(s => s.name.toLowerCase() === String(name).toLowerCase());
+              return { value: String(i), label: spellDisplayName(name), detail: spell ? DetailBoard.shortText(spell.entries) : '' };
+            }),
+          }],
+          onDone: result => {
+            d._racialCantripChoice = result.raceCantrip.length ? Number(result.raceCantrip[0]) : null;
+            redraw();
+          },
+        });
+      }
+      if (lineageChosen && racialSpells.abilityChoices) {
+        const chosen = d._racialSpellAbility;
+        picks.more.push({
+          label: 'Spell Ability',
+          value: chosen ? (abilityNames[chosen] || chosen) : 'Nothing chosen yet',
+          tip: 'This ability decides how likely your racial spells are to hit, and how hard they are to resist.',
+          pick: { key: 'raceSpellAbility', ...this._pickState(1, chosen ? 1 : 0) },
+        });
+        handlers.raceSpellAbility = () => ChoicePopup.open({
+          title: 'Spell Ability',
+          sections: [{
+            key: 'raceSpellAbility', label: 'Choose 1', count: 1, selected: chosen ? [chosen] : [],
+            options: racialSpells.abilityChoices.map(ab => ({ value: ab, label: abilityNames[ab] || ab, detail: DetailBoard.abilityDetail(ab) })),
+          }],
+          onDone: result => { d._racialSpellAbility = result.raceSpellAbility[0] || null; redraw(); },
+        });
+      } else if (lineageChosen && racialSpells.ability) {
+        picks.more.push({ label: 'Spell Ability', value: abilityNames[racialSpells.ability] || String(racialSpells.ability).toUpperCase(), tip: 'This ability decides how likely your racial spells are to hit, and how hard they are to resist.' });
+      }
+
+      preview.innerHTML = this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, picks);
+      DetailBoard.bindPicks(preview, handlers);
     };
 
     const showPreview = (name, subraceOverride) => {
@@ -2113,7 +2099,6 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
           showPreview(btn.dataset.variant);
           renderVariantTabs(family, btn.dataset.variant);
           renderGearTool();
-          this._refreshToolSelects();
         });
       });
     };
@@ -2128,7 +2113,6 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       showPreview(info.name);
       renderVariantTabs(family, info.name);
       renderGearTool();
-      this._refreshToolSelects();
     };
 
     renderLangPicker();
@@ -2214,6 +2198,9 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       if (!info) { preview.innerHTML = '<div class="wiz-hint">Select a class to see details</div>'; skillDiv.innerHTML = ''; return; }
       // Reset class-specific choices when class changes
       if (d.charClass !== className) {
+        // The last class's skills go with it, unless something else gives them.
+        const kept = new Set([...(d._bgSkillKeys || []), ...this._raceSkillKeys()]);
+        (d._classSkillChoices || []).forEach(k => { if (!kept.has(k)) delete d['skillProf_' + k]; });
         d._classSkillChoices = [];
         d._expertiseChoices = [];
         d._fightingStyle = null;
@@ -2226,6 +2213,11 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       d._classInfo = info;
       d.speed = d._raceInfo?.speed || 30;
 
+      this._renderSubclassPicker(className, info);
+      drawClassBoard(className, info);
+    };
+
+    const drawClassBoard = (className, info) => {
       const saves = info.savingThrows.map(s => s.toUpperCase()).join(', ');
       const sentence = s => s.charAt(0).toUpperCase() + s.slice(1);
       const armor = sentence((info.armorProf || []).map(stripTags).join(', ') || 'None');
@@ -2233,432 +2225,181 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       const castWith = DndData.classDetails[className]?.class?.spellcastingAbility;
       const ABILITY_NAME = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
       const subclassNames = info.subclasses.length ? [...new Map(info.subclasses.filter(s => { const _ua=typeof isUAEnabled==='function'?isUAEnabled():true; const _s24=typeof is2024Enabled==='function'?is2024Enabled():true; const _s14=typeof is2014Enabled==='function'?is2014Enabled():false; if(s.source==='UA2024') return _ua&&_s24; if(typeof is2024Source==='function'&&is2024Source(s.source)) return _s24; return _s14; }).map(s => [s.name, s])).values()].map(s => s.name).join(', ') : '';
-      preview.innerHTML = DetailBoard.html({
-        name: info.name,
-        src: info.src,
-        tiles: [
-          { label: 'Hit Die', value: info.hitDie, kind: 'dice', tip: DetailBoard.tip('hitDie') },
-          { label: 'Saving Throws', value: saves, tip: DetailBoard.tip('saves') },
-          ...(castWith ? [{ label: 'Spellcasting', value: ABILITY_NAME[castWith] || castWith, tip: DetailBoard.tip('spellcasting') }] : []),
-          { label: 'Armor', value: armor, wide: armor.length > 42, tip: DetailBoard.tip('armor') },
-          { label: 'Weapons', value: weapons, wide: weapons.length > 42, tip: DetailBoard.tip('weapons') },
-          ...(subclassNames ? [{ label: 'Subclasses', value: subclassNames, wide: true, tip: DetailBoard.tip('subclasses') }] : []),
-        ],
-      });
+      const redraw = () => drawClassBoard(className, info);
+      const handlers = {};
+      const NOTHING = 'Nothing chosen yet';
+      const tiles = [
+        { label: 'Hit Die', value: info.hitDie, kind: 'dice', tip: DetailBoard.tip('hitDie') },
+        { label: 'Saving Throws', value: saves, tip: DetailBoard.tip('saves') },
+        ...(castWith ? [{ label: 'Spellcasting', value: ABILITY_NAME[castWith] || castWith, tip: DetailBoard.tip('spellcasting') }] : []),
+        { label: 'Armor', value: armor, wide: armor.length > 42, tip: DetailBoard.tip('armor') },
+        { label: 'Weapons', value: weapons, wide: weapons.length > 42, tip: DetailBoard.tip('weapons') },
+      ];
 
-      this._renderSubclassPicker(className, info);
+      // Skills granted elsewhere, and what they leave of this class's picks.
+      const bgSkills = new Set(d._bgSkillKeys || []);
+      const raceSkills = this._raceSkillKeys();
+      d._classSkillChoices = (d._classSkillChoices || []).filter(s => !bgSkills.has(s) && !raceSkills.has(s));
 
-      // Skill choices (rendered below the preview card)
-      renderSkillChoices(info, d);
-      this._renderToolOverlaps(skillDiv);
-    };
-
-    const renderSkillChoices = (info, d) => {
-      skillDiv.innerHTML = '';
-
-      // ---- Skill proficiencies ----
+      // ---- Skills ----
       if (info.skillChoices) {
-        const from = info.skillChoices.from || [];
         const count = info.skillChoices.count || 2;
-        d._classSkillChoices = d._classSkillChoices || [];
-
-        // Skills already granted by the chosen background or race
-        const bgSkills = new Set(d._bgSkillKeys || []);
-        const raceSkills = this._raceSkillKeys();
-        const grantedSkills = new Set([...bgSkills, ...raceSkills]);
-
-        // Remove any class picks that duplicate background/race skills
-        d._classSkillChoices = d._classSkillChoices.filter(s => !grantedSkills.has(s));
-
-        const heading = document.createElement('h4');
-        heading.className = 'wiz-subtitle';
-        heading.textContent = `Choose ${count} Skill Proficiencies`;
-        skillDiv.appendChild(heading);
-
-        const grid = document.createElement('div');
-        grid.className = 'wiz-checkbox-grid';
-        const updateSkillStates = () => {
-          const atLimit = d._classSkillChoices.length >= count;
-          grid.querySelectorAll('.wiz-checkbox-label').forEach(lbl => {
-            const inp = lbl.querySelector('input');
-            if (lbl.classList.contains('bg-granted')) return; // always locked
-            const isChecked = inp.checked;
-            const shouldDisable = atLimit && !isChecked;
-            inp.disabled = shouldDisable;
-            lbl.classList.toggle('disabled', shouldDisable);
-          });
-        };
-
-        const _scSkillWarnings = _SUBCLASS_SKILL_WARNINGS[d.charClass] || [];
-
-        from.forEach(sk => {
-          const normSk = _normalizeSkillKey(sk);
-          const labelText = _skillLabel(normSk);
-          const fromBg = bgSkills.has(normSk);
-          const fromRace = raceSkills.has(normSk);
-          const isGranted = fromBg || fromRace;
-          const checked = d._classSkillChoices.includes(normSk);
-          const div = document.createElement('label');
-          const grantTag = fromBg ? 'background' : 'race';
-          const scWarn = _scSkillWarnings.find(w => w.skill === normSk);
-          const scWarnBadge = scWarn ? ` <span class="wiz-bg-tag wiz-sc-warn-tag" title="${scWarn.subclass} grants this via ${scWarn.feature} at level ${scWarn.level}">⚠ ${scWarn.subclass}</span>` : '';
-          div.className = 'wiz-checkbox-label' + (isGranted ? ' bg-granted disabled' : (checked ? ' selected' : ''));
-          div.title = isGranted ? `Already granted by your ${grantTag}` : '';
-          div.innerHTML = `<input type="checkbox" value="${normSk}" ${isGranted ? 'disabled' : (checked ? 'checked' : '')}> ${labelText}${isGranted ? ` <span class="wiz-bg-tag">${grantTag}</span>` : ''}${scWarnBadge}`;
-          if (!isGranted) {
-            div.querySelector('input').addEventListener('change', function () {
-              if (this.checked) {
-                if (d._classSkillChoices.length >= count) { this.checked = false; return; }
-                d._classSkillChoices.push(normSk);
-              } else {
-                d._classSkillChoices = d._classSkillChoices.filter(s => s !== normSk);
-              }
-              d['skillProf_' + normSk] = this.checked;
-              div.classList.toggle('selected', this.checked);
-              updateSkillStates();
-              renderExpertise();
-            });
-          }
-          grid.appendChild(div);
+        const chosen = d._classSkillChoices;
+        const warnings = _SUBCLASS_SKILL_WARNINGS[d.charClass] || [];
+        const names = chosen.map(_skillLabel).join(', ');
+        tiles.push({
+          label: 'Skill Proficiencies',
+          value: names || NOTHING,
+          wide: names.length > 42,
+          tip: DetailBoard.tip('skills'),
+          pick: { key: 'classSkills', ...this._pickState(count, chosen.length) },
         });
-        updateSkillStates();
-        skillDiv.appendChild(grid);
+        handlers.classSkills = () => ChoicePopup.open({
+          title: 'Skill Proficiencies',
+          sections: [{
+            key: 'skills', label: `Choose ${count}`, count, selected: chosen,
+            options: (info.skillChoices.from || []).map(sk => {
+              const key = _normalizeSkillKey(sk);
+              const from = bgSkills.has(key) ? 'background' : (raceSkills.has(key) ? 'race' : '');
+              const warn = warnings.find(w => w.skill === key);
+              const later = warn ? ` Note: the ${warn.subclass} subclass grants this at level ${warn.level}, through ${warn.feature}.` : '';
+              return { value: key, label: _skillLabel(key), disabled: !!from, reason: from ? `from your ${from}` : '', detail: DetailBoard.skillDetail(key) + later };
+            }),
+          }],
+          onDone: result => {
+            chosen.forEach(k => { delete d['skillProf_' + k]; });
+            d._classSkillChoices = result.skills;
+            result.skills.forEach(k => { d['skillProf_' + k] = true; });
+            // Expertise can't stay on a skill no longer held.
+            const held = new Set([...bgSkills, ...raceSkills, ...result.skills]);
+            d._expertiseChoices = (d._expertiseChoices || []).filter(k => held.has(k));
+            redraw();
+          },
+        });
       }
 
-      // ---- Expertise (Rogue, Bard, etc.) ----
-      const renderExpertise = () => {
-        const existing = skillDiv.querySelector('.wiz-expertise-section');
-        if (existing) existing.remove();
-        if (!info.expertiseCount) return;
-
-        d._expertiseChoices = d._expertiseChoices || [];
-
-        // Gather all currently proficient skills (background + class + race picks), normalised to camelCase
-        const _spSkills = [];
-        (d._raceInfo?.skillProficiencies || []).forEach(sp => {
-          Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) _spSkills.push(k); } });
-        });
-        const profSkills = new Set([
-          ...Object.keys(d._bgInfo?.skillProf || {}).map(_normalizeSkillKey),
-          ...(d._classSkillChoices || []),
-          ..._spSkills,
-        ]);
-        if (profSkills.size === 0) return;
-
+      // ---- Expertise ----
+      if (info.expertiseCount) {
         const count = info.expertiseCount;
-        const section = document.createElement('div');
-        section.className = 'wiz-expertise-section';
-
-        const heading = document.createElement('h4');
-        heading.className = 'wiz-subtitle';
-        heading.textContent = `Choose ${count} Skills for Expertise`;
-        section.appendChild(heading);
-
-        const note = document.createElement('p');
-        note.className = 'wiz-desc';
-        note.textContent = 'Expertise doubles your proficiency bonus for these skills.';
-        section.appendChild(note);
-
-        const grid = document.createElement('div');
-        grid.className = 'wiz-checkbox-grid';
-
-        [...profSkills].sort().forEach(sk => {
-          const labelText = _skillLabel(sk);
-          const checked = d._expertiseChoices.includes(sk);
-          const disabled = !checked && d._expertiseChoices.length >= count;
-          const div = document.createElement('label');
-          div.className = 'wiz-checkbox-label' + (checked ? ' selected' : '') + (disabled ? ' disabled' : '');
-          div.style.opacity = disabled ? '0.45' : '';
-          div.innerHTML = `<input type="checkbox" value="${sk}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${labelText.charAt(0).toUpperCase() + labelText.slice(1)}`;
-          div.querySelector('input').addEventListener('change', function () {
-            if (this.checked) {
-              if (d._expertiseChoices.length >= count) { this.checked = false; return; }
-              d._expertiseChoices.push(sk);
-            } else {
-              d._expertiseChoices = d._expertiseChoices.filter(s => s !== sk);
-            }
-            div.classList.toggle('selected', this.checked);
-            renderExpertise();
-          });
-          grid.appendChild(div);
+        d._expertiseChoices = d._expertiseChoices || [];
+        const held = [...new Set([...bgSkills, ...raceSkills, ...d._classSkillChoices])].sort();
+        const names = d._expertiseChoices.map(_skillLabel).join(', ');
+        tiles.push({
+          label: 'Expertise',
+          value: names || NOTHING,
+          wide: names.length > 42,
+          tip: 'Doubles your proficiency bonus for these skills. Choose from skills you are proficient in, so pick your skills first.',
+          pick: { key: 'expertise', ...this._pickState(count, d._expertiseChoices.length) },
         });
-
-        section.appendChild(grid);
-        skillDiv.appendChild(section);
-      };
-
-      renderExpertise();
-
-      // ---- Fighting Style (Fighter, Ranger, Paladin, etc.) ----
-      if (info.fightingStyleLevel && info.fightingStyleLevel <= 1) {
-        const styles = typeof getFightingStyles === 'function' ? getFightingStyles() : [];
-        if (styles.length) {
-          const fsSection = document.createElement('div');
-          fsSection.className = 'wiz-fighting-style-section';
-
-          const heading = document.createElement('h4');
-          heading.className = 'wiz-subtitle';
-          heading.textContent = 'Choose a Fighting Style';
-          fsSection.appendChild(heading);
-
-          const note = document.createElement('p');
-          note.className = 'wiz-desc';
-          note.textContent = 'Select one Fighting Style feat granted by your class.';
-          fsSection.appendChild(note);
-
-          const grid = document.createElement('div');
-          grid.className = 'wiz-checkbox-grid';
-
-          styles.forEach(f => {
-            const checked = d._fightingStyle === f.name;
-            const div = document.createElement('label');
-            div.className = 'wiz-checkbox-label' + (checked ? ' selected' : '');
-            div.innerHTML = `<input type="radio" name="wiz-fighting-style" value="${f.name}" ${checked ? 'checked' : ''}> ${f.name} <span class="wiz-source">${f._src}</span>`;
-            div.querySelector('input').addEventListener('change', function () {
-              d._fightingStyle = this.value;
-              grid.querySelectorAll('.wiz-checkbox-label').forEach(l => l.classList.remove('selected'));
-              div.classList.add('selected');
-              // Show description
-              const descEl = fsSection.querySelector('.wiz-fs-desc');
-              const info = typeof getFeatInfo === 'function' ? getFeatInfo(this.value) : null;
-              if (descEl && info) descEl.innerHTML = `<strong>${info.name}</strong>: ${info.description}`;
-              else if (descEl) descEl.innerHTML = '';
-            });
-            grid.appendChild(div);
-          });
-          fsSection.appendChild(grid);
-
-          const descEl = document.createElement('div');
-          descEl.className = 'wiz-fs-desc wiz-preview-card';
-          descEl.style.marginTop = '8px';
-          if (d._fightingStyle) {
-            const fsInfo = typeof getFeatInfo === 'function' ? getFeatInfo(d._fightingStyle) : null;
-            if (fsInfo) descEl.innerHTML = `<strong>${fsInfo.name}</strong>: ${fsInfo.description}`;
-          }
-          fsSection.appendChild(descEl);
-
-          skillDiv.appendChild(fsSection);
-        }
+        handlers.expertise = () => ChoicePopup.open({
+          title: 'Expertise',
+          sections: [{
+            key: 'expertise', label: `Choose ${count}`, count, selected: d._expertiseChoices,
+            note: held.length ? 'Expertise doubles your proficiency bonus for these skills.' : 'Choose your skill proficiencies first.',
+            options: held.map(k => ({ value: k, label: _skillLabel(k), detail: DetailBoard.skillDetail(k) })),
+          }],
+          onDone: result => { d._expertiseChoices = result.expertise; redraw(); },
+        });
       }
 
-      // ---- Ranger Favored Enemy / Natural Explorer (level 1 choices) ----
+      // ---- Fighting Style ----
+      const styles = info.fightingStyleLevel && info.fightingStyleLevel <= 1 ? getFightingStyles(className) : [];
+      if (styles.length) {
+        tiles.push({
+          label: 'Fighting Style',
+          value: d._fightingStyle || NOTHING,
+          tip: 'A way of fighting you specialize in, which gives you a lasting benefit.',
+          pick: { key: 'style', ...this._pickState(1, d._fightingStyle ? 1 : 0) },
+        });
+        handlers.style = () => ChoicePopup.open({
+          title: 'Fighting Style',
+          sections: [{
+            key: 'style', label: 'Choose 1', count: 1, selected: d._fightingStyle ? [d._fightingStyle] : [],
+            options: styles.map(s => ({ value: s.name, label: s.name, detail: DetailBoard.shortText(s.entries) })),
+          }],
+          onDone: result => { d._fightingStyle = result.style[0] || null; redraw(); },
+        });
+      }
+
+      // ---- Ranger: Favored Enemy and Natural Explorer ----
       if (d.charClass === 'Ranger') {
-        const buildChoice = (title, desc, options, draftKey, customPlaceholder) => {
-          const section = document.createElement('div');
-          section.className = 'wiz-fighting-style-section';
-          const heading = document.createElement('h4');
-          heading.className = 'wiz-subtitle';
-          heading.textContent = title;
-          section.appendChild(heading);
-          const note = document.createElement('p');
-          note.className = 'wiz-desc';
-          note.textContent = desc;
-          section.appendChild(note);
-
-          const grid = document.createElement('div');
-          grid.className = 'wiz-checkbox-grid';
+        const rangerChoice = (key, draftKey, label, options, tip) => {
           const stored = d[draftKey] || null;
-          const isCustom = stored != null && !options.includes(stored);
-
-          const customInput = document.createElement('input');
-          customInput.type = 'text';
-          customInput.className = 'wiz-search wiz-search-sm wiz-custom-input';
-          customInput.placeholder = customPlaceholder;
-          customInput.value = isCustom ? stored : '';
-          customInput.style.marginTop = '8px';
-          customInput.style.display = isCustom ? 'block' : 'none';
-
-          const radioName = 'wiz-' + draftKey;
-          const opts = [...options, '__custom__'];
-          opts.forEach(o => {
-            const isCustomOpt = o === '__custom__';
-            const checked = isCustomOpt ? isCustom : stored === o;
-            const label = document.createElement('label');
-            label.className = 'wiz-checkbox-label' + (checked ? ' selected' : '');
-            label.innerHTML = `<input type="radio" name="${radioName}" value="${o}" ${checked ? 'checked' : ''}> ${isCustomOpt ? 'Custom…' : o}`;
-            label.querySelector('input').addEventListener('change', function () {
-              grid.querySelectorAll('.wiz-checkbox-label').forEach(l => l.classList.remove('selected'));
-              label.classList.add('selected');
-              if (isCustomOpt) {
-                customInput.style.display = 'block';
-                customInput.focus();
-                d[draftKey] = customInput.value.trim() || null;
-              } else {
-                customInput.style.display = 'none';
-                d[draftKey] = this.value;
-              }
-            });
-            grid.appendChild(label);
+          tiles.push({ label, value: stored || NOTHING, tip, pick: { key, ...this._pickState(1, stored ? 1 : 0) } });
+          handlers[key] = () => ChoicePopup.open({
+            title: label,
+            sections: [{
+              key, label: 'Choose 1', count: 1, custom: true,
+              selected: stored ? [options.includes(stored) ? stored : ChoicePopup.CUSTOM + stored] : [],
+              options: options.map(o => ({ value: o, label: o })),
+            }],
+            onDone: result => {
+              const value = result[key][0] || null;
+              d[draftKey] = value?.startsWith(ChoicePopup.CUSTOM) ? value.slice(ChoicePopup.CUSTOM.length) : value;
+              redraw();
+            },
           });
-          customInput.addEventListener('input', () => { d[draftKey] = customInput.value.trim() || null; });
-
-          section.appendChild(grid);
-          section.appendChild(customInput);
-          skillDiv.appendChild(section);
         };
-
-        if (typeof FAVORED_ENEMY_TYPES !== 'undefined') {
-          buildChoice('Choose a Favored Enemy',
-            'You also learn a language spoken by your favored enemies, if they speak one.',
-            FAVORED_ENEMY_TYPES, '_favoredEnemy', 'Enter a custom favored enemy');
-        }
-        if (typeof FAVORED_TERRAINS !== 'undefined') {
-          buildChoice('Choose a Favored Terrain (Natural Explorer)',
-            'You are adept at traveling and surviving in this type of natural environment.',
-            FAVORED_TERRAINS, '_favoredTerrain', 'Enter a custom favored terrain');
-        }
+        if (typeof FAVORED_ENEMY_TYPES !== 'undefined') rangerChoice('enemy', '_favoredEnemy', 'Favored Enemy', FAVORED_ENEMY_TYPES, 'A kind of creature you have studied. You also learn a language it speaks, if it speaks one.');
+        if (typeof FAVORED_TERRAINS !== 'undefined') rangerChoice('terrain', '_favoredTerrain', 'Favored Terrain', FAVORED_TERRAINS, 'A kind of land you are adept at traveling and surviving in.');
       }
 
-
-      // ---- Tool Proficiency Choices (Monk, Bard, etc.) ----
-      if (info.toolProfChoices?.length) {
+      // ---- Tools ----
+      const toolPicks = (info.toolProfChoices || []).flatMap(group => Array.from({ length: group.count }, () => group));
+      const toolOverlaps = this._toolOverlaps().filter(o => o.sources.includes('your class'));
+      const fixedTools = info.fixedToolProf || [];
+      if (toolPicks.length || fixedTools.length) {
         d._classToolChoices = d._classToolChoices || [];
         d._classToolCategories = d._classToolCategories || [];
-
-        const ARTISAN_TOOLS = ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"];
-        const ALL_INSTRUMENTS = ['Bagpipes', 'Bandore', 'Cittern', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol', 'Yarting'];
-        // Exclude instrument already granted by the background
-        const bgInstrument = d._bgInstrumentChoice || null;
-        const INSTRUMENTS = bgInstrument ? ALL_INSTRUMENTS.filter(n => n !== bgInstrument) : ALL_INSTRUMENTS;
-
-        const toolSection = document.createElement('div');
-        toolSection.className = 'wiz-tool-prof-section';
-
-        // Build flat list of picks
-        const allPicks = [];
-        let pickIdx = 0;
-        info.toolProfChoices.forEach(group => {
-          for (let i = 0; i < group.count; i++) {
-            allPicks.push({ idx: pickIdx++, type: group.type });
-          }
+        const chosen = d._classToolChoices.filter(Boolean);
+        const shown = [...fixedTools.map(t => (d._toolReplacements || {})[t] || t), ...chosen].join(', ');
+        const needed = toolPicks.length;
+        const state = this._pickState(needed, chosen.length, toolOverlaps.length);
+        tiles.push({
+          label: 'Tool Proficiencies',
+          value: shown || NOTHING,
+          wide: shown.length > 42,
+          tip: DetailBoard.tip('tools'),
+          ...(state ? { pick: { key: 'classTools', ...state } } : {}),
         });
-
-        const totalPicks = allPicks.length;
-        const heading = document.createElement('h4');
-        heading.className = 'wiz-subtitle';
-        heading.textContent = totalPicks === 1 ? 'Choose a Tool Proficiency' : `Choose ${totalPicks} Tool Proficiencies`;
-        toolSection.appendChild(heading);
-        if (bgInstrument) {
-          const bgNote = document.createElement('div');
-          bgNote.style.cssText = 'font-size:0.82rem;color:var(--ink-faint);margin-bottom:8px';
-          bgNote.textContent = `Already proficient with ${bgInstrument} from your background.`;
-          toolSection.appendChild(bgNote);
-        }
-
-        allPicks.forEach(pick => {
-          const pickWrap = document.createElement('div');
-          pickWrap.style.cssText = 'margin-bottom:12px';
-
-          if (totalPicks > 1) {
-            const lbl = document.createElement('div');
-            lbl.style.cssText = 'font-size:0.82rem;color:var(--ink-faint);margin-bottom:6px';
-            lbl.textContent = `Pick ${pick.idx + 1}`;
-            pickWrap.appendChild(lbl);
-          }
-
-          const savedCategory = d._classToolCategories[pick.idx];
-
-          // For artisanOrInstrument: show two toggle buttons
-          if (pick.type === 'artisanOrInstrument') {
-            const btnRow = document.createElement('div');
-            btnRow.style.cssText = 'display:flex;gap:8px;margin-bottom:8px';
-
-            const btnArtisan = document.createElement('button');
-            btnArtisan.className = 'bg-asi-card' + (savedCategory === 'artisan' ? ' two' : '');
-            btnArtisan.textContent = "Artisan's Tools";
-
-            const btnInstrument = document.createElement('button');
-            btnInstrument.className = 'bg-asi-card' + (savedCategory === 'instrument' ? ' two' : '');
-            btnInstrument.textContent = 'Musical Instrument';
-
-            btnRow.appendChild(btnArtisan);
-            btnRow.appendChild(btnInstrument);
-            pickWrap.appendChild(btnRow);
-
-            const dropWrap = document.createElement('div');
-            const renderDrop = (category) => {
-              const allItems = category === 'artisan' ? ARTISAN_TOOLS : INSTRUMENTS;
-              // Filter out items already chosen in other pick slots (prevent duplicates)
-              const otherChosen = d._classToolChoices.filter((v, i) => i !== pick.idx && v && d._classToolCategories[i] === category);
-              const items = allItems.filter(n => !otherChosen.includes(n));
-              const cur = d._classToolChoices[pick.idx];
-              dropWrap.innerHTML = `<select class="wiz-select wiz-tool-select">
-                <option value="">— Choose a ${category === 'artisan' ? "tool" : "instrument"} —</option>
-                ${items.map(n => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
-              </select>`;
-              Wizard._refreshToolSelects();
-              dropWrap.querySelector('select').addEventListener('change', function () {
-                d._classToolChoices[pick.idx] = this.value || null;
-                Wizard._refreshToolSelects();
-                // Re-render all other dropdowns to update available options
-                toolSection.querySelectorAll('.wiz-tool-drop-wrap').forEach((w, i) => {
-                  if (i !== pick.idx && w._renderDrop && d._classToolCategories[i]) w._renderDrop(d._classToolCategories[i]);
-                });
-              });
-            };
-            dropWrap.className = 'wiz-tool-drop-wrap';
-            dropWrap._renderDrop = renderDrop;
-
-            if (savedCategory) { renderDrop(savedCategory); Wizard._refreshToolSelects(); }
-            pickWrap.appendChild(dropWrap);
-
-            btnArtisan.addEventListener('click', () => {
-              d._classToolCategories[pick.idx] = 'artisan';
-              d._classToolChoices[pick.idx] = null;
-              btnArtisan.classList.add('two');
-              btnInstrument.classList.remove('two');
-              renderDrop('artisan');
-            });
-            btnInstrument.addEventListener('click', () => {
-              d._classToolCategories[pick.idx] = 'instrument';
-              d._classToolChoices[pick.idx] = null;
-              btnInstrument.classList.add('two');
-              btnArtisan.classList.remove('two');
-              renderDrop('instrument');
-            });
-
-          } else {
-            // Single category — just a dropdown
-            const allItems = pick.type === 'artisan' ? ARTISAN_TOOLS
-                        : pick.type === 'list'    ? (pick.from || [])
-                        :                          INSTRUMENTS;
-            const label = pick.type === 'artisan' ? 'tool'
-                        : pick.type === 'list'    ? 'tool'
-                        :                          'instrument';
-            const singleDropWrap = document.createElement('div');
-            singleDropWrap.className = 'wiz-tool-drop-wrap';
-            const renderSingleDrop = () => {
-              const otherChosen = d._classToolChoices.filter((v, i) => i !== pick.idx && v && d._classToolCategories[i] === pick.type);
-              const items = allItems.filter(n => !otherChosen.includes(n));
-              const cur = d._classToolChoices[pick.idx];
-              singleDropWrap.innerHTML = `<select class="wiz-select wiz-tool-select">
-                <option value="">— Choose a ${label} —</option>
-                ${items.map(n => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
-              </select>`;
-              Wizard._refreshToolSelects();
-              singleDropWrap.querySelector('select').addEventListener('change', function () {
-                d._classToolChoices[pick.idx] = this.value || null;
-                d._classToolCategories[pick.idx] = pick.type;
-                Wizard._refreshToolSelects();
-                toolSection.querySelectorAll('.wiz-tool-drop-wrap').forEach((w, i) => {
-                  if (i !== pick.idx && w._renderDrop && d._classToolCategories[i]) w._renderDrop(d._classToolCategories[i]);
-                  else if (i !== pick.idx && w._renderSingleDrop) w._renderSingleDrop();
-                });
-              });
-            };
-            singleDropWrap._renderSingleDrop = renderSingleDrop;
-            renderSingleDrop();
-            pickWrap.appendChild(singleDropWrap);
-          }
-
-          toolSection.appendChild(pickWrap);
-        });
-
-        skillDiv.appendChild(toolSection);
-        this._refreshToolSelects();
+        const ARTISAN = { group: "Artisan's Tools", names: ARTISAN_TOOL_NAMES };
+        const INSTRUMENTS = { group: 'Musical Instruments', names: INSTRUMENT_NAMES };
+        const groupsFor = pick => (pick.type === 'artisan' ? [ARTISAN]
+          : pick.type === 'instrument' ? [INSTRUMENTS]
+          : pick.type === 'list' ? [{ group: '', names: pick.from || [] }]
+          : [ARTISAN, INSTRUMENTS]);
+        handlers.classTools = () => {
+          const own = [...d._classToolChoices, ...toolOverlaps.map(o => (d._toolReplacements || {})[o.tool])];
+          ChoicePopup.open({
+            title: 'Tool Proficiencies',
+            sections: [
+              ...toolPicks.map((pick, i) => ({
+                key: `tool${i}`,
+                label: needed > 1 ? `${pick.label || 'Tool'} ${i + 1}` : (pick.label || 'Choose 1'),
+                count: 1,
+                selected: d._classToolChoices[i] ? [d._classToolChoices[i]] : [],
+                options: this._toolOptions(groupsFor(pick), own),
+              })),
+              ...this._toolSwapSections(toolOverlaps, own),
+            ],
+            onDone: result => {
+              d._classToolChoices = toolPicks.map((_, i) => result[`tool${i}`]?.[0] || null);
+              d._classToolCategories = d._classToolChoices.map((tool, i) => (!tool ? null
+                : toolPicks[i].type !== 'artisanOrInstrument' ? toolPicks[i].type
+                : (INSTRUMENT_NAMES.includes(tool) ? 'instrument' : 'artisan')));
+              this._saveToolSwaps(toolOverlaps, result);
+              redraw();
+            },
+          });
+        };
       }
+      if (subclassNames) tiles.push({ label: 'Subclasses', value: subclassNames, wide: true, tip: DetailBoard.tip('subclasses') });
 
+      preview.innerHTML = DetailBoard.html({ name: info.name, src: info.src, tiles });
+      DetailBoard.bindPicks(preview, handlers);
+      skillDiv.innerHTML = '';
     };
+
     input.addEventListener('change', () => showPreview(input.value));
     if (d.charClass) showPreview(d.charClass);
     else showPreview('');

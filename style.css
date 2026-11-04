@@ -6462,7 +6462,7 @@ textarea::placeholder { color: var(--ink-faint); }
   .wiz-lineage-table { font-size: 0.76rem; }
   .wiz-lineage-source { font-size: 0.66rem; }
 }
-@media (max-width: 700px) {
+@media (max-width: 760px) {
   .wiz-lineage-table thead { display: none; }
   .wiz-lineage-table tbody, .wiz-lineage-table tr, .wiz-lineage-table td { display: block; width: 100%; }
   .wiz-lineage-row { padding: 6px 0; }
@@ -9581,9 +9581,10 @@ textarea::placeholder { color: var(--ink-faint); }
 .db-name { margin: 0 0 10px; }
 .db-intro { color: var(--ink-light); margin-bottom: 10px; }
 .db-intro p { margin: 0.2rem 0; }
-.db-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); gap: 8px; }
-.db-tile { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 8px 11px; border-radius: var(--radius); background: rgba(128, 128, 128, 0.12); }
-.db-tile.is-wide { grid-column: 1 / -1; }
+/* Tiles in a row share its width, so no row ends in a gap. */
+.db-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.db-tile { flex: 1 1 124px; display: grid; gap: 2px; align-content: start; min-width: 0; padding: 8px 11px; border-radius: var(--radius); background: rgba(128, 128, 128, 0.12); }
+.db-tile.is-wide { flex-basis: 100%; }
 .db-tile[data-tip] { cursor: help; }
 .db-tile[data-tip]:hover, .db-tile[data-tip]:focus-visible { background: rgba(128, 128, 128, 0.22); outline: none; }
 .db-tile[data-tip] .db-label { text-decoration: underline dotted; text-underline-offset: 2px; }
@@ -9622,7 +9623,7 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 
 /* ---- Tiles that open a choice ---- */
-.db-tile.is-pick { display: grid; text-align: left; width: 100%; font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; }
+.db-tile.is-pick { text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; }
 .db-tile.is-pick:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .db-tile.is-needs { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); }
 .db-tile.is-needs:hover, .db-tile.is-needs:focus-visible { background: color-mix(in srgb, var(--gold) 28%, transparent); }
@@ -9632,7 +9633,8 @@ textarea::placeholder { color: var(--ink-faint); }
 .db-tile.is-done .db-cta { color: var(--ink-faint); font-weight: 400; }
 [data-theme="dark"] .db-cta { color: var(--gold); }
 [data-theme="dark"] .db-tile.is-done .db-cta { color: var(--ink-faint); }
-.db-char-tiles { padding: 0; margin-top: 8px; font-size: 0.92rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.db-char-tiles { padding: 0; margin-top: 8px; font-size: 0.92rem; }
+.db-char-tiles .db-tile { flex-basis: 220px; }
 .db-char-tiles .db-value { font-size: 0.92rem; font-weight: 400; }
 .wiz-char-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .wiz-char-top .lu-section-title { margin: 0; flex: 1 1 auto; }
