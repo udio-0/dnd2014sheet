@@ -537,6 +537,104 @@ async function wizardEveryClass() {
       await dismissPrompts(b);
     }
 
+    console.log('\n-- Copied entries in the rules data');
+    const copies = await b.evaluate(String.raw`(() => {
+      const bg = n => DndData.backgrounds.find(x => x.name === n);
+      const left = list => list.filter(x => x._copy && !x.entries && !x.ability).map(x => x.name);
+      const spy = bg('Variant Criminal (Spy)');
+      const chain = bg('Augen Trust (Spy)');
+      const acolyte = bg("Baldur's Gate Acolyte");
+      const merchant = bg('Variant Guild Artisan (Guild Merchant)');
+      const names = b => (b.entries || []).map(e => e?.name).filter(Boolean);
+      return {
+        emptyBackgrounds: DndData.backgrounds.filter(x => x._copy && !x.entries).map(x => x.name),
+        spySkills: !!spy.skillProficiencies, spyFeature: names(spy).includes('Feature: Spy Contact'), spyOld: names(spy).includes('Feature: Criminal Contact'),
+        chain: names(chain).includes('Feature: Spy Contact'), chainSkills: !!chain.skillProficiencies,
+        acolyteFeature: names(acolyte).includes('Feature: Shelter of the Faithful'), acolyteExtra: names(acolyte).some(n => /Baldur's Gate Feature/.test(n)),
+        merchantOwnTools: JSON.stringify(merchant.toolProficiencies) !== JSON.stringify(bg('Guild Artisan').toolProficiencies),
+        emptyItems: DndData.items.filter(x => x._copy && !x.entries).map(x => x.name),
+        emptyRaces: left(DndData.races),
+        goblins: DndData.races.filter(r => r._copy).map(r => r.name + '/' + r.source + ':' + JSON.stringify(r.ability || r.lineage || null)).slice(0, 12),
+      };
+    })()`);
+    check('no background is left an empty copy', copies.emptyBackgrounds.length === 0, copies.emptyBackgrounds.join());
+    check('a copied background gets the original skills, with its own feature', copies.spySkills && copies.spyFeature && !copies.spyOld, JSON.stringify(copies));
+    check('copies of copies resolve', copies.chain && copies.chainSkills, JSON.stringify(copies));
+    check('additions keep the original too', copies.acolyteFeature && copies.acolyteExtra, JSON.stringify(copies));
+    check('fields a copy sets itself win', copies.merchantOwnTools);
+    check('no magic item is left an empty copy', copies.emptyItems.length === 0, copies.emptyItems.slice(0, 5).join());
+    check('copied races have their ability scores', copies.goblins.every(g => !/:null$/.test(g)), copies.goblins.join(' | ').slice(0, 300));
+
+    console.log('\n-- Personality traits, ideal, bond and flaw');
+    const traits = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(80);
+      const pick = name => { const i = document.getElementById('wiz-bg-search'); i.value = name; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
+      const boxes = key => [...document.querySelectorAll('#wiz-bg-characteristics input[data-key="' + key + '"]')];
+      const note = () => [...document.querySelectorAll('#wiz-bg-characteristics .wiz-char-note')].map(n => n.textContent).join(' ');
+      pick('Acolyte'); await wait(80);
+      out.warnEmpty = Wizard._warnStep();
+      boxes('traits')[0].click(); boxes('traits')[1].click();
+      out.afterTwo = boxes('traits').filter(x => x.checked).length;
+      out.thirdClosed = boxes('traits')[2].disabled;
+      out.count = document.querySelector('[data-count="traits"]').textContent;
+      boxes('traits')[0].click();
+      out.reopened = !boxes('traits')[2].disabled;
+      boxes('traits')[0].click();
+      boxes('ideals')[0].click(); boxes('ideals')[1].click();
+      out.ideals = boxes('ideals').filter(x => x.checked).length;
+      out.idealKept = boxes('ideals')[1].checked;
+      boxes('bonds')[0].click(); boxes('flaws')[2].click();
+      out.warnDone = Wizard._warnStep();
+      out.state = { traits: d._bgCharacteristics.traits.length, ideals: d._bgCharacteristics.ideals.length, bonds: d._bgCharacteristics.bonds.length, flaws: d._bgCharacteristics.flaws.length };
+      out.expectedFlaw = d._bgInfo.suggestedCharacteristics.flaws[2];
+      pick('City Watch'); await wait(80);
+      out.watchNote = note();
+      out.watchTraits = boxes('traits').length;
+      out.watchSame = boxes('traits')[0].closest('label').textContent.trim() === getBackgroundInfo('Soldier').suggestedCharacteristics.traits[0];
+      pick('Gate Warden'); await wait(80);
+      out.wardenNote = note();
+      out.wardenTraits = boxes('traits').length;
+      out.wardenWarn = (() => { boxes('traits')[0].click(); boxes('traits')[1].click(); return Wizard._warnStep(); })();
+      pick('Knight of Solamnia'); await wait(80);
+      out.knightNote = note();
+      pick("Baldur's Gate Acolyte"); await wait(80);
+      out.gateTraits = boxes('traits').length;
+      pick('Custom Background'); await wait(80);
+      out.customBefore = note();
+      return out;
+    })()`);
+    check('the wizard asks for what is still missing', /Personality Traits \(0\/2\).*Ideal \(0\/1\).*Bond \(0\/1\).*Flaw \(0\/1\)/.test(traits.warnEmpty || ''), traits.warnEmpty);
+    check('a third personality trait is closed off', traits.afterTwo === 2 && traits.thirdClosed === true && traits.count === '2/2', JSON.stringify(traits));
+    check('unticking one opens the list again', traits.reopened === true);
+    check('a second ideal replaces the first', traits.ideals === 1 && traits.idealKept === true, JSON.stringify(traits));
+    check('nothing more to ask once all are chosen', traits.warnDone === null || traits.warnDone === undefined, String(traits.warnDone));
+    check('City Watch uses the Soldier tables and says so', traits.watchTraits > 0 && traits.watchSame && /Soldier/.test(traits.watchNote), traits.watchNote);
+    check('Gate Warden lists traits and notes the rest', traits.wardenTraits === 6 && /Ideal, Bond, Flaw/.test(traits.wardenNote) && !traits.wardenWarn, traits.wardenNote);
+    check('a background with no lists says where they go', /Chronicle/.test(traits.knightNote), traits.knightNote);
+    check('a copied background has the original lists', traits.gateTraits === 8, String(traits.gateTraits));
+    check('Custom Background asks for a source first', /Choose a background above/.test(traits.customBefore), traits.customBefore);
+
+    const saved = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      d.charRace = 'Human'; d.charSubrace = 'Standard'; d._raceInfo = getRaceInfo('Human');
+      const i = document.getElementById('wiz-bg-search'); i.value = 'Acolyte'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+      const boxes = key => [...document.querySelectorAll('#wiz-bg-characteristics input[data-key="' + key + '"]')];
+      boxes('traits')[0].click(); boxes('traits')[3].click(); boxes('ideals')[1].click(); boxes('bonds')[0].click(); boxes('flaws')[2].click();
+      const sc = d._bgInfo.suggestedCharacteristics;
+      const expected = { traits: sc.traits[0] + '\n' + sc.traits[3], ideal: sc.ideals[1], bond: sc.bonds[0], flaw: sc.flaws[2] };
+      d.charClass = 'Fighter'; d._classInfo = getClassInfo('Fighter'); d.str = 15; d.dex = 14; d.con = 13; d.int = 12; d.wis = 10; d.cha = 8;
+      Wizard.finish(); await wait(1000);
+      return { expected, got: { traits: CharStore.lv('personalityTraits'), ideal: CharStore.lv('ideals'), bond: CharStore.lv('bonds'), flaw: CharStore.lv('flaws') } };
+    })()`);
+    check('the choices reach the Chronicle tab', JSON.stringify(saved.expected) === JSON.stringify(saved.got), JSON.stringify(saved).slice(0, 400));
+    await dismissPrompts(b);
+
     console.log('\n-- Choices in the wizard');
     const land = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));

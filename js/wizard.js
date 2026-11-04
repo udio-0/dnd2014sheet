@@ -86,6 +86,10 @@ function _positionSpellTooltip(tip, e) {
 }
 
 window.Wizard = {
+  // PHB: two personality traits, one ideal, one bond and one flaw.
+  CHARACTERISTIC_LIMITS: { traits: 2, ideals: 1, bonds: 1, flaws: 1 },
+  CHARACTERISTIC_LABELS: { traits: 'Personality Traits', ideals: 'Ideal', bonds: 'Bond', flaws: 'Flaw' },
+
   steps: ['race', 'background', 'class', 'abilities', 'equipment', 'spells', 'options', 'review'],
   stepLabels: ['Race', 'Background', 'Class', 'Abilities', 'Equipment', 'Spells', 'Options', 'Review'],
   currentStep: 0,
@@ -267,6 +271,13 @@ window.Wizard = {
   _warnStep() {
     const d = this.draft;
     const step = this.steps[this.currentStep];
+    if (step === 'background' && d._bgCharacteristics?._lists) {
+      const lists = d._bgCharacteristics._lists;
+      const short = Object.entries(this.CHARACTERISTIC_LIMITS)
+        .filter(([key, limit]) => lists[key]?.length && d._bgCharacteristics[key].length < limit)
+        .map(([key, limit]) => `${this.CHARACTERISTIC_LABELS[key]} (${d._bgCharacteristics[key].length}/${limit})`);
+      if (short.length) return `Still to choose: ${short.join(', ')}. You can also add these on the Chronicle tab later.`;
+    }
     if (step === 'spells' && d.charClass) {
       const _ci = getClassInfo(d.charClass);
       const _nonRacial = (d.charSpells || []).filter(s => !s.racial);
@@ -373,8 +384,8 @@ window.Wizard = {
     if (d._bgLanguages?.length) d.languages = d._bgLanguages;
 
     // Populate chronicle fields from selected suggested characteristics
-    if (d._bgCharacteristics && d._bgInfo?.suggestedCharacteristics) {
-      const sc = d._bgInfo.suggestedCharacteristics;
+    if (d._bgCharacteristics?._lists) {
+      const sc = d._bgCharacteristics._lists;
       const pick = (items, indices) => indices.map(i => items[i]).filter(Boolean).join('\n');
       if (d._bgCharacteristics.traits.length) d.personalityTraits = pick(sc.traits, d._bgCharacteristics.traits);
       if (d._bgCharacteristics.ideals.length)  d.ideals  = pick(sc.ideals,  d._bgCharacteristics.ideals);
@@ -1351,6 +1362,7 @@ window.Wizard = {
         d._bgEquipGoldApplied = false;
         d._customBgEquipSource = srcName;
         renderCustomBgEquipPicker();
+        renderCharacteristicsPicker(d._bgInfo);
       });
 
     };
@@ -1493,26 +1505,37 @@ window.Wizard = {
     };
 
     const renderCharacteristicsPicker = (info) => {
-      const sc = info?.suggestedCharacteristics;
-      const hasAny = sc && (sc.traits.length || sc.ideals.length || sc.bonds.length || sc.flaws.length);
-      if (!hasAny) { charDiv.innerHTML = ''; return; }
+      // A Custom Background uses "the suggested characteristics from any background": the one chosen above.
+      const isCustom = info?.name === 'Custom Background';
+      const source = isCustom && d._customBgEquipSource ? getBackgroundInfo(d._customBgEquipSource) : null;
+      const sc = isCustom ? source?.suggestedCharacteristics : info?.suggestedCharacteristics;
+      const borrowedFrom = isCustom ? source?.name : sc?.from;
+      const stateKey = `${info?.name}|${borrowedFrom || ''}`;
+      if (!info) { charDiv.innerHTML = ''; d._bgCharacteristics = null; return; }
 
-      if (!d._bgCharacteristics || d._bgCharacteristics._bg !== info.name) {
-        d._bgCharacteristics = { _bg: info.name, traits: [], ideals: [], bonds: [], flaws: [] };
+      if (!d._bgCharacteristics || d._bgCharacteristics._bg !== stateKey) {
+        d._bgCharacteristics = { _bg: stateKey, _lists: sc || null, traits: [], ideals: [], bonds: [], flaws: [] };
       }
 
-      const sections = [
-        { key: 'traits', label: 'Personality Traits', items: sc.traits },
-        { key: 'ideals', label: 'Ideals',             items: sc.ideals },
-        { key: 'bonds',  label: 'Bonds',              items: sc.bonds  },
-        { key: 'flaws',  label: 'Flaws',              items: sc.flaws  },
-      ].filter(s => s.items.length);
+      const limits = this.CHARACTERISTIC_LIMITS;
+      const sections = Object.keys(limits).map(key => ({
+        key, limit: limits[key], label: this.CHARACTERISTIC_LABELS[key], items: sc?.[key] || [],
+      }));
+      const shown = sections.filter(s => s.items.length);
+      const missing = sections.filter(s => !s.items.length).map(s => s.label);
+      const notes = [];
+      if (isCustom && !source) notes.push('Choose a background above to use its suggested characteristics.');
+      else {
+        if (borrowedFrom) notes.push(`These come from the ${borrowedFrom} background${isCustom ? '' : ', as this background suggests'}. Reword them on the Chronicle tab to suit your character.`);
+        if (missing.length) notes.push(`This background has no list for ${missing.join(', ')}: add yours on the Chronicle tab.`);
+      }
 
       charDiv.innerHTML = `<div class="lu-section" style="margin-top:16px">
-        <div class="lu-section-title">Suggested Characteristics <span style="font-size:0.75rem;font-weight:400;color:var(--ink-faint)">(optional — populates the Chronicle page)</span></div>
-        ${sections.map(sec => `
+        <div class="lu-section-title">Suggested Characteristics <span style="font-size:0.75rem;font-weight:400;color:var(--ink-faint)">(2 personality traits, 1 ideal, 1 bond and 1 flaw, which go on the Chronicle tab)</span></div>
+        ${notes.map(n => `<div class="wiz-char-note">${n}</div>`).join('')}
+        ${shown.map(sec => `
           <div style="margin-top:10px">
-            <div style="font-size:0.82rem;font-weight:600;margin-bottom:4px;color:var(--ink-light)">${sec.label}</div>
+            <div class="wiz-char-heading">${sec.label} <span class="wiz-char-count" data-count="${sec.key}"></span></div>
             <div class="wiz-char-list" data-key="${sec.key}">
               ${sec.items.map((text, i) => {
                 const sel = d._bgCharacteristics[sec.key].includes(i);
@@ -1525,15 +1548,36 @@ window.Wizard = {
           </div>`).join('')}
       </div>`;
 
+      // Show the count, and close the rest of a list once it's full.
+      const refresh = key => {
+        const chosen = d._bgCharacteristics[key];
+        const limit = limits[key];
+        const countEl = charDiv.querySelector(`[data-count="${key}"]`);
+        if (countEl) countEl.textContent = `${chosen.length}/${limit}`;
+        charDiv.querySelectorAll(`input[data-key="${key}"]`).forEach(box => {
+          const on = chosen.includes(parseInt(box.dataset.idx));
+          box.checked = on;
+          // With a limit of one, picking another simply replaces it.
+          const full = limit > 1 && chosen.length >= limit && !on;
+          box.disabled = full;
+          const label = box.closest('label');
+          label.classList.toggle('selected', on);
+          label.classList.toggle('is-full', full);
+        });
+      };
       charDiv.querySelectorAll('input[type="checkbox"][data-key]').forEach(cb => {
         cb.addEventListener('change', () => {
           const key = cb.dataset.key, idx = parseInt(cb.dataset.idx);
-          const arr = d._bgCharacteristics[key];
-          if (cb.checked) { if (!arr.includes(idx)) arr.push(idx); }
-          else { const i = arr.indexOf(idx); if (i >= 0) arr.splice(i, 1); }
-          cb.closest('label').classList.toggle('selected', cb.checked);
+          const limit = limits[key];
+          let arr = d._bgCharacteristics[key];
+          if (!cb.checked) arr = arr.filter(i => i !== idx);
+          else if (limit === 1) arr = [idx];
+          else if (arr.length < limit && !arr.includes(idx)) arr = [...arr, idx];
+          d._bgCharacteristics[key] = arr;
+          refresh(key);
         });
       });
+      Object.keys(limits).forEach(refresh);
     };
 
     renderLangPicker();

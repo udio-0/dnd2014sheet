@@ -271,6 +271,65 @@ const DndData = {
   },
 };
 
+// ---- COPIED ENTRIES ----
+// 5etools stores some entries as "a copy of X, with these changes" ({ _copy: { name, source, _mod } }).
+// This fills them in, following chains, using pool to find what each one copies.
+const _COPY_OWN_FIELDS = new Set(['name', 'source', 'page', 'srd', 'basicRules', 'otherSources', 'additionalSources', 'reprintedAs', 'hasFluff', 'hasFluffImages', '_copy']);
+
+function _applyCopyMod(value, op) {
+  const list = Array.isArray(value) ? [...value] : (value == null ? [] : [value]);
+  const items = op.items === undefined ? [] : (Array.isArray(op.items) ? op.items : [op.items]);
+  const nameOf = e => (e && typeof e === 'object' ? e.name : e);
+  const indexOfNamed = target => list.findIndex(e => nameOf(e) === target);
+  switch (op.mode) {
+    case 'appendArr': return [...list, ...items];
+    case 'prependArr': return [...items, ...list];
+    case 'insertArr': { list.splice(op.index ?? list.length, 0, ...items); return list; }
+    case 'replaceArr': {
+      const at = indexOfNamed(typeof op.replace === 'object' ? op.replace.name : op.replace);
+      if (at !== -1) list.splice(at, 1, ...items);
+      return list;
+    }
+    case 'removeArr': {
+      [].concat(op.names ?? []).forEach(n => { const at = indexOfNamed(n); if (at !== -1) list.splice(at, 1); });
+      return list;
+    }
+    case 'replaceTxt': {
+      const pattern = new RegExp(op.replace, op.flags || 'g');
+      const walk = v => (typeof v === 'string' ? v.replace(pattern, op.with ?? '')
+        : Array.isArray(v) ? v.map(walk)
+          : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'name' ? x : walk(x)]))
+            : v);
+      return walk(list);
+    }
+    default: return value;
+  }
+}
+
+function resolveCopies(list, pool = list) {
+  const keyOf = (name, source) => `${String(name).toLowerCase()}|${String(source).toLowerCase()}`;
+  const byKey = new Map(pool.map(e => [keyOf(e.name, e.source), e]));
+  const done = new Set();
+  const resolve = (entry, seen = new Set()) => {
+    if (!entry._copy || done.has(entry) || seen.has(entry)) return entry;
+    seen.add(entry);
+    const from = byKey.get(keyOf(entry._copy.name, entry._copy.source));
+    if (!from) return entry;
+    resolve(from, seen);
+    Object.entries(from).forEach(([key, value]) => {
+      if (!_COPY_OWN_FIELDS.has(key) && entry[key] === undefined) entry[key] = JSON.parse(JSON.stringify(value));
+    });
+    Object.entries(entry._copy._mod || {}).forEach(([prop, ops]) => {
+      if (prop === '*') return;
+      [].concat(ops).forEach(op => { if (op?.mode) entry[prop] = _applyCopyMod(entry[prop], op); });
+    });
+    done.add(entry);
+    return entry;
+  };
+  list.forEach(entry => resolve(entry));
+  return list;
+}
+
 // ---- FETCH HELPERS ----
 
 async function fetchJson(url) {
@@ -313,7 +372,7 @@ async function loadAllData(progressCallback) {
     progress('Loading items...');
     const itemsData = await fetchJson(`${DATA_BASE}/items.json`);
     if (itemsData) {
-      DndData.items = (itemsData.item || []);
+      DndData.items = resolveCopies(itemsData.item || [], [...(itemsData.item || []), ...DndData.baseItems]);
       DndData.items.forEach(item => { processItem(item); item._isMagic = true; });
     }
     // MAGIC VARIANTS (Armor of Resistance, Weapon of Warning, etc.)
@@ -451,7 +510,7 @@ async function loadAllData(progressCallback) {
     progress('Loading races...');
     const racesData = await fetchJson(`${DATA_BASE}/races.json`);
     if (racesData) {
-      const rawRaces = racesData.race || [];
+      const rawRaces = resolveCopies(racesData.race || []);
       // Build a lookup for resolving _copy
       const raceByKey = {};
       rawRaces.forEach(r => { raceByKey[`${r.name}__${r.source}`] = r; });
@@ -530,7 +589,7 @@ async function loadAllData(progressCallback) {
       fetchJson(`${DATA_BASE}/fluff-backgrounds.json`),
     ]);
     if (bgData) {
-      DndData.backgrounds = (bgData.background || []).map(b => {
+      DndData.backgrounds = resolveCopies(bgData.background || []).map(b => {
         b._src = sourceName(b.source);
         return b;
       });
@@ -1698,6 +1757,19 @@ function _extractSuggestedCharacteristics(entries) {
   return result;
 }
 
+// A background's characteristic lists. Some (like City Watch) say to use another background's
+// tables instead, so those fill in whatever it lacks: { traits, ideals, bonds, flaws, from }.
+function getBackgroundCharacteristics(bg) {
+  const lists = _extractSuggestedCharacteristics(bg.entries);
+  const reference = JSON.stringify(bg.entries || []).match(/Use the tables for the \{@background ([^}|]+)/i);
+  if (!reference) return { ...lists, from: null };
+  const other = DndData.backgrounds.find(b => b.name.toLowerCase() === reference[1].trim().toLowerCase());
+  if (!other) return { ...lists, from: null };
+  const theirs = _extractSuggestedCharacteristics(other.entries);
+  ['traits', 'ideals', 'bonds', 'flaws'].forEach(k => { if (!lists[k].length) lists[k] = theirs[k]; });
+  return { ...lists, from: other.name };
+}
+
 function getBackgroundInfo(name) {
   // Support "Name — Source" format for disambiguating duplicates
   let bg = DndData.backgrounds.find(b => b.name === name);
@@ -1716,7 +1788,7 @@ function getBackgroundInfo(name) {
     descriptionHtml: entriesToHtml(bg.entries),
     startingEquipment: bg.startingEquipment || null,
     languageProf: bg.languageProficiencies?.[0] || {},
-    suggestedCharacteristics: _extractSuggestedCharacteristics(bg.entries),
+    suggestedCharacteristics: getBackgroundCharacteristics(bg),
   };
 }
 

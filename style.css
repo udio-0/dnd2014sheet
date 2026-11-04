@@ -6471,6 +6471,10 @@ textarea::placeholder { color: var(--ink-faint); }
 .option-unmet .lu-subclass-name, .option-unmet .lu-subclass-src, .option-unmet input { opacity: 0.55; }
 .option-reason { color: var(--ink); font-size: 0.78rem; font-weight: 600; }
 .option-note { color: var(--ink-faint); font-size: 0.78rem; font-style: italic; }
+.wiz-char-heading { font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: var(--ink-light); }
+.wiz-char-count { font-weight: 400; color: var(--ink-faint); margin-left: 4px; }
+.wiz-char-note { margin-top: 6px; font-size: 0.8rem; font-style: italic; color: var(--ink-faint); }
+.wiz-char-list .is-full { opacity: 0.5; cursor: not-allowed; }
 .wiz-subclass-choice { display: block; margin-top: 8px; font-size: 0.85rem; color: var(--ink-light); }
 .wiz-subclass-choice select { margin-top: 4px; }
 .wiz-magic-toggle { display: block; margin-top: 6px; font-size: 0.82rem; color: var(--ink-light); }
