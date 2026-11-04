@@ -45,6 +45,7 @@ const REVIEWED = {
   'Druid:Circle of the Land:Natural Recovery': 'Used during a Short Rest; it is once per Long Rest.',
   'Fighter:Psi Warrior:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
   'Rogue:Soulknife:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
+  'Wizard:War Magic:Power Surge': 'A Long Rest resets it to one and a Short Rest can add one, through surges in ClassResources.applyRest.',
   'Wizard:Order of Scribes:Awakened Spellbook': 'The Short Rest is for replacing the book; the benefit comes back on a Long Rest.',
 };
 

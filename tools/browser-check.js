@@ -568,16 +568,39 @@ async function wizardEveryClass() {
     console.log('\n-- Optional class features');
     await openFixture(b, { charClass: 'Warlock', charLevel: '3', charSubclass: 'The Fiend', spellcastingAbility: 'cha' });
     const firstAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent");
-    check('Warlock 3 is asked for Invocations', firstAsk === 'Eldritch Invocations', String(firstAsk));
-    const hidden = await b.evaluate(String.raw`(() => [...document.querySelectorAll('#subclass-choice-modal input')].map(i => i.value).filter(v => v === 'Ascendant Step' || v === 'Book of Ancient Secrets'))()`);
-    check('options above your level or pact stay hidden', hidden.length === 0, hidden.join());
-    await b.evaluate(String.raw`(() => { const boxes = document.querySelectorAll('#subclass-choice-modal input'); boxes[0].click(); boxes[1].click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    check('Warlock 3 is asked for a Pact Boon first', firstAsk === 'Pact Boon', String(firstAsk));
+    await b.evaluate(String.raw`(() => { document.querySelector('#subclass-choice-modal input[value="Pact of the Tome"]').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
     await sleep(300);
-    check('then for a Pact Boon', (await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent")) === 'Pact Boon');
-    await b.evaluate(String.raw`(() => { const box = document.querySelector('#subclass-choice-modal input[value="Pact of the Tome"]'); box.click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    const tomeAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent");
+    check('then for Invocations', tomeAsk === 'Eldritch Invocations', String(tomeAsk));
+    const inv = await b.evaluate(String.raw`(() => {
+      const row = n => document.querySelector('#subclass-choice-modal input[value="' + n + '"]');
+      const reason = n => row(n)?.closest('label').querySelector('.option-reason')?.textContent;
+      return { step: { off: row('Ascendant Step')?.disabled, why: reason('Ascendant Step') }, tome: row('Book of Ancient Secrets')?.disabled, blast: { off: row('Agonizing Blast')?.disabled, why: reason('Agonizing Blast') }, mask: row('Mask of Many Faces')?.disabled };
+    })()`);
+    check('options above your level show why they are closed', inv.step.off === true && /level 9/.test(inv.step.why || ''), JSON.stringify(inv.step));
+    check('your pact opens its own option', inv.tome === false, JSON.stringify(inv));
+    check('Agonizing Blast needs Eldritch Blast', inv.blast.off === true && /Eldritch Blast/.test(inv.blast.why || ''), JSON.stringify(inv.blast));
+    await b.evaluate(String.raw`(() => { document.querySelector('#subclass-choice-modal input[value="Mask of Many Faces"]').click(); document.querySelector('#subclass-choice-modal input[value="Book of Ancient Secrets"]').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
     await sleep(300);
-    check('Tome-only invocations open up after that', await b.evaluate("getOptionalFeatureOptions({ className: 'Warlock', level: 3, featureType: ['EI'] }, CharStore.lv('optionalPicks')).some(o => o.name === 'Book of Ancient Secrets')"));
+    check('a picked option adds its spell', await b.evaluate("CharStore.lv('charSpells').some(s => s.name === 'Disguise Self' && s.optionSource === 'Mask of Many Faces')"));
+    const nextAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.textContent.replace(/\\s+/g, ' ').slice(0, 120)");
+    check('an option that asks for spells asks for them', /ritual level 1 spell|cantrip/.test(nextAsk || ''), String(nextAsk));
+    for (let i = 0; i < 3 && await b.evaluate("!!document.getElementById('subclass-choice-modal')"); i++) {
+      await b.evaluate(String.raw`(() => { const m = document.getElementById('subclass-choice-modal'); const need = parseInt((m.textContent.match(/Choose (\d+)/) || [])[1]) || 1; [...m.querySelectorAll('input:not([disabled])')].slice(0, need).forEach(x => x.click()); document.getElementById('subclass-choice-confirm').click(); })()`);
+      await sleep(300);
+    }
+    check('Tome cantrips and ritual spells are added', await b.evaluate("CharStore.lv('charSpells').filter(s => s.level === 0).length >= 3 && CharStore.lv('charSpells').filter(s => s.level === 1).length >= 3"), JSON.stringify(await b.evaluate("CharStore.lv('charSpells').map(s => s.name)")));
     check('the picks show on the Features tab', await b.evaluate("document.getElementById('full-options-list').textContent.includes('Pact of the Tome')"));
+    await b.evaluate(String.raw`[...document.querySelectorAll('#full-options-list [data-change]')].find(x => x.dataset.change === 'Warlock:Eldritch Invocations').click()`);
+    await sleep(300);
+    check('changing Invocations removes the spell they gave', !(await b.evaluate("CharStore.lv('charSpells').some(s => s.name === 'Disguise Self')")));
+    await dismissPrompts(b);
+
+    await openFixture(b, { charClass: 'Warlock', charLevel: '15', charSubclass: 'The Fiend', spellcastingAbility: 'cha', optionalPicks: { 'Warlock:Pact Boon': ['Pact of the Talisman'], 'Warlock:Eldritch Invocations': ['Tomb of Levistus', 'Minions of Chaos'] } });
+    const optRes = await resources(b);
+    await dismissPrompts(b);
+    check('options track their own uses', optRes['Tomb of Levistus']?.refresh === 'sr' && optRes['Minions of Chaos']?.refresh === 'lr' && optRes['Pact of the Talisman']?.max === 5, JSON.stringify(optRes));
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Rune Knight' });
     await b.evaluate(String.raw`(() => { const boxes = document.querySelectorAll('#subclass-choice-modal input'); boxes[0].click(); boxes[1].click(); document.getElementById('subclass-choice-confirm').click(); })()`);
@@ -600,6 +623,64 @@ async function wizardEveryClass() {
     check('level 4 picks must be abjuration or evocation', !school.a && school.e && school.hint, JSON.stringify(school));
     await b.evaluate("document.getElementById('levelup-cancel').click()"); await sleep(200);
 
+    console.log('\n-- Swapping within the schools');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Eldritch Knight', int: 14, charSpells: [{ name: 'Shield', level: 1, prepared: true }, { name: 'Sleep', level: 1, prepared: true }] });
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
+    const swap = await b.evaluate(String.raw`(() => {
+      const s = n => DndData.spells.find(x => x.name === n);
+      return { inSchool: LevelUp._swapSchoolAllowed('Fighter', 5, 'Shield', s('Thunderwave')), leave: LevelUp._swapSchoolAllowed('Fighter', 5, 'Shield', s('Charm Person')), free: LevelUp._swapSchoolAllowed('Fighter', 5, 'Sleep', s('Charm Person')) };
+    })()`);
+    check('swapping keeps you in the schools', swap.inSchool && !swap.leave, JSON.stringify(swap));
+    check('swapping a free-pick spell can leave them', swap.free, JSON.stringify(swap));
+    await b.evaluate("document.getElementById('levelup-cancel').click()"); await sleep(200);
+
+    console.log('\n-- Rests that follow their own rules');
+    await openFixture(b, { charClass: 'Warlock', charLevel: '14', charSubclass: 'The Genie', spellcastingAbility: 'cha', subclassChoices: { 'Warlock:The Genie:variant': 'Dao' }, optionalPicks: { 'Warlock:Pact Boon': ['Pact of the Tome'], 'Warlock:Eldritch Invocations': ['Eldritch Sight', 'Beast Speech', 'Mask of Many Faces', 'Fiendish Vigor', 'Misty Visions', 'Otherworldly Leap'] } });
+    await dismissPrompts(b);
+    const wish = await b.evaluate(String.raw`(() => {
+      const r = CharStore.lv('resources'); r.find(x => x.name === 'Limited Wish').used = 1; CharStore.sv('resources', r);
+      Sheet.resetResourcesByType(['lr', 'sr']);
+      const after = CharStore.lv('resources').find(x => x.name === 'Limited Wish');
+      return { used: after.used, left: after.restsLeft, shown: document.getElementById('resources-list').textContent.includes('Long Rest') };
+    })()`);
+    check('Limited Wish counts down in Long Rests', wish.left === undefined ? wish.used === 0 : (wish.used === 1 && wish.left >= 1 && wish.left <= 3 && wish.shown), JSON.stringify(wish));
+    await openFixture(b, { charClass: 'Wizard', charLevel: '6', charSubclass: 'War Magic', int: 18 });
+    res = await resources(b);
+    check('Power Surge starts with one of four', res['Power Surge']?.max === 4 && res['Power Surge']?.used === 3, JSON.stringify(res['Power Surge']));
+
+    console.log('\n-- Controls clicked for real');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '1', dex: 14 });
+    const clicks = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      const realPrompt = window.prompt;
+      window.prompt = () => '3';
+      document.getElementById('btn-init-misc').click();
+      window.prompt = realPrompt;
+      await wait(100);
+      out.init = document.getElementById('initiative').textContent.trim();
+      document.getElementById('btn-edit-resistances').click();
+      await wait(100);
+      const box = document.querySelector('.resist-nonmagical-toggle input');
+      out.boxShown = !!box;
+      box.click();
+      out.flag = CharStore.lv('bpsNonmagicalOnly');
+      document.getElementById('resist-editor-close').click();
+      location.hash = '#home'; await wait(200);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      Wizard.draft.charClass = 'Fighter';
+      Wizard.currentStep = Wizard.steps.indexOf('equipment'); Wizard.renderStep(); await wait(100);
+      const search = q => { const i = document.getElementById('wiz-item-search'); i.value = q; i.dispatchEvent(new Event('input', { bubbles: true })); return [...document.querySelectorAll('#wiz-item-results .ac-item-name')].map(e => e.textContent); };
+      out.before = search('+1 Longsword').length;
+      document.getElementById('wiz-item-magic').click();
+      out.after = search('+1 Longsword').length;
+      return out;
+    })()`);
+    check('the ± button adds to initiative', clicks.init === '+5', clicks.init);
+    check('the nonmagical checkbox saves', clicks.boxShown && clicks.flag === true, JSON.stringify(clicks));
+    check('the magic item checkbox opens the search', clicks.before === 0 && clicks.after >= 1, JSON.stringify(clicks));
+
     console.log('\n-- Magic items');
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, dex: 12 });
     const items = await b.evaluate(String.raw`(async () => {
@@ -609,7 +690,14 @@ async function wizardEveryClass() {
       Sheet.addItemToInventory(get('+1 Longsword'));
       Sheet.addItemToInventory(get('+1 Chain Mail'));
       Sheet.addItemToInventory(get('Ring of Protection'));
+      Sheet.addItemToInventory(get('Stone of Good Luck'));
       await wait(100);
+      const stone = CharStore.lv('inventory').find(i => i.name === 'Stone of Good Luck');
+      out.perceptionBefore = parseInt(document.getElementById('skill-perception').textContent);
+      out.stoneEffects = Sheet._activeItemEffects();
+      stone.attuned = true;
+      out.stoneOn = { perception: Sheet._activeItemEffects().skills.perception, init: Sheet._activeItemEffects().initiative, saves: Sheet._activeItemEffects().saves.all };
+      stone.attuned = false;
       out.weaponBonus = Sheet._weaponMagicBonus('+1 Longsword');
       const inv = CharStore.lv('inventory');
       const mail = inv.find(i => i.name === '+1 Chain Mail');
@@ -628,7 +716,64 @@ async function wizardEveryClass() {
     check('+1 weapons and armor exist as real items', items.sword && items.mail && items.shield && !items.generic, JSON.stringify(items));
     check('+1 Longsword adds to its attacks', items.weaponBonus === 1, String(items.weaponBonus));
     check('+1 Chain Mail gives AC 17 when worn', items.ac === 17, String(items.ac));
+    check('Stone of Good Luck adds to all checks and saves', items.stoneOn.perception === 1 && items.stoneOn.init === 1 && items.stoneOn.saves === 1, JSON.stringify(items.stoneOn));
     check('Ring of Protection only works attuned', items.ringOff === 0 && items.ringOn === 1 && items.ringSaves === 1, JSON.stringify(items));
+
+    console.log('\n-- Situational item bonuses and multiclass proficiency');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', str: 10, dex: 16, con: 14, saveProf_con: true, multiclasses: [{ className: 'Wizard', level: 1 }] });
+    const situational = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const get = n => DndData.allItems.find(i => i.name === n);
+      const out = { conBase: Sheet._concentrationMod() };
+      Sheet.addItemToInventory(get('Bracers of Archery'));
+      Sheet.addItemToInventory(get('Orb of Skoraeus'));
+      Sheet.addItemToInventory(get('Banner of the Krig Rune'));
+      await wait(50);
+      const inv = CharStore.lv('inventory');
+      inv.forEach(i => { i.attuned = true; });
+      CharStore.sv('inventory', inv);
+      Sheet.recalcAll();
+      out.con = Sheet._concentrationMod();
+      out.bow = Sheet._bowDamageBonus('Longbow');
+      out.sword = Sheet._bowDamageBonus('Longsword');
+      out.bannerAc = Sheet._activeItemEffects().ac;
+      Sheet.addAttackRow({ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8' });
+      await wait(50);
+      const row = [...document.querySelectorAll('#attacks-body tr')].pop();
+      row._refreshRow();
+      out.toHit = row.querySelector('.atk-bonus-btn').textContent.trim();
+      out.damage = row.querySelector('.atk-dice-btn').textContent.trim();
+      return out;
+    })()`);
+    check('Fighter 4 / Wizard 1 uses proficiency +3 for concentration', situational.conBase === 5, JSON.stringify(situational));
+    check('Orb of Skoraeus adds to concentration only', situational.con === 7, JSON.stringify(situational));
+    check('Bracers of Archery add to bow damage only', situational.bow === 2 && situational.sword === 0 && situational.damage === '1d8+5', JSON.stringify(situational));
+    check('attack rolls use total level for proficiency', situational.toHit === '+6', situational.toHit);
+    check("the Banner of the Krig Rune's area bonus isn't applied", situational.bannerAc === 0, String(situational.bannerAc));
+
+    console.log('\n-- Readable in every theme');
+    const contrast = await b.evaluate(String.raw`(async () => {
+      const parse = c => { const m = c.match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }; };
+      const over = (t, u) => ({ r: t.r * t.a + u.r * (1 - t.a), g: t.g * t.a + u.g * (1 - t.a), b: t.b * t.a + u.b * (1 - t.a), a: 1 });
+      const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+      const ratio = el => {
+        const chain = [];
+        for (let n = el; n; n = n.parentElement) chain.push(parse(getComputedStyle(n).backgroundColor));
+        let bg = { r: 255, g: 255, b: 255, a: 1 };
+        chain.reverse().forEach(c => { if (c.a > 0) bg = over(c, bg); });
+        const fg = lum(parse(getComputedStyle(el).color)), back = lum(bg);
+        return (Math.max(fg, back) + 0.05) / (Math.min(fg, back) + 0.05);
+      };
+      const out = {};
+      for (const btn of document.querySelectorAll('.theme-swatch')) {
+        btn.click();
+        await new Promise(r => setTimeout(r, 350));
+        out[btn.textContent.trim()] = Number(ratio(document.querySelector('.dice-result')).toFixed(1));
+      }
+      return out;
+    })()`);
+    const low = Object.entries(contrast).filter(([, r]) => r < 4.5);
+    check('the dice result is readable in every theme', Object.keys(contrast).length >= 10 && low.length === 0, JSON.stringify(low.length ? low : contrast));
 
     console.log('\n-- Smaller fixes');
     const misc = await b.evaluate(String.raw`(async () => {

@@ -58,6 +58,45 @@ test('resources are withheld until their start level', () => {
   assert.equal(names(2).includes('Sorcery Points'), true);
 });
 
+test('a feature that returns after 1d4 Long Rests rolls once and counts down', () => {
+  const res = [{ name: 'Limited Wish', max: 1, used: 1, refresh: 'lr', rechargeLongRests: '1d4' }];
+  let rolls = 0;
+  const roll = sides => { rolls++; assert.equal(sides, 4); return 3; };
+  ClassResources.applyRest(res, ['sr'], roll);
+  assert.equal(rolls, 0, 'a Short Rest does nothing');
+  ClassResources.applyRest(res, ['lr', 'sr'], roll);
+  assert.deepEqual([res[0].used, res[0].restsLeft], [1, 2]);
+  ClassResources.applyRest(res, ['lr', 'sr'], roll);
+  assert.deepEqual([res[0].used, res[0].restsLeft], [1, 1]);
+  ClassResources.applyRest(res, ['lr', 'sr'], roll);
+  assert.equal(res[0].used, 0);
+  assert.equal(res[0].restsLeft, undefined);
+  assert.equal(rolls, 1, 'only the first Long Rest rolls');
+  ClassResources.applyRest(res, ['lr', 'sr'], roll);
+  assert.equal(rolls, 1, 'an unused feature does not roll');
+});
+
+test('Power Surge resets to one, and a Short Rest only helps if you have none', () => {
+  const res = [{ name: 'Power Surge', max: 4, used: 0, refresh: 'lr', surges: true }];
+  ClassResources.applyRest(res, ['lr', 'sr']);
+  assert.equal(res[0].used, 3, 'a Long Rest leaves one of four');
+  ClassResources.applyRest(res, ['sr']);
+  assert.equal(res[0].used, 3, 'a Short Rest with one left adds nothing');
+  res[0].used = 4;
+  ClassResources.applyRest(res, ['sr']);
+  assert.equal(res[0].used, 3, 'a Short Rest with none gives one');
+});
+
+test('ordinary resources refresh as before', () => {
+  const res = [
+    { name: 'A', max: 2, used: 2, refresh: 'sr' }, { name: 'B', max: 2, used: 2, refresh: 'lr' }, { name: 'C', max: 2, used: 2, refresh: 'dawn' },
+  ];
+  ClassResources.applyRest(res, ['sr']);
+  assert.deepEqual(res.map(r => r.used), [0, 2, 2]);
+  ClassResources.applyRest(res, ['lr', 'sr']);
+  assert.deepEqual(res.map(r => r.used), [0, 0, 2]);
+});
+
 test('every resource definition is well formed', () => {
   const groups = { ...ClassResources.CLASS_RESOURCES, ...ClassResources.SUBCLASS_RESOURCES, ...ClassResources.RACE_RESOURCES, ...ClassResources.FEAT_RESOURCES };
   for (const [owner, defs] of Object.entries(groups)) {

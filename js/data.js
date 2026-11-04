@@ -756,11 +756,22 @@ function getItemBonusFields(item) {
   const isArmor = !!item.armor || ['LA', 'MA', 'HA', 'S'].includes(code);
   const out = {};
   const effects = {};
+  // The Banner of the Krig Rune's bonuses belong to the area it creates, not to its bearer.
+  if (/^Banner of the Krig Rune$/.test(item.name)) return out;
   const ac = num(item.bonusAc);
   if (ac && isArmor) out.armorBonus = ac;
   else if (ac) effects.ac = ac;
+  const concentration = num(item.bonusSavingThrowConcentration);
+  if (concentration) effects.concentration = concentration;
+  // Bracers of Archery: the only item with this bonus, and it's for longbows and shortbows.
+  const bowDamage = num(item.bonusWeaponDamage);
+  if (bowDamage) effects.bowDamage = bowDamage;
   const saves = num(item.bonusSavingThrow);
   if (saves) effects.saves = { all: saves };
+  const checks = num(item.bonusAbilityCheck);
+  if (checks) effects.checks = checks;
+  const prof = num(item.bonusProficiencyBonus);
+  if (prof) effects.profBonus = prof;
   const weapon = num(item.bonusWeapon);
   if (weapon && item.weaponCategory) effects.weaponBonus = weapon;
   if (Object.keys(effects).length) out.effects = effects;
@@ -790,21 +801,74 @@ function getOptionalFeaturePicks(classes) {
   });
 }
 
-// The options a pick can take at this level. Prerequisites on spells and items aren't
-// checked: those are the player's to judge, and the text states them.
-function getOptionalFeatureOptions(pick, chosenPicks) {
-  const pact = (chosenPicks?.[`${pick.className}:Pact Boon`] || []).join(' ');
-  return DndData.optionalFeatures.filter(o => {
-    if (!o.featureType?.some(t => pick.featureType.includes(t))) return false;
-    return (o.prerequisite || []).every(p => {
-      if (p.level) {
-        const need = typeof p.level === 'number' ? p.level : p.level.level;
-        if (pick.level < need) return false;
-      }
-      if (p.pact && !pact.toLowerCase().includes(String(p.pact).toLowerCase())) return false;
-      return true;
-    });
-  }).sort((a, b) => a.name.localeCompare(b.name));
+// What stands between a character and an option: { unmet: [reasons], notes: [reminders] }.
+// An item prerequisite is what the option goes on (an infusion's armor), so it's a reminder.
+function getOptionPrerequisites(option, pick, chosenPicks, knownSpells = []) {
+  const pact = (chosenPicks?.[`${pick.className}:Pact Boon`] || []).join(' ').toLowerCase();
+  const known = new Set(knownSpells.map(n => String(n).toLowerCase()));
+  const unmet = [];
+  const notes = [];
+  (option.prerequisite || []).forEach(p => {
+    if (p.level) {
+      const need = typeof p.level === 'number' ? p.level : p.level.level;
+      if (pick.level < need) unmet.push(`Needs ${pick.className} level ${need}`);
+    }
+    if (p.pact && !pact.includes(String(p.pact).toLowerCase())) unmet.push(`Needs Pact of the ${p.pact}`);
+    if (p.spell) {
+      const names = p.spell.filter(s => typeof s === 'string').map(s => s.split('#')[0].split('|')[0].toLowerCase());
+      if (names.length && !names.some(n => known.has(n))) unmet.push(`Needs ${names.map(spellDisplayName).join(' or ')}`);
+      p.spell.filter(s => typeof s === 'object' && s.entry).forEach(s => notes.push(stripTags(s.entry)));
+    }
+    (p.item || []).forEach(i => notes.push(`Goes on: ${i}`));
+  });
+  return { unmet, notes };
+}
+
+// Every option of a pick's type, A to Z.
+function getOptionalFeaturesFor(pick) {
+  return DndData.optionalFeatures
+    .filter(o => o.featureType?.some(t => pick.featureType.includes(t)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// The options a pick can take right now.
+function getOptionalFeatureOptions(pick, chosenPicks, knownSpells) {
+  return getOptionalFeaturesFor(pick).filter(o => !getOptionPrerequisites(o, pick, chosenPicks, knownSpells).unmet.length);
+}
+
+// What an option gives beyond its text: spells it lets you cast, and picks it asks for.
+function getOptionGrants(option) {
+  const spells = [];
+  const picks = [];
+  const walk = v => {
+    if (typeof v === 'string') {
+      const spell = DndData.spells.find(s => s.name.toLowerCase() === v.split('#')[0].split('|')[0].toLowerCase());
+      if (spell && !spells.some(x => x[0] === spell.name)) spells.push([spell.name, spell.level]);
+    } else if (Array.isArray(v)) {
+      v.forEach(walk);
+    } else if (v?.choose) {
+      const choice = { count: v.count || 1, spellLevels: [] };
+      String(v.choose).split('|').forEach(part => {
+        const [key, value] = part.split('=');
+        if (key === 'level') choice.spellLevels = value.split(';').map(Number);
+        if (key === 'class') choice.class = value.charAt(0).toUpperCase() + value.slice(1);
+        if (/Miscellaneous/.test(key) && value === 'ritual') choice.ritual = true;
+      });
+      picks.push(choice);
+    } else if (v && typeof v === 'object') {
+      Object.values(v).forEach(walk);
+    }
+  };
+  (option.additionalSpells || []).forEach(entry => { walk(entry.innate); walk(entry.known); walk(entry.prepared); });
+  return { spells, picks };
+}
+
+// An option's own limited use, read from its text: { maxAt, refresh } or null.
+function getOptionUses(option) {
+  const text = entriesToText(option.entries);
+  if (/number of times equal to your proficiency bonus/i.test(text)) return { maxAt: 'PB', refresh: 'lr' };
+  if (!/once you (use|do)\b[^.]*(again|so) until you finish|you can't do so again until you finish|regain the ability to do so when you finish|can't cast it in this way again until you finish/i.test(text)) return null;
+  return { maxAt: [{ level: 1, max: 1 }], refresh: /short or long rest/i.test(text) ? 'sr' : 'lr' };
 }
 
 // The subclass a class on the open character has, or is being given in the level-up modal.

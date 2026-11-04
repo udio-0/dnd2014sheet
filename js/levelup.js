@@ -1460,6 +1460,15 @@ window.LevelUp = {
     return `They must be ${rule.names} spells${free ? `, except for ${free} from any school` : ''}.`;
   },
 
+  // A known spell from outside the two schools can only be one of the free picks, and
+  // replacing one of those is the one swap that may leave the schools.
+  _swapSchoolAllowed(className, level, outName, spell) {
+    const rule = this._spellSchoolRule(className, level);
+    if (!rule || rule.schools.includes(spell.school)) return true;
+    const out = DndData.spells.find(s => s.name === outName);
+    return !!out && !rule.schools.includes(out.school);
+  },
+
   _schoolPickBlocked(className, level, spell) {
     const rule = this._spellSchoolRule(className, level);
     if (!rule || rule.schools.includes(spell.school)) return false;
@@ -1654,7 +1663,7 @@ window.LevelUp = {
         const q = (filter || '').toLowerCase();
         const _curScSwap = this._getEffectiveSubclass(level);
         eligible
-          .filter(s => s.level === swapActiveTab && (!q || s.name.toLowerCase().includes(q)))
+          .filter(s => s.level === swapActiveTab && (!q || s.name.toLowerCase().includes(q)) && this._swapSchoolAllowed(className, level, outName, s))
           .forEach(spell => {
             const alreadyKnown = knownSpells.has(spell.name.toLowerCase());
             const isSelected = this._pending[level].swapIn === spell.name;

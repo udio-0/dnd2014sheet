@@ -7,6 +7,7 @@
 
    A pack can hold:
      resources : limited-use features, as in ClassResources.CLASS_RESOURCES.
+                 Also rechargeLongRests: '1d4' and surges: true (see ClassResources.applyRest).
                  feature names the 5etools feature when it differs from name.
      grants    : { level: { spells, spellMods, conditionalCantrip, ... } }
      expanded  : { classes, spells } added to the class spell list

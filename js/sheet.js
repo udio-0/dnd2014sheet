@@ -94,9 +94,23 @@ window.Sheet = {
 
   getModFromScore(score) { return Math.floor(((parseInt(score) || 10) - 10) / 2); },
   fmtMod(mod) { return (mod >= 0 ? '+' : '') + mod; },
-  getProfBonus(level) { return Math.floor(((parseInt(level) || 1) - 1) / 4) + 2; },
+  getProfBonus(level) { return Math.floor(((parseInt(level) || 1) - 1) / 4) + 2 + (this._itemEffectsCache?.profBonus || 0); },
   getAbilityScore(ab) { return parseInt(this.$(ab)?.value) || 10; },
   getLevel() { return Math.max(1, Math.min(20, parseInt(this.$('charLevel')?.value) || 1)); },
+  // Proficiency bonus follows total character level, across every class.
+  _totalProfBonus() {
+    return this.getProfBonus(typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel());
+  },
+
+  // A concentration save is a Constitution save, plus anything aimed at concentration.
+  _concentrationMod() {
+    const fx = this._activeItemEffects();
+    const conMod = typeof this.getEffectiveMod === 'function'
+      ? this.getEffectiveMod('con')
+      : Math.floor(((parseInt(this.$('con')?.value) || 10) - 10) / 2);
+    return conMod + (this.lv('saveProf_con', false) ? this._totalProfBonus() : 0)
+      + (fx.saves.con || 0) + (fx.saves.all || 0) + fx.concentration;
+  },
 
   // Every class on this character, primary first: [{ className, level, subclassName }]
   _characterClasses(primaryClass = this.lv('charClass', ''), primaryLevel = this.getLevel()) {
@@ -178,7 +192,7 @@ window.Sheet = {
       abilitiesSet: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
       saves:  { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0, all: 0 },
       skills: {},
-      spellAtk: 0, spellDc: 0, speed: 0, hpMax: 0, initiative: 0, weaponBonus: 0,
+      spellAtk: 0, spellDc: 0, speed: 0, hpMax: 0, initiative: 0, weaponBonus: 0, profBonus: 0, concentration: 0,
       advantage: [],
       spells: [], // [{name, cost}] spells this item lets you cast (cost = charges used)
       customAbilities: [], // [{name, cost, desc}] non-spell powers
@@ -219,6 +233,17 @@ window.Sheet = {
       if (e.speed)      { agg.speed      += e.speed;      addSrc('speed', nm, e.speed); }
       if (e.hpMax)      { agg.hpMax      += e.hpMax;      addSrc('hpMax', nm, e.hpMax); }
       if (e.initiative) { agg.initiative += e.initiative; addSrc('initiative', nm, e.initiative); }
+      if (e.profBonus) agg.profBonus += e.profBonus;
+      if (e.concentration) agg.concentration += e.concentration;
+      // All ability checks: every skill, and initiative, which is a Dexterity check.
+      if (e.checks) {
+        this.SKILLS.forEach(s => {
+          agg.skills[s.key] = (agg.skills[s.key] || 0) + e.checks;
+          addSrc('skill_' + s.key, nm, e.checks);
+        });
+        agg.initiative += e.checks;
+        addSrc('initiative', nm, e.checks);
+      }
       (e.advantage || []).forEach(a => agg.advantage.push({ ...a, name: nm }));
     });
     return agg;
@@ -419,7 +444,7 @@ window.Sheet = {
     container.querySelectorAll('.tool-prof-row').forEach(r => r.remove());
     const tools = CharStore.lv('toolProficiencies', []);
     if (!tools.length) return;
-    const prof = this.getProfBonus(this.getLevel());
+    const prof = this._totalProfBonus();
     tools.forEach((toolName, idx) => {
       const key = 'tool_' + toolName.replace(/\W+/g, '_').toLowerCase();
       const isProf = CharStore.lv(`toolProf_${key}`, true);
@@ -444,7 +469,7 @@ window.Sheet = {
         this.recalcAll();
       });
       row.querySelector('.stat-val').addEventListener('click', () => {
-        const p = this.getProfBonus(this.getLevel());
+        const p = this._totalProfBonus();
         const st = parseInt(toggle.dataset.state);
         const b = st === 2 ? p * 2 : st === 1 ? p : 0;
         Dice.showResult(`${toolName} Check`, Dice.rollD20(b));
@@ -527,6 +552,7 @@ window.Sheet = {
     const totalLevel = (typeof Multiclass !== 'undefined') ? Multiclass.getTotalLevel() : level;
     const lvDisplay = this.$('charLevel-display');
     if (lvDisplay) lvDisplay.textContent = totalLevel;
+    this._itemEffectsCache = this._activeItemEffects();
     const prof = this.getProfBonus(totalLevel);
     const mods = {};
 
@@ -1148,8 +1174,7 @@ window.Sheet = {
 
     // ---- refreshRow: recalculate bonus and damage display ----
     const refreshRow = () => {
-      const level = this.getLevel();
-      const prof  = this.getProfBonus(level);
+      const prof  = this._totalProfBonus();
       const ab    = abilitySelect.value;
       const mod   = this.getEffectiveMod(ab);
       const isSpellRow = tr.dataset.isSpell === '1';
@@ -1184,7 +1209,7 @@ window.Sheet = {
       const baseDice = diceEdit.value.trim();
       const isSpell = tr.dataset.isSpell === '1';
       // Damage flat add: ability modifier (non-spell) + magic weapon bonus.
-      const dmgFlat = isSpell ? 0 : (mod + wpnBonus);
+      const dmgFlat = isSpell ? 0 : (mod + wpnBonus + this._bowDamageBonus(nameInput.value));
       if (baseDice) {
         diceBtn.textContent = (dmgFlat !== 0)
           ? `${baseDice}${dmgFlat >= 0 ? '+' : ''}${dmgFlat}`
@@ -1209,7 +1234,7 @@ window.Sheet = {
       const isSpell = tr.dataset.isSpell === '1';
       const mod = this.getEffectiveMod(abilitySelect.value);
       const wpnBonus = isSpell ? 0 : this._weaponMagicBonus(nameInput.value);
-      const dmgFlat = isSpell ? 0 : (mod + wpnBonus);
+      const dmgFlat = isSpell ? 0 : (mod + wpnBonus + this._bowDamageBonus(nameInput.value));
       const expr = (dmgFlat !== 0) ? `${baseDice}${dmgFlat >= 0 ? '+' : ''}${dmgFlat}` : baseDice;
       const result = Dice.rollDamageString(expr);
       if (result && result.total !== undefined) Dice.showResult(`${nameInput.value || 'Attack'} Damage`, result);
@@ -3795,11 +3820,7 @@ window.Sheet = {
       });
 
       const doConcRoll = (dc) => {
-        const conScore = parseInt(this.$('con')?.value) || 10;
-        const conMod = Math.floor((conScore - 10) / 2);
-        const profBonus = this.getProfBonus(this.getLevel());
-        const isProf = this.lv('saveProf_con', false);
-        const totalMod = conMod + (isProf ? profBonus : 0);
+        const totalMod = this._concentrationMod();
         const mode = this._concSaveMode();
         const result = Dice.rollD20(totalMod, mode);
         const passed = result.total >= dc;
@@ -5661,6 +5682,14 @@ window.Sheet = {
 
   // Summed magic weapon bonus (+1/+2/+3) from active/attuned custom weapons whose
   // name matches an attack row — applies to both the to-hit and the damage roll.
+  // Items that add to damage with longbows and shortbows (Bracers of Archery).
+  _bowDamageBonus(name) {
+    if (!/\b(long|short)bow\b/i.test(name || '')) return 0;
+    return (this.lv('inventory', []) || [])
+      .filter(i => this._itemEffectActive(i))
+      .reduce((sum, i) => sum + (i.effects?.bowDamage || 0), 0);
+  },
+
   _weaponMagicBonus(name) {
     if (!name) return 0;
     const low = name.trim().toLowerCase();
@@ -6358,7 +6387,7 @@ window.Sheet = {
       row.innerHTML = `
         <span class="resource-name">${res.name}</span>
         <div class="resource-pips">${pipsHtml}</div>
-        <span class="resource-count">${res.used}/${res.max}</span>
+        <span class="resource-count">${res.used}/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
         <span class="resource-refresh-badge ${res.refresh}" title="Refreshes on: ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : res.refresh === 'dawn' ? 'Dawn' : 'Manual Refresh'}">${LABELS[res.refresh] || res.refresh}</span>
         ${manualRefreshBtn}
         <button class="resource-del" title="Remove">✕</button>`;
@@ -6428,7 +6457,7 @@ window.Sheet = {
   // Called by rest buttons to refresh resources
   resetResourcesByType(types) {
     const r = this.lv('resources', []);
-    r.forEach(res => { if (types.includes(res.refresh)) res.used = 0; });
+    ClassResources.applyRest(r, types);
     this.sv('resources', r);
     this.renderResources();
   },
@@ -7147,6 +7176,7 @@ window.Sheet = {
     if (caster?.spellcastingAbility && !this.lv('spellcastingAbility', '')) {
       this.sv('spellcastingAbility', caster.spellcastingAbility);
     }
+    this._syncOptionSpells();
     this._renderChosenOptions();
     this._promptSubclassChoices();
   },
@@ -7165,7 +7195,55 @@ window.Sheet = {
     const next = ContentPacks.pendingChoices(data, this._characterClasses()).find(p => !this._deferredChoices?.has(p.key));
     if (next) { this._showSubclassChoice(next); return; }
     const pick = this._pendingOptionalPick();
-    if (pick) this._showOptionalPick(pick);
+    if (pick) { this._showOptionalPick(pick); return; }
+    const spellPick = this._pendingOptionSpellPick();
+    if (spellPick) this._showSubclassChoice(spellPick);
+  },
+
+  // Options held: picks, plus Fighting Styles, which are stored as feats.
+  _heldOptions() {
+    const picks = Object.values(this.lv('optionalPicks', {}) || {}).flat();
+    const feats = (this.lv('feats', []) || []).map(f => this._featName(f));
+    return DndData.optionalFeatures.filter(o => picks.includes(o.name)
+      || (o.featureType?.some(t => t.startsWith('FS')) && feats.includes(o.name)));
+  },
+
+  // Spells an option lets you cast go on the sheet, and leave again with the option.
+  _syncOptionSpells() {
+    const held = this._heldOptions();
+    const wanted = new Map(held.flatMap(o => getOptionGrants(o).spells.map(([name, level]) => [name, { level, source: o.name }])));
+    const spells = this.lv('charSpells', []) || [];
+    const kept = spells.filter(s => !s.optionSource || wanted.get(s.name)?.source === s.optionSource
+      || held.some(o => o.name === s.optionSource));
+    wanted.forEach(({ level, source }, name) => {
+      if (kept.some(s => s.name === name)) return;
+      const [entry] = ContentPacks.spells([[name, level]]);
+      kept.push({ ...entry, optionSource: source });
+    });
+    if (kept.length !== spells.length) {
+      this.sv('charSpells', kept);
+      if (typeof this.renderSpells === 'function') this.renderSpells();
+    }
+  },
+
+  // Options that ask for spells of your choice (Pact of the Tome, Blessed Warrior, ...).
+  _pendingOptionSpellPick() {
+    const saved = this.lv('subclassChoices', {}) || {};
+    for (const option of this._heldOptions()) {
+      const picks = getOptionGrants(option).picks;
+      for (let i = 0; i < picks.length; i++) {
+        const key = `option:${option.name}:${i}`;
+        if (saved[key] !== undefined || this._deferredChoices?.has(key)) continue;
+        const c = picks[i];
+        const kind = c.spellLevels[0] === 0 ? 'cantrip' : `level ${c.spellLevels[0]} spell`;
+        return {
+          key,
+          pack: { name: option.name },
+          choice: { ...c, id: key, label: `Choose ${c.count} ${c.ritual ? 'ritual ' : ''}${kind}${c.count > 1 ? 's' : ''}${c.class ? ` from the ${c.class} list` : ''}.` },
+        };
+      }
+    }
+    return null;
   },
 
   // ---- OPTIONAL CLASS FEATURES ----
@@ -7173,7 +7251,9 @@ window.Sheet = {
   _pendingOptionalPick() {
     if (typeof getOptionalFeaturePicks !== 'function') return null;
     const saved = this.lv('optionalPicks', {}) || {};
-    for (const pick of getOptionalFeaturePicks(this._characterClasses())) {
+    // A Pact Boon comes first: it decides which Invocations are open.
+    const ordered = getOptionalFeaturePicks(this._characterClasses()).sort((a, b) => (b.name === 'Pact Boon') - (a.name === 'Pact Boon'));
+    for (const pick of ordered) {
       if (this._deferredChoices?.has(pick.key)) continue;
       const required = Object.entries(pick.required || {})
         .filter(([at]) => pick.level >= parseInt(at))
@@ -7192,7 +7272,12 @@ window.Sheet = {
   _showOptionalPick(pick) {
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const needed = pick.count - pick.chosen.length;
-    const options = getOptionalFeatureOptions(pick, this.lv('optionalPicks', {})).filter(o => !pick.chosen.includes(o.name));
+    const knownSpells = (this.lv('charSpells', []) || []).map(s => s.name);
+    const options = getOptionalFeaturesFor(pick)
+      .filter(o => !pick.chosen.includes(o.name))
+      .map(o => ({ o, ...getOptionPrerequisites(o, pick, this.lv('optionalPicks', {}), knownSpells) }))
+      // What you can take comes first; what you can't stays visible, with the reason.
+      .sort((a, b) => (a.unmet.length > 0) - (b.unmet.length > 0));
     const modal = document.createElement('div');
     modal.id = 'subclass-choice-modal';
     modal.className = 'levelup-backdrop';
@@ -7202,11 +7287,13 @@ window.Sheet = {
         <div class="levelup-header"><h2 class="levelup-title">${esc(pick.name)}</h2></div>
         <div class="levelup-body">
           <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">Choose ${needed} (${esc(pick.className)} level ${pick.level}).</p>
-          <div class="lu-subclass-list">${options.map(o => `
-            <label class="lu-subclass-option">
-              <input type="checkbox" name="optional-pick" value="${esc(o.name)}">
+          <div class="lu-subclass-list">${options.map(({ o, unmet, notes }) => `
+            <label class="lu-subclass-option${unmet.length ? ' option-unmet' : ''}">
+              <input type="checkbox" name="optional-pick" value="${esc(o.name)}"${unmet.length ? ' disabled' : ''}>
               <div>
                 <div class="lu-subclass-name">${esc(o.name)} <span class="wiz-lineage-source">${esc(o.source)}</span></div>
+                ${unmet.length ? `<div class="option-reason">${esc(unmet.join('. '))}.</div>` : ''}
+                ${notes.length ? `<div class="option-note">${esc(notes.join('. '))}.</div>` : ''}
                 <div class="lu-subclass-src">${esc(entriesToText(o.entries))}</div>
               </div>
             </label>`).join('')}</div>
@@ -7229,6 +7316,7 @@ window.Sheet = {
       ClassResources.reconcileResources(CharStore.activeData);
       this.sv('resources', CharStore.activeData.resources);
       this.renderResources();
+      this._syncOptionSpells();
       modal.remove();
       this._renderChosenOptions();
       this._promptSubclassChoices();
@@ -7248,9 +7336,11 @@ window.Sheet = {
       const group = document.createElement('div');
       group.className = 'chosen-options-group';
       const chosen = saved[pick.key] || [];
+      const knownSpells = (this.lv('charSpells', []) || []).map(s => s.name);
       const rows = chosen.map(name => {
         const o = DndData.optionalFeatures.find(x => x.name === name);
-        return `<p><strong>${name}.</strong> ${o ? entriesToText(o.entries) : ''}</p>`;
+        const lapsed = o ? getOptionPrerequisites(o, pick, saved, knownSpells).unmet : [];
+        return `<p><strong>${name}.</strong> ${lapsed.length ? `<span class="option-reason">${lapsed.join('. ')}.</span> ` : ''}${o ? entriesToText(o.entries) : ''}</p>`;
       }).join('');
       group.innerHTML = `
         <div class="chosen-options-title">${pick.name} (${chosen.length}/${pick.count})
@@ -7263,6 +7353,7 @@ window.Sheet = {
         ClassResources.reconcileResources(CharStore.activeData);
         this.sv('resources', CharStore.activeData.resources);
         this.renderResources();
+        this._syncOptionSpells();
         this._renderChosenOptions();
         this._promptSubclassChoices();
       });
@@ -7273,7 +7364,7 @@ window.Sheet = {
   _subclassChoiceSpells(choice) {
     const pool = choice.class ? getSpellsForClass(choice.class, '') : DndData.spells;
     return pool
-      .filter(s => choice.spellLevels.includes(s.level) && (!choice.school || s.school === choice.school))
+      .filter(s => choice.spellLevels.includes(s.level) && (!choice.school || s.school === choice.school) && (!choice.ritual || s.meta?.ritual))
       .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
   },
 

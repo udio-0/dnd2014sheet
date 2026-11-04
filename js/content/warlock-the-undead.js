@@ -8,7 +8,7 @@ ContentPacks.register({
   expanded: { spells: ['Bane', 'False Life', 'Blindness/Deafness', 'Phantasmal Force', 'Phantom Steed', 'Speak with Dead', 'Death Ward', 'Greater Invisibility', 'Antilife Shell', 'Cloudkill'] },
   resources: [
     { name: 'Form of Dread', maxAt: 'PB', refresh: 'lr', startLevel: 1 },
-    { name: 'Necrotic Husk', maxAt: [{ level: 10, max: 1 }], refresh: 'manual', startLevel: 10, description: 'Once used, this returns after 1d4 Long Rests, so reset it by hand.' },
+    { name: 'Necrotic Husk', maxAt: [{ level: 10, max: 1 }], refresh: 'lr', rechargeLongRests: '1d4', startLevel: 10, description: 'Once used, this returns after 1d4 Long Rests. The sheet rolls the die at your next Long Rest and counts down.' },
     { name: 'Spirit Projection', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', startLevel: 14 },
   ],
 });

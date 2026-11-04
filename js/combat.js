@@ -422,11 +422,7 @@ window.Combat = {
 
     const doRoll = (dc) => {
       // Constitution saving throw — check for War Caster advantage
-      const conScore = parseInt(document.getElementById('con')?.value) || 10;
-      const conMod = Math.floor((conScore - 10) / 2);
-      const profBonus = Math.floor(((parseInt(document.getElementById('charLevel')?.value) || 1) - 1) / 4) + 2;
-      const isProf = CharStore.lv('saveProf_con', false);
-      const totalMod = conMod + (isProf ? profBonus : 0);
+      const totalMod = Sheet._concentrationMod();
       if (typeof Sheet !== 'undefined') {
         const wcMode = Sheet._concSaveMode();
         const extraAdv = wcMode === 'advantage' ? ['War Caster'] : [];

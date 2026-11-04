@@ -4852,8 +4852,9 @@ textarea::placeholder { color: var(--ink-faint); }
   font-family: var(--font-title);
   font-size: 0.85rem;
   font-weight: 700;
-  color: var(--ink);
-  background: rgba(0,0,0,0.12);
+  /* The dice panel is dark in every theme, so this doesn't follow the theme's ink. */
+  color: #FFF6E6;
+  background: rgba(0,0,0,0.25);
   border-radius: var(--radius);
   padding: 6px 8px;
   min-height: 30px;
@@ -6457,6 +6458,10 @@ textarea::placeholder { color: var(--ink-faint); }
     color: var(--ink-faint);
   }
 }
+.option-unmet { cursor: not-allowed; }
+.option-unmet .lu-subclass-name, .option-unmet .lu-subclass-src, .option-unmet input { opacity: 0.55; }
+.option-reason { color: var(--ink); font-size: 0.78rem; font-weight: 600; }
+.option-note { color: var(--ink-faint); font-size: 0.78rem; font-style: italic; }
 .wiz-subclass-choice { display: block; margin-top: 8px; font-size: 0.85rem; color: var(--ink-light); }
 .wiz-subclass-choice select { margin-top: 4px; }
 .wiz-magic-toggle { display: block; margin-top: 6px; font-size: 0.82rem; color: var(--ink-light); }

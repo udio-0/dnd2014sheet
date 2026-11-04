@@ -21,6 +21,6 @@ ContentPacks.register({
   resources: [
     { name: 'Bottled Respite', maxAt: [{ level: 1, max: 1 }], refresh: 'lr', startLevel: 1 },
     { name: 'Elemental Gift', maxAt: 'PB', refresh: 'lr', startLevel: 6 },
-    { name: 'Limited Wish', maxAt: [{ level: 14, max: 1 }], refresh: 'manual', startLevel: 14, description: 'Once used, this returns after 1d4 Long Rests, so reset it by hand.' },
+    { name: 'Limited Wish', maxAt: [{ level: 14, max: 1 }], refresh: 'lr', rechargeLongRests: '1d4', startLevel: 14, description: 'Once used, this returns after 1d4 Long Rests. The sheet rolls the die at your next Long Rest and counts down.' },
   ],
 });

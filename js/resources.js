@@ -205,6 +205,8 @@ window.ClassResources = {
                     times x ability modifier + bonus + perLevel x class level + pb x proficiency
                     bonus. The result is at least min, or 1 if min isn't given.
        optional   : true if it needs the named optional class feature switched on
+       rechargeLongRests : a die, for a feature that returns after that many Long Rests
+       surges     : true for War Magic's Power Surge (see applyRest)
        refresh    : 'sr' | 'lr' | 'dawn' | 'manual'
        startLevel : level at which this resource is gained (default 1)
        notes      : optional flavor text
@@ -281,7 +283,8 @@ window.ClassResources = {
     ],
     Artificer: [
       { name: 'Flash of Genius', maxAt: { ability: 'int' }, refresh: 'lr', startLevel: 7 },
-      { name: 'Spell-Storing Item', maxAt: { ability: 'int', times: 2, min: 2 }, refresh: 'manual', startLevel: 11 },
+      // Storing a spell, which restarts the count, happens at the end of a Long Rest.
+      { name: 'Spell-Storing Item', maxAt: { ability: 'int', times: 2, min: 2 }, refresh: 'lr', startLevel: 11 },
     ],
   },
 
@@ -554,12 +557,38 @@ window.ClassResources = {
       resources.push({
         name: def.name,
         max,
-        used: 0,
+        // Power Surge: you start with one.
+        used: def.surges ? max - 1 : 0,
         refresh: def.refresh,
         ...(def.usableOnShortRest && { usableOnShortRest: true }),
+        ...(def.rechargeLongRests && { rechargeLongRests: def.rechargeLongRests }),
+        ...(def.surges && { surges: true }),
       });
     }
     return resources;
+  },
+
+  /**
+   * Refresh resources after a rest. types is ['sr'], ['lr', 'sr'] or ['dawn'].
+   * rollDie(sides) can be replaced for testing.
+   */
+  applyRest(resources, types, rollDie = sides => 1 + Math.floor(Math.random() * sides)) {
+    const longRest = types.includes('lr');
+    resources.forEach(res => {
+      if (res.surges) {
+        // A Long Rest resets you to one surge; ending a Short Rest with none gives you one.
+        if (longRest) res.used = Math.max(0, res.max - 1);
+        else if (types.includes('sr') && res.used >= res.max) res.used = res.max - 1;
+      } else if (res.rechargeLongRests) {
+        // The roll is made at the first Long Rest after it's used, then counted down.
+        if (!longRest || !res.used) return;
+        if (res.restsLeft == null) res.restsLeft = rollDie(parseInt(String(res.rechargeLongRests).split('d')[1]) || 4);
+        res.restsLeft -= 1;
+        if (res.restsLeft <= 0) { res.used = 0; delete res.restsLeft; }
+      } else if (types.includes(res.refresh)) {
+        res.used = 0;
+      }
+    });
   },
 
   /**
@@ -677,6 +706,18 @@ window.ClassResources = {
         });
       });
     });
+    // Options with their own uses (Tomb of Levistus, Pact of the Talisman, ...).
+    if (typeof getOptionUses === 'function') {
+      classes.forEach(c => {
+        Object.entries(data.optionalPicks || {}).filter(([key]) => key.startsWith(`${c.className}:`)).forEach(([, names]) => {
+          names.forEach(name => {
+            const option = DndData.optionalFeatures.find(o => o.name === name);
+            const uses = option && getOptionUses(option);
+            if (uses && !byName.has(`Rune: ${name}`)) add({ name, max: this._resolveMax(uses.maxAt, c.level, c.className, ctx), used: 0, refresh: uses.refresh, fromOption: true });
+          });
+        });
+      });
+    }
     (data.feats || []).forEach(f => {
       this.getFeatResources(f, ctx.totalLevel).forEach(r => {
         // Metamagic Adept's points join a Sorcerer's existing pool
@@ -707,8 +748,9 @@ window.ClassResources = {
       const pack = typeof ContentPacks !== 'undefined' ? ContentPacks.get(c.className, c.subclassName) : null;
       return Object.values(pack?.pickResources || {}).map(def => def.prefix);
     });
+    const optionsLoaded = typeof DndData !== 'undefined' && DndData.optionalFeatures?.length > 0;
     const resources = (data.resources || []).filter(r => targetNames.has(r.name)
-      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p))));
+      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p)) && !(r.fromOption && optionsLoaded)));
     target.forEach(t => {
       const existing = resources.find(r => r.name === t.name);
       if (!existing) { resources.push(t); return; }
@@ -716,6 +758,9 @@ window.ClassResources = {
       existing.used = Math.min(existing.used || 0, t.max);
       existing.refresh = t.refresh;
       if (t.usableOnShortRest) existing.usableOnShortRest = true;
+      if (t.rechargeLongRests) existing.rechargeLongRests = t.rechargeLongRests;
+      if (t.surges) existing.surges = true;
+      if (t.fromOption) existing.fromOption = true;
     });
     data.resources = resources;
     const barbarian = classes.find(c => c.className === 'Barbarian');
