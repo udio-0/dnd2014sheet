@@ -147,6 +147,64 @@ window.Wizard = {
   // 2014 rules: languages are granted by the race (Common + a racial language, sometimes
   // plus a choice) and the background (choices). Returns the fixed languages known and how
   // many additional languages of choice the character gets in total.
+  // ---- RACE SKILLS AND FEAT ----
+  _chosenSubrace() {
+    const d = this.draft;
+    return d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
+  },
+
+  // A lineage's skills add to its race's, unless it says they replace them.
+  _raceSkillEntries() {
+    const subrace = this._chosenSubrace();
+    const own = subrace?.skillProficiencies || [];
+    return subrace?.overwrite?.skillProficiencies ? own : [...(this.draft._raceInfo?.skillProficiencies || []), ...own];
+  },
+
+  // What the race leaves to the player: { count, from }, or null.
+  _raceSkillChoice() {
+    let count = 0;
+    let from = null;
+    this._raceSkillEntries().forEach(sp => {
+      if (sp.choose) { count += sp.choose.count || 1; from = sp.choose.from; }
+      if (sp.any) { count += sp.any === true ? 1 : sp.any; from = from || ALL_SKILL_KEYS; }
+    });
+    return count ? { count, from } : null;
+  },
+
+  // Some lineages offer "any skill or tool" (Githyanki, Tajuru Nation, Nephalia).
+  // Returns how many picks they get. Each pick is stored as skill:key or tool:name.
+  _raceMixedCount() {
+    return (this._chosenSubrace()?.skillToolLanguageProficiencies || [])
+      .flatMap(entry => entry.choose || [])
+      .reduce((total, choice) => total + (choice.count || 1), 0);
+  },
+
+  _raceMixedPicks(kind) {
+    const prefix = kind + ':';
+    return (this.draft._raceMixedChoices || [])
+      .filter(pick => pick && pick.startsWith(prefix))
+      .map(pick => pick.slice(prefix.length));
+  },
+
+  // Skills the race gives, fixed and chosen, as sheet keys.
+  _raceSkillKeys() {
+    const d = this.draft;
+    const keys = new Set();
+    this._raceSkillEntries().forEach(sp => {
+      Object.keys(sp).forEach(sk => { if (sp[sk] === true) keys.add(_normalizeSkillKey(sk)); });
+    });
+    [...(d._raceSkillChoices || []), ...this._raceMixedPicks('skill')].forEach(sk => keys.add(_normalizeSkillKey(sk)));
+    return keys;
+  },
+
+  // Variant Human and Custom Lineage start with a feat of their choice.
+  _raceGivesFeat() {
+    const d = this.draft;
+    if (!d._raceInfo) return false;
+    const race = DndData.races.find(r => r.name === d._raceInfo.name && r.source === d._raceInfo.source);
+    return !!(this._chosenSubrace()?.feats?.length || race?.feats?.length);
+  },
+
   // ---- TOOL PROFICIENCIES ACROSS STEPS ----
   _raceToolProf() {
     const d = this.draft;
@@ -168,7 +226,7 @@ window.Wizard = {
         class: d.charClass ? (getClassInfo(d.charClass)?.fixedToolProf || []) : [],
       },
       picks: [
-        ...(d._raceToolChoices || []), ...bgPicks, ...(d._classToolChoices || []),
+        ...(d._raceToolChoices || []), ...this._raceMixedPicks('tool'), ...bgPicks, ...(d._classToolChoices || []),
         ...Object.values(d._toolReplacements || {}),
       ].filter(Boolean),
     };
@@ -285,9 +343,10 @@ window.Wizard = {
       if (racialSpells?.abilityChoices?.length && !d._racialSpellAbility) return 'Please choose a spellcasting ability for your racial spells.';
       if (racialSpells?.cantripChoices?.length && d._racialCantripChoice == null) return 'Please choose a racial cantrip.';
       if ((d._raceInfo?.sizes?.length || 0) > 1 && !d._raceSizeChoice) return 'Please choose a size for your race.';
-      const _needSkillChoices = (d._raceInfo?.skillProficiencies || []).find(sp => sp.choose);
+      if (this._raceGivesFeat() && !d._raceFeat) return 'Please choose a feat for your race.';
+      const _needSkillChoices = this._raceSkillChoice();
       if (_needSkillChoices) {
-        const _count = _needSkillChoices.choose.count || 1;
+        const _count = _needSkillChoices.count;
         if ((d._raceSkillChoices || []).length < _count) return `Please choose ${_count} skill proficiency${_count > 1 ? 'ies' : 'y'} for your race.`;
       }
     }
@@ -300,6 +359,10 @@ window.Wizard = {
       }
     }
     if (step === 'race' && d.charRace) {
+      const _mixedCount = this._raceMixedCount();
+      if ((d._raceMixedChoices || []).filter(Boolean).length < _mixedCount) {
+        return `Please choose ${_mixedCount} skill or tool proficienc${_mixedCount > 1 ? 'ies' : 'y'} for your race.`;
+      }
       const _raceSlots = getToolSlots(this._raceToolProf(), { includeSingleKinds: true });
       if ((d._raceToolChoices || []).filter(Boolean).length < _raceSlots.length) {
         return `Please choose ${_raceSlots.length === 1 ? 'a tool proficiency' : `${_raceSlots.length} tool proficiencies`} for your race.`;
@@ -739,7 +802,7 @@ window.Wizard = {
     if (d._raceSizeChoice) d.charSize = d._raceSizeChoice;
 
     // Apply race skill proficiencies (fixed ones like Astral Elf -> Perception, and chosen ones like Changeling)
-    const _specSkills = d._raceInfo?.skillProficiencies || [];
+    const _specSkills = this._raceSkillEntries();
     _specSkills.forEach(sp => {
       Object.keys(sp).forEach(sk => {
         if (sp[sk] === true) {
@@ -749,7 +812,7 @@ window.Wizard = {
       });
     });
     // Apply chosen skill proficiencies (e.g. Changeling Instincts)
-    (d._raceSkillChoices || []).forEach(sk => {
+    [...(d._raceSkillChoices || []), ...this._raceMixedPicks('skill')].forEach(sk => {
       const key = _normalizeSkillKey(sk);
       if (key) d['skillProf_' + key] = true;
     });
@@ -827,7 +890,7 @@ window.Wizard = {
       }
       // Race tools, what the background picked, and tools taken in place of a repeated one.
       [
-        ...getFixedTools(this._raceToolProf()), ...(d._raceToolChoices || []),
+        ...getFixedTools(this._raceToolProf()), ...(d._raceToolChoices || []), ...this._raceMixedPicks('tool'),
         ...(d._bgToolChoices || []), ...Object.values(d._toolReplacements || {}),
       ].filter(Boolean).forEach(name => {
         if (!existingTools.has(name.toLowerCase())) {
@@ -841,6 +904,11 @@ window.Wizard = {
 
     // Apply expertise choices from class step
     (d._expertiseChoices || []).forEach(sk => { d['skillExpert_' + sk] = true; });
+
+    // Feat from the race
+    if (d._raceFeat && !(d.feats || []).some(f => (typeof f === 'string' ? f : f.name) === d._raceFeat)) {
+      d.feats = [...(d.feats || []), d._raceFeat];
+    }
 
     // Apply fighting style as a feat
     if (d._fightingStyle) {
@@ -1104,8 +1172,21 @@ window.Wizard = {
             </label>`).join('')}</div>
         </div>` : '';
 
+      // Feat of the player's choice (Variant Human, Custom Lineage)
+      const raceFeatHtml = lineageChosen && this._raceGivesFeat() ? `
+        <div class="wiz-stat-row" style="margin-top:6px">
+          <strong>Feat:</strong> Choose 1
+          <select class="wiz-select" id="wiz-race-feat">
+            <option value="">Choose a feat</option>
+            ${DndData.feats.filter(f => f.category !== 'FS' && !(typeof is2024Source === 'function' && is2024Source(f.source))).slice().sort((a, b) => a.name.localeCompare(b.name))
+              .map(f => `<option value="${f.name.replace(/"/g, '&quot;')}"${d._raceFeat === f.name ? ' selected' : ''}>${f.name} [${f._src || f.source}]</option>`).join('')}
+          </select>
+          <div class="wiz-char-note">Check its prerequisites with your race and scores. If it raises an ability or asks for a choice, set that on the sheet.</div>
+        </div>` : '';
+
       // Skill proficiency picker (e.g. Changeling Instincts — choose 2 from a list)
-      const _skillChooseEntry = (info.skillProficiencies || []).find(sp => sp.choose);
+      const _raceSkillPick = lineageChosen ? this._raceSkillChoice() : null;
+      const _skillChooseEntry = _raceSkillPick ? { choose: _raceSkillPick } : null;
       const SKILL_NAMES = { acrobatics:'Acrobatics', animalHandling:'Animal Handling', arcana:'Arcana', athletics:'Athletics', deception:'Deception', history:'History', insight:'Insight', intimidation:'Intimidation', investigation:'Investigation', medicine:'Medicine', nature:'Nature', perception:'Perception', performance:'Performance', persuasion:'Persuasion', religion:'Religion', sleightOfHand:'Sleight of Hand', stealth:'Stealth', survival:'Survival' };
       const skillPickerHtml = _skillChooseEntry ? (() => {
         const count = _skillChooseEntry.choose.count || 1;
@@ -1129,6 +1210,21 @@ window.Wizard = {
 
       // Tool proficiencies the race leaves to the player (Dwarf, Githyanki, ...)
       const _raceToolSlots = lineageChosen ? getToolSlots(this._raceToolProf(), { includeSingleKinds: true }) : [];
+      const _mixedCount = lineageChosen ? this._raceMixedCount() : 0;
+      const _attr = s => String(s).replace(/"/g, '&quot;');
+      const raceMixedHtml = Array.from({ length: _mixedCount }, (_, i) => {
+        const current = (d._raceMixedChoices || [])[i];
+        const option = (value, label) => `<option value="${_attr(value)}"${current === value ? ' selected' : ''}>${label}</option>`;
+        return `
+        <div class="wiz-stat-row" style="margin-top:6px">
+          <strong>Skill or Tool${_mixedCount > 1 ? ` ${i + 1}` : ''}:</strong>
+          <select class="wiz-select wiz-race-mixed-pick" data-slot="${i}">
+            <option value="">Choose a skill or tool</option>
+            <optgroup label="Skills">${ALL_SKILL_KEYS.map(sk => _normalizeSkillKey(sk)).map(sk => option('skill:' + sk, _skillLabel(sk))).join('')}</optgroup>
+            ${getToolSlots({ any: 1 })[0].options.map(g => `<optgroup label="${_attr(g.group)}">${g.names.map(n => option('tool:' + n, n)).join('')}</optgroup>`).join('')}
+          </select>
+        </div>`;
+      }).join('');
       const raceToolHtml = _raceToolSlots.map((slot, i) => `
         <div class="wiz-stat-row" style="margin-top:6px">
           <strong>Tool Proficiency${_raceToolSlots.length > 1 ? ` ${i + 1}` : ''}:</strong>
@@ -1147,12 +1243,40 @@ window.Wizard = {
           ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
           ${resist.length ? `<div class="wiz-stat-row"><strong>Resistances:</strong> ${resist.map(r => typeof r === 'string' ? r.charAt(0).toUpperCase() + r.slice(1) : (r?.choose?.from ? r.choose.from.map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(', ') + ' (choose one)' : '')).filter(Boolean).join(', ')}</div>` : ''}
           ${abilityChoiceHtml}
+          ${raceFeatHtml}
           ${raceToolHtml}
+          ${raceMixedHtml}
           ${sizePickerHtml}
           ${skillPickerHtml}
           ${spellHtml}
           <div class="wiz-traits">${info.traitsHtml || ''}</div>
         </div>`;
+      preview.querySelector('#wiz-race-feat')?.addEventListener('change', e => { d._raceFeat = e.target.value || null; });
+      // Anything already held, by this list or another, is shown but closed.
+      const refreshMixedPicks = () => {
+        const skills = this._raceSkillKeys();
+        const tools = this._heldToolNames();
+        preview.querySelectorAll('.wiz-race-mixed-pick').forEach(sel => {
+          [...sel.options].forEach(option => {
+            if (!option.value) return;
+            const name = option.value.slice(option.value.indexOf(':') + 1);
+            const held = option.value.startsWith('skill:') ? skills.has(name) : tools.has(name.toLowerCase());
+            const taken = held && option.value !== sel.value;
+            option.dataset.base = option.dataset.base || option.textContent;
+            option.textContent = taken ? `${option.dataset.base} (already proficient)` : option.dataset.base;
+            option.disabled = taken;
+          });
+        });
+      };
+      preview.querySelectorAll('.wiz-race-mixed-pick').forEach(sel => {
+        sel.addEventListener('change', () => {
+          d._raceMixedChoices = d._raceMixedChoices || [];
+          d._raceMixedChoices[parseInt(sel.dataset.slot)] = sel.value;
+          refreshMixedPicks();
+          this._refreshToolSelects();
+        });
+      });
+      refreshMixedPicks();
       preview.querySelectorAll('.wiz-race-tool-pick').forEach(sel => {
         sel.addEventListener('change', () => {
           d._raceToolChoices = d._raceToolChoices || [];
@@ -1224,7 +1348,7 @@ window.Wizard = {
         d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
-      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; }
+      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; }
       d.charRace = name;
       d._raceInfo = info;
 
@@ -1242,7 +1366,7 @@ window.Wizard = {
         pickerEl.className = 'wiz-lineage-picker';
         pickerEl.innerHTML = this._lineageTableHtml(info, d.charSubrace);
         const choose = row => {
-          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; }
+          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; }
           d.charSubrace = row.dataset.lineage;
           showPreview(d.charRace);
           preview.querySelector(`.wiz-lineage-row[data-lineage="${CSS.escape(d.charSubrace)}"]`)?.focus();
@@ -1551,17 +1675,38 @@ window.Wizard = {
     const applyBackgroundSkills = info => {
       (d._bgSkillKeys || []).forEach(key => { delete d['skillProf_' + key]; });
       d._bgSkillKeys = [];
-      [...Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any'), ...(d._bgSkillChoices || [])].forEach(sk => {
+      [
+        ...Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any'),
+        ...(d._bgSkillChoices || []),
+        ...Object.values(d._skillReplacements || {}).filter(Boolean),
+      ].forEach(sk => {
         const key = _normalizeSkillKey(sk);
         if (key) { d['skillProf_' + key] = true; d._bgSkillKeys.push(key); }
       });
+      // A skill the race also gives stays, as the race still grants it.
+      this._raceSkillKeys().forEach(key => { d['skillProf_' + key] = true; });
     };
 
     const renderBackgroundChoices = info => {
       const host = document.getElementById('wiz-bg-choices');
       const { skills, tools } = getBackgroundChoices(info);
-      if (!skills && !tools.length) { host.innerHTML = ''; return; }
+      // Skills this background names that the race gives too. The PHB lets the player
+      // take a different skill instead.
+      const raceKeys = this._raceSkillKeys();
+      const overlaps = Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any')
+        .map(_normalizeSkillKey).filter(key => raceKeys.has(key));
+      d._skillReplacements = Object.fromEntries(Object.entries(d._skillReplacements || {})
+        .filter(([from, to]) => overlaps.includes(from) && !raceKeys.has(to)));
+      applyBackgroundSkills(info);
+      if (!skills && !tools.length && !overlaps.length) { host.innerHTML = ''; return; }
       const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      // Everything held already, apart from a control's own value.
+      const heldSkills = () => new Set([
+        ...raceKeys,
+        ...Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any').map(_normalizeSkillKey),
+        ...(d._bgSkillChoices || []),
+        ...Object.values(d._skillReplacements || {}).filter(Boolean),
+      ]);
       const chosenSkills = d._bgSkillChoices || [];
       const skillsHtml = skills ? `
         <div class="lu-section" style="margin-top:12px">
@@ -1570,7 +1715,7 @@ window.Wizard = {
             const key = _normalizeSkillKey(sk) || sk;
             const on = chosenSkills.includes(key);
             return `<label class="lu-asi-choice${on ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-              <input type="checkbox" class="wiz-bg-skill-pick" value="${esc(key)}" ${on ? 'checked' : ''}> ${esc(_skillLabel(key))}</label>`;
+              <input type="checkbox" class="wiz-bg-skill-pick" value="${esc(key)}" ${on ? 'checked' : ''}> <span class="wiz-skill-name">${esc(_skillLabel(key))}</span></label>`;
           }).join('')}</div>
         </div>` : '';
       const toolsHtml = tools.map((slot, i) => `
@@ -1583,17 +1728,49 @@ window.Wizard = {
               : group.names.map(n => `<option value="${esc(n)}"${(d._bgToolChoices || [])[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join(''))).join('')}
           </select>
         </div>`).join('');
-      host.innerHTML = skillsHtml + toolsHtml;
+      const overlapHtml = overlaps.map(key => `
+        <div class="lu-section" style="margin-top:12px">
+          <div class="lu-section-title">Same Skill Twice: ${esc(_skillLabel(key))}</div>
+          <div class="wiz-char-note">Your race and your background both give you this. You can take a different skill instead.</div>
+          <select class="wiz-select wiz-skill-replacement" data-skill="${esc(key)}">
+            <option value="">Keep it as it is</option>
+            ${ALL_SKILL_KEYS.map(sk => _normalizeSkillKey(sk)).map(sk => `<option value="${esc(sk)}"${(d._skillReplacements || {})[key] === sk ? ' selected' : ''}>${esc(_skillLabel(sk))}</option>`).join('')}
+          </select>
+        </div>`).join('');
+      host.innerHTML = skillsHtml + toolsHtml + overlapHtml;
+
+      const refreshReplacements = () => {
+        const held = heldSkills();
+        host.querySelectorAll('.wiz-skill-replacement option').forEach(option => {
+          if (!option.value) return;
+          const taken = held.has(option.value) && option.value !== option.parentElement.value;
+          option.dataset.base = option.dataset.base || option.textContent;
+          option.textContent = taken ? `${option.dataset.base} (already proficient)` : option.dataset.base;
+          option.disabled = taken;
+        });
+      };
+      host.querySelectorAll('.wiz-skill-replacement').forEach(sel => {
+        sel.addEventListener('change', () => {
+          d._skillReplacements = { ...(d._skillReplacements || {}), [sel.dataset.skill]: sel.value };
+          applyBackgroundSkills(info);
+          refreshReplacements();
+          if (skills) refreshSkills();
+        });
+      });
 
       const refreshSkills = () => {
         const chosen = d._bgSkillChoices || [];
+        const held = heldSkills();
         const count = document.getElementById('wiz-bg-skill-count');
         if (count) count.textContent = `${chosen.length}/${skills.count}`;
         host.querySelectorAll('.wiz-bg-skill-pick').forEach(box => {
           const on = chosen.includes(box.value);
+          const alreadyHeld = !on && held.has(box.value);
           box.checked = on;
-          box.disabled = !on && chosen.length >= skills.count;
+          box.disabled = alreadyHeld || (!on && chosen.length >= skills.count);
           const label = box.closest('label');
+          const nameEl = label.querySelector('.wiz-skill-name');
+          if (nameEl) nameEl.textContent = _skillLabel(box.value) + (alreadyHeld ? ' (already proficient)' : '');
           label.classList.toggle('selected', on);
           label.classList.toggle('is-full', box.disabled);
         });
@@ -1605,6 +1782,7 @@ window.Wizard = {
           d._bgSkillChoices = chosen;
           applyBackgroundSkills(info);
           refreshSkills();
+          refreshReplacements();
         });
       });
       host.querySelectorAll('.wiz-bg-tool-pick').forEach(sel => {
@@ -1620,6 +1798,7 @@ window.Wizard = {
         });
       });
       if (skills) refreshSkills();
+      refreshReplacements();
       this._refreshToolSelects();
     };
 
@@ -1676,17 +1855,9 @@ window.Wizard = {
         d._bgChoiceKey = choiceKey;
         d._bgSkillChoices = [];
         d._bgToolChoices = [];
+        d._skillReplacements = {};
       }
       applyBackgroundSkills(info);
-
-      // Check for skill overlaps with race (fixed + chosen)
-      const _raceFixedSkills = new Set();
-      (d._raceInfo?.skillProficiencies || []).forEach(sp => {
-        Object.keys(sp).forEach(sk => { if (sp[sk] === true) _raceFixedSkills.add(_normalizeSkillKey(sk)); });
-      });
-      (d._raceSkillChoices || []).forEach(sk => _raceFixedSkills.add(_normalizeSkillKey(sk)));
-      const _bgSkillKeys = Object.keys(info.skillProf).map(sk => _normalizeSkillKey(sk)).filter(Boolean);
-      const _overlappingSkills = _bgSkillKeys.filter(sk => _raceFixedSkills.has(sk)).map(_skillLabel);
 
       const isCustomBg = info.name === 'Custom Background';
       const traitsHtml = isCustomBg
@@ -1694,17 +1865,11 @@ window.Wizard = {
            <p>For equipment, select any standard background below to use its starting equipment package.</p>`
         : (info.descriptionHtml || (info.description || '').replace(/\n/g, '<br>'));
 
-      const overlapWarningHtml = _overlappingSkills.length ? `
-        <div style="background:rgba(200,120,0,0.12);border:1px solid #c07820;border-radius:6px;padding:8px 12px;margin-top:10px;font-size:0.82rem;color:#7a4a00">
-          <strong>⚠ Duplicate Proficiency:</strong> Your race already grants proficiency in <strong>${_overlappingSkills.join(', ')}</strong>. You will not gain any extra benefit from this background granting the same skill${_overlappingSkills.length > 1 ? 's' : ''} again.
-        </div>` : '';
-
       preview.innerHTML = `
         <div class="wiz-preview-card">
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
           ${info.summaryRows.map(row => `<div class="wiz-stat-row"><strong>${row.label}:</strong> ${row.text}</div>`).join('')}
           <div class="wiz-traits">${traitsHtml}</div>
-          ${overlapWarningHtml}
         </div>`;
       renderBackgroundChoices(info);
 
@@ -2006,12 +2171,8 @@ window.Wizard = {
         d._classSkillChoices = d._classSkillChoices || [];
 
         // Skills already granted by the chosen background or race
-        const bgSkills = new Set(Object.keys(d._bgInfo?.skillProf || {}).map(_normalizeSkillKey));
-        const raceSkills = new Set();
-        (d._raceInfo?.skillProficiencies || []).forEach(sp => {
-          Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) raceSkills.add(k); } });
-        });
-        (d._raceSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) raceSkills.add(k); });
+        const bgSkills = new Set(d._bgSkillKeys || []);
+        const raceSkills = this._raceSkillKeys();
         const grantedSkills = new Set([...bgSkills, ...raceSkills]);
 
         // Remove any class picks that duplicate background/race skills
@@ -3579,13 +3740,9 @@ window.Wizard = {
           </div>
           <div class="wiz-review-card">
             ${(() => {
-              const bgSkills = new Set(Object.keys(d._bgInfo?.skillProf || {}).map(_normalizeSkillKey));
+              const bgSkills = new Set(d._bgSkillKeys || []);
               const classSkills = new Set((d._classSkillChoices || []).map(_normalizeSkillKey));
-              const raceFixedSkills = new Set();
-              (d._raceInfo?.skillProficiencies || []).forEach(sp => {
-                Object.keys(sp).forEach(sk => { if (sp[sk] === true) { const k = _normalizeSkillKey(sk); if (k) raceFixedSkills.add(k); } });
-              });
-              (d._raceSkillChoices || []).forEach(sk => { const k = _normalizeSkillKey(sk); if (k) raceFixedSkills.add(k); });
+              const raceFixedSkills = this._raceSkillKeys();
               const allSkills = [...new Set([...bgSkills, ...classSkills, ...raceFixedSkills])].sort();
               const _reviewScWarnings = _SUBCLASS_SKILL_WARNINGS[d.charClass] || [];
               const rows = allSkills.map(sk => {

@@ -428,7 +428,8 @@ async function emptyCacheOffline() {
 
 // Runs in the page: creates a character through every wizard step, picking the first valid
 // answers. Returns what stopped it, or a summary of the character it made.
-async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPicks }) {
+async function driveWizard(spec) {
+  const { race, lineage, bg, cls, subclass, picks, abilityPicks } = spec;
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const setInput = (id, v) => { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
   location.hash = '#home'; await wait(150);
@@ -448,8 +449,10 @@ async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPic
   document.querySelectorAll('#wiz-race-preview input[type=radio]').forEach(r => { if (![...document.querySelectorAll('input[name="' + r.name + '"]')].some(x => x.checked)) r.click(); });
   await wait(30);
   if (abilityPicks) d()._raceAbilityPicks = abilityPicks;
-  const skill = d()._raceInfo?.skillProficiencies?.find(s => s.choose);
-  if (skill) d()._raceSkillChoices = skill.choose.from.slice(0, skill.choose.count || 1);
+  const skillChoice = Wizard._raceSkillChoice();
+  if (skillChoice) d()._raceSkillChoices = (spec.raceSkills || skillChoice.from).slice(0, skillChoice.count);
+  if (Wizard._raceGivesFeat()) d()._raceFeat = 'Alert';
+  if (Wizard._raceMixedCount()) d()._raceMixedChoices = spec.raceMixed || ALL_SKILL_KEYS.slice(0, Wizard._raceMixedCount()).map(sk => 'skill:' + _normalizeSkillKey(sk));
   if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
   document.querySelectorAll('.wiz-race-tool-pick').forEach(sel => { sel.selectedIndex = 1; sel.dispatchEvent(new Event('change', { bubbles: true })); });
   if (!(await next('race'))) return { blocked };
@@ -920,6 +923,131 @@ async function wizardEveryClass() {
     check('a later equipment row is offered', gold.acolyte.length === 2 && /prayer book/i.test(gold.acolyte[0]) && /prayer wheel/i.test(gold.acolyte[1]) && gold.acolyte.every(o => /vestments/i.test(o)), JSON.stringify(gold.acolyte));
     check('larger choices are all there', gold.charlatan === 4 && gold.athlete === 4, JSON.stringify([gold.charlatan, gold.athlete]));
     check('every background has one row of complete packages', gold.singleRow.length === 0 && gold.lost.length === 0, JSON.stringify([gold.singleRow, gold.lost]));
+
+    const raceSkills = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      const race = document.getElementById('wiz-race-search');
+      const pickRace = async (name, lineage) => {
+        race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+        if (lineage) { document.querySelector('.wiz-lineage-row[data-lineage="' + lineage + '"]').click(); await wait(40); }
+      };
+      const boxes = () => [...document.querySelectorAll('input[name="wiz-race-skill"]')];
+
+      await pickRace('Half-Elf', 'Standard');
+      out.halfElf = { boxes: boxes().length, choice: Wizard._raceSkillChoice() };
+      await pickRace('Human', 'Variant');
+      out.variant = { boxes: boxes().length, feat: !!document.getElementById('wiz-race-feat'), feats: document.getElementById('wiz-race-feat')?.options.length };
+      d._raceAbilityPicks = ['str', 'dex'];
+      out.variant.needsFeat = Wizard._validateStep();
+      const feat = document.getElementById('wiz-race-feat'); feat.value = 'Alert'; feat.dispatchEvent(new Event('change', { bubbles: true }));
+      out.variant.needsSkill = Wizard._validateStep();
+      await pickRace('Human', 'Standard');
+      out.standard = { boxes: boxes().length, feat: !!document.getElementById('wiz-race-feat'), kept: d._raceFeat };
+      await pickRace('Human', 'Keldon');
+      out.keldon = [...Wizard._raceSkillKeys()].join();
+      await pickRace('Warforged');
+      out.warforged = document.querySelectorAll('.wiz-lineage-row').length ? 'lineage' : boxes().length;
+      await pickRace('Elf', 'High');
+      out.elf = [...Wizard._raceSkillKeys()].join();
+      return out;
+    })()`);
+    check('Half-Elf chooses its 2 skills', raceSkills.halfElf.boxes === 18 && raceSkills.halfElf.choice?.count === 2, JSON.stringify(raceSkills.halfElf));
+    check('Variant Human chooses a skill and a feat', raceSkills.variant.boxes === 18 && raceSkills.variant.feat && raceSkills.variant.feats > 50 && /feat/.test(raceSkills.variant.needsFeat || '') && /skill/.test(raceSkills.variant.needsSkill || ''), JSON.stringify(raceSkills.variant));
+    check('Standard Human has neither, and forgets the feat', raceSkills.standard.boxes === 0 && !raceSkills.standard.feat && !raceSkills.standard.kept, JSON.stringify(raceSkills.standard));
+    check("a lineage's own skills count", /athletics/i.test(raceSkills.keldon), raceSkills.keldon);
+    check('fixed race skills still count', /perception/.test(raceSkills.elf), raceSkills.elf);
+
+    const skillOverlap = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      const d = Wizard.draft;
+      const setSel = (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+      const opt = (sel, v) => [...sel.options].find(o => o.value === v);
+      // An Elf gets Perception; Far Traveler gives Insight and Perception.
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      const bg = document.getElementById('wiz-bg-search');
+      const pickBg = async name => { bg.value = name; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70); };
+      await pickBg('Far Traveler');
+      let rep = document.querySelector('.wiz-skill-replacement');
+      out.far = { shown: !!rep, skill: rep?.dataset.skill, note: document.querySelector('#wiz-bg-choices .wiz-char-note')?.textContent, insightClosed: rep && opt(rep, 'insight').disabled, perceptionClosed: rep && opt(rep, 'perception').disabled, stealthOpen: rep && !opt(rep, 'stealth').disabled, blocked: /skill/i.test(Wizard._validateStep() || ''), perception: !!d.skillProf_perception };
+      setSel(rep, 'stealth'); await wait(20);
+      out.far.after = { stealth: !!d.skillProf_stealth, perception: !!d.skillProf_perception, insight: !!d.skillProf_insight, keys: d._bgSkillKeys.join() };
+      Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
+      const cls = document.getElementById('wiz-class-search'); cls.value = 'Rogue'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      const lockText = sk => { const label = [...document.querySelectorAll('.wiz-checkbox-label')].find(l => l.querySelector('input')?.value === sk); return label ? { disabled: label.querySelector('input').disabled, title: label.title } : null; };
+      out.classLocks = { stealth: lockText('stealth'), perception: lockText('perception'), insight: lockText('insight'), acrobatics: lockText('acrobatics') };
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      await pickBg('Soldier');
+      out.gone = { stealth: !!d.skillProf_stealth, panel: !!document.querySelector('.wiz-skill-replacement'), perception: !!d.skillProf_perception, replacements: JSON.stringify(d._skillReplacements) };
+      // A background's chosen skill closes what the race has, and counts in the class step.
+      await pickBg('Knight of the Order');
+      const box = sk => [...document.querySelectorAll('.wiz-bg-skill-pick')].find(x => x.value === sk);
+      box('arcana').click(); await wait(20);
+      Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
+      const cls2 = document.getElementById('wiz-class-search'); cls2.value = 'Wizard'; cls2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      out.chosenLock = lockText('arcana');
+      return out;
+    })()`);
+    check('a skill from race and background offers another', skillOverlap.far.shown && skillOverlap.far.skill === 'perception' && /race and your background/.test(skillOverlap.far.note || ''), JSON.stringify(skillOverlap.far));
+    check('skills already held are closed in that list', skillOverlap.far.insightClosed && skillOverlap.far.perceptionClosed && skillOverlap.far.stealthOpen, JSON.stringify(skillOverlap.far));
+    check('taking another skill is optional', !skillOverlap.far.blocked, JSON.stringify(skillOverlap.far));
+    check('the replacement is granted, and the repeated skill stays', skillOverlap.far.after.stealth && skillOverlap.far.after.perception && skillOverlap.far.after.insight, JSON.stringify(skillOverlap.far.after));
+    check('the class step locks background and race skills, and not others', skillOverlap.classLocks.stealth?.disabled && skillOverlap.classLocks.perception?.disabled && skillOverlap.classLocks.insight?.disabled && skillOverlap.classLocks.acrobatics?.disabled === false, JSON.stringify(skillOverlap.classLocks));
+    check('changing background drops the replacement, and keeps racial skills', !skillOverlap.gone.stealth && !skillOverlap.gone.panel && skillOverlap.gone.perception, JSON.stringify(skillOverlap.gone));
+    check('a skill chosen for a background locks in the class step', skillOverlap.chosenLock?.disabled === true, JSON.stringify(skillOverlap.chosenLock));
+
+    const variantMade = await callWizard(b, { race: 'Human', lineage: 'Variant', bg: 'Hermit', cls: 'Fighter', abilityPicks: ['str', 'dex'], raceSkills: ['stealth'] });
+    const variantSheet = await b.evaluate("({ stealth: CharStore.lv('skillProf_stealth'), feats: CharStore.lv('feats', []) })");
+    check('Variant Human reaches the sheet with its skill and feat', variantSheet.stealth === true && JSON.stringify(variantSheet.feats).includes('Alert'), JSON.stringify([variantSheet, variantMade.blocked]));
+    await dismissPrompts(b);
+    const halfElfMade = await callWizard(b, { race: 'Half-Elf', lineage: 'Standard', bg: 'Hermit', cls: 'Fighter', abilityPicks: ['str', 'dex'], raceSkills: ['stealth', 'arcana'] });
+    const halfElfSheet = await b.evaluate("[CharStore.lv('skillProf_stealth'), CharStore.lv('skillProf_arcana')]");
+    check('Half-Elf reaches the sheet with its 2 skills', halfElfSheet[0] === true && halfElfSheet[1] === true, JSON.stringify([halfElfSheet, halfElfMade.blocked]));
+    await dismissPrompts(b);
+
+    const mixed = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const race = document.getElementById('wiz-race-search');
+      const pickRace = async (name, lineage) => {
+        race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+        if (lineage) { document.querySelector('.wiz-lineage-row[data-lineage="' + lineage + '"]').click(); await wait(40); }
+      };
+      const sels = () => [...document.querySelectorAll('.wiz-race-mixed-pick')];
+      await pickRace('Gith', 'Githyanki');
+      out.githyanki = { selects: sels().length, blocked: Wizard._validateStep() };
+      const one = sels()[0];
+      one.value = 'tool:Disguise Kit'; one.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+      out.githyanki.after = Wizard._validateStep();
+      out.githyanki.tool = Wizard._heldToolNames().has('disguise kit');
+      await pickRace('Human (Innistrad)', 'Nephalia');
+      out.nephalia = { selects: sels().length, cleared: Wizard._heldToolNames().has('disguise kit') };
+      const [first, second] = sels();
+      first.value = 'skill:stealth'; first.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+      const stealth = [...second.options].find(o => o.value === 'skill:stealth');
+      out.nephalia.closed = stealth.disabled;
+      out.nephalia.label = stealth.textContent;
+      out.nephalia.counted = Wizard._raceSkillKeys().has('stealth');
+      await pickRace('Elf (Zendikar)', 'Tajuru Nation');
+      out.tajuru = sels().length;
+      await pickRace('Dwarf', 'Hill');
+      out.dwarf = sels().length;
+      return out;
+    })()`);
+    check('Githyanki chooses a skill or tool, and must', mixed.githyanki.selects === 1 && /skill or tool/.test(mixed.githyanki.blocked || '') && !/skill or tool/.test(mixed.githyanki.after || '') && mixed.githyanki.tool, JSON.stringify(mixed.githyanki));
+    check('Nephalia gets 4 picks, and a lineage change clears the old ones', mixed.nephalia.selects === 4 && !mixed.nephalia.cleared, JSON.stringify(mixed.nephalia));
+    check('a skill or tool picked once closes in the other lists', mixed.nephalia.closed && /already proficient/.test(mixed.nephalia.label) && mixed.nephalia.counted, JSON.stringify(mixed.nephalia));
+    check('Tajuru Nation gets 2 picks, other lineages none', mixed.tajuru === 2 && mixed.dwarf === 0, JSON.stringify([mixed.tajuru, mixed.dwarf]));
+    const tajuruMade = await callWizard(b, { race: 'Elf (Zendikar)', lineage: 'Tajuru Nation', bg: 'Hermit', cls: 'Fighter', abilityPicks: ['str', 'dex'], raceMixed: ['skill:stealth', 'tool:Disguise Kit'] });
+    const tajuruSheet = await b.evaluate("({ stealth: CharStore.lv('skillProf_stealth'), tools: CharStore.lv('toolProficiencies', []) })");
+    check('a mixed skill and tool reach the sheet', tajuruSheet.stealth === true && tajuruSheet.tools.includes('Disguise Kit'), JSON.stringify([tajuruSheet, tajuruMade.blocked]));
+    await dismissPrompts(b);
 
     const dwarf = await callWizard(b, { race: 'Dwarf', lineage: 'Hill', bg: 'Criminal', cls: 'Rogue' });
     const dwarfTools = await b.evaluate("CharStore.lv('toolProficiencies', [])");
