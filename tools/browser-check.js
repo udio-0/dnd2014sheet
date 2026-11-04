@@ -565,6 +565,104 @@ async function wizardEveryClass() {
     check('no magic item is left an empty copy', copies.emptyItems.length === 0, copies.emptyItems.slice(0, 5).join());
     check('copied races have their ability scores', copies.goblins.every(g => !/:null$/.test(g)), copies.goblins.join(' | ').slice(0, 300));
 
+    console.log('\n-- Background variants');
+    const families = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(80);
+      const options = [...document.querySelectorAll('#bg-list-wizard option')].map(o => o.value);
+      out.listed = options.length;
+      out.fullList = document.querySelectorAll('#bg-list option').length;
+      out.criminalLabel = options.find(o => o.startsWith('Criminal — '));
+      out.hasVariantEntries = options.filter(o => /^(Variant |Baldur's Gate )/.test(o)).length;
+      out.spyFindable = options.filter(o => o.toLowerCase().includes('spy')).length;
+      const input = document.getElementById('wiz-bg-search');
+      const pick = v => { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); };
+      const tabs = () => [...document.querySelectorAll('.wiz-variant-tab')];
+      const tab = label => tabs().find(t => t.textContent.trim().startsWith(label));
+      const summary = () => document.querySelector('.wiz-variant-summary')?.textContent;
+      const boxes = key => [...document.querySelectorAll('#wiz-bg-characteristics input[data-key="' + key + '"]')];
+
+      pick(out.criminalLabel); await wait(80);
+      out.input = input.value;
+      out.tabNames = tabs().map(t => t.textContent.trim());
+      out.active = document.querySelector('.wiz-variant-tab.active')?.textContent.trim();
+      out.bg = d.charBackground;
+      out.parentCard = document.querySelector('#wiz-bg-preview').textContent.includes('Criminal Contact');
+
+      boxes('traits')[0].click(); boxes('traits')[3].click(); boxes('ideals')[1].click(); boxes('bonds')[2].click(); boxes('flaws')[4].click();
+      const gpBefore = d.gp;
+      const equipBefore = d._bgEquipChoice;
+      tab('Spy').click(); await wait(80);
+      out.spy = { bg: d.charBackground, card: document.querySelector('#wiz-bg-preview').textContent.includes('Spy Contact'), summary: summary(), active: document.querySelector('.wiz-variant-tab.active')?.textContent.trim() };
+      out.kept = { traits: boxes('traits').filter(x => x.checked).length, ideal: boxes('ideals').filter(x => x.checked).length, bond: d._bgCharacteristics.bonds[0], flaw: d._bgCharacteristics.flaws[0] };
+      out.gpSame = d.gp === gpBefore && d._bgEquipChoice === equipBefore;
+
+      tab("Baldur's Gate").click(); await wait(80);
+      out.gate = summary();
+      tab('Criminal').click(); await wait(80);
+      out.back = { bg: d.charBackground, summary: summary() };
+
+      pick('Acolyte'); await wait(80);
+      out.switchedFamily = { traits: boxes('traits').filter(x => x.checked).length };
+      out.acolyteSkills = Object.keys(d).filter(k => k.startsWith('skillProf_') && d[k]).sort().join();
+      tab('Luxonborn').click(); await wait(80);
+      out.luxon = summary();
+
+      pick('Soldier — Player\'s Handbook'); await wait(80);
+      pick('Soldier'); await wait(80);
+      out.soldierSkills = Object.keys(d).filter(k => k.startsWith('skillProf_') && d[k]).sort().join();
+
+      pick('Variant Guild Artisan (Guild Merchant)'); await wait(80);
+      out.typedVariant = { input: input.value, active: document.querySelector('.wiz-variant-tab.active')?.textContent.trim(), summary: summary() };
+
+      pick('Far Traveler'); await wait(80);
+      out.noVariants = { tabs: tabs().length, input: input.value };
+
+      pick('Custom Background'); await wait(80);
+      const source = document.getElementById('custom-bg-equip-source');
+      const sourceTexts = [...source.options].map(o => o.textContent.trim());
+      const startAt = sourceTexts.findIndex(t => t.startsWith('Criminal'));
+      out.custom = sourceTexts.slice(startAt, startAt + 5);
+      out.customNext = sourceTexts[startAt + 5];
+      return out;
+    })()`);
+    check('variants leave the wizard list, but not the sheet list', families.hasVariantEntries === 0 && families.listed === families.fullList - 27 && families.listed === 74, JSON.stringify([families.listed, families.fullList, families.hasVariantEntries]));
+    check('a family says it has variants', /4 variants: .*Spy/.test(families.criminalLabel || ''), families.criminalLabel);
+    check('typing a variant still finds its family', families.spyFindable >= 1, String(families.spyFindable));
+    check('choosing shows tabs with the original first', families.tabNames[0].startsWith('Criminal') && families.tabNames.length === 5 && families.active.startsWith('Criminal') && families.bg === 'Criminal' && families.parentCard, JSON.stringify(families.tabNames));
+    const gladiator = await b.evaluate("describeBackgroundDifference(DndData.backgrounds.find(x => x.name === 'Variant Entertainer (Gladiator)'), DndData.backgrounds.find(x => x.name === 'Entertainer')).join(' | ')");
+    check('a reworded entry counts as a difference', gladiator.length > 0, gladiator);
+    check('the list label is tidied once chosen', /^Criminal — /.test(families.input) && !/variant/.test(families.input), families.input);
+    check('a tab switches the whole background', families.spy.bg === 'Variant Criminal (Spy)' && families.spy.card && families.spy.active.startsWith('Spy'), JSON.stringify(families.spy));
+    check('the tab says what is different', /Spy Contact replaces Criminal Contact/.test(families.spy.summary || ''), families.spy.summary);
+    check('picks carry across tabs with the same lists', families.kept.traits === 2 && families.kept.ideal === 1 && families.kept.bond === 2 && families.kept.flaw === 4, JSON.stringify(families.kept));
+    check('equipment choice and gold carry across too', families.gpSame === true);
+    check("Baldur's Gate says what it adds", /Adds .*Baldur's Gate/.test(families.gate || ''), families.gate);
+    check('the original tab comes back', families.back.bg === 'Criminal' && /original/i.test(families.back.summary || ''), JSON.stringify(families.back));
+    check('picks reset for a family with other lists', families.switchedFamily.traits === 0, JSON.stringify(families.switchedFamily));
+    check('a variant with no rule changes says so', /Same rules as Acolyte/.test(families.luxon || ''), families.luxon);
+    check("the old background's skills don't stay behind", families.soldierSkills === 'skillProf_athletics,skillProf_intimidation', families.soldierSkills);
+    check('a variant name typed directly opens its tab', families.typedVariant.active?.startsWith('Guild Merchant') && /Guild Artisan/.test(families.typedVariant.input) && /Tools: .*navigator.*\(Guild Artisan has any artisans tool\)/i.test(families.typedVariant.summary || ''), JSON.stringify(families.typedVariant));
+    check('a background without variants has no tabs', families.noVariants.tabs === 0, JSON.stringify(families.noVariants));
+    check('Custom Background groups its source list too', families.custom.length === 5 && families.custom[0].startsWith('Criminal') && families.custom.slice(1).every(t => t.startsWith('└')) && !families.customNext.startsWith('└'), JSON.stringify(families.custom));
+
+    const variantSaved = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      const input = document.getElementById('wiz-bg-search');
+      input.value = 'Criminal'; input.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+      [...document.querySelectorAll('.wiz-variant-tab')].find(t => t.textContent.trim().startsWith('Spy')).click(); await wait(80);
+      const first = d.charBackground;
+      Wizard.currentStep = Wizard.steps.indexOf('race'); Wizard.renderStep(); await wait(60);
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(80);
+      return { first, active: document.querySelector('.wiz-variant-tab.active')?.textContent.trim(), bg: d.charBackground, input: document.getElementById('wiz-bg-search').value };
+    })()`);
+    check('going back to the step keeps the open tab', variantSaved.active?.startsWith('Spy') && variantSaved.bg === 'Variant Criminal (Spy)' && /^Criminal/.test(variantSaved.input), JSON.stringify(variantSaved));
+
     console.log('\n-- Personality traits, ideal, bond and flaw');
     const traits = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));

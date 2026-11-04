@@ -1770,6 +1770,95 @@ function getBackgroundCharacteristics(bg) {
   return { ...lists, from: other.name };
 }
 
+// ---- BACKGROUND FAMILIES ----
+// A variant is a background that copies another, or is named "Variant Parent (Kind)".
+function _backgroundParentName(bg) {
+  const byName = name => DndData.backgrounds.find(b => b.name === name);
+  if (bg._copy) {
+    let root = bg;
+    while (root._copy && byName(root._copy.name)) root = byName(root._copy.name);
+    if (root !== bg) return root.name;
+  }
+  const named = bg.name.match(/^Variant (.+?) \(/);
+  return named && byName(named[1]) ? named[1] : null;
+}
+
+// { parent, variants } for any background in the family, by name. Null if it isn't known.
+function getBackgroundFamily(name) {
+  const bg = DndData.backgrounds.find(b => b.name === name);
+  if (!bg) return null;
+  const parentName = _backgroundParentName(bg) || bg.name;
+  return {
+    parent: DndData.backgrounds.find(b => b.name === parentName),
+    variants: DndData.backgrounds
+      .filter(b => _backgroundParentName(b) === parentName)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+// The short name for a variant's tab: "Variant Criminal (Spy)" is Spy under Criminal.
+function backgroundVariantLabel(variant, parentName) {
+  const name = variant.name;
+  const variantOf = name.match(/^Variant .+? \((.+)\)$/);
+  if (variantOf) return variantOf[1];
+  const inBrackets = name.match(/^(.+?) \((.+)\)$/);
+  if (inBrackets) return inBrackets[1] === parentName ? inBrackets[2] : inBrackets[1];
+  return name.replace(new RegExp(`\\s*${parentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'i'), '').trim() || name;
+}
+
+// What a family's top-level entry says in the wizard's list.
+function backgroundFamilyLabel(bg) {
+  const base = `${bg.name} — ${bg._src}`;
+  const { variants } = getBackgroundFamily(bg.name);
+  if (!variants.length) return base;
+  const names = variants.map(v => backgroundVariantLabel(v, bg.name)).join(', ');
+  return `${base} (${variants.length} variant${variants.length > 1 ? 's' : ''}: ${names})`;
+}
+
+// Back from that label to something getBackgroundInfo understands.
+function stripBackgroundFamilyLabel(text) {
+  return String(text || '').replace(/ \(\d+ variants?: .*\)$/, '');
+}
+
+// How a variant differs from its parent, as short phrases.
+function describeBackgroundDifference(variant, parent) {
+  const changes = [];
+  const named = bg => (bg.entries || []).filter(e => e && typeof e === 'object' && e.name).map(e => e.name);
+  const clean = n => n.replace(/^Feature:\s*/, '');
+  const ours = named(variant);
+  const theirs = named(parent);
+  const added = ours.filter(n => !theirs.includes(n));
+  const removed = theirs.filter(n => !ours.includes(n));
+  const addedFeatures = added.filter(n => /^Feature:/.test(n));
+  const removedFeatures = removed.filter(n => /^Feature:/.test(n));
+  addedFeatures.forEach((n, i) => {
+    changes.push(removedFeatures[i] ? `${clean(n)} replaces ${clean(removedFeatures[i])}` : `Adds ${clean(n)}`);
+  });
+  added.filter(n => !/^Feature:/.test(n)).forEach(n => changes.push(n === variant.name ? 'Adds notes on this variant' : `Adds ${clean(n)}`));
+  removed.filter(n => !/^Feature:/.test(n)).forEach(n => changes.push(`Drops ${n}`));
+
+  // Entries both have, but worded differently.
+  const entryOf = (bg, name) => (bg.entries || []).find(e => e?.name === name);
+  ours.filter(n => theirs.includes(n) && JSON.stringify(entryOf(variant, n)) !== JSON.stringify(entryOf(parent, n)))
+    .forEach(n => changes.push(`Changes ${clean(n)}`));
+  const plainText = bg => (bg.entries || []).filter(e => !(e && typeof e === 'object' && e.name));
+  if (!changes.length && JSON.stringify(plainText(variant)) !== JSON.stringify(plainText(parent))) changes.push('Changes its description');
+
+  // Proficiencies, in plain words.
+  const words = key => key.split('|')[0].replace(/^any/, 'any ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  const describe = list => Object.entries(list?.[0] || {}).flatMap(([key, value]) => {
+    if (key === 'choose') return [`${value.from?.map(words).join(' or ') || 'any'}`];
+    return [typeof value === 'number' && value > 1 ? `${value} of ${words(key)}` : words(key)];
+  }).sort().join(', ');
+  [['skillProficiencies', 'Skills'], ['toolProficiencies', 'Tools'], ['languageProficiencies', 'Languages']].forEach(([field, label]) => {
+    if (describe(variant[field]) !== describe(parent[field])) {
+      changes.push(`${label}: ${describe(variant[field]) || 'none'} (${parent.name} has ${describe(parent[field]) || 'none'})`);
+    }
+  });
+  if (JSON.stringify(variant.startingEquipment) !== JSON.stringify(parent.startingEquipment)) changes.push('Different starting equipment');
+  return [...new Set(changes)];
+}
+
 function getBackgroundInfo(name) {
   // Support "Name — Source" format for disambiguating duplicates
   let bg = DndData.backgrounds.find(b => b.name === name);

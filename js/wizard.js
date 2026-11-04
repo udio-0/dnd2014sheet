@@ -1130,7 +1130,8 @@ window.Wizard = {
       <div class="wiz-section">
         <h2 class="wiz-title">Choose Your Background</h2>
         <p class="wiz-desc">Your background defines where you came from and what skills you've picked up along the way. It grants skill proficiencies, tool proficiencies, languages, and a feature.</p>
-        <input type="text" id="wiz-bg-search" list="bg-list" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
+        <input type="text" id="wiz-bg-search" list="bg-list-wizard" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
+        <div id="wiz-bg-variants"></div>
         <div id="wiz-bg-preview" class="wiz-preview"></div>
         <div id="wiz-bg-instrument-picker"></div>
         <div id="wiz-bg-gamingset-picker"></div>
@@ -1299,9 +1300,16 @@ window.Wizard = {
     };
 
     const renderCustomBgEquipPicker = () => {
+      // Each family together, variants indented under their parent.
       const sourceBgs = (DndData.backgrounds || [])
-        .filter(b => b.name !== 'Custom Background' && b.startingEquipment?.length)
-        .sort((a, b) => a.name.localeCompare(b.name));
+        .filter(b => b.name !== 'Custom Background' && b.startingEquipment?.length && getBackgroundFamily(b.name)?.parent === b)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .flatMap(b => [
+          { bg: b, text: b.name },
+          ...getBackgroundFamily(b.name).variants
+            .filter(v => v.startingEquipment?.length)
+            .map(v => ({ bg: v, text: `\u00A0\u00A0\u2514 ${backgroundVariantLabel(v, b.name)}` })),
+        ]);
 
       const current = d._customBgEquipSource || '';
       equipDiv.innerHTML = `<div class="lu-section" style="margin-top:12px">
@@ -1309,7 +1317,7 @@ window.Wizard = {
         <div class="custom-bg-equip-row">
           <select id="custom-bg-equip-source" class="wiz-search" style="margin-bottom:0;flex:1">
             <option value="">— Select a background —</option>
-            ${sourceBgs.map(b => `<option value="${b.name}"${b.name === current ? ' selected' : ''}>${b.name} [${b._src || b.source || '?'}]</option>`).join('')}
+            ${sourceBgs.map(({ bg, text }) => `<option value="${bg.name}"${bg.name === current ? ' selected' : ''}>${text} [${bg._src || bg.source || '?'}]</option>`).join('')}
           </select>
         </div>
         <div id="custom-bg-equip-options"></div>
@@ -1374,8 +1382,10 @@ window.Wizard = {
         equipDiv.innerHTML = '';
         return;
       }
-      // Reset background equipment gold if background changed
-      if (d.charBackground !== name) {
+      // Reset background equipment gold if the equipment changed. Variants often share it,
+      // and then the choice carries over.
+      const sameEquipment = JSON.stringify(d._bgInfo?.startingEquipment) === JSON.stringify(info.startingEquipment);
+      if (d.charBackground !== name && !sameEquipment) {
         const prevInfo = d._bgInfo;
         if (prevInfo?.startingEquipment?.length && d._bgEquipChoice) {
           const prevRow = prevInfo.startingEquipment[0];
@@ -1397,9 +1407,12 @@ window.Wizard = {
         return k;
       });
       const tools = toolDisplayNames.join(', ') || 'None';
+      // A background's skills leave with it.
+      (d._bgSkillKeys || []).forEach(key => { delete d['skillProf_' + key]; });
+      d._bgSkillKeys = [];
       Object.keys(info.skillProf).forEach(sk => {
         const key = _normalizeSkillKey(sk);
-        if (key) d['skillProf_' + key] = true;
+        if (key) { d['skillProf_' + key] = true; d._bgSkillKeys.push(key); }
       });
 
       // Check for skill overlaps with race (fixed + chosen)
@@ -1510,7 +1523,8 @@ window.Wizard = {
       const source = isCustom && d._customBgEquipSource ? getBackgroundInfo(d._customBgEquipSource) : null;
       const sc = isCustom ? source?.suggestedCharacteristics : info?.suggestedCharacteristics;
       const borrowedFrom = isCustom ? source?.name : sc?.from;
-      const stateKey = `${info?.name}|${borrowedFrom || ''}`;
+      // Picks carry across variants as long as the lists are the same.
+      const stateKey = JSON.stringify([sc?.traits, sc?.ideals, sc?.bonds, sc?.flaws]);
       if (!info) { charDiv.innerHTML = ''; d._bgCharacteristics = null; return; }
 
       if (!d._bgCharacteristics || d._bgCharacteristics._bg !== stateKey) {
@@ -1580,9 +1594,48 @@ window.Wizard = {
       Object.keys(limits).forEach(refresh);
     };
 
+    // One tab per variant, the original first, with what makes the open one different.
+    const renderVariantTabs = (family, currentName) => {
+      const host = document.getElementById('wiz-bg-variants');
+      if (!family?.variants.length) { host.innerHTML = ''; return; }
+      const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const tabs = [
+        { name: family.parent.name, label: family.parent.name, src: family.parent.source },
+        ...family.variants.map(v => ({ name: v.name, label: backgroundVariantLabel(v, family.parent.name), src: v.source })),
+      ];
+      const current = family.variants.find(v => v.name === currentName);
+      const changes = current ? describeBackgroundDifference(current, family.parent) : [];
+      const summary = !current
+        ? `The original. Pick a tab to see a variant of it.`
+        : (changes.length ? changes.join(' · ') : `Same rules as ${family.parent.name}, set in another place or story.`);
+      host.innerHTML = `
+        <div class="wiz-variant-tabs" role="tablist" aria-label="Variants of ${esc(family.parent.name)}">
+          ${tabs.map(t => `<button type="button" class="wiz-variant-tab${t.name === currentName ? ' active' : ''}" role="tab"
+            aria-selected="${t.name === currentName}" data-variant="${esc(t.name)}">${esc(t.label)} <span class="wiz-variant-src">${esc(t.src)}</span></button>`).join('')}
+        </div>
+        <div class="wiz-variant-summary">${esc(summary)}</div>`;
+      host.querySelectorAll('.wiz-variant-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          showPreview(btn.dataset.variant);
+          renderVariantTabs(family, btn.dataset.variant);
+        });
+      });
+    };
+
+    // Whatever was chosen or typed: a family's label, a parent's name or a variant's name.
+    const chooseBackground = text => {
+      const clean = stripBackgroundFamilyLabel(text);
+      const info = getBackgroundInfo(clean);
+      if (!info) { showPreview(clean); renderVariantTabs(null); return; }
+      const family = getBackgroundFamily(info.name);
+      if (family?.variants.length) input.value = `${family.parent.name} — ${family.parent._src}`;
+      showPreview(info.name);
+      renderVariantTabs(family, info.name);
+    };
+
     renderLangPicker();
-    input.addEventListener('change', () => showPreview(input.value));
-    if (d.charBackground) showPreview(d.charBackground);
+    input.addEventListener('change', () => chooseBackground(input.value));
+    if (d.charBackground) chooseBackground(d.charBackground);
     else showPreview('');
   },
 

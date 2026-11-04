@@ -6475,6 +6475,22 @@ textarea::placeholder { color: var(--ink-faint); }
 .wiz-char-count { font-weight: 400; color: var(--ink-faint); margin-left: 4px; }
 .wiz-char-note { margin-top: 6px; font-size: 0.8rem; font-style: italic; color: var(--ink-faint); }
 .wiz-char-list .is-full { opacity: 0.5; cursor: not-allowed; }
+.wiz-variant-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; border-bottom: 2px solid var(--border); }
+.wiz-variant-tab {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  color: var(--ink-light);
+  background: none;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  cursor: pointer;
+}
+.wiz-variant-tab:hover { background: var(--parchment-dk); }
+.wiz-variant-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.wiz-variant-tab.active { color: var(--ink); font-weight: 600; background: var(--parchment-dk); border-color: var(--gold); }
+.wiz-variant-src { font-size: 0.66rem; font-weight: 400; color: var(--ink-faint); }
+.wiz-variant-summary { padding: 6px 2px 0; font-size: 0.82rem; color: var(--ink-light); font-style: italic; }
 .wiz-subclass-choice { display: block; margin-top: 8px; font-size: 0.85rem; color: var(--ink-light); }
 .wiz-subclass-choice select { margin-top: 4px; }
 .wiz-magic-toggle { display: block; margin-top: 6px; font-size: 0.82rem; color: var(--ink-light); }

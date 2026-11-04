@@ -531,6 +531,8 @@ document.addEventListener('change', e => {
     _bgList.forEach(b => { _bgNameCount[b.name] = (_bgNameCount[b.name] || 0) + 1; });
     const _bgLabel = b => `${b.name} — ${b._src}`;
     fill('bg-list', _bgList, b => _bgLabel(b), b => _bgLabel(b));
+    // The wizard lists each family once, naming its variants so typing one still finds it.
+    fill('bg-list-wizard', _bgList.filter(b => getBackgroundFamily(b.name)?.parent === b), b => backgroundFamilyLabel(b));
 
     // Feats
     fill('feat-list', [...DndData.feats].filter(filter).sort((a, b) => a.name.localeCompare(b.name)),
