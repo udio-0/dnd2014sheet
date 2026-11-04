@@ -9662,7 +9662,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .cp-custom-list { margin-top: 3px; }
 .cp-custom { display: flex; gap: 6px; margin-top: 6px; }
 .cp-custom-input { flex: 1; min-width: 0; margin: 0; }
-.cp-detail { flex: none; min-height: 3.1em; margin-top: 10px; padding: 7px 10px; font-size: 0.88rem; line-height: 1.35; color: var(--ink-light); border-top: 1px solid var(--border); }
+.cp-detail-box { flex: none; display: grid; margin-top: 10px; padding: 7px 10px; font-size: 0.88rem; line-height: 1.35; color: var(--ink-light); border-top: 1px solid var(--border); }
+.cp-detail, .cp-detail-size { grid-area: 1 / 1; min-width: 0; }
+.cp-detail-size { visibility: hidden; }
 .choice-actions { flex: none; display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 
 /* ---- The ability picker ---- */
@@ -9692,7 +9694,7 @@ button.ab-token { cursor: pointer; }
 [data-theme="dark"] .ab-icon { stroke: var(--gold); }
 .ab-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ab-badge { margin-left: auto; flex: none; padding: 0 7px; border-radius: 11px; font-weight: 700; font-size: 0.86rem; line-height: 22px; background: var(--gold); color: #1A1208; }
-.ab-given { margin: 0; font-size: 0.92rem; color: var(--ink-light); min-height: 1.4em; }
+.ab-given { margin: 0; font-size: 0.92rem; color: var(--ink-light); min-height: 2.8em; }
 @media (max-width: 560px) {
   .ab-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -346,7 +346,7 @@ const ChoicePopup = {
       <div class="choice-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <h3 class="choice-title">${esc(title)}</h3>
         <div class="choice-body"></div>
-        ${hasDetails ? `<div class="cp-detail" aria-live="polite">${HINT}</div>` : ''}
+        ${hasDetails ? this.detailBox(HINT, sections.flatMap(s => s.options.filter(o => o.detail).map(o => `${o.label}: ${o.detail}`))) : ''}
         <div class="choice-actions">
           <button type="button" class="feat-opts-btn cancel cp-cancel">Cancel</button>
           <button type="button" class="feat-opts-btn confirm cp-done">Done</button>
@@ -470,6 +470,16 @@ const ChoicePopup = {
   close() {
     document.querySelector('.choice-overlay')?.remove();
   },
+
+  // The explanation area. It holds every text it might show, unseen, so it's always as
+  // tall as the tallest of them and the pop-up doesn't jump as they change.
+  detailBox(hint, texts) {
+    const esc = v => DetailBoard._esc(v);
+    return `<div class="cp-detail-box">
+      <div class="cp-detail" aria-live="polite">${esc(hint)}</div>
+      ${[hint, ...texts].map(t => `<div class="cp-detail-size" aria-hidden="true">${esc(t)}</div>`).join('')}
+    </div>`;
+  },
 };
 
 /* ---- THE ABILITY PICKER ----
@@ -488,11 +498,12 @@ const AbilityPicker = {
     const overlay = document.createElement('div');
     overlay.className = 'choice-overlay';
     const HINT = 'Hover over or tap an ability to read about it.';
+    const CLOSED_NOTE = modes.every(m => m.slots.every(x => x.from.length === 6)) ? '' : ' This bonus can\'t go here for this race.';
     overlay.innerHTML = `
       <div class="choice-modal ab-modal" role="dialog" aria-modal="true" aria-label="Ability Score Increases">
         <h3 class="choice-title">Ability Score Increases</h3>
         <div class="ab-body"></div>
-        <div class="cp-detail" aria-live="polite">${HINT}</div>
+        ${ChoicePopup.detailBox(HINT, Object.keys(ABILITY_NAMES_FULL).map(ab => `${ABILITY_NAMES_FULL[ab]}: ${ABILITY_DETAILS[ab]}${CLOSED_NOTE}`))}
         <div class="choice-actions">
           <button type="button" class="feat-opts-btn cancel cp-cancel">Cancel</button>
           <button type="button" class="feat-opts-btn confirm cp-done">Done</button>
@@ -547,7 +558,7 @@ const AbilityPicker = {
       const ab = el.closest('[data-ab]')?.dataset.ab;
       if (!ab) return;
       const closed = el.closest('[data-ab]').classList.contains('is-closed');
-      detail.textContent = `${name(ab)}: ${ABILITY_DETAILS[ab]}${closed ? ' This bonus can\'t go here for this race.' : ''}`;
+      detail.textContent = `${name(ab)}: ${ABILITY_DETAILS[ab]}${closed ? CLOSED_NOTE : ''}`;
     };
     body.addEventListener('mouseover', e => show(e.target));
     body.addEventListener('focusin', e => show(e.target));

@@ -1739,6 +1739,49 @@ async function wizardEveryClass() {
     await dismissPrompts(b);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
 
+    // Reading explanations doesn't move the pop-up.
+    for (const width of [1400, 400]) {
+      await b.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(150);
+      const steady = await b.evaluate(String.raw`(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        location.hash = '#home'; await wait(120);
+        document.getElementById('btn-new-char').click(); await wait(220);
+        const race = document.getElementById('wiz-race-search');
+        const heights = async selector => {
+          const modal = document.querySelector('.choice-modal');
+          const seen = new Set([Math.round(modal.getBoundingClientRect().height)]);
+          const texts = new Set();
+          for (const el of document.querySelectorAll(selector)) {
+            el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(5);
+            seen.add(Math.round(modal.getBoundingClientRect().height));
+            texts.add(document.querySelector('.cp-detail').textContent);
+          }
+          return { heights: [...seen], texts: texts.size };
+        };
+        const out = {};
+        race.value = 'Aarakocra — Multiverse'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+        await __open('Abilities');
+        out.abilities = await heights('.ab-card');
+        const box = document.querySelector('.cp-detail-box');
+        out.unseen = [...box.querySelectorAll('.cp-detail-size')].every(x => getComputedStyle(x).visibility === 'hidden') && !box.querySelector('.cp-detail-size[aria-hidden="false"]');
+        await __cancel();
+        race.value = 'Half-Elf'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+        document.querySelector('.wiz-lineage-row[data-lineage="Standard"]').click(); await wait(60);
+        await __open('Abilities');
+        out.closed = await heights('.ab-card');
+        await __cancel();
+        await __open('Skill');
+        out.skills = await heights('.cp-option');
+        await __cancel();
+        return out;
+      })()`);
+      const still = r => r.heights.length === 1 && r.texts > 3;
+      check(`explanations don't move the pop-up at ${width}px`, still(steady.abilities) && still(steady.closed) && still(steady.skills) && steady.unseen, JSON.stringify(steady));
+      await dismissPrompts(b);
+    }
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+
     // Fighting styles at level up.
     await openFixture(b, { charClass: 'Paladin', charLevel: '1', str: 16, cha: 14, hpMax: 12, hpCurrent: 12 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
