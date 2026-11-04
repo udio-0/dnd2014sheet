@@ -356,6 +356,27 @@ async function mainProfile() {
     check('all 14 rows fit on one screen at 1000px tall', (await b.evaluate(`document.querySelector('.wiz-lineage-table').offsetHeight`)) < 700, String(await b.evaluate(`document.querySelector('.wiz-lineage-table').offsetHeight`)));
     const winged = await rowText('Variant; Winged');
     check('Winged shows its trait, its full scores, and no replaced spells', /INT \+1; \+2 to DEX or CHA/.test(winged) && /Winged/.test(winged) && !/Hellish Rebuke/.test(winged), winged);
+    const evenness = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const i = document.getElementById('wiz-race-search');
+      const uneven = [];
+      let tallest = 0;
+      for (const name of [...document.querySelectorAll('#race-list option')].map(o => o.value)) {
+        i.value = name; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+        await wait(10);
+        const rows = [...document.querySelectorAll('.wiz-lineage-row')].map(r => r.getBoundingClientRect().height);
+        if (!rows.length) continue;
+        tallest = Math.max(tallest, ...rows);
+        if (Math.max(...rows) - Math.min(...rows) > 1) uneven.push(name + ' ' + Math.min(...rows) + '-' + Math.max(...rows));
+        const heads = [...document.querySelectorAll('.wiz-lineage-table th')].map(h => Math.round(h.getBoundingClientRect().left));
+        const cells = [...document.querySelector('.wiz-lineage-row').children].map(c => Math.round(c.getBoundingClientRect().left));
+        if (heads.join() !== cells.join()) uneven.push(name + ' header columns ' + heads + ' vs ' + cells);
+      }
+      i.value = 'Tiefling'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait(30);
+      return { uneven, tallest };
+    })()`);
+    check('every lineage table has even rows and lined-up columns', evenness.uneven.length === 0, evenness.uneven.join(' | ').slice(0, 300));
     await b.evaluate(`document.querySelector('.wiz-lineage-row[data-lineage="Zariel"]').click()`);
     await sleep(300);
     check('choosing a row selects it and keeps the table', await b.evaluate(`Wizard.draft.charSubrace === 'Zariel' && document.querySelector('.wiz-lineage-row.selected')?.dataset.lineage === 'Zariel' && document.querySelectorAll('.wiz-lineage-row').length === 14`));
@@ -561,6 +582,8 @@ async function wizardEveryClass() {
     })()`);
     await sleep(1500);
     check('it uses the comparison table', (await b.evaluate("document.querySelectorAll('#subrace-modal .wiz-lineage-row').length")) === 14);
+    const modalRows = await b.evaluate("[...document.querySelectorAll('#subrace-modal .wiz-lineage-row')].map(r => r.getBoundingClientRect().height)");
+    check('its rows are even too', Math.max(...modalRows) - Math.min(...modalRows) <= 1, modalRows.join());
     await b.evaluate(String.raw`(() => { document.querySelector('#subrace-modal .wiz-lineage-row[data-lineage="Zariel"]').click(); document.getElementById('subrace-confirm').click(); })()`);
     await sleep(400);
     check('choosing from it saves the lineage', (await b.evaluate("CharStore.lv('charSubrace')")) === 'Zariel');

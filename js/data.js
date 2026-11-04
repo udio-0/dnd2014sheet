@@ -1629,8 +1629,12 @@ function formatAbilityBonus(race) {
     });
     if (ab.choose) {
       const { from, count = 1, amount = 1 } = ab.choose;
-      const options = from?.map(a => a.toUpperCase()).join(' or ') || 'any';
-      parts.push(`+${amount} to ${count > 1 ? `${count} of ` : ''}${options}`);
+      // Nearly every ability is "any": listing them all says less in more space.
+      if (!from || from.length >= 5) {
+        parts.push(`+${amount} to any${count > 1 ? ` ${count}` : ''}`);
+      } else {
+        parts.push(`+${amount} to ${count > 1 ? `${count} of ` : ''}${from.map(a => a.toUpperCase()).join(' or ')}`);
+      }
     }
   });
   return parts.join('; ') || 'None';
@@ -1650,7 +1654,8 @@ function getLineageSummary(raceInfo, subrace) {
   const ability = _raceAbilityEntries(race, subrace);
   const ownSpells = subrace.additionalSpells?.length > 0;
   const traits = (subrace.entries || [])
-    .filter(e => e && typeof e === 'object' && e.name && e.name !== 'Appearance')
+    // Descriptive entries that don't help to compare one lineage with another.
+    .filter(e => e && typeof e === 'object' && e.name && !/^(Appearance|Age|Alignment|Size|Languages?)$/.test(e.name))
     // With its own spell list, a trait that replaces the race's spells would only repeat that list.
     .filter(e => !(ownSpells && e.data?.overwrite))
     .map(e => ({ name: e.name, text: entriesToText(e.entries) }));
@@ -1658,7 +1663,8 @@ function getLineageSummary(raceInfo, subrace) {
     ability: formatAbilityBonus({ ability, lineage: race?.lineage }),
     spells: parseRacialSpells(getLineageSpells(raceInfo, subrace), subrace.name, subrace.entries),
     traits,
-    darkvision: subrace.darkvision && subrace.darkvision !== raceInfo.darkvision ? subrace.darkvision : null,
+    // Left out when a trait already says it, like Superior Darkvision.
+    darkvision: subrace.darkvision && subrace.darkvision !== raceInfo.darkvision && !traits.some(t => /darkvision/i.test(t.name)) ? subrace.darkvision : null,
     speed: subrace.speed ?? null,
     resist: (subrace.resist || []).filter(r => typeof r === 'string'),
     source: subrace.source || '',
