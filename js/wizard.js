@@ -242,7 +242,12 @@ window.Wizard = {
       if (source) traits = traits.filter(e => e !== source);
       ladder = { title: source?.name || 'Racial Spells', tip: source ? text(source) : '', rungs };
     }
-    return { name: info.name, src: info.src, tiles, ladder, traits: DetailBoard.traitsFrom(traits), lore };
+    const lineage = subrace?.name ? subrace.name.replace(/^Variant; (.+)$/, '$1 (variant)') : '';
+    return {
+      name: lineage ? `${info.name}: ${lineage}` : info.name,
+      src: subrace?.source || info.src,
+      tiles, ladder, traits: DetailBoard.traitsFrom(traits), lore,
+    };
   },
 
   // ---- RACE SKILLS AND FEAT ----
@@ -1399,7 +1404,9 @@ window.Wizard = {
         picks.more.push({ label: 'Spell Ability', value: abilityNames[racialSpells.ability] || String(racialSpells.ability).toUpperCase(), tip: 'This ability decides how likely your racial spells are to hit, and how hard they are to resist.' });
       }
 
-      preview.innerHTML = this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, picks);
+      preview.innerHTML = lineageChosen
+        ? this._raceBoardHtml(info, subraceInfo, racialSpells, picks)
+        : '<div class="wiz-hint">Pick a lineage above to see its details.</div>';
       DetailBoard.bindPicks(preview, handlers);
     };
 

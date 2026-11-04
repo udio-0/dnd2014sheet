@@ -1890,7 +1890,9 @@ async function wizardEveryClass() {
       const out_ = (el, to) => el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: to || document.body }));
 
       race.value = 'Tiefling'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+      out.beforeLineage = { box: !!board(), hint: document.querySelector('#wiz-race-preview .wiz-hint')?.textContent };
       document.querySelector('.wiz-lineage-row[data-lineage="Zariel"]').click(); await wait(80);
+      out.title = board().querySelector('.db-name').textContent.replace(/\s+/g, ' ').trim();
       out.tiles = [...board().querySelectorAll('.db-tile')].map(t => t.querySelector('.db-label').textContent + '=' + t.querySelector('.db-value').textContent);
       out.traits = traitNames();
       out.rungs = [...board().querySelectorAll('.db-rung')].map(r => r.textContent.replace(/\s+/g, ' ').trim());
@@ -1937,6 +1939,7 @@ async function wizardEveryClass() {
       out_(term); await wait(10);
 
       // Every race, lineage, background and class draws cleanly.
+      const d_raceBoardBeforeLineage = () => !document.querySelector('.wiz-lineage-row.selected') && !!document.querySelector('#wiz-race-preview .detail-board');
       const bad = [];
       const checkBoard = name => {
         const b = board();
@@ -1954,7 +1957,9 @@ async function wizardEveryClass() {
       let drawn = 0;
       for (const name of [...new Set(DndData.races.map(r => r.name))]) {
         race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(15);
-        checkBoard(name); drawn++;
+        if (document.querySelector('.wiz-lineage-row')) {
+          if (d_raceBoardBeforeLineage()) bad.push(name + ':box before lineage');
+        } else { checkBoard(name); drawn++; }
         for (const row of [...document.querySelectorAll('.wiz-lineage-row')].slice(0, 20)) {
           row.click(); await wait(12);
           checkBoard(name + '/' + row.dataset.lineage); drawn++;
@@ -1990,6 +1995,7 @@ async function wizardEveryClass() {
       out.bad = bad;
       return out;
     })()`);
+    check('no details show until a lineage is picked, and the box then names it', !boards.beforeLineage.box && /Pick a lineage/.test(boards.beforeLineage.hint || '') && boards.title === 'Tiefling: Zariel MTF', JSON.stringify([boards.beforeLineage, boards.title]));
     check('the race box shows its stats as tiles', boards.tiles.join('|') === 'Abilities=STR +1; CHA +2|Size=Medium|Speed=30 ft.|Darkvision=60 ft.|Resistance=Fire|Spell Ability=Charisma', boards.tiles.join('|'));
     check('a lineage\'s spells and trait replace the race\'s', boards.rungs.join('|') === 'Level 1 (cantrip)Thaumaturgy|Level 3Searing Smite|Level 5Branding Smite' && !boards.traits.includes('Infernal Legacy') && boards.traits[0] === 'Legacy of Avernus', JSON.stringify([boards.rungs, boards.traits]));
     check('what a tile says has no card of its own, and flavor sits at the end', !boards.traits.some(t => /^(Size|Age|Darkvision|Speed)$/.test(t)) && /mature/.test(boards.lore), JSON.stringify([boards.traits, boards.lore]));
