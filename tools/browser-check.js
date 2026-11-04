@@ -1525,6 +1525,143 @@ async function wizardEveryClass() {
     }
     await b.send('Emulation.clearDeviceMetricsOverride', {});
 
+    // The race, background and class boxes.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    const boards = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(120);
+      document.getElementById('btn-new-char').click(); await wait(220);
+      const race = document.getElementById('wiz-race-search');
+      const board = () => document.querySelector('.detail-board');
+      const traitNames = () => [...board().querySelectorAll('.db-trait-name')].map(t => t.textContent);
+      const tile = label => [...board().querySelectorAll('.db-tile')].find(t => t.querySelector('.db-label').textContent === label);
+      const tipText = () => { const t = document.getElementById('detail-tip'); return t && !t.hidden ? t.textContent : null; };
+      const over = el => el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      const out_ = (el, to) => el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: to || document.body }));
+
+      race.value = 'Tiefling'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+      document.querySelector('.wiz-lineage-row[data-lineage="Zariel"]').click(); await wait(80);
+      out.tiles = [...board().querySelectorAll('.db-tile')].map(t => t.querySelector('.db-label').textContent + '=' + t.querySelector('.db-value').textContent);
+      out.traits = traitNames();
+      out.rungs = [...board().querySelectorAll('.db-rung')].map(r => r.textContent.replace(/\s+/g, ' ').trim());
+      out.lore = board().querySelector('.db-lore')?.textContent || '';
+      out.colors = !!board().querySelector('.spell-kw-dmg') && !!tile('Speed').querySelector('.spell-kw-dice');
+      // On any theme, a colored value doesn't look like a plain one.
+      const shade = label => getComputedStyle(tile(label).querySelector('.db-value')).color;
+      const lightSaved = document.documentElement.getAttribute('data-theme');
+      out.tileShades = {};
+      for (const mode of ['dark', 'light']) {
+        document.documentElement.setAttribute('data-theme', mode);
+        out.tileShades[mode] = [shade('Size'), shade('Speed'), shade('Resistance')];
+      }
+      if (lightSaved) document.documentElement.setAttribute('data-theme', lightSaved); else document.documentElement.removeAttribute('data-theme');
+
+      const dark = tile('Darkvision');
+      over(dark); await wait(20);
+      out.hover = tipText();
+      const box = document.getElementById('detail-tip').getBoundingClientRect();
+      out.onScreen = box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight;
+      out_(dark); await wait(20);
+      out.afterOut = tipText();
+      dark.focus(); await wait(20);
+      out.focus = !!tipText();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(20);
+      out.afterEscape = tipText();
+      dark.blur();
+      dark.click(); await wait(20);
+      out.tap = !!tipText();
+      document.querySelector('.wiz-title').click(); await wait(20);
+      out.tapAway = tipText();
+
+      const rung = board().querySelector('.db-spell');
+      over(rung); await wait(20);
+      out.spellTip = tipText();
+      out_(rung); await wait(10);
+      const ladderTitle = board().querySelector('.db-ladder-box .db-trait-name');
+      over(ladderTitle); await wait(20);
+      out.ladderTip = tipText();
+      out_(ladderTitle); await wait(10);
+      const term = board().querySelector('.db-trait-text .spell-kw-mech');
+      over(term); await wait(20);
+      out.term = [term.textContent, tipText()];
+      out_(term); await wait(10);
+
+      // Every race, lineage, background and class draws cleanly.
+      const bad = [];
+      const checkBoard = name => {
+        const b = board();
+        const text = b ? b.textContent : '';
+        if (!b || /undefined|\[object|NaN/.test(text)) bad.push(name);
+        const body = document.getElementById('wizard-body');
+        if (body.scrollWidth > body.clientWidth) bad.push(name + ':wide');
+        // A card alone in its row, with a gap beside it.
+        if (b) {
+          const cards = [...b.querySelectorAll('.db-trait')];
+          const narrow = cards.filter(c => !c.classList.contains('is-wide'));
+          if (narrow.length % 2) bad.push(name + ':gap');
+        }
+      };
+      let drawn = 0;
+      for (const name of [...new Set(DndData.races.map(r => r.name))]) {
+        race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(15);
+        checkBoard(name); drawn++;
+        for (const row of [...document.querySelectorAll('.wiz-lineage-row')].slice(0, 20)) {
+          row.click(); await wait(12);
+          checkBoard(name + '/' + row.dataset.lineage); drawn++;
+        }
+      }
+      out.drawn = drawn;
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(60);
+      const bg = document.getElementById('wiz-bg-search');
+      for (const o of [...document.querySelectorAll('#bg-list option')].slice(0, 200)) {
+        bg.value = o.value; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(12);
+        if (board()) checkBoard('bg:' + o.value);
+      }
+      bg.value = 'Criminal'; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+      out.bgTiles = [...board().querySelectorAll('.db-label')].map(x => x.textContent);
+      out.bgTraits = traitNames();
+      over(tile('Skill Proficiencies')); await wait(20);
+      out.bgTip = tipText();
+      out_(tile('Skill Proficiencies'));
+      out.picker = !!document.querySelector('.wiz-char-count, #wiz-bg-characteristics, .wiz-char-note');
+
+      Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(60);
+      const cls = document.getElementById('wiz-class-search');
+      for (const name of DndData.classes.map(c => c.name)) {
+        cls.value = name; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+        checkBoard('class:' + name);
+      }
+      cls.value = 'Wizard'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+      out.classTiles = [...board().querySelectorAll('.db-tile')].map(t => t.textContent.replace(/\s+/g, ' ').trim());
+      over(tile('Hit Die')); await wait(20);
+      out.hitDieTip = tipText();
+      Wizard.currentStep = Wizard.steps.indexOf('race'); Wizard.renderStep(); await wait(40);
+      out.tipClearedByStep = tipText();
+      out.bad = bad;
+      return out;
+    })()`);
+    check('the race box shows its stats as tiles', boards.tiles.join('|') === 'Abilities=STR +1; CHA +2|Size=Medium|Speed=30 ft.|Darkvision=60 ft.|Resistance=Fire', boards.tiles.join('|'));
+    check('a lineage\'s spells and trait replace the race\'s', boards.rungs.join('|') === 'Level 1 (cantrip)Thaumaturgy|Level 3Searing Smite|Level 5Branding Smite' && !boards.traits.includes('Infernal Legacy') && boards.traits[0] === 'Legacy of Avernus', JSON.stringify([boards.rungs, boards.traits]));
+    check('what a tile says has no card of its own, and flavor sits at the end', !boards.traits.some(t => /^(Size|Age|Darkvision|Speed)$/.test(t)) && /mature/.test(boards.lore), JSON.stringify([boards.traits, boards.lore]));
+    check('keywords are colored', boards.colors === true, String(boards.colors));
+    check('colored tile values keep their color on light and dark themes', Object.values(boards.tileShades).every(([plain, speed, fire]) => plain !== speed && plain !== fire && speed !== fire), JSON.stringify(boards.tileShades));
+    check('hovering a tile explains it, then adds the race\'s own text', /see in the dark/.test(boards.hover || '') && /infernal heritage/.test(boards.hover || ''), boards.hover);
+    check('the explanation stays on screen', boards.onScreen === true, String(boards.onScreen));
+    check('it goes when the mouse leaves', boards.afterOut === null, String(boards.afterOut));
+    check('it works from the keyboard, and Escape closes it', boards.focus === true && boards.afterEscape === null, JSON.stringify([boards.focus, boards.afterEscape]));
+    check('a tap shows it and a tap elsewhere hides it', boards.tap === true && boards.tapAway === null, JSON.stringify([boards.tap, boards.tapAway]));
+    check('hovering a spell shows the spell', /Thaumaturgy \(Cantrip\)/.test(boards.spellTip || ''), boards.spellTip);
+    check('the spell trait\'s full text is behind its title', /Searing Smite/.test(boards.ladderTip || '') && /Charisma/.test(boards.ladderTip || ''), boards.ladderTip);
+    check('rules terms in text are explained', /half damage/.test(boards.term[1] || ''), JSON.stringify(boards.term));
+    check('every race, lineage, background and class draws cleanly, with no gaps', boards.drawn > 100 && !boards.bad.length, JSON.stringify([boards.drawn, boards.bad.slice(0, 12)]));
+    check('background: tiles, feature, and no repeat of the picker', boards.bgTiles.join() === 'Skill Proficiencies,Tool Proficiencies' && boards.bgTraits.includes('Feature: Criminal Contact') && !boards.bgTraits.includes('Suggested Characteristics') && /proficiency bonus/.test(boards.bgTip || ''), JSON.stringify([boards.bgTiles, boards.bgTraits, boards.bgTip]));
+    check('class: tiles, with spellcasting for casters', boards.classTiles.some(t => t === 'Hit Die d6') && boards.classTiles.some(t => t === 'Spellcasting Intelligence') && boards.classTiles.some(t => t.startsWith('Weapons Dagger')) && /hit points/.test(boards.hitDieTip || ''), JSON.stringify([boards.classTiles.slice(0, 5), boards.hitDieTip]));
+    check('changing step clears an open explanation', boards.tipClearedByStep === null, String(boards.tipClearedByStep));
+    await b.send('Emulation.clearDeviceMetricsOverride', {});
+    await dismissPrompts(b);
+
     console.log('\n-- Feats');
     // Every feat: its choices can all be answered, it does something, and taking it back leaves no trace.
     const allFeats = await b.evaluate(String.raw`(() => {

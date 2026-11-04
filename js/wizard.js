@@ -103,6 +103,7 @@ window.Wizard = {
   },
 
   renderStep() {
+    DetailBoard.hideTip();
     this._renderProgress();
     this._renderNav();
     const body = document.getElementById('wizard-body');
@@ -144,6 +145,68 @@ window.Wizard = {
   // 2014 rules: languages are granted by the race (Common + a racial language, sometimes
   // plus a choice) and the background (choices). Returns the fixed languages known and how
   // many additional languages of choice the character gets in total.
+  // ---- DETAIL BOARDS ----
+  // A race's traits with the lineage's on top: a lineage trait replaces the one it names.
+  _raceTraits(info, subrace) {
+    const out = (info.traitsRaw || []).filter(e => e && typeof e === 'object' && e.name).map(e => ({ ...e }));
+    (subrace?.entries || []).filter(e => e && typeof e === 'object' && e.name).forEach(e => {
+      const target = e.data?.overwrite || e.name;
+      const at = out.findIndex(x => x.name === target);
+      if (at >= 0) out[at] = e; else out.push(e);
+    });
+    return out;
+  },
+
+  _raceBoardHtml(info, subrace, spells, extras) {
+    return DetailBoard.html(this._raceBoard(info, subrace, spells, extras));
+  },
+
+  _raceBoard(info, subrace, spells, extras) {
+    const text = e => (e ? entriesToText(e.entries) : '');
+    let traits = this._raceTraits(info, subrace);
+    const take = pattern => {
+      const found = traits.filter(e => pattern.test(e.name));
+      traits = traits.filter(e => !pattern.test(e.name));
+      return found;
+    };
+    // What the tiles and the last line say doesn't need its own card.
+    const lore = take(/^(Age|Alignment|Appearance|Physical Description)$/).map(text).join(' ');
+    const sizeTrait = take(/^Size$/)[0];
+    const speedTrait = take(/^Speed$/)[0];
+    const darkTrait = take(/darkvision/i)[0];
+    const fly = (typeof subrace?.speed === 'object' && subrace.speed?.fly) ? subrace.speed.fly : info.flySpeed;
+    const swim = (typeof subrace?.speed === 'object' && subrace.speed?.swim) ? subrace.speed.swim : info.swimSpeed;
+    const walk = fly === true || swim === true ? info.speed : null;
+    const darkvision = subrace?.darkvision || info.darkvision;
+    const resist = (subrace?.resist?.length ? subrace.resist : info.resist) || [];
+    const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+    const resistText = resist.map(r => (typeof r === 'string' ? cap(r) : (r?.choose?.from ? `${r.choose.from.map(cap).join(' or ')} (choose one)` : ''))).filter(Boolean).join(', ');
+    const tiles = [
+      { label: 'Abilities', value: (subrace ? getLineageSummary(info, subrace).ability : info.abilityBonus) || 'None', tip: DetailBoard.tip('abilities') },
+      { label: 'Size', value: info.size, tip: DetailBoard.tip('size', text(sizeTrait)) },
+      { label: 'Speed', value: `${info.speed} ft.`, kind: 'dice', tip: DetailBoard.tip('speed', text(speedTrait)) },
+      ...(fly ? [{ label: 'Fly', value: `${fly === true ? walk : fly} ft.`, kind: 'dice', tip: DetailBoard.tip('fly') }] : []),
+      ...(swim ? [{ label: 'Swim', value: `${swim === true ? walk : swim} ft.`, kind: 'dice', tip: DetailBoard.tip('swim') }] : []),
+      ...(darkvision ? [{ label: 'Darkvision', value: `${darkvision} ft.`, kind: 'dice', tip: DetailBoard.tip('darkvision', text(darkTrait)) }] : []),
+      ...(resistText ? [{ label: 'Resistance', value: resistText, kind: 'dmg', tip: DetailBoard.tip('resistance') }] : []),
+    ];
+    // Spells by level. The trait they come from goes behind the ladder's title.
+    const names = list => (list || []).map(spellDisplayName);
+    const rungs = [
+      ...(spells?.cantrips?.length && !spells.cantripChoices ? [{ label: 'Level 1 (cantrip)', spells: names(spells.cantrips) }] : []),
+      ...(spells?.level3?.length ? [{ label: 'Level 3', spells: names(spells.level3) }] : []),
+      ...(spells?.level5?.length ? [{ label: 'Level 5', spells: names(spells.level5) }] : []),
+    ];
+    let ladder = null;
+    if (rungs.length) {
+      const first = rungs[0].spells[0].toLowerCase();
+      const source = traits.find(e => text(e).toLowerCase().includes(first));
+      if (source) traits = traits.filter(e => e !== source);
+      ladder = { title: source?.name || 'Racial Spells', tip: source ? text(source) : '', rungs };
+    }
+    return { name: info.name, src: info.src, tiles, ladder, traits: DetailBoard.traitsFrom(traits), lore, body: extras };
+  },
+
   // ---- RACE SKILLS AND FEAT ----
   _chosenSubrace() {
     const d = this.draft;
@@ -1173,13 +1236,8 @@ window.Wizard = {
               </label>`).join('')}
           </div>
         </div>` : '';
-      const spellHtml = ((hasSpells || racialSpells.cantripChoices || racialSpells.abilityChoices) && lineageChosen) ? `
-        <div class="wiz-stat-row" style="margin-top:6px"><strong>Racial Spells:</strong>
-          ${cantripChoiceHtml}
-          ${!racialSpells.cantripChoices && racialSpells.cantrips.length ? `<div style="font-size:0.82rem">Cantrip: ${racialSpells.cantrips.map(capSpell).join(', ')}</div>` : ''}
-          ${racialSpells.level3.length ? `<div style="font-size:0.82rem">Level 3: ${racialSpells.level3.map(capSpell).join(', ')}</div>` : ''}
-          ${racialSpells.level5.length ? `<div style="font-size:0.82rem">Level 5: ${racialSpells.level5.map(capSpell).join(', ')}</div>` : ''}
-        </div>
+      const spellChoiceHtml = lineageChosen && (racialSpells.cantripChoices || racialSpells.abilityChoices) ? `
+        ${racialSpells.cantripChoices ? `<div class="wiz-stat-row" style="margin-top:6px"><strong>Racial Spells:</strong> ${cantripChoiceHtml}</div>` : ''}
         ${abilityPickerHtml}` : '';
       // Size picker (when race can be Small or Medium)
       const hasSizeChoice = (info.sizes?.length || 0) > 1;
@@ -1264,21 +1322,9 @@ window.Wizard = {
         </div>`).join('');
 
       preview.innerHTML = `
-        <div class="wiz-preview-card">
-          <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
-          <div class="wiz-stat-row"><strong>Ability Score Increases:</strong> ${(subraceInfo ? getLineageSummary(info, subraceInfo).ability : info.abilityBonus) || 'None'}</div>
-          <div class="wiz-stat-row"><strong>Size:</strong> ${info.size}</div>
-          <div class="wiz-stat-row"><strong>Speed:</strong> ${info.speed} ft.${flySpeed ? ` | <strong>Fly:</strong> ${flySpeed} ft.` : ''}${swimSpeed ? ` | <strong>Swim:</strong> ${swimSpeed} ft.` : ''}</div>
-          ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
-          ${resist.length ? `<div class="wiz-stat-row"><strong>Resistances:</strong> ${resist.map(r => typeof r === 'string' ? r.charAt(0).toUpperCase() + r.slice(1) : (r?.choose?.from ? r.choose.from.map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(', ') + ' (choose one)' : '')).filter(Boolean).join(', ')}</div>` : ''}
-          ${abilityChoiceHtml}
-          ${raceToolHtml}
-          ${raceMixedHtml}
-          ${sizePickerHtml}
-          ${skillPickerHtml}
-          ${spellHtml}
-          <div class="wiz-traits">${info.traitsHtml || ''}</div>
-        </div>`;
+${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
+          abilityChoiceHtml, raceToolHtml, raceMixedHtml, sizePickerHtml, skillPickerHtml, spellChoiceHtml,
+        ].join(''))}`;
       // Anything already held, by this list or another, is shown but closed.
       const refreshMixedPicks = () => {
         const skills = this._raceSkillKeys();
@@ -1889,17 +1935,23 @@ window.Wizard = {
       applyBackgroundSkills(info);
 
       const isCustomBg = info.name === 'Custom Background';
-      const traitsHtml = isCustomBg
-        ? `<p>Choose any two skill proficiencies, any two tool proficiencies or languages, and any feature from another background. Your ability score increases come from your race.</p>
-           <p>For equipment, select any standard background below to use its starting equipment package.</p>`
-        : (info.descriptionHtml || (info.description || '').replace(/\n/g, '<br>'));
+      const GLOSSARY_FOR_ROW = [[/skill/i, 'skills'], [/tool/i, 'tools'], [/language/i, 'languages'], [/equipment/i, 'equipment']];
+      const rowTip = label => DetailBoard.tip(GLOSSARY_FOR_ROW.find(([re]) => re.test(label))?.[1]);
+      const bgTraits = isCustomBg
+        ? [{ name: '', wide: true, html: `<p>Choose any two skill proficiencies, any two tool proficiencies or languages, and any feature from another background. Your ability score increases come from your race.</p>
+           <p>For equipment, select any standard background below to use its starting equipment package.</p>` }]
+        // The picker below already lists the suggested characteristics.
+        : DetailBoard.traitsFrom((info.descriptionEntries || []).filter(e => !/^Suggested Characteristics$/i.test(e?.name || '')));
+      // Text before the first named entry introduces the background.
+      const bgIntro = bgTraits[0] && !bgTraits[0].name && !isCustomBg ? bgTraits.shift().html : '';
 
-      preview.innerHTML = `
-        <div class="wiz-preview-card">
-          <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
-          ${info.summaryRows.map(row => `<div class="wiz-stat-row"><strong>${row.label}:</strong> ${row.text}</div>`).join('')}
-          <div class="wiz-traits">${traitsHtml}</div>
-        </div>`;
+      preview.innerHTML = DetailBoard.html({
+        name: info.name,
+        src: info.src,
+        intro: bgIntro,
+        tiles: info.summaryRows.map(row => ({ label: row.label, value: row.text, wide: row.text.length > 42, tip: rowTip(row.label) })),
+        traits: bgTraits,
+      });
       renderBackgroundChoices(info);
 
       // Instrument proficiency picker for backgrounds that grant a musical instrument choice
@@ -2171,17 +2223,24 @@ window.Wizard = {
       d.speed = d._raceInfo?.speed || 30;
 
       const saves = info.savingThrows.map(s => s.toUpperCase()).join(', ');
-      const armor = (info.armorProf || []).map(stripTags).join(', ') || 'None';
-      const weapons = (info.weaponProf || []).map(stripTags).join(', ') || 'None';
-      preview.innerHTML = `
-        <div class="wiz-preview-card">
-          <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
-          <div class="wiz-stat-row"><strong>Hit Die:</strong> ${info.hitDie}</div>
-          <div class="wiz-stat-row"><strong>Saving Throws:</strong> ${saves}</div>
-          <div class="wiz-stat-row"><strong>Armor:</strong> ${armor}</div>
-          <div class="wiz-stat-row"><strong>Weapons:</strong> ${weapons}</div>
-          ${info.subclasses.length ? `<div class="wiz-stat-row"><strong>Subclasses:</strong> ${[...new Map(info.subclasses.filter(s => { const _ua=typeof isUAEnabled==='function'?isUAEnabled():true; const _s24=typeof is2024Enabled==='function'?is2024Enabled():true; const _s14=typeof is2014Enabled==='function'?is2014Enabled():false; if(s.source==='UA2024') return _ua&&_s24; if(typeof is2024Source==='function'&&is2024Source(s.source)) return _s24; return _s14; }).map(s => [s.name, s])).values()].map(s => s.name).join(', ')}</div>` : ''}
-        </div>`;
+      const sentence = s => s.charAt(0).toUpperCase() + s.slice(1);
+      const armor = sentence((info.armorProf || []).map(stripTags).join(', ') || 'None');
+      const weapons = sentence((info.weaponProf || []).map(stripTags).join(', ') || 'None');
+      const castWith = DndData.classDetails[className]?.class?.spellcastingAbility;
+      const ABILITY_NAME = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+      const subclassNames = info.subclasses.length ? [...new Map(info.subclasses.filter(s => { const _ua=typeof isUAEnabled==='function'?isUAEnabled():true; const _s24=typeof is2024Enabled==='function'?is2024Enabled():true; const _s14=typeof is2014Enabled==='function'?is2014Enabled():false; if(s.source==='UA2024') return _ua&&_s24; if(typeof is2024Source==='function'&&is2024Source(s.source)) return _s24; return _s14; }).map(s => [s.name, s])).values()].map(s => s.name).join(', ') : '';
+      preview.innerHTML = DetailBoard.html({
+        name: info.name,
+        src: info.src,
+        tiles: [
+          { label: 'Hit Die', value: info.hitDie, kind: 'dice', tip: DetailBoard.tip('hitDie') },
+          { label: 'Saving Throws', value: saves, tip: DetailBoard.tip('saves') },
+          ...(castWith ? [{ label: 'Spellcasting', value: ABILITY_NAME[castWith] || castWith, tip: DetailBoard.tip('spellcasting') }] : []),
+          { label: 'Armor', value: armor, wide: armor.length > 42, tip: DetailBoard.tip('armor') },
+          { label: 'Weapons', value: weapons, wide: weapons.length > 42, tip: DetailBoard.tip('weapons') },
+          ...(subclassNames ? [{ label: 'Subclasses', value: subclassNames, wide: true, tip: DetailBoard.tip('subclasses') }] : []),
+        ],
+      });
 
       this._renderSubclassPicker(className, info);
 

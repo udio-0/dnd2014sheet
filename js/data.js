@@ -2010,6 +2010,7 @@ function getBackgroundInfo(name) {
     toolProf: bg.toolProficiencies?.[0] || {},
     description: entriesToText(bg.entries),
     descriptionHtml: entriesToHtml(_splitBackgroundSummary(bg).entries),
+    descriptionEntries: _splitBackgroundSummary(bg).entries,
     summaryRows: _splitBackgroundSummary(bg).rows,
     startingEquipment: bg.startingEquipment || null,
     languageProf: bg.languageProficiencies?.[0] || {},

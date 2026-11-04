@@ -9575,3 +9575,48 @@ textarea::placeholder { color: var(--ink-faint); }
   /* Nine steps don't fit with their names: only the current one keeps its name. */
   .wiz-step:not(.active) .wiz-step-label { display: none; }
 }
+
+/* ---- Detail board: race, background and class boxes ---- */
+.detail-board { padding: 16px 18px; font-size: 0.95rem; }
+.db-name { margin: 0 0 10px; }
+.db-intro { color: var(--ink-light); margin-bottom: 10px; }
+.db-intro p { margin: 0.2rem 0; }
+.db-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); gap: 8px; }
+.db-tile { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 8px 11px; border-radius: var(--radius); background: rgba(128, 128, 128, 0.12); }
+.db-tile.is-wide { grid-column: 1 / -1; }
+.db-tile[data-tip] { cursor: help; }
+.db-tile[data-tip]:hover, .db-tile[data-tip]:focus-visible { background: rgba(128, 128, 128, 0.22); outline: none; }
+.db-tile[data-tip] .db-label { text-decoration: underline dotted; text-underline-offset: 2px; }
+.db-label { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
+.db-value { font-size: 1.05rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.db-value:not([class*="spell-kw-"]) { color: var(--ink); }
+.db-hint { margin: 6px 0 10px; font-size: 0.78rem; font-style: italic; color: var(--ink-faint); }
+.db-trait-name { font-weight: 600; color: var(--gold-dark); margin-bottom: 2px; }
+.db-trait-name.has-tip { display: inline-block; cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
+.db-ladder-box { margin-top: 10px; }
+.db-ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 4px; }
+.db-rung { display: grid; gap: 2px; padding: 7px 11px; border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.db-spell { cursor: help; }
+.db-traits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; margin-top: 12px; }
+.db-trait { min-width: 0; }
+.db-trait.is-wide { grid-column: 1 / -1; }
+.db-trait-text { color: var(--ink-light); line-height: 1.45; overflow-wrap: break-word; }
+.db-trait-text p { margin: 0.2rem 0; }
+.db-trait-text table { max-width: 100%; }
+.db-lore { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.86rem; color: var(--ink-faint); }
+.detail-board .spell-kw-name, .detail-board .spell-kw-mech, .detail-board .spell-kw-rest, .detail-board .spell-kw-cond { cursor: help; }
+/* The sheet's keyword colors are dark; these keep them readable on the dark theme. */
+[data-theme="dark"] .detail-board .db-trait-name { color: var(--gold); }
+[data-theme="dark"] .detail-board .spell-kw-dmg { color: #ea7a68; }
+[data-theme="dark"] .detail-board .spell-kw-heal { color: #63d08f; }
+[data-theme="dark"] .detail-board .spell-kw-cond { color: #c79ae6; }
+[data-theme="dark"] .detail-board .spell-kw-mech { color: #e0b95a; }
+[data-theme="dark"] .detail-board .spell-kw-dice { color: #72b3e6; }
+[data-theme="dark"] .detail-board .spell-kw-school { color: #eda35c; }
+[data-theme="dark"] .detail-board .spell-kw-rest { color: #5fcfa8; }
+[data-theme="dark"] .detail-board .spell-kw-name { color: #6fd0dc; }
+#detail-tip { position: fixed; z-index: 10000; width: max-content; max-width: min(380px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: hidden; padding: 10px 12px; white-space: pre-line; font: 0.9rem/1.4 var(--font-body); color: var(--ink); background: var(--parchment); border: 1px solid var(--gold); border-radius: var(--radius); box-shadow: var(--shadow-lg); pointer-events: none; }
+@media (max-width: 560px) {
+  .db-traits { grid-template-columns: minmax(0, 1fr); }
+  .db-trait.is-wide { grid-column: auto; }
+}
