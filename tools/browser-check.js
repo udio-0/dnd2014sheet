@@ -455,7 +455,8 @@ async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPic
   setInput('wiz-bg-search', bg); await wait(100);
   const lang = Wizard._langRequirements(d());
   if (lang.chooseCount) d()._bgLanguages = ['Elvish', 'Dwarvish', 'Giant', 'Orc', 'Gnomish'].filter(l => !lang.fixed.includes(l)).slice(0, lang.chooseCount);
-  if (d()._bgInfo?.startingEquipment?.length && !d()._bgEquipChoice) d()._bgEquipChoice = Object.keys(d()._bgInfo.startingEquipment.find(r => !r._) || { a: 1 }).find(k => k !== '_') || 'a';
+  // The real control, so gold and everything else tied to it runs.
+  document.querySelector('#bg-equip-choices input[type=radio]')?.click();
   d()._bgGamingSetChoice = 'Dice Set';
   d()._bgInstrumentChoice = 'Lute';
   document.querySelectorAll('#wiz-bg-choices .wiz-bg-skill-pick').forEach(box => { if (!box.disabled) box.click(); });
@@ -637,10 +638,11 @@ async function wizardEveryClass() {
     check('typing a variant still finds its family', families.spyFindable >= 1, String(families.spyFindable));
     check('choosing shows tabs with the original first', families.tabNames[0].startsWith('Criminal') && families.tabNames.length === 5 && families.active.startsWith('Criminal') && families.bg === 'Criminal' && families.parentCard, JSON.stringify(families.tabNames));
     const gladiator = await b.evaluate("describeBackgroundDifference(DndData.backgrounds.find(x => x.name === 'Variant Entertainer (Gladiator)'), DndData.backgrounds.find(x => x.name === 'Entertainer')).join(' | ')");
-    const reworded = await b.evaluate("(() => { const info = getBackgroundInfo('Variant Entertainer (Gladiator)'); return { row: info.summaryRows.find(r => /Equipment/.test(r.label))?.text, plain: getBackgroundInfo('Entertainer').summaryRows.some(r => /Equipment/.test(r.label)), all: DndData.backgrounds.filter(x => getBackgroundInfo(x.name).summaryRows.some(r => /Equipment/.test(r.label))).map(x => x.name) }; })()");
-    check("a variant's reworded equipment stays on its card", /unusual/.test(reworded.row || '') && !reworded.plain && /Different starting equipment/.test(gladiator), JSON.stringify(reworded).slice(0, 400));
+    const reworded = await b.evaluate("(() => ({ all: DndData.backgrounds.filter(x => getBackgroundInfo(x.name).summaryRows.some(r => /Equipment/.test(r.label))).map(x => x.name), parent: JSON.stringify(DndData.backgrounds.find(x => x.name === 'Entertainer').startingEquipment).includes('instrumentMusical'), merchantParent: JSON.stringify(DndData.backgrounds.find(x => x.name === 'Guild Artisan').startingEquipment).includes('mule') }))()");
+    check('with the corrections, no card needs a separate equipment line', reworded.all.length === 0, reworded.all.join());
+    check('corrections stay off the parents', reworded.parent && !reworded.merchantParent, JSON.stringify(reworded));
+    check('the difference still shows in the summary', /Different starting equipment/.test(gladiator), gladiator);
     check('a reworded entry counts as a difference', /Changes By Popular Demand/.test(gladiator) && gladiator.split('By Popular Demand').length === 2, gladiator);
-    console.log('       Cards keeping their equipment line: ' + reworded.all.join(', '));
     check('the list label is tidied once chosen', /^Criminal — /.test(families.input) && !/variant/.test(families.input), families.input);
     check('a tab switches the whole background', families.spy.bg === 'Variant Criminal (Spy)' && families.spy.card && families.spy.active.startsWith('Spy'), JSON.stringify(families.spy));
     check('the tab says what is different', /Spy Contact replaces Criminal Contact/.test(families.spy.summary || ''), families.spy.summary);
@@ -739,13 +741,133 @@ async function wizardEveryClass() {
     check('a chosen instrument fills equipment that asks for one', cards.hunter.instrument === 'Lute');
     check('Custom Background chooses any 2 skills', cards.custom.boxes === 18 && cards.custom.closed === 16, JSON.stringify(cards.custom));
 
+    const equipmentPicks = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      const out = {};
+      const input = document.getElementById('wiz-bg-search');
+      const pick = v => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      const options = () => [...document.querySelectorAll('#bg-equip-choices label')].map(l => l.textContent.replace(/\s+/g, ' ').trim());
+      const tab = label => [...document.querySelectorAll('.wiz-variant-tab')].find(t => t.textContent.trim().startsWith(label));
+
+      d.gp = 0;
+      pick('Entertainer'); await wait(70);
+      out.entertainerGp = d.gp;
+      tab('Gladiator').click(); await wait(70);
+      out.gladiator = options();
+      out.blocked = Wizard._validateStep();
+      document.querySelectorAll('#bg-equip-choices input')[1].click(); await wait(20);
+      out.gladiatorGp = d.gp;
+      out.choice = d._bgEquipChoice;
+      tab('Entertainer').click(); await wait(70);
+      out.backGp = d.gp;
+      out.backChoice = d._bgEquipChoice;
+
+      pick('Guild Artisan'); await wait(70);
+      tab('Guild Merchant').click(); await wait(70);
+      out.merchant = options();
+      pick('Folk Hero'); await wait(70);
+      const sel = document.querySelector('.wiz-bg-tool-pick'); sel.value = "Smith's Tools"; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(40);
+      out.heroEquip = document.getElementById('wiz-bg-equip').textContent.replace(/\s+/g, ' ');
+      return out;
+    })()`);
+    check('Gladiator chooses a trident or a net', equipmentPicks.gladiator.length === 2 && /Trident/i.test(equipmentPicks.gladiator[0]) && /Net/i.test(equipmentPicks.gladiator[1]) && equipmentPicks.gladiator.every(o => /Costume clothes/i.test(o) && !/instrument/i.test(o)), JSON.stringify(equipmentPicks.gladiator));
+    check('Guild Merchant chooses tools or a mule and cart', equipmentPicks.merchant.length === 2 && /artisan/i.test(equipmentPicks.merchant[0]) && /Mule.*Cart/i.test(equipmentPicks.merchant[1]), JSON.stringify(equipmentPicks.merchant));
+    check('the wizard asks for that choice', /equipment/i.test(equipmentPicks.blocked || ''), String(equipmentPicks.blocked));
+    check('switching tabs keeps the gold right', equipmentPicks.entertainerGp === 15 && equipmentPicks.gladiatorGp === 15 && equipmentPicks.backGp === 15, JSON.stringify(equipmentPicks));
+    check("a chosen tool shows in the background's equipment", /Smith's Tools/.test(equipmentPicks.heroEquip) && !/any artisan/i.test(equipmentPicks.heroEquip), equipmentPicks.heroEquip.slice(0, 200));
+
+    const gold = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      const out = { gp: {} };
+      const input = document.getElementById('wiz-bg-search');
+      const pick = v => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      const options = () => [...document.querySelectorAll('#bg-equip-choices label')].map(l => l.textContent.replace(/\s+/g, ' ').trim());
+      d.gp = 0;
+      for (const name of ['Soldier', 'Noble', 'Sailor', 'Guild Artisan', 'Urchin']) {
+        d.gp = 0; d._bgEquipChoice = null; d._bgEquipGoldApplied = false; d._bgInfo = null; d.charBackground = null;
+        pick(name); await wait(70);
+        const boxes = document.querySelectorAll('#bg-equip-choices input');
+        if (boxes.length) { boxes[0].click(); await wait(20); }
+        out.gp[name] = d.gp;
+      }
+      pick('Acolyte'); await wait(70);
+      out.acolyte = options();
+      pick('Charlatan'); await wait(70);
+      out.charlatan = options().length;
+      pick('Athlete'); await wait(70);
+      out.athlete = options().length;
+      out.singleRow = DndData.backgrounds.filter(x => x.startingEquipment && x.startingEquipment.length !== 1).map(x => x.name);
+      out.lost = DndData.backgrounds.filter(x => x.startingEquipment && Object.values(x.startingEquipment[0]).some(list => !list.length)).map(x => x.name);
+      return out;
+    })()`);
+    check('backgrounds give the gold in their pouches', gold.gp.Soldier === 10 && gold.gp.Noble === 25 && gold.gp.Sailor === 10 && gold.gp['Guild Artisan'] === 15 && gold.gp.Urchin === 10, JSON.stringify(gold.gp));
+    check('the gold shows in the equipment text', gold.acolyte.every(o => /15 GP/.test(o)), JSON.stringify(gold.acolyte));
+    check('a later equipment row is offered', gold.acolyte.length === 2 && /prayer book/i.test(gold.acolyte[0]) && /prayer wheel/i.test(gold.acolyte[1]) && gold.acolyte.every(o => /vestments/i.test(o)), JSON.stringify(gold.acolyte));
+    check('larger choices are all there', gold.charlatan === 4 && gold.athlete === 4, JSON.stringify([gold.charlatan, gold.athlete]));
+    check('every background has one row of complete packages', gold.singleRow.length === 0 && gold.lost.length === 0, JSON.stringify([gold.singleRow, gold.lost]));
+
+    const paid = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Acolyte', cls: 'Fighter' });
+    const purse = await b.evaluate("({ gp: parseInt(CharStore.lv('gp', 0)) || 0, coin: (CharStore.lv('inventory', []).find(i => i.isCoin && i.coinKey === 'gp')?.qty) || 0, book: CharStore.lv('inventory', []).some(i => /book/i.test(i.name)), wheel: CharStore.lv('inventory', []).some(i => /prayer wheel/i.test(i.name)) })");
+    check('that gold reaches the sheet, unspent', purse.gp + purse.coin === 15, JSON.stringify([purse, paid.blocked]));
+    check('and so does the chosen gear', purse.book && !purse.wheel, JSON.stringify(purse));
+    await dismissPrompts(b);
+    const bought = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      Object.assign(d, { charRace: 'Human', charSubrace: 'Standard', _raceInfo: getRaceInfo('Human'), str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, charClass: 'Fighter', _classInfo: getClassInfo('Fighter') });
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      const input = document.getElementById('wiz-bg-search'); input.value = 'Noble'; input.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      document.querySelector('.wiz-bg-tool-pick') && (document.querySelector('.wiz-bg-tool-pick').selectedIndex = 1);
+      d._bgGamingSetChoice = 'Dice Set';
+      Wizard.currentStep = Wizard.steps.indexOf('equipment'); Wizard.renderStep(); await wait(70);
+      const search = document.getElementById('wiz-item-search'); search.value = 'Dagger'; search.dispatchEvent(new Event('input', { bubbles: true })); await wait(40);
+      const hit = [...document.querySelectorAll('#wiz-item-results .ac-item')].find(e => /^Dagger/.test(e.textContent.trim()));
+      hit.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await wait(40);
+      Wizard.finish(); await wait(1000);
+      const inv = CharStore.lv('inventory', []);
+      return { gp: parseInt(CharStore.lv('gp', 0)) || 0, coin: inv.find(i => i.isCoin && i.coinKey === 'gp')?.qty || 0, dagger: inv.some(i => i.name === 'Dagger') };
+    })()`);
+    check('only bought items cost gold (25 gp less a 2 gp dagger)', bought.dagger && bought.gp + bought.coin === 23, JSON.stringify(bought));
+    await dismissPrompts(b);
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(200);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`);
+    await sleep(300);
+    await b.evaluate("Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep();");
+    await sleep(100);
+
     const granted = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Folk Hero', cls: 'Fighter' });
+    const heroInventory = await b.evaluate("CharStore.lv('inventory', []).map(i => i.name)");
+    check('the chosen tool is what you carry', heroInventory.includes("Alchemist's Supplies") && !heroInventory.some(n => /^any artisan/i.test(n)), heroInventory.join(', ').slice(0, 260));
     const toolsOnSheet = await b.evaluate("CharStore.lv('toolProficiencies', [])");
     check('a chosen tool reaches the sheet', toolsOnSheet.length > 0 && toolsOnSheet.includes("Alchemist's Supplies"), JSON.stringify([toolsOnSheet, granted.blocked]));
     await dismissPrompts(b);
     const grantedSkill = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Cloistered Scholar', cls: 'Fighter' });
     const skillOnSheet = await b.evaluate("[CharStore.lv('skillProf_history'), CharStore.lv('skillProf_arcana')]");
     check('a chosen skill reaches the sheet', skillOnSheet[0] === true && skillOnSheet[1] === true, JSON.stringify([skillOnSheet, grantedSkill.blocked]));
+    await dismissPrompts(b);
+    const gladiatorMade = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Entertainer', cls: 'Fighter' });
+    await dismissPrompts(b);
+    const bardGoods = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      Object.assign(d, { charRace: 'Human', charSubrace: 'Standard', _raceInfo: getRaceInfo('Human'), str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 });
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(80);
+      const input = document.getElementById('wiz-bg-search'); input.value = 'Entertainer'; input.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      [...document.querySelectorAll('.wiz-variant-tab')].find(t => t.textContent.trim().startsWith('Gladiator')).click(); await wait(70);
+      document.querySelectorAll('#bg-equip-choices input')[0].click();
+      d._bgInstrumentChoice = 'Lute';
+      d.charClass = 'Fighter'; d._classInfo = getClassInfo('Fighter');
+      Wizard.finish(); await wait(1000);
+      return { inv: CharStore.lv('inventory', []).map(i => i.name), bg: CharStore.lv('charBackground') };
+    })()`);
+    check('a Gladiator carries a trident and no instrument', bardGoods.inv.some(n => /^Trident$/.test(n)) && !bardGoods.inv.includes('Lute'), JSON.stringify(bardGoods).slice(0, 300));
     await dismissPrompts(b);
     await b.evaluate(`location.hash = '#home'`);
     await sleep(200);

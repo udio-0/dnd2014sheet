@@ -532,7 +532,8 @@ window.Wizard = {
         properties: found?._propStr || '',
         weight: fullWeight,
         value: found?._valueStr || '',
-        _valueCp: found?.value || 0,
+        // Starting gear is given, not bought. Only items bought in the equipment step cost gold.
+        _valueCp: 0,
         ac: found?.ac || 0,
         rarity: found?.rarity || 'none',
         category: isContainer ? 'gear' : (found?._category || 'gear'),
@@ -558,7 +559,13 @@ window.Wizard = {
     // Merge background starting equipment into inventory
     if (d._bgInfo?.startingEquipment?.length && d._bgEquipChoice) {
       const bgRow = d._bgInfo.startingEquipment[0];
-      const bgItems = bgRow[d._bgEquipChoice] || [];
+      const chosenArtisanTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t));
+      const bgItems = (bgRow[d._bgEquipChoice] || []).map(it => {
+        if (it?.equipmentType === 'toolArtisan' && chosenArtisanTool) return chosenArtisanTool;
+        if (it?.equipmentType === 'instrumentMusical' && d._bgInstrumentChoice) return d._bgInstrumentChoice;
+        if (it?.equipmentType === 'setGaming' && d._bgGamingSetChoice) return d._bgGamingSetChoice;
+        return it;
+      });
       const bgInventory = bgItems.flatMap(it => expandItem(it, getPackContents)).flatMap(item => [].concat(toInvEntry(item)));
       d.inventory = [...(d.inventory || []), ...bgInventory];
     }
@@ -1173,6 +1180,11 @@ window.Wizard = {
       }
       if (it.equipmentType) {
         const typeNames = { weaponMartial: 'any martial weapon', weaponSimple: 'any simple weapon', toolArtisan: 'any artisan tool', instrumentMusical: 'Musical Instrument (same as above)', setGaming: 'Gaming Set (same as above)' };
+        // Resolve tool placeholder to the chosen background tool
+        const _chosenTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t));
+        if (it.equipmentType === 'toolArtisan' && _chosenTool) {
+          return (it.quantity ? `${it.quantity}× ` : '') + _chosenTool;
+        }
         // Resolve instrument placeholder to the chosen background instrument
         if (it.equipmentType === 'instrumentMusical' && d._bgInstrumentChoice) {
           return (it.quantity ? `${it.quantity}× ` : '') + d._bgInstrumentChoice;
@@ -1197,6 +1209,8 @@ window.Wizard = {
           const gp = priceToGp(it.displayName);
           if (gp > 0) parts.push(gp + ' GP');
         }
+        // Coins held in a pouch or purse
+        if (it?.containsValue) parts.push((it.containsValue / 100) + ' GP');
       });
       const result = parts.filter(Boolean).join(', ');
       return result.charAt(0).toUpperCase() + result.slice(1);
@@ -1204,6 +1218,7 @@ window.Wizard = {
     const choiceGold = arr => arr.reduce((sum, it) => {
       if (!it) return sum;
       if (it.value != null) return sum + it.value / 100;
+      if (it.containsValue) return sum + it.containsValue / 100;
       if (it.displayName) return sum + priceToGp(it.displayName);
       return sum;
     }, 0);

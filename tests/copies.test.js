@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScripts, plain } = require('./helpers');
 
-const { resolveCopies } = loadScripts('js/rules-cache.js', 'js/data.js');
+const { resolveCopies, applyBackgroundCorrections, combineEquipmentRows } = loadScripts('js/rules-cache.js', 'js/data.js');
 const feature = name => ({ name, type: 'entries', entries: ['Text.'] });
 
 test('a copy takes what it lacks from the original', () => {
@@ -63,6 +63,39 @@ test('a loop or a missing original leaves the entry alone', () => {
   ]));
   assert.equal(list.length, 3);
   assert.equal(list[2].entries, undefined);
+});
+
+test('a correction swaps one item and keeps the rest', () => {
+  const [gladiator] = plain(applyBackgroundCorrections([{
+    name: 'Variant Entertainer (Gladiator)',
+    startingEquipment: [{ _: [{ equipmentType: 'instrumentMusical' }, 'costume clothes|phb', { item: 'pouch|phb', containsValue: 1500 }] }],
+  }]));
+  const row = gladiator.startingEquipment[0];
+  assert.deepEqual(Object.keys(row), ['a', 'b']);
+  assert.equal(row.a[0], 'trident|phb');
+  assert.equal(row.b[0], 'net|phb');
+  assert.equal(row.a.length, 3);
+  assert.equal(row.b[2].containsValue, 1500);
+  assert.equal(row.a.some(it => it.equipmentType), false);
+});
+
+test('a correction leaves everything else, and data it no longer fits, alone', () => {
+  const other = { name: 'Entertainer', startingEquipment: [{ _: [{ equipmentType: 'instrumentMusical' }] }] };
+  const changed = { name: 'Variant Entertainer (Gladiator)', startingEquipment: [{ _: ['trident|phb'] }] };
+  const before = JSON.stringify([other, changed]);
+  assert.equal(JSON.stringify(applyBackgroundCorrections([other, changed])), before);
+});
+
+test('equipment rows combine into complete packages', () => {
+  const combine = rows => plain(combineEquipmentRows(rows));
+  assert.deepEqual(combine([{ _: ['x'] }]), [{ _: ['x'] }], 'one row is left alone');
+  assert.deepEqual(combine([{ _: ['x'] }, { a: ['p'], b: ['q'] }]), [{ a: ['x', 'p'], b: ['x', 'q'] }]);
+  assert.deepEqual(combine([{ a: ['p'], b: ['q'] }, { _: ['x'] }]), [{ a: ['p', 'x'], b: ['q', 'x'] }]);
+  assert.deepEqual(combine([{ _: ['x'] }, { _: ['y'] }]), [{ _: ['x', 'y'] }]);
+  assert.deepEqual(combine([{ a: ['p'], b: ['q'] }, { a: ['r'], b: ['s'] }, { _: ['x'] }]), [{
+    aa: ['p', 'r', 'x'], ab: ['p', 's', 'x'], ba: ['q', 'r', 'x'], bb: ['q', 's', 'x'],
+  }]);
+  assert.equal(combineEquipmentRows(undefined), undefined);
 });
 
 test('names match in any case', () => {

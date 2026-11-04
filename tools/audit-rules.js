@@ -293,6 +293,23 @@ async function main() {
     if (!ContentPacks.get(className, rest.join(':'))) findings.push({ kind: 'MISMATCH', text: `SUBCLASS_RESOURCES["${key}"] has no pack.` });
   }
 
+  // Hand corrections must still fit the data: if 5etools fixes a variant, the correction should go.
+  const dataSandbox = loadScripts('js/rules-cache.js', 'js/data.js');
+  const corrections = vm.runInContext('BACKGROUND_EQUIPMENT_CORRECTIONS', dataSandbox);
+  const rawBackgrounds = (await getJson('backgrounds.json')).background;
+  for (const [name, fix] of Object.entries(corrections)) {
+    const variant = rawBackgrounds.find(b => b.name === name);
+    const parent = variant?._copy && rawBackgrounds.find(b => b.name === variant._copy.name);
+    const parentItems = parent?.startingEquipment?.[0]?._ || [];
+    if (!variant || !parent) {
+      findings.push({ kind: 'MISMATCH', text: `Correction for "${name}": it's no longer a copy of another background in the data.` });
+    } else if (variant.startingEquipment) {
+      findings.push({ kind: 'MISMATCH', text: `Correction for "${name}": the data now has its own starting equipment, so the correction may be out of date.` });
+    } else if (!parentItems.some(it => it?.equipmentType === fix.replaces)) {
+      findings.push({ kind: 'MISMATCH', text: `Correction for "${name}": ${parent.name} no longer has the item it replaces (${fix.replaces}).` });
+    }
+  }
+
   // Feats named in the tables must exist.
   const feats = new Set((await getJson('feats.json')).feat.map(f => f.name));
   for (const table of ['FEAT_RESOURCES', 'FEAT_SPELL_CHOICES', 'FEAT_CUSTOM_CHOICES']) {

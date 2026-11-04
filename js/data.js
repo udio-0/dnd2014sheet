@@ -331,6 +331,52 @@ function resolveCopies(list, pool = list) {
   return list;
 }
 
+// ---- HAND CORRECTIONS TO THE RULES DATA ----
+// Two PHB variants change one item in the words of their equipment list, but 5etools leaves the
+// list the app reads as the parent's. Each swaps that one item for the choice the rules give;
+// the rest still comes from the data. tools/audit-rules.js fails if the data stops matching.
+const BACKGROUND_EQUIPMENT_CORRECTIONS = {
+  'Variant Entertainer (Gladiator)': {
+    replaces: 'instrumentMusical',
+    options: { a: ['trident|phb'], b: ['net|phb'] },
+  },
+  'Variant Guild Artisan (Guild Merchant)': {
+    replaces: 'toolArtisan',
+    options: { a: [{ equipmentType: 'toolArtisan' }], b: ['mule|phb', 'cart|phb'] },
+  },
+};
+
+function applyBackgroundCorrections(backgrounds) {
+  backgrounds.forEach(bg => {
+    const fix = BACKGROUND_EQUIPMENT_CORRECTIONS[bg.name];
+    const items = bg.startingEquipment?.[0]?._;
+    if (!fix || !items?.some(it => it?.equipmentType === fix.replaces)) return;
+    const rest = items.filter(it => it?.equipmentType !== fix.replaces);
+    bg.startingEquipment = [Object.fromEntries(Object.entries(fix.options).map(([key, swap]) => [key, [...swap, ...rest]]))];
+  });
+  return backgrounds;
+}
+
+// A background's equipment can come in several rows, each fixed ("_") or a choice ("a", "b", ...).
+// The wizard works with one row of complete packages, so this combines them: fixed items go in
+// every package, and each mix of choices becomes one package.
+function combineEquipmentRows(rows) {
+  if (!Array.isArray(rows) || rows.length < 2) return rows;
+  let packages = { '': [] };
+  rows.forEach(row => {
+    const next = {};
+    Object.entries(packages).forEach(([key, items]) => {
+      const fixed = row._ || [];
+      const choices = Object.keys(row).filter(k => k !== '_');
+      if (!choices.length) next[key] = [...items, ...fixed];
+      choices.forEach(choice => { next[key + choice] = [...items, ...fixed, ...row[choice]]; });
+    });
+    packages = next;
+  });
+  // No choices at all: keep the "_" key the wizard treats as fixed.
+  return [packages[''] ? { _: packages[''] } : packages];
+}
+
 // ---- FETCH HELPERS ----
 
 async function fetchJson(url) {
@@ -590,7 +636,8 @@ async function loadAllData(progressCallback) {
       fetchJson(`${DATA_BASE}/fluff-backgrounds.json`),
     ]);
     if (bgData) {
-      DndData.backgrounds = resolveCopies(bgData.background || []).map(b => {
+      DndData.backgrounds = applyBackgroundCorrections(resolveCopies(bgData.background || [])).map(b => {
+        b.startingEquipment = combineEquipmentRows(b.startingEquipment);
         b._src = sourceName(b.source);
         return b;
       });
