@@ -1221,39 +1221,22 @@ window.Wizard = {
       const abilityModes = lineageChosen ? getRaceAbilityModes(d.charRace, subraceName) : [];
       const currentMode = abilityModes[d._raceAbilityMode || 0];
       if (currentMode) {
-        const openAbilities = modeIndex => {
-          const mode = abilityModes[modeIndex];
-          const same = modeIndex === (d._raceAbilityMode || 0);
-          ChoicePopup.open({
-            title: 'Ability Score Increases',
-            sections: [
-              ...(abilityModes.length > 1 ? [{
-                key: 'mode', label: 'How to split them', count: 1, selected: [String(modeIndex)],
-                options: abilityModes.map((m, i) => ({ value: String(i), label: m.label })),
-                onPick: v => { if (Number(v) !== modeIndex) openAbilities(Number(v)); },
-              }] : []),
-              ...mode.slots.map((slot, i) => ({
-                key: `ab${i}`,
-                label: `+${slot.amount}`,
-                count: 1,
-                selected: same && (d._raceAbilityPicks || [])[i] ? [d._raceAbilityPicks[i]] : [],
-                options: slot.from.map(ab => ({ value: ab, label: abilityNames[ab] || ab, detail: DetailBoard.abilityDetail(ab) })),
-              })),
-            ],
-            onDone: result => {
-              d._raceAbilityMode = modeIndex;
-              d._raceAbilityPicks = mode.slots.map((_, i) => result[`ab${i}`]?.[0] || '');
-              redraw();
-            },
-          });
-        };
         const done = (d._raceAbilityPicks || []).filter(Boolean).length;
         const bonuses = Object.entries(getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice()));
         picks.abilities = {
           pick: { key: 'abilities', ...this._pickState(currentMode.slots.length, done) },
-          ...(done >= currentMode.slots.length && bonuses.length ? { value: bonuses.map(([ab, n]) => `${ab.toUpperCase()} +${n}`).join(', ') } : {}),
+          ...(done >= currentMode.slots.length && bonuses.length ? { value: bonuses.map(([ab, n]) => `${abilityNames[ab] || ab} +${n}`).join(', ') } : {}),
         };
-        handlers.abilities = () => openAbilities(d._raceAbilityMode || 0);
+        handlers.abilities = () => AbilityPicker.open({
+          modes: abilityModes,
+          mode: d._raceAbilityMode || 0,
+          picks: d._raceAbilityPicks,
+          onDone: (mode, chosen) => {
+            d._raceAbilityMode = mode;
+            d._raceAbilityPicks = chosen.map(ab => ab || '');
+            redraw();
+          },
+        });
       }
 
       // ---- Size ----

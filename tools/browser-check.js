@@ -1767,17 +1767,66 @@ async function wizardEveryClass() {
       out.oldRace = gone('.wiz-race-ab-pick, .wiz-race-tool-pick, .wiz-race-mixed-pick, input[name="wiz-race-skill"], input[name="wiz-race-size"], input[name="wiz-racial-ab"]');
       out.abilityNeeds = __tile('Abilities')?.classList.contains('is-needs');
       await __open('Abilities');
-      const sections = [...document.querySelectorAll('.cp-section')].map(s => s.dataset.section);
-      out.abilitySections = sections;
-      await __tap('ab0', 'dex');
-      out.abilitySame = __opt('ab1', 'dex').closed;
-      document.querySelector('.cp-option[data-value="con"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      const card = ab => document.querySelector('.ab-card[data-ab="' + ab + '"]');
+      const tap = async el => { el.click(); await wait(10); };
+      out.halfElf = { sets: document.querySelectorAll('.ab-set').length, tokens: document.querySelectorAll('.ab-token').length, chaClosed: card('cha').classList.contains('is-closed') };
+      await tap(card('cha'));
+      out.halfElf.chaStays = !card('cha').classList.contains('is-on');
+      out.halfElf.chaWhy = document.querySelector('.cp-detail').textContent;
+      await tap(card('dex'));
+      out.abilitySame = card('dex').classList.contains('is-on') && document.querySelectorAll('.ab-badge').length === 1;
+      card('con').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
       out.abilityDetail = document.querySelector('.cp-detail').textContent;
-      await __tap('ab1', 'con');
+      await tap(card('con'));
+      out.given = document.querySelector('.ab-given').textContent;
+      await tap(card('wis'));
+      out.fullStays = !card('wis').classList.contains('is-on');
       await __done();
       out.abilityAfter = __tile('Abilities').textContent.replace(/\s+/g, ' ').trim();
-      out.abilityValid = !/ability/i.test(Wizard._validateStep() || '');
+      await __open('Abilities');
+      out.reopen = [...document.querySelectorAll('.ab-card.is-on')].map(c => c.dataset.ab).join();
+      await __cancel();
+            out.abilityValid = !/ability/i.test(Wizard._validateStep() || '');
       out.choice = Wizard._raceAbilityChoice();
+
+      // Two ways to split: the sets are the choice, and the tokens are what gets placed.
+      await pickRace('Aarakocra — Multiverse');
+      await __open('Abilities');
+      const sets = () => [...document.querySelectorAll('.ab-set')];
+      const token = i => document.querySelector('[data-token="' + i + '"]');
+      out.split = {
+        names: sets().map(x => x.querySelector('.ab-set-name')?.textContent),
+        onlyControl: !document.querySelector('.segment, .cp-section'),
+        fullNames: [...document.querySelectorAll('.ab-name')].map(n => n.textContent).join(),
+        noSummaries: !document.querySelector('.card-for'),
+        icons: document.querySelectorAll('.ab-card .ab-icon').length,
+        activeFirst: token(0).classList.contains('is-active') && /\+2/.test(document.querySelector('.ab-prompt').textContent),
+      };
+      await tap(token(1));
+      out.split.pickTheOne = token(1).classList.contains('is-active') && /\+1/.test(document.querySelector('.ab-prompt').textContent);
+      await tap(card('wis'));
+      out.split.chosenToken = card('wis').querySelector('.ab-badge').textContent === '+1' && token(1).classList.contains('is-used') && token(0).classList.contains('is-active');
+      await tap(card('dex'));
+      out.split.second = card('dex').querySelector('.ab-badge').textContent === '+2';
+      out.split.given = document.querySelector('.ab-given').textContent;
+      await tap(token(0));
+      out.split.tokenBack = !card('dex').classList.contains('is-on') && token(0).classList.contains('is-active');
+      await tap(card('wis'));
+      out.split.tileBack = !card('wis').classList.contains('is-on');
+      await tap(sets()[1]);
+      out.split.switched = { tokens: document.querySelectorAll('[data-token]').length, cleared: document.querySelectorAll('.ab-card.is-on').length === 0 };
+      await tap(card('str')); await tap(card('dex')); await tap(card('con'));
+      await __done();
+      out.split.saved = [Wizard.draft._raceAbilityMode, Wizard.draft._raceAbilityPicks.join()];
+      out.split.tile = __tile('Abilities').querySelector('.db-value').textContent;
+      await __open('Abilities');
+      out.split.reopened = document.querySelectorAll('[data-token]').length === 3 && document.querySelectorAll('.ab-card.is-on').length === 3;
+      await __cancel();
+      document.body.click();
+      out.details = { cha: '', wis: '', int: '' };
+      await __open('Abilities');
+      for (const ab of Object.keys(out.details)) { card(ab).dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(5); out.details[ab] = document.querySelector('.cp-detail').textContent; }
+      await __cancel();
       await pickRace('Dwarf', 'Hill');
       out.dwarfTool = __tile('Tool').classList.contains('is-needs');
       await __pick('Tool', { slot0: ["Smith's Tools"] });
@@ -1862,7 +1911,13 @@ async function wizardEveryClass() {
       return out;
     })()`);
     check('race pickers moved to tiles', stepPicks.oldRace === true, String(stepPicks.oldRace));
-    check('ability increases: one each, different abilities, and explained', stepPicks.abilityNeeds && stepPicks.abilitySections.includes('ab1') && stepPicks.abilitySame && /Constitution|hit points/.test(stepPicks.abilityDetail) && /DEX \+1/.test(stepPicks.abilityAfter) && /CON \+1/.test(stepPicks.abilityAfter) && stepPicks.abilityValid, JSON.stringify([stepPicks.abilitySections, stepPicks.abilitySame, stepPicks.abilityDetail, stepPicks.abilityAfter, stepPicks.choice]));
+    check('ability increases: one on each ability, and only those the race allows', stepPicks.halfElf.sets === 1 && stepPicks.halfElf.tokens === 2 && stepPicks.halfElf.chaClosed && stepPicks.halfElf.chaStays && /can't go here/.test(stepPicks.halfElf.chaWhy) && stepPicks.abilitySame && stepPicks.fullStays && /hit points/.test(stepPicks.abilityDetail) && /Dexterity \+1/.test(stepPicks.abilityAfter) && /Constitution \+1/.test(stepPicks.abilityAfter) && stepPicks.reopen === 'dex,con' && stepPicks.abilityValid, JSON.stringify([stepPicks.halfElf, stepPicks.abilitySame, stepPicks.fullStays, stepPicks.abilityDetail, stepPicks.abilityAfter, stepPicks.reopen]));
+    check('the sets of bonuses choose the split, and there is no separate switch', stepPicks.split.names.join() === 'Focus on one,Spread them out' && stepPicks.split.onlyControl && stepPicks.split.switched.tokens === 3 && stepPicks.split.switched.cleared, JSON.stringify(stepPicks.split));
+    check('tiles show the icon and the full name, with no short summary', stepPicks.split.icons === 6 && stepPicks.split.fullNames === 'Strength,Dexterity,Constitution,Intelligence,Wisdom,Charisma' && stepPicks.split.noSummaries, JSON.stringify(stepPicks.split));
+    check('any bonus can be placed first', stepPicks.split.activeFirst && stepPicks.split.pickTheOne && stepPicks.split.chosenToken && stepPicks.split.second, JSON.stringify(stepPicks.split));
+    check('a token or a tile takes a bonus back', stepPicks.split.tokenBack && stepPicks.split.tileBack, JSON.stringify(stepPicks.split));
+    check('the choice is saved, and reads back', stepPicks.split.saved[0] === 1 && stepPicks.split.saved[1] === 'str,dex,con' && /Strength \+1/.test(stepPicks.split.tile) && stepPicks.split.reopened, JSON.stringify(stepPicks.split));
+    check('the explanations name every class that casts with an ability', ['bards', 'paladins', 'sorcerers', 'warlocks'].every(c => new RegExp(c, 'i').test(stepPicks.details.cha)) && ['clerics', 'druids', 'rangers'].every(c => new RegExp(c, 'i').test(stepPicks.details.wis)) && ['artificers', 'wizards'].every(c => new RegExp(c, 'i').test(stepPicks.details.int)), JSON.stringify(stepPicks.details));
     check('a racial tool is chosen from its tile', stepPicks.dwarfTool && stepPicks.dwarfToolAfter.done && stepPicks.dwarfToolAfter.text && stepPicks.dwarfToolAfter.value === "Smith's Tools", JSON.stringify(stepPicks.dwarfToolAfter));
     check('a choice of size is chosen from its tile', stepPicks.size && stepPicks.sizeOptions.length > 1 && stepPicks.sizeAfter[0] === stepPicks.sizeOptions[0] && stepPicks.sizeAfter[1] === stepPicks.sizeOptions[0], JSON.stringify([stepPicks.sizeOptions, stepPicks.sizeAfter]));
     check('class pickers moved to tiles', stepPicks.oldClass === true, String(stepPicks.oldClass));

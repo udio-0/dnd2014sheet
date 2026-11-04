@@ -89,13 +89,24 @@ const LANGUAGE_DETAILS = {
   Undercommon: 'Exotic. Spoken by traders in the Underdark. Written in Elvish script.',
 };
 
+const ABILITY_NAMES_FULL = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+
 const ABILITY_DETAILS = {
-  str: 'Physical power. Melee attacks, carrying, climbing and breaking things.',
-  dex: 'Agility and reflexes. Finesse and ranged attacks, stealth, and avoiding danger.',
+  str: 'Physical power. Used for melee attacks, carrying, climbing and breaking things.',
+  dex: 'Agility and reflexes. Used for finesse and ranged attacks, stealth, and avoiding danger.',
   con: 'Health and stamina. Adds to your hit points at every level.',
-  int: 'Reasoning and memory. Knowledge, investigation, and a wizard\'s spells.',
-  wis: 'Awareness and intuition. Perception, insight, and a cleric\'s or druid\'s spells.',
-  cha: 'Force of personality. Persuasion, deception, and a bard\'s, sorcerer\'s or warlock\'s spells.',
+  int: 'Reasoning and memory. Used for knowledge and investigation. Artificers and wizards cast spells with it.',
+  wis: 'Awareness and intuition. Used for perception and insight. Clerics, druids and rangers cast spells with it.',
+  cha: 'Force of personality. Used for persuasion and deception. Bards, paladins, sorcerers and warlocks cast spells with it.',
+};
+
+const ABILITY_ICONS = {
+  str: '<path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10"/>',
+  dex: '<path d="M19 4C11 4 6 9 6 16l-2 4M6 16c6 0 11-3 13-12M9 13l4-1M11 10l3-1"/>',
+  con: '<path d="M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"/>',
+  int: '<path d="M12 7c-2-1.6-4.6-2-7-2v13c2.4 0 5 .4 7 2 2-1.6 4.6-2 7-2V5c-2.4 0-5 .4-7 2zM12 7v13"/>',
+  wis: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/>',
+  cha: '<path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5L12 16.6 7.1 19.2l.9-5.5-4-3.9 5.6-.8z"/>',
 };
 
 const SIZE_DETAILS = {
@@ -458,5 +469,135 @@ const ChoicePopup = {
 
   close() {
     document.querySelector('.choice-overlay')?.remove();
+  },
+};
+
+/* ---- THE ABILITY PICKER ----
+   open({ modes: [{ label, slots: [{ amount, from }] }], mode, picks, onDone(mode, picks) }).
+   The sets of bonuses are the choice of how to split them, and their tokens are what gets
+   placed: pick a set, pick a token, tap an ability. */
+const AbilityPicker = {
+  open({ modes, mode, picks, onDone }) {
+    ChoicePopup.close();
+    DetailBoard.hideTip();
+    const s = { mode, placed: modes[mode].slots.map((_, i) => picks?.[i] || null), active: 0 };
+    const firstOpen = () => s.placed.findIndex(p => !p);
+    if (firstOpen() >= 0) s.active = firstOpen();
+    const slots = () => modes[s.mode].slots;
+    const esc = v => DetailBoard._esc(v);
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay';
+    const HINT = 'Hover over or tap an ability to read about it.';
+    overlay.innerHTML = `
+      <div class="choice-modal ab-modal" role="dialog" aria-modal="true" aria-label="Ability Score Increases">
+        <h3 class="choice-title">Ability Score Increases</h3>
+        <div class="ab-body"></div>
+        <div class="cp-detail" aria-live="polite">${HINT}</div>
+        <div class="choice-actions">
+          <button type="button" class="feat-opts-btn cancel cp-cancel">Cancel</button>
+          <button type="button" class="feat-opts-btn confirm cp-done">Done</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const body = overlay.querySelector('.ab-body');
+    const detail = overlay.querySelector('.cp-detail');
+    const icon = ab => `<svg class="ab-icon" viewBox="0 0 24 24" aria-hidden="true">${ABILITY_ICONS[ab] || ''}</svg>`;
+    const ALL = Object.keys(ABILITY_NAMES_FULL);
+    const name = ab => ABILITY_NAMES_FULL[ab] || ab;
+    // Abilities the bonus being placed can go on.
+    const openFor = () => slots()[s.placed[s.active] ? firstOpen() : s.active]?.from || [];
+    const caption = m => (m.slots.some(x => x.amount > 1) ? 'Focus on one' : 'Spread them out');
+
+    const draw = focus => {
+      const open = firstOpen();
+      const allowed = openFor();
+      const setHtml = (m, i) => {
+        if (i !== s.mode) {
+          return `<button type="button" class="ab-set" data-mode="${i}" aria-pressed="false">
+            <span class="ab-tokens">${m.slots.map(x => `<span class="ab-token">+${x.amount}</span>`).join('')}</span>
+            ${modes.length > 1 ? `<span class="ab-set-name">${esc(caption(m))}</span>` : ''}
+          </button>`;
+        }
+        return `<div class="ab-set is-on">
+          <span class="ab-tokens">${m.slots.map((x, j) => `<button type="button" class="ab-token${s.placed[j] ? ' is-used' : ''}${j === s.active && !s.placed[j] ? ' is-active' : ''}" data-token="${j}"
+            aria-pressed="${j === s.active}" aria-label="Bonus plus ${x.amount}${s.placed[j] ? `, on ${esc(name(s.placed[j]))}` : ''}">+${x.amount}</button>`).join('')}</span>
+          ${modes.length > 1 ? `<span class="ab-set-name">${esc(caption(m))}</span>` : ''}
+        </div>`;
+      };
+      const given = s.placed.map((ab, i) => (ab ? `${name(ab)} +${slots()[i].amount}` : null)).filter(Boolean);
+      const prompt = open < 0
+        ? 'All placed. Tap an ability to take its bonus back.'
+        : `Choose where your +${slots()[s.placed[s.active] ? open : s.active].amount} goes.`;
+      body.innerHTML = `
+        <div class="ab-sets">${modes.map(setHtml).join('')}</div>
+        <p class="ab-prompt">${esc(prompt)}</p>
+        <div class="ab-cards">${ALL.map(ab => {
+          const at = s.placed.indexOf(ab);
+          const closed = at < 0 && open >= 0 && !allowed.includes(ab);
+          return `<button type="button" class="ab-card${at >= 0 ? ' is-on' : ''}${closed ? ' is-closed' : ''}" data-ab="${ab}" aria-pressed="${at >= 0}" ${closed ? 'aria-disabled="true"' : ''}>
+            ${icon(ab)}<span class="ab-name">${esc(name(ab))}</span>
+            ${at >= 0 ? `<span class="ab-badge">+${slots()[at].amount}</span>` : ''}
+          </button>`;
+        }).join('')}</div>
+        <p class="ab-given">${given.length ? `You get: <strong>${esc(given.join(', '))}</strong>` : '&nbsp;'}</p>`;
+      if (focus) body.querySelector(focus)?.focus();
+    };
+
+    const show = el => {
+      const ab = el.closest('[data-ab]')?.dataset.ab;
+      if (!ab) return;
+      const closed = el.closest('[data-ab]').classList.contains('is-closed');
+      detail.textContent = `${name(ab)}: ${ABILITY_DETAILS[ab]}${closed ? ' This bonus can\'t go here for this race.' : ''}`;
+    };
+    body.addEventListener('mouseover', e => show(e.target));
+    body.addEventListener('focusin', e => show(e.target));
+    body.addEventListener('click', e => {
+      const setBtn = e.target.closest('button[data-mode]');
+      if (setBtn) {
+        s.mode = Number(setBtn.dataset.mode);
+        s.placed = slots().map(() => null);
+        s.active = 0;
+        draw('[data-token="0"]');
+        return;
+      }
+      const token = e.target.closest('[data-token]');
+      if (token) {
+        const i = Number(token.dataset.token);
+        s.placed[i] = null;
+        s.active = i;
+        draw(`[data-token="${i}"]`);
+        return;
+      }
+      const card = e.target.closest('[data-ab]');
+      if (!card) return;
+      show(card);
+      if (card.classList.contains('is-closed')) return;
+      const ab = card.dataset.ab;
+      const at = s.placed.indexOf(ab);
+      if (at >= 0) {
+        s.placed[at] = null;
+        s.active = at;
+      } else {
+        const slot = !s.placed[s.active] ? s.active : firstOpen();
+        if (slot >= 0) {
+          s.placed[slot] = ab;
+          const next = firstOpen();
+          s.active = next < 0 ? slot : next;
+        }
+      }
+      draw(`[data-ab="${ab}"]`);
+    });
+    overlay.querySelector('.cp-cancel').addEventListener('click', () => ChoicePopup.close());
+    overlay.addEventListener('click', e => { if (e.target === overlay) ChoicePopup.close(); });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); ChoicePopup.close(); } });
+    overlay.querySelector('.cp-done').addEventListener('click', () => {
+      const result = { mode: s.mode, picks: [...s.placed] };
+      ChoicePopup.close();
+      onDone(result.mode, result.picks);
+    });
+    draw();
+    body.querySelector('.ab-card:not(.is-closed)')?.focus();
+    detail.textContent = HINT;
+    return overlay;
   },
 };
