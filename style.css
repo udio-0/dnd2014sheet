@@ -6428,7 +6428,7 @@ textarea::placeholder { color: var(--ink-faint); }
 /* Grid, not table layout: 1fr rows are all as tall as the tallest, so nothing is cut off. */
 .wiz-lineage-table { display: block; width: 100%; font-size: 0.86rem; margin-bottom: 8px; }
 .wiz-lineage-table thead { display: block; }
-.wiz-lineage-table tbody { display: grid; grid-auto-rows: 1fr; }
+.wiz-lineage-table tbody { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
 .wiz-lineage-table tr { display: grid; grid-template-columns: var(--lineage-cols); align-items: center; }
 .wiz-lineage-table th {
   text-align: left;
@@ -6457,7 +6457,12 @@ textarea::placeholder { color: var(--ink-faint); }
 .wiz-lineage-row.selected .wiz-lineage-name { color: var(--gold); }
 .wiz-lineage-source { font-size: 0.72rem; color: var(--ink-faint); }
 .wiz-lineage-trait[title] { cursor: help; text-decoration: underline dotted; }
-@media (max-width: 640px) {
+/* Smaller text keeps real columns on medium windows; below that they stack. */
+@media (max-width: 1000px) {
+  .wiz-lineage-table { font-size: 0.76rem; }
+  .wiz-lineage-source { font-size: 0.66rem; }
+}
+@media (max-width: 700px) {
   .wiz-lineage-table thead { display: none; }
   .wiz-lineage-table tbody, .wiz-lineage-table tr, .wiz-lineage-table td { display: block; width: 100%; }
   .wiz-lineage-row { padding: 6px 0; }

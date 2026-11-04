@@ -1101,7 +1101,8 @@ window.Wizard = {
     const track = (label, texts) => {
       const all = [label, ...texts.map(textOf)];
       const share = Math.min(44, Math.max(...all.map(t => t.length)));
-      const word = Math.max(...all.flatMap(t => t.split(/s+/)).map(w => w.length));
+      // Capped: some text has no spaces to break at, like a list of abilities.
+      const word = Math.min(14, Math.max(...all.flatMap(t => t.split(/s+/)).map(w => w.length)));
       return `minmax(calc(${word}ch + 12px), ${share}fr)`;
     };
     const columns = [

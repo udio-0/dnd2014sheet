@@ -1498,6 +1498,33 @@ async function wizardEveryClass() {
     check('a feat you have is greyed, with the reason', asi.alert && /already have/.test(asi.alertWhy || '') && asi.lucky, JSON.stringify(asi));
     await b.evaluate("document.getElementById('levelup-cancel').click()");
 
+    // Lineage tables stay inside their box, whatever the race and window.
+    for (const width of [1400, 1000, 880, 800, 710, 420]) {
+      await b.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(200);
+      const wide = await b.evaluate(String.raw`(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        location.hash = '#home'; await wait(120);
+        document.getElementById('btn-new-char').click(); await wait(220);
+        const race = document.getElementById('wiz-race-search');
+        const bad = [];
+        let tables = 0;
+        for (const name of [...new Set(DndData.races.map(r => r.name))]) {
+          race.value = name; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(25);
+          const t = document.querySelector('.wiz-lineage-table');
+          if (!t) continue;
+          tables++;
+          const body = document.getElementById('wizard-body');
+          const past = Math.max(...[...t.querySelectorAll('tbody tr')].map(r => r.lastElementChild.getBoundingClientRect().right)) - t.getBoundingClientRect().right;
+          if (past > 1 || body.scrollWidth > body.clientWidth) bad.push(name + ':' + Math.round(past));
+        }
+        return { tables, bad };
+      })()`);
+      check(`lineage tables fit at ${width}px`, wide.tables > 15 && !wide.bad.length, JSON.stringify(wide));
+      await dismissPrompts(b);
+    }
+    await b.send('Emulation.clearDeviceMetricsOverride', {});
+
     console.log('\n-- Feats');
     // Every feat: its choices can all be answered, it does something, and taking it back leaves no trace.
     const allFeats = await b.evaluate(String.raw`(() => {
