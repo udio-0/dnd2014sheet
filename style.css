@@ -4852,8 +4852,8 @@ textarea::placeholder { color: var(--ink-faint); }
   font-family: var(--font-title);
   font-size: 0.85rem;
   font-weight: 700;
-  color: var(--gold);
-  background: rgba(0,0,0,0.25);
+  color: var(--ink);
+  background: rgba(0,0,0,0.12);
   border-radius: var(--radius);
   padding: 6px 8px;
   min-height: 30px;
@@ -6457,6 +6457,14 @@ textarea::placeholder { color: var(--ink-faint); }
     color: var(--ink-faint);
   }
 }
+.wiz-subclass-choice { display: block; margin-top: 8px; font-size: 0.85rem; color: var(--ink-light); }
+.wiz-subclass-choice select { margin-top: 4px; }
+.wiz-magic-toggle { display: block; margin-top: 6px; font-size: 0.82rem; color: var(--ink-light); }
+.chosen-options-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
+.chosen-options-group { margin-bottom: 10px; font-size: 0.82rem; color: var(--ink-light); }
+.chosen-options-group p { margin: 0.25rem 0; }
+.resist-nonmagical-toggle { grid-column: 1 / -1; display: block; margin-top: 8px; font-size: 0.82rem; color: var(--ink-light); }
+.init-misc-btn { padding: 0 4px; font-size: 0.7rem; line-height: 1.2; background: none; border: 1px solid var(--border); border-radius: 3px; color: inherit; cursor: pointer; }
 .wiz-lineage-subtitle { font-size: 0.78rem; color: var(--ink-faint); margin-bottom: 2px; }
 .wiz-lineage-desc { font-size: 0.8rem; color: var(--ink-light); line-height: 1.5; }
 .wiz-lineage-desc p { margin: 0.2rem 0; }

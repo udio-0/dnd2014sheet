@@ -10,7 +10,8 @@
 // 5etools is not the final word: check your book before changing a rule.
 // Exits 1 if there are any MISMATCH items.
 'use strict';
-const { loadWithPacks } = require('../tests/helpers');
+const vm = require('vm');
+const { loadScripts, loadWithPacks } = require('../tests/helpers');
 
 const CLASSES = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard', 'artificer'];
 
@@ -43,7 +44,6 @@ const REVIEWED = {
   'Druid:Circle of Stars:Star Map: Guiding Bolt': 'The Short Rest is for replacing the map; the casts come back on a Long Rest.',
   'Druid:Circle of the Land:Natural Recovery': 'Used during a Short Rest; it is once per Long Rest.',
   'Fighter:Psi Warrior:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
-  'Fighter:Rune Knight:Rune Invocations': 'The rest is stated on each rune, not on Rune Carver.',
   'Rogue:Soulknife:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
   'Wizard:Order of Scribes:Awakened Spellbook': 'The Short Rest is for replacing the book; the benefit comes back on a Long Rest.',
 };
@@ -51,7 +51,7 @@ const REVIEWED = {
 // Reads as limited use: a person checked each match below and chose not to track it.
 const LIMITED_USE = /number of times|times equal to|regain (all )?expended uses|once you (use|do|cast|create|take|enter|bind|assume|capture|animate)\b[^.]*\bagain until you finish|you can't use (this feature|it) again until you finish/i;
 const UNTRACKED = {
-  'Fighter:Rune Knight:Master of Runes': 'Counted in Rune Invocations, which doubles at 15th level.',
+  'Fighter:Rune Knight:Master of Runes': 'Each rune has its own resource, which doubles at 15th level (pickResources).',
   'Sorcerer:Lunar Sorcery:Waxing and Waning': 'Counted in Lunar Embodiment, which rises to 3 at 6th level.',
 };
 
@@ -59,7 +59,7 @@ const stripTags = s => String(s).replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1');
 const cellValue = v => {
   if (v && typeof v === 'object') return v.value ?? v.bonus ?? null;
   if (/unlimited/i.test(String(v))) return 99;
-  const n = parseInt(String(v).replace(/[^\d-]/g, ''));
+  const n = parseInt(stripTags(v).replace(/[^\d-]/g, ''));
   return Number.isNaN(n) ? 0 : n;
 };
 const flatten = o => (typeof o === 'string' ? o : Array.isArray(o) ? o.map(flatten).join(' ') : o && typeof o === 'object' ? flatten(o.entries ?? o.items ?? o.entry ?? '') : '');
@@ -86,6 +86,10 @@ const findFeature = (features, name) => features
 async function main() {
   const app = loadWithPacks('js/rules-cache.js');
   const { ClassResources, RulesCache, LevelUp, ContentPacks } = app;
+  // These are top-level consts in data.js, so read them through the sandbox's scope.
+  const dataApp = loadScripts('js/rules-cache.js', 'js/data.js');
+  const slotTables = vm.runInContext('SPELL_SLOT_TABLE', dataApp);
+  const ALIAS = vm.runInContext('CASTER_PROGRESSION_ALIAS', dataApp);
   const ref = process.argv[2] || RulesCache.PINNED_COMMIT;
   const base = `https://raw.githubusercontent.com/${RulesCache.REPO}/${ref}/data`;
   const getJson = async path => {
@@ -129,6 +133,35 @@ async function main() {
     if (name === 'Barbarian' && columns['Rage Damage']) {
       compareColumn(findings, 'Barbarian: Rage damage', columns['Rage Damage'], levels.map(l => ClassResources.getRageDamageBonus(l)));
     }
+
+    // Spell slots vs the class table.
+    const slotGroup = (cls.classTableGroups || []).find(g => g.rowsSpellProgression);
+    const ownProgression = cls.casterProgression && (ALIAS[cls.casterProgression] || cls.casterProgression);
+    if (slotGroup && ownProgression) {
+      levels.forEach(level => {
+        const source = slotGroup.rowsSpellProgression[level - 1].slice(0, 9);
+        while (source.length < 9) source.push(0);
+        const ours = [...slotTables[ownProgression][level - 1]];
+        if (source.join() !== ours.join()) findings.push({ kind: 'MISMATCH', text: `${name} ${level}: slots ${ours} in the app, ${source} in the class table` });
+      });
+    }
+    if (ownProgression === 'pact') {
+      levels.forEach(level => {
+        const count = columns['Spell Slots']?.[level - 1];
+        const at = parseInt(columns['Slot Level']?.[level - 1]);
+        const ours = slotTables.pact[level - 1];
+        const expected = Array.from({ length: 9 }, (_, i) => (i + 1 === at ? count : 0));
+        if (count !== undefined && ours.join() !== expected.join()) findings.push({ kind: 'MISMATCH', text: `Warlock ${level}: slots ${ours} in the app, ${count} at level ${at} in the class table` });
+      });
+    }
+    (data.subclass || []).filter(s => s.casterProgression === '1/3').forEach(s => {
+      const group = (s.subclassTableGroups || []).find(g => g.rowsSpellProgression);
+      levels.forEach(level => {
+        const source = (group?.rowsSpellProgression?.[level - 1] || []).slice(0, 9);
+        while (source.length < 9) source.push(0);
+        if (group && source.join() !== slotTables.third[level - 1].join()) findings.push({ kind: 'MISMATCH', text: `${s.name} ${level}: slots ${slotTables.third[level - 1]} in the app, ${source} in the table` });
+      });
+    });
 
     // Subclass level vs the first subclass feature.
     const features = data.classFeature || [];

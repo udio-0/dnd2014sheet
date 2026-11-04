@@ -305,6 +305,9 @@ window.Sheet = {
     if (typeof LevelUp !== 'undefined') LevelUp.init();
     if (typeof Multiclass !== 'undefined') Multiclass.init();
     if (typeof NotesManager !== 'undefined') NotesManager.init();
+    // A prompt left open belongs to the character that was showing before.
+    document.getElementById('subclass-choice-modal')?.remove();
+    this._deferredChoices = null;
     this.migrateSubclassGrants();
 
   },
@@ -568,10 +571,11 @@ window.Sheet = {
     const initEl = this.$('initiative');
     let _hasAlert = false;
     if (initEl) {
+      const _initMisc = parseInt(this.lv('initiativeMisc', 0)) || 0;
       // Alert feat: +5 to initiative
       const _feats = this.lv('feats', []);
       _hasAlert = _feats.some(f => this._featName(f).toLowerCase() === 'alert');
-      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? 5 : 0) + (itemFx.initiative || 0);
+      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? 5 : 0) + (itemFx.initiative || 0) + _initMisc;
       initEl.textContent = this.fmtMod(initMod);
       if (!initEl.dataset.rollBound) {
         initEl.dataset.rollBound = '1';
@@ -584,6 +588,19 @@ window.Sheet = {
       const initParts = [{ label: 'Dexterity modifier', value: mods.dex }];
       if (_jackOfAllTrades) initParts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
       if (_hasAlert) initParts.push({ label: 'Alert feat', value: 5 });
+      if (_initMisc) initParts.push({ label: 'Other bonus', value: _initMisc, note: 'set by hand' });
+      if (!this.$('btn-init-misc')?.dataset.bound) {
+        const miscBtn = this.$('btn-init-misc');
+        if (miscBtn) {
+          miscBtn.dataset.bound = '1';
+          miscBtn.addEventListener('click', () => {
+            const value = prompt('Other initiative bonus (for example +2 from a class feature):', this.lv('initiativeMisc', 0));
+            if (value === null) return;
+            this.sv('initiativeMisc', parseInt(value) || 0);
+            this.recalcAll();
+          });
+        }
+      }
       (itemFx.sources['initiative'] || []).forEach(s => initParts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       this._setCalcTip(initEl, {
         title: 'Initiative',
@@ -889,7 +906,7 @@ window.Sheet = {
     let ac, subtitle;
 
     if (bodyArmor) {
-      const armorBase = parseInt(bodyArmor.ac) || 10;
+      const armorBase = (parseInt(bodyArmor.ac) || 10) + (bodyArmor.armorBonus || 0);
       const tc = (bodyArmor.typeCode || '').toUpperCase();
       parts.push({ label: bodyArmor.name || 'Armor', value: armorBase, signed: false, note: 'base AC' });
       if (tc === 'HA') {
@@ -925,7 +942,7 @@ window.Sheet = {
     }
 
     if (shield) {
-      const sAc = parseInt(shield.ac) || 2;
+      const sAc = (parseInt(shield.ac) || 2) + (shield.armorBonus || 0);
       ac += sAc;
       parts.push({ label: shield.name || 'Shield', value: sAc });
     }
@@ -960,6 +977,15 @@ window.Sheet = {
       if (el.type === 'checkbox') el.checked = this.lv(key, false);
       else el.value = this.lv(key, '');
       const handler = () => {
+        if (el.type === 'number' && el.value !== '') {
+          const n = Number(el.value);
+          if (el.min !== '' && n < Number(el.min)) el.value = el.min;
+          if (el.max !== '' && n > Number(el.max)) el.value = el.max;
+          if (key === 'hpCurrent') {
+            const max = parseInt(this.lv('hpMax', 0)) || 0;
+            if (max > 0 && Number(el.value) > max) el.value = max;
+          }
+        }
         // AC shows base + active item bonus; persist only the base so bonuses
         // aren't double-counted on the next recalc/reload.
         if (key === 'armorClass') {
@@ -1083,7 +1109,7 @@ window.Sheet = {
 
     tr.innerHTML = `
       <td class="atk-drag-cell"><span class="atk-drag-handle" title="Drag to reorder">⠿</span></td>
-      <td><input type="text" class="atk-name" placeholder="Weapon name" value="${data.name || ''}" list="attack-list"></td>
+      <td><input type="text" class="atk-name" maxlength="60" placeholder="Weapon name" value="${data.name || ''}" list="attack-list"></td>
       <td class="atk-ability-cell"><select class="atk-ability">${abilityOpts}</select></td>
       <td class="atk-prof-cell"><span class="skill-state-toggle atk-prof-cb" data-state="${data.prof ? '1' : '0'}" title="Add proficiency bonus to attack roll"></span></td>
       <td class="atk-bonus-cell"><button class="atk-bonus-btn" title="Click to roll attack">+0</button></td>
@@ -1872,15 +1898,6 @@ window.Sheet = {
     modal.className = 'levelup-backdrop';
     modal.style.display = 'flex';
 
-    const opts = info.subraces.map(sr => `
-      <label class="lu-subclass-option">
-        <input type="radio" name="subrace-pick" value="${sr.name}">
-        <div>
-          <div class="lu-subclass-name">${sr.name}</div>
-          <div class="lu-subclass-src">${entriesToText(sr.entries).slice(0, 120)}…</div>
-        </div>
-      </label>`).join('');
-
     modal.innerHTML = `
       <div class="levelup-modal">
         <div class="levelup-header">
@@ -1891,7 +1908,7 @@ window.Sheet = {
           <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">
             This race requires you to choose a subrace or lineage.
           </p>
-          <div class="lu-subclass-list">${opts}</div>
+          ${Wizard._lineageTableHtml(info, null)}
         </div>
         <div class="levelup-footer">
           <button class="btn levelup-btn-cancel" id="subrace-cancel">Cancel</button>
@@ -1903,18 +1920,21 @@ window.Sheet = {
 
     modal.querySelector('#subrace-close').addEventListener('click', () => modal.remove());
     modal.querySelector('#subrace-cancel').addEventListener('click', () => modal.remove());
-    modal.querySelectorAll('input[name="subrace-pick"]').forEach(r => {
-      r.addEventListener('change', () => {
-        modal.querySelectorAll('.lu-subclass-option').forEach(el => el.classList.remove('selected'));
-        r.closest('.lu-subclass-option').classList.add('selected');
+    const pick = row => {
+      modal.querySelectorAll('.wiz-lineage-row').forEach(el => el.classList.toggle('selected', el === row));
+    };
+    modal.querySelectorAll('.wiz-lineage-row').forEach(row => {
+      row.addEventListener('click', () => pick(row));
+      row.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(row); }
       });
     });
     modal.querySelector('#subrace-confirm').addEventListener('click', () => {
-      const chosen = modal.querySelector('input[name="subrace-pick"]:checked');
+      const chosen = modal.querySelector('.wiz-lineage-row.selected')?.dataset.lineage;
       if (!chosen) { alert('Please choose a lineage.'); return; }
-      this.sv('charSubrace', chosen.value);
+      this.sv('charSubrace', chosen);
       modal.remove();
-      this.applyRaceSelection(info.name, chosen.value);
+      this.applyRaceSelection(info.name, chosen);
     });
   },
 
@@ -2108,6 +2128,15 @@ window.Sheet = {
       box.style.display = 'block';
       if (titleEl) titleEl.textContent = `Background - ${name}`;
       textEl.innerHTML = flavorHtml;
+    }
+
+    // Features tab: what the background gives, skipping the proficiency summary list
+    const featuresBox = this.$('full-background-box');
+    const featuresEl = this.$('full-background-text');
+    if (featuresBox && featuresEl) {
+      const named = (rawBg?.entries || []).filter(e => e && typeof e === 'object' && e.name);
+      featuresBox.style.display = rawBg ? '' : 'none';
+      featuresEl.innerHTML = named.map(e => `<p><strong>${stripTags(e.name)}.</strong> ${entriesToText(e.entries)}</p>`).join('');
     }
 
     this.recalcAll();
@@ -3140,7 +3169,9 @@ window.Sheet = {
     const show24f = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
     const show14f = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
 
+    const held = new Set((this.lv('feats', []) || []).map(f => this._featName(f).toLowerCase()));
     const feats = DndData.feats.filter(f => {
+      if (!f.repeatable && held.has(f.name.toLowerCase())) return false;
       // 2014 only — exclude 2024 and UA sources
       if (f.source === 'UA2024') return false;
       if (typeof is2024Source === 'function' && is2024Source(f.source)) return false;
@@ -5074,6 +5105,8 @@ window.Sheet = {
     return Object.prototype.hasOwnProperty.call(this._LIQUID_CONTAINERS, (name || '').toLowerCase().trim());
   },
 
+  _MAX_INVENTORY_ITEMS: 500,
+
   addItemToInventory(item) {
     // Detect spell scroll — prompt user to assign a spell before adding
     const tc = (item.type || '').split('|')[0].toUpperCase();
@@ -5086,6 +5119,10 @@ window.Sheet = {
     }
 
     const inv = this.lv('inventory', []);
+    if (inv.length >= this._MAX_INVENTORY_ITEMS) {
+      alert(`Your inventory is full (${this._MAX_INVENTORY_ITEMS} different items). Remove something first.`);
+      return;
+    }
     // Volume-only containerCapacity (liquid vessels) should NOT become folder containers
     const hasVolumeOnlyCapacity = item.containerCapacity
       && !item.containerCapacity.weight
@@ -5109,6 +5146,7 @@ window.Sheet = {
     const emptyWeight = isLiquid ? Math.max(0, fullWeight - maxPints * PINT_LBS) : 0;
 
     inv.push({
+      ...getItemBonusFields(item),
       name: item._scrollSpell ? `Spell Scroll (${item._scrollSpell})` : item.name,
       type: item._type,
       typeCode: (item.type || '').split('|')[0],
@@ -5628,7 +5666,7 @@ window.Sheet = {
     const low = name.trim().toLowerCase();
     let bonus = 0;
     (this.lv('inventory', []) || []).forEach(i => {
-      if (!i.custom || !i.effects || !i.effects.weaponBonus) return;
+      if (!i.effects || !i.effects.weaponBonus) return;
       if ((i.name || '').trim().toLowerCase() !== low) return;
       if (!this._itemEffectActive(i)) return;
       bonus += i.effects.weaponBonus;
@@ -7109,6 +7147,7 @@ window.Sheet = {
     if (caster?.spellcastingAbility && !this.lv('spellcastingAbility', '')) {
       this.sv('spellcastingAbility', caster.spellcastingAbility);
     }
+    this._renderChosenOptions();
     this._promptSubclassChoices();
   },
 
@@ -7124,8 +7163,111 @@ window.Sheet = {
     }
     const data = CharStore.activeData;
     const next = ContentPacks.pendingChoices(data, this._characterClasses()).find(p => !this._deferredChoices?.has(p.key));
-    if (!next) return;
-    this._showSubclassChoice(next);
+    if (next) { this._showSubclassChoice(next); return; }
+    const pick = this._pendingOptionalPick();
+    if (pick) this._showOptionalPick(pick);
+  },
+
+  // ---- OPTIONAL CLASS FEATURES ----
+  // Invocations, Pact Boons, Maneuvers, Arcane Shots, Runes, Disciplines and Infusions.
+  _pendingOptionalPick() {
+    if (typeof getOptionalFeaturePicks !== 'function') return null;
+    const saved = this.lv('optionalPicks', {}) || {};
+    for (const pick of getOptionalFeaturePicks(this._characterClasses())) {
+      if (this._deferredChoices?.has(pick.key)) continue;
+      const required = Object.entries(pick.required || {})
+        .filter(([at]) => pick.level >= parseInt(at))
+        .flatMap(([, names]) => names.map(n => n.split('|')[0]));
+      const chosen = saved[pick.key] || [];
+      const missing = required.filter(n => !chosen.includes(n));
+      if (missing.length) {
+        this.sv('optionalPicks', { ...saved, [pick.key]: [...chosen, ...missing] });
+        return this._pendingOptionalPick();
+      }
+      if (chosen.length < pick.count) return { ...pick, chosen };
+    }
+    return null;
+  },
+
+  _showOptionalPick(pick) {
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const needed = pick.count - pick.chosen.length;
+    const options = getOptionalFeatureOptions(pick, this.lv('optionalPicks', {})).filter(o => !pick.chosen.includes(o.name));
+    const modal = document.createElement('div');
+    modal.id = 'subclass-choice-modal';
+    modal.className = 'levelup-backdrop';
+    modal.style.display = 'flex';
+    modal.innerHTML = `
+      <div class="levelup-modal">
+        <div class="levelup-header"><h2 class="levelup-title">${esc(pick.name)}</h2></div>
+        <div class="levelup-body">
+          <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">Choose ${needed} (${esc(pick.className)} level ${pick.level}).</p>
+          <div class="lu-subclass-list">${options.map(o => `
+            <label class="lu-subclass-option">
+              <input type="checkbox" name="optional-pick" value="${esc(o.name)}">
+              <div>
+                <div class="lu-subclass-name">${esc(o.name)} <span class="wiz-lineage-source">${esc(o.source)}</span></div>
+                <div class="lu-subclass-src">${esc(entriesToText(o.entries))}</div>
+              </div>
+            </label>`).join('')}</div>
+        </div>
+        <div class="levelup-footer">
+          <button class="btn levelup-btn-cancel" id="subclass-choice-later">Later</button>
+          <button class="btn levelup-btn-confirm" id="subclass-choice-confirm">Confirm</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    modal.querySelector('#subclass-choice-later').addEventListener('click', () => {
+      (this._deferredChoices ??= new Set()).add(pick.key);
+      modal.remove();
+      this._promptSubclassChoices();
+    });
+    modal.querySelector('#subclass-choice-confirm').addEventListener('click', () => {
+      const picked = [...modal.querySelectorAll('input[name="optional-pick"]:checked')].map(el => el.value);
+      if (picked.length !== needed) { alert(`Please choose ${needed}.`); return; }
+      this.sv('optionalPicks', { ...this.lv('optionalPicks', {}), [pick.key]: [...pick.chosen, ...picked] });
+      ClassResources.reconcileResources(CharStore.activeData);
+      this.sv('resources', CharStore.activeData.resources);
+      this.renderResources();
+      modal.remove();
+      this._renderChosenOptions();
+      this._promptSubclassChoices();
+    });
+  },
+
+  // Features tab: what's been picked, with a way to change it.
+  _renderChosenOptions() {
+    const box = this.$('full-options-box');
+    const list = this.$('full-options-list');
+    if (!box || !list || typeof getOptionalFeaturePicks !== 'function') return;
+    const saved = this.lv('optionalPicks', {}) || {};
+    const picks = getOptionalFeaturePicks(this._characterClasses());
+    box.style.display = picks.length ? '' : 'none';
+    list.innerHTML = '';
+    picks.forEach(pick => {
+      const group = document.createElement('div');
+      group.className = 'chosen-options-group';
+      const chosen = saved[pick.key] || [];
+      const rows = chosen.map(name => {
+        const o = DndData.optionalFeatures.find(x => x.name === name);
+        return `<p><strong>${name}.</strong> ${o ? entriesToText(o.entries) : ''}</p>`;
+      }).join('');
+      group.innerHTML = `
+        <div class="chosen-options-title">${pick.name} (${chosen.length}/${pick.count})
+          <button type="button" class="btn btn-sm" data-change="${pick.key}">Change</button></div>${rows}`;
+      group.querySelector('[data-change]').addEventListener('click', () => {
+        this._deferredChoices?.delete(pick.key);
+        const next = { ...(this.lv('optionalPicks', {}) || {}) };
+        delete next[pick.key];
+        this.sv('optionalPicks', next);
+        ClassResources.reconcileResources(CharStore.activeData);
+        this.sv('resources', CharStore.activeData.resources);
+        this.renderResources();
+        this._renderChosenOptions();
+        this._promptSubclassChoices();
+      });
+      list.appendChild(group);
+    });
   },
 
   _subclassChoiceSpells(choice) {
@@ -9065,6 +9207,22 @@ window.Sheet = {
 
       (PHYSICAL_BPS.has(dt.key) ? bpsGroup : grid).appendChild(btn);
     });
+
+    const nonmagical = document.createElement('label');
+    nonmagical.className = 'resist-nonmagical-toggle';
+    nonmagical.innerHTML = `<input type="checkbox"${this.lv('bpsNonmagicalOnly', false) ? ' checked' : ''}> Slashing, piercing and bludgeoning entries only cover nonmagical attacks`;
+    nonmagical.querySelector('input').addEventListener('change', e => {
+      this.sv('bpsNonmagicalOnly', e.target.checked);
+      this._buildDamageTypeGrid();
+    });
+    grid.appendChild(nonmagical);
+  },
+
+  // Which resistance entry covers a damage type. Magical slashing counts as slashing,
+  // unless the character's protection is only against nonmagical attacks.
+  _resistLookupKey(typeKey) {
+    if (!typeKey?.endsWith('-magical')) return typeKey;
+    return this.lv('bpsNonmagicalOnly', false) ? null : typeKey.replace(/-magical$/, '');
   },
 
   // Show compact summary pills below the edit button
@@ -9131,6 +9289,7 @@ window.Sheet = {
     const resistances    = new Set(this.lv('resistances', []));
     const vulnerabilities = new Set(this.lv('vulnerabilities', []));
     const immunities     = new Set(this.lv('immunities', []));
+    typeKey = this._resistLookupKey(typeKey);
 
     if (immunities.has(typeKey))      return `→ 0 (immune)`;
     if (resistances.has(typeKey))     return `→ ${Math.floor(amount / 2)} (resist)`;
@@ -9163,6 +9322,7 @@ window.Sheet = {
     const resistances    = new Set(this.lv('resistances', []));
     const vulnerabilities = new Set(this.lv('vulnerabilities', []));
     const immunities     = new Set(this.lv('immunities', []));
+    typeKey = this._resistLookupKey(typeKey);
 
     let finalAmount = rawAmount;
     let note = '';

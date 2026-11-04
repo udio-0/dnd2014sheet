@@ -330,6 +330,10 @@ window.LevelUp = {
   _isExpertiseLevel(level, className) {
     return (this.EXPERTISE_LEVELS[className] || []).includes(level);
   },
+  _showsSubclassPicker(level, subclassLevel, storedSubclass) {
+    if (level === subclassLevel) return true;
+    return !storedSubclass && level > subclassLevel && level === this._startLevel + 1;
+  },
   _metamagicGain(level) { return level === 3 ? 2 : (level === 10 || level === 17) ? 1 : 0; },
   _expertiseCount(className) { return this.EXPERTISE_COUNTS[className] ?? 2; },
   _expertiseSkillFilter(className) { return this.EXPERTISE_SKILL_FILTERS[className] ?? null; },
@@ -940,10 +944,11 @@ window.LevelUp = {
     const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
     const storedSubclass = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
     // Also check pending subclass choice (user may have picked one during this session)
-    const pendingSubclass = this._pending[subclassLevel]?.subclass || '';
+    const pendingSubclass = this._pending[subclassLevel]?.subclass || this._pending[level]?.subclass || '';
     const existingSubclass = pendingSubclass || storedSubclass;
-    // Always show subclass picker at the subclass level (even if already chosen)
-    const showsSubclass = level === subclassLevel && classInfo?.subclasses?.length > 0;
+    // Always show subclass picker at the subclass level (even if already chosen), or at
+    // the first level gained if that level has passed without one.
+    const showsSubclass = this._showsSubclassPicker(level, subclassLevel, storedSubclass) && classInfo?.subclasses?.length > 0;
     const needsAsi = this._isAsiLevel(level, className);
     const needsExpertise = this._isExpertiseLevel(level, className);
 
@@ -1053,6 +1058,7 @@ window.LevelUp = {
       const featOptions = DndData.feats
         .filter(f => {
           if (f.category === 'FS') return false; // Fighting Styles are separate
+          if (!f.repeatable && (Sheet.lv('feats', []) || []).some(t => Sheet._featName(t).toLowerCase() === f.name.toLowerCase())) return false;
           // UA2024 feats require both UA and 2024 toggles on
           if (f.source === 'UA2024') return ua && show24f;
           // Other 2024-edition feats (XPHB etc.)
@@ -1260,6 +1266,7 @@ window.LevelUp = {
           <div class="lu-section-title">${_spellSectionTitle}</div>
           <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
             Choose ${prepGain} new ${className} spell${prepGain > 1 ? 's' : ''} to ${_spellSectionVerb} (up to level ${maxSpellLevel}).
+            ${this._spellSchoolHint(className, level)}
           </div>
           <div class="lu-spell-tabs" id="lu-prep-tabs-${level}">${tabsHtml}</div>
           <input type="text" class="lu-spell-search wiz-search wiz-search-sm" id="lu-prep-search-${level}" placeholder="Search spells..." autocomplete="off" style="margin-bottom:6px">
@@ -1441,6 +1448,26 @@ window.LevelUp = {
   },
 
   // ---- Prepared spell gain + swap for level-up (Bard, Ranger, etc.) ----
+  // Eldritch Knight and Arcane Trickster: new spells come from two schools, with free picks at set levels.
+  _spellSchoolRule(className, level) {
+    return typeof ContentPacks !== 'undefined' ? ContentPacks.get(className, this._getEffectiveSubclass(level))?.spellSchools : null;
+  },
+
+  _spellSchoolHint(className, level) {
+    const rule = this._spellSchoolRule(className, level);
+    if (!rule) return '';
+    const free = rule.freeAt[level] || 0;
+    return `They must be ${rule.names} spells${free ? `, except for ${free} from any school` : ''}.`;
+  },
+
+  _schoolPickBlocked(className, level, spell) {
+    const rule = this._spellSchoolRule(className, level);
+    if (!rule || rule.schools.includes(spell.school)) return false;
+    const outside = (this._pending[level].newPreparedSpells || [])
+      .filter(name => !rule.schools.includes(DndData.spells.find(s => s.name === name)?.school)).length;
+    return outside >= (rule.freeAt[level] || 0);
+  },
+
   _bindPreparedSpellsForLevel(_sectionEl, level, className, classInfo, prepGain) {
     const maxSpellLevel = typeof getMaxSpellLevel === 'function' ? getMaxSpellLevel(className, level) : 1;
     let allSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass(className) : [];
@@ -1529,7 +1556,8 @@ window.LevelUp = {
       filtered.forEach(spell => {
         const alreadyKnown = currentSpells.has(spell.name.toLowerCase()) || otherPending.has(spell.name.toLowerCase());
         const isSelected = (this._pending[level].newPreparedSpells || []).includes(spell.name);
-        const atMax = prepGain > 0 && !isSelected && (this._pending[level].newPreparedSpells || []).length >= prepGain;
+        const atMax = (prepGain > 0 && !isSelected && (this._pending[level].newPreparedSpells || []).length >= prepGain)
+          || (!isSelected && this._schoolPickBlocked(className, level, spell));
         const row = document.createElement('label');
         row.className = 'wiz-spell-row' + (isSelected ? ' selected' : '') + ((atMax || alreadyKnown) && !isSelected ? ' disabled' : '');
         if ((atMax || alreadyKnown) && !isSelected) row.style.opacity = '0.45';
@@ -3445,7 +3473,7 @@ window.LevelUp = {
       for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
         const p = this._pending[lvl] || {};
         const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
-        const showsSubclass = lvl === subclassLevel && classInfo?.subclasses?.length > 0;
+        const showsSubclass = this._showsSubclassPicker(lvl, subclassLevel, (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()) && classInfo?.subclasses?.length > 0;
         const existingSubclass = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
         if (showsSubclass && !p.subclass && !existingSubclass) {
           alert(`Please choose a subclass at level ${lvl} before confirming.`); return;

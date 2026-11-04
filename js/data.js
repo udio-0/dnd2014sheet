@@ -253,6 +253,7 @@ const DndData = {
   classDetails: {},
   classIndex: {},
   charOptions: [],
+  optionalFeatures: [],
   loadErrors: [],
   loaded: false,
   loadingPromise: null,
@@ -334,7 +335,26 @@ async function loadAllData(progressCallback) {
         processItem(item);
         return item;
       });
-      DndData.items = [...DndData.items, ...variants];
+      // "+1 Weapon" and friends are templates: make a real item for each base weapon, armor and shield.
+      const PLUS_N = /^\+[123] (Weapon|Armor|Shield)( \(\*\))?$/;
+      const concrete = (magicVariantsData.magicvariant || []).filter(v => PLUS_N.test(v.name)).flatMap(v => {
+        const kind = v.name.match(PLUS_N)[1];
+        const bases = DndData.baseItems.filter(b => {
+          const code = String(b.type || '').split('|')[0];
+          if (kind === 'Weapon') return !!b.weaponCategory && code !== 'A' && code !== 'AF';
+          if (kind === 'Shield') return code === 'S';
+          return ['LA', 'MA', 'HA'].includes(code);
+        });
+        return bases.map(base => {
+          const inherits = JSON.parse(JSON.stringify(v.inherits).replace(/\{=(bonus\w+)\}/g, (_, k) => v.inherits[k] ?? ''));
+          const { namePrefix, ...rest } = inherits;
+          const item = { ...base, ...rest, name: `${namePrefix}${base.name}`, _isMagic: true };
+          delete item.value;
+          processItem(item);
+          return item;
+        });
+      });
+      DndData.items = [...DndData.items, ...variants.filter(v => !PLUS_N.test(v.name)), ...concrete];
     }
     DndData.allItems = [...DndData.baseItems, ...DndData.items];
     // Deduplicate items: when the same name exists in multiple sources, prefer the PHB version.
@@ -566,6 +586,10 @@ async function loadAllData(progressCallback) {
       });
     }
 
+    // OPTIONAL FEATURES (Eldritch Invocations, Maneuvers, Runes, ...)
+    const optionalData = await fetchJson(`${DATA_BASE}/optionalfeatures.json`);
+    DndData.optionalFeatures = optionalData?.optionalfeature || [];
+
     // CHAR CREATION OPTIONS (Supernatural Gifts, Dark Gifts, Character Secrets, etc.)
     progress('Loading character options...');
     const OPTION_TYPE_NAMES = {
@@ -724,6 +748,65 @@ function formatComponents(comp) {
 // ---- SPELL CLASS FILTERING ----
 // Check ALL source books in spellSources
 
+// What an item's own bonuses add to its inventory entry. Armor's AC bonus counts while it's
+// worn (see Sheet._equippedACBase); the rest apply through the item effects system.
+function getItemBonusFields(item) {
+  const num = v => { const m = String(v ?? '').match(/-?\d+/); return m ? parseInt(m[0]) : 0; };
+  const code = String(item.type || '').split('|')[0];
+  const isArmor = !!item.armor || ['LA', 'MA', 'HA', 'S'].includes(code);
+  const out = {};
+  const effects = {};
+  const ac = num(item.bonusAc);
+  if (ac && isArmor) out.armorBonus = ac;
+  else if (ac) effects.ac = ac;
+  const saves = num(item.bonusSavingThrow);
+  if (saves) effects.saves = { all: saves };
+  const weapon = num(item.bonusWeapon);
+  if (weapon && item.weaponCategory) effects.weaponBonus = weapon;
+  if (Object.keys(effects).length) out.effects = effects;
+  return out;
+}
+
+// Choices a class or subclass offers from the optional features list, at the levels reached:
+// [{ key, name, featureType, count, required, className, level }]. Fighting Styles and
+// Metamagic have their own pickers.
+function getOptionalFeaturePicks(classes) {
+  const countAt = (progression, level) => {
+    if (Array.isArray(progression)) return progression[Math.min(level, 20) - 1] || 0;
+    let count = 0;
+    Object.entries(progression || {}).forEach(([at, n]) => { if (level >= parseInt(at)) count = n; });
+    return count;
+  };
+  return classes.flatMap(c => {
+    const details = DndData.classDetails[c.className];
+    const sub = c.subclassName ? (details?.subclasses || []).find(s => s.name === c.subclassName) : null;
+    return [...(details?.class?.optionalfeatureProgression || []), ...(sub?.optionalfeatureProgression || [])]
+      .filter(p => !p.featureType.some(t => t.startsWith('FS') || t === 'MM'))
+      .map(p => ({
+        key: `${c.className}:${p.name}`, name: p.name, featureType: p.featureType, count: countAt(p.progression, c.level),
+        required: p.required || null, className: c.className, level: c.level,
+      }))
+      .filter(p => p.count > 0);
+  });
+}
+
+// The options a pick can take at this level. Prerequisites on spells and items aren't
+// checked: those are the player's to judge, and the text states them.
+function getOptionalFeatureOptions(pick, chosenPicks) {
+  const pact = (chosenPicks?.[`${pick.className}:Pact Boon`] || []).join(' ');
+  return DndData.optionalFeatures.filter(o => {
+    if (!o.featureType?.some(t => pick.featureType.includes(t))) return false;
+    return (o.prerequisite || []).every(p => {
+      if (p.level) {
+        const need = typeof p.level === 'number' ? p.level : p.level.level;
+        if (pick.level < need) return false;
+      }
+      if (p.pact && !pact.toLowerCase().includes(String(p.pact).toLowerCase())) return false;
+      return true;
+    });
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // The subclass a class on the open character has, or is being given in the level-up modal.
 function _activeSubclassOf(className) {
   if (typeof LevelUp !== 'undefined' && LevelUp._activeClassTab === className) {
@@ -738,10 +821,9 @@ function _activeSubclassOf(className) {
 
 // Pass subclassName to say which subclass's expanded list applies ('' for none);
 // leave it out to use the open character's.
-function getSpellsForClass(className, subclassName = _activeSubclassOf(className)) {
+function getSpellsForClass(className, subclassName = _activeSubclassOf(className), data = typeof CharStore !== 'undefined' ? CharStore.activeData : null) {
   const base = _baseSpellsForClass(className);
   if (typeof ContentPacks === 'undefined' || !subclassName) return base;
-  const data = typeof CharStore !== 'undefined' ? CharStore.activeData : null;
   const { classes, spells } = ContentPacks.expandedList(className, subclassName, data);
   if (!classes.length && !spells.length) return base;
   const names = new Set([...base.map(s => s.name.toLowerCase()), ...spells]);
@@ -1059,16 +1141,16 @@ const SPELL_SLOT_TABLE = {
     /* 8 */ [0, 0, 0, 2, 0, 0, 0, 0, 0],
     /* 9 */ [0, 0, 0, 0, 2, 0, 0, 0, 0],
     /*10 */ [0, 0, 0, 0, 2, 0, 0, 0, 0],
-    /*11 */ [0, 0, 0, 0, 0, 3, 0, 0, 0],
-    /*12 */ [0, 0, 0, 0, 0, 3, 0, 0, 0],
-    /*13 */ [0, 0, 0, 0, 0, 3, 0, 0, 0],
-    /*14 */ [0, 0, 0, 0, 0, 3, 0, 0, 0],
-    /*15 */ [0, 0, 0, 0, 0, 3, 0, 0, 0],
-    /*16 */ [0, 0, 0, 0, 0, 3, 0, 0, 0],
-    /*17 */ [0, 0, 0, 0, 0, 4, 0, 0, 0],
-    /*18 */ [0, 0, 0, 0, 0, 4, 0, 0, 0],
-    /*19 */ [0, 0, 0, 0, 0, 4, 0, 0, 0],
-    /*20 */ [0, 0, 0, 0, 0, 4, 0, 0, 0],
+    /*11 */ [0, 0, 0, 0, 3, 0, 0, 0, 0],
+    /*12 */ [0, 0, 0, 0, 3, 0, 0, 0, 0],
+    /*13 */ [0, 0, 0, 0, 3, 0, 0, 0, 0],
+    /*14 */ [0, 0, 0, 0, 3, 0, 0, 0, 0],
+    /*15 */ [0, 0, 0, 0, 3, 0, 0, 0, 0],
+    /*16 */ [0, 0, 0, 0, 3, 0, 0, 0, 0],
+    /*17 */ [0, 0, 0, 0, 4, 0, 0, 0, 0],
+    /*18 */ [0, 0, 0, 0, 4, 0, 0, 0, 0],
+    /*19 */ [0, 0, 0, 0, 4, 0, 0, 0, 0],
+    /*20 */ [0, 0, 0, 0, 4, 0, 0, 0, 0],
   ],
   // Artificer progression: half-caster that gains slots at level 1
   artificer: [
@@ -1168,22 +1250,58 @@ function getMaxSpellLevel(className, level, subclassName = _activeSubclassOf(cla
 
 const STANDARD_SUBRACE = 'Standard';
 
+function _rawRace(raceName) {
+  const info = getRaceInfo(raceName);
+  return info ? DndData.races.find(r => r.name === info.name && r.source === info.source) : null;
+}
+
+function _raceAbilityEntries(race, subrace) {
+  return subrace?.overwrite?.ability
+    ? (subrace.ability || [])
+    : [...(race?.ability || []), ...(subrace?.ability || [])];
+}
+
 /**
- * Fixed ability score increases from a race and its chosen subrace: { str: 2, ... }.
- * Increases the player chooses, like Half-Elf's two +1s, aren't included: they go on the sheet by hand.
+ * Ability increases the player chooses, as a list of ways to take them:
+ * [{ label, slots: [{ amount, from }] }]. Empty if there's nothing to choose.
  */
-function getRacialAbilityBonuses(raceName, subraceName) {
-  const race = DndData.races?.find(r => r.name === raceName);
+function getRaceAbilityModes(raceName, subraceName) {
+  const race = _rawRace(raceName);
+  if (!race) return [];
+  const subrace = subraceName ? getRaceInfo(raceName)?.subraces?.find(sr => sr.name === subraceName) : null;
+  const ALL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  const slots = _raceAbilityEntries(race, subrace).filter(e => e.choose).flatMap(e => {
+    const { from = ALL, count = 1, amount = 1 } = e.choose;
+    return Array.from({ length: count }, () => ({ amount, from }));
+  });
+  if (slots.length) return [{ label: slots.map(s => `+${s.amount}`).join(', '), slots }];
+  if (race.lineage && !_raceAbilityEntries(race, subrace).length) {
+    return [
+      { label: '+2 and +1', slots: [{ amount: 2, from: ALL }, { amount: 1, from: ALL }] },
+      { label: '+1, +1 and +1', slots: [{ amount: 1, from: ALL }, { amount: 1, from: ALL }, { amount: 1, from: ALL }] },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Ability score increases from a race and its chosen subrace: { str: 2, ... }.
+ * chosen is { mode, picks } from the wizard, for the increases the player chooses.
+ */
+function getRacialAbilityBonuses(raceName, subraceName, chosen) {
+  const race = _rawRace(raceName);
   if (!race) return {};
   const subrace = subraceName ? getRaceInfo(raceName)?.subraces?.find(sr => sr.name === subraceName) : null;
-  const entries = subrace?.overwrite?.ability
-    ? (subrace.ability || [])
-    : [...(race.ability || []), ...(subrace?.ability || [])];
   const bonuses = {};
-  entries.forEach(entry => {
+  _raceAbilityEntries(race, subrace).forEach(entry => {
     Object.entries(entry).forEach(([ab, value]) => {
       if (typeof value === 'number') bonuses[ab] = (bonuses[ab] || 0) + value;
     });
+  });
+  const mode = getRaceAbilityModes(raceName, subraceName)[chosen?.mode || 0];
+  (mode?.slots || []).forEach((slot, i) => {
+    const ab = chosen?.picks?.[i];
+    if (ab) bonuses[ab] = (bonuses[ab] || 0) + slot.amount;
   });
   return bonuses;
 }
@@ -1465,9 +1583,7 @@ function getLineageSpells(raceInfo, subrace) {
 // What the lineage picker compares: { ability, spells, traits, darkvision, speed, resist, source }.
 function getLineageSummary(raceInfo, subrace) {
   const race = DndData.races.find(r => r.name === raceInfo.name && r.source === raceInfo.source);
-  const ability = subrace.overwrite?.ability
-    ? (subrace.ability || [])
-    : [...(race?.ability || []), ...(subrace.ability || [])];
+  const ability = _raceAbilityEntries(race, subrace);
   const ownSpells = subrace.additionalSpells?.length > 0;
   const traits = (subrace.entries || [])
     .filter(e => e && typeof e === 'object' && e.name && e.name !== 'Appearance')
@@ -1475,7 +1591,7 @@ function getLineageSummary(raceInfo, subrace) {
     .filter(e => !(ownSpells && e.data?.overwrite))
     .map(e => ({ name: e.name, text: entriesToText(e.entries) }));
   return {
-    ability: formatAbilityBonus({ ability }),
+    ability: formatAbilityBonus({ ability, lineage: race?.lineage }),
     spells: parseRacialSpells(getLineageSpells(raceInfo, subrace), subrace.name, subrace.entries),
     traits,
     darkvision: subrace.darkvision && subrace.darkvision !== raceInfo.darkvision ? subrace.darkvision : null,

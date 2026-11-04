@@ -279,18 +279,18 @@
                 </div>
                 <div class="combat-label">Armor Class</div>
               </div>
-              <div class="combat-box"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><div class="combat-label">Initiative</div></div>
-              <div class="combat-box"><div class="combat-value-container"><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="speed" class="combat-value-input" placeholder="30" data-save="speed" min="0" max="999"><button class="spin-btn spin-plus">+</button></div></div><div class="combat-label">Speed</div></div>
+              <div class="combat-box"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><div class="combat-label">Initiative <button type="button" id="btn-init-misc" class="init-misc-btn" title="Add another initiative bonus">±</button></div></div>
+              <div class="combat-box"><div class="combat-value-container"><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="speed" min="0" max="500" class="combat-value-input" placeholder="30" data-save="speed" min="0" max="999"><button class="spin-btn spin-plus">+</button></div></div><div class="combat-label">Speed</div></div>
 
               <!-- Row 2 -->
               <div class="combat-box hp-box">
                 <div class="hp-current-box">
                   <button class="hp-btn hp-btn-minus" aria-label="Decrease HP">−</button>
-                  <input type="number" id="hpCurrent" placeholder="0" data-save="hpCurrent">
+                  <input type="number" id="hpCurrent" min="0" max="9999" placeholder="0" data-save="hpCurrent">
                   <button class="hp-btn hp-btn-plus" aria-label="Increase HP">+</button>
                 </div>
                 <div class="hp-sub-row">
-                  <div class="hp-sub-field"><label class="hp-inline-label">Max</label><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="hpMax" class="hp-inline-input" placeholder="0" data-save="hpMax"><button class="spin-btn spin-plus">+</button></div></div>
+                  <div class="hp-sub-field"><label class="hp-inline-label">Max</label><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="hpMax" min="0" max="9999" class="hp-inline-input" placeholder="0" data-save="hpMax"><button class="spin-btn spin-plus">+</button></div></div>
                   <div class="hp-sub-divider"></div>
                   <div class="hp-sub-field"><label class="hp-inline-label">Temp</label><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="hpTemp" class="hp-inline-input" placeholder="0" data-save="hpTemp"><button class="spin-btn spin-plus">+</button></div></div>
                 </div>
@@ -358,7 +358,7 @@
               <div class="box-title">Limited Resources</div>
               <div id="resources-list"></div>
               <div class="resource-add-row">
-                <input type="text" id="res-name" class="res-name-input" placeholder="e.g. Second Wind" autocomplete="off">
+                <input type="text" id="res-name" maxlength="60" class="res-name-input" placeholder="e.g. Second Wind" autocomplete="off">
                 <input type="number" id="res-max" class="res-max-input" min="1" max="20" value="1" title="Max uses">
                 <select id="res-refresh" class="res-refresh-select" title="When does this resource refresh?">
                   <option value="lr">Long Rest</option>
@@ -579,6 +579,8 @@
           <div class="features-col features-col-right">
             <div class="sheet-box" id="full-feats-box"><div class="box-title">Feats</div><div id="full-feats-list" class="features-list"></div></div>
             <div class="sheet-box" id="full-charopts-box"><div class="box-title">Other Character Options</div><div id="full-charopts-list" class="features-list"></div></div>
+            <div class="sheet-box" id="full-options-box" style="display:none"><div class="box-title">Chosen Class Options</div><div id="full-options-list" class="features-list"></div></div>
+            <div class="sheet-box" id="full-background-box" style="display:none"><div class="box-title">Background</div><div id="full-background-text" class="features-list"></div></div>
             <div class="sheet-box" id="full-race-box"><div class="box-title">Racial Traits</div><div id="full-race-traits" class="features-list"></div></div>
             <div class="sheet-box"><div class="box-title">Additional Features</div><textarea id="customFeatures" rows="8" data-save="customFeatures" title="Additional Features"></textarea></div>
           </div>

@@ -38,6 +38,14 @@ test('two half casters too low for slots alone', () => {
   assert.equal(slots(['Paladin', 1], ['Ranger', 1]), '0,0,0,0,0');
 });
 
+test('Pact Magic never goes above 5th level', () => {
+  const row = level => plain(app.getPactSlots([{ className: 'Warlock', level }])).join();
+  assert.equal(row(1), '1,0,0,0,0,0,0,0,0');
+  assert.equal(row(9), '0,0,0,0,2,0,0,0,0');
+  assert.equal(row(11), '0,0,0,0,3,0,0,0,0');
+  assert.equal(row(20), '0,0,0,0,4,0,0,0,0');
+});
+
 test('Pact Magic adds on top and is reported on its own', () => {
   assert.equal(slots(['Warlock', 3], ['Wizard', 5]), '4,5,2,0,0');
   assert.equal(plain(app.getPactSlots([{ className: 'Wizard', level: 5 }, { className: 'Warlock', level: 3 }])).slice(0, 3).join(), '0,2,0');

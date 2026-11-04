@@ -5,6 +5,7 @@ ContentPacks.register({
   name: 'Arcane Trickster',
   source: { book: "Player's Handbook", code: 'PHB' },
   review: { status: 'unreviewed', note: 'Taken from 5etools 2014 data, not yet checked against the book.' },
+  spellSchools: { names: 'enchantment or illusion', schools: ['E', 'I'], freeAt: { 3: 1, 8: 1, 14: 1, 20: 1 } },
   grants: {
     3: { spells: ContentPacks.spells([['Mage Hand', 0]]) },
   },

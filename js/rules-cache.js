@@ -84,7 +84,7 @@ window.RulesCache = {
   // ---- UPDATES ----
   // Files the app reads, as paths in the 5etools repo.
   _isUsedFile(path) {
-    return /^data\/(items-base|items|magicvariants|races|backgrounds|fluff-backgrounds|feats|charcreationoptions)\.json$/.test(path)
+    return /^data\/(items-base|items|magicvariants|races|backgrounds|fluff-backgrounds|feats|charcreationoptions|optionalfeatures)\.json$/.test(path)
       || /^data\/(spells|class)\/[^/]+\.json$/.test(path);
   },
 

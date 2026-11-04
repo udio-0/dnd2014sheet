@@ -143,6 +143,10 @@ window.Wizard = {
   // 2014 rules: languages are granted by the race (Common + a racial language, sometimes
   // plus a choice) and the background (choices). Returns the fixed languages known and how
   // many additional languages of choice the character gets in total.
+  _raceAbilityChoice() {
+    return { mode: this.draft._raceAbilityMode || 0, picks: this.draft._raceAbilityPicks || [] };
+  },
+
   _langRequirements(d) {
     const parse = typeof parseLanguageProf === 'function'
       ? parseLanguageProf : () => ({ fixed: [], chooseCount: 0 });
@@ -176,6 +180,14 @@ window.Wizard = {
         if ((d._raceSkillChoices || []).length < _count) return `Please choose ${_count} skill proficiency${_count > 1 ? 'ies' : 'y'} for your race.`;
       }
     }
+    if (step === 'race' && d.charRace) {
+      const _mode = getRaceAbilityModes(d.charRace, d.charSubrace)[d._raceAbilityMode || 0];
+      if (_mode) {
+        const _picks = (d._raceAbilityPicks || []).filter(Boolean);
+        if (_picks.length < _mode.slots.length) return 'Please choose your ability score increases.';
+        if (new Set(_picks).size < _picks.length) return 'Please choose a different ability for each increase.';
+      }
+    }
     if (step === 'background' && !d.charBackground) return 'Please select a background before continuing.';
     if (step === 'background' && d._bgInfo?.name === 'Custom Background' && !d._customBgEquipSource) return 'Please select a background to use as your equipment source.';
     if (step === 'background' && d._bgInfo?.startingEquipment?.length && !d._bgEquipChoice) return 'Please choose a starting equipment option (A or B) before continuing.';
@@ -191,6 +203,14 @@ window.Wizard = {
     if (step === 'class') {
       if (!d.charClass) return 'Please select a class before continuing.';
       const info = d._classInfo;
+      if (LevelUp.SUBCLASS_LEVELS[d.charClass] === 1) {
+        if (!d.charSubclass) return `Please choose your ${DndData.classDetails[d.charClass]?.class?.subclassTitle || 'subclass'}.`;
+        for (const c of this._firstLevelSubclassChoices(d.charClass, d.charSubclass)) {
+          const saved = (d.subclassChoices || {})[ContentPacks._choiceKey(d.charClass, d.charSubclass, c.id)];
+          const done = c.options ? !!saved : (saved || []).filter(Boolean).length === c.count && new Set(saved).size === c.count;
+          if (!done) return `${c.label} (${d.charSubclass})`;
+        }
+      }
       if (info?.skillChoices) {
         const needed = info.skillChoices.count || 2;
         const chosen = (d._classSkillChoices || []).length;
@@ -365,7 +385,7 @@ window.Wizard = {
     // Apply race ability score increases (2014 rules: ASIs come from race, not background)
     if (d._raceInfo) {
       const clamp = (ab, n) => Math.min(20, (d[ab] || 10) + n);
-      Object.entries(getRacialAbilityBonuses(d.charRace, d.charSubrace)).forEach(([ab, n]) => { d[ab] = clamp(ab, n); });
+      Object.entries(getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice())).forEach(([ab, n]) => { d[ab] = clamp(ab, n); });
     }
 
     // Set hit dice
@@ -681,6 +701,14 @@ window.Wizard = {
     if (d._favoredEnemy) d.favoredEnemies = [d._favoredEnemy];
     if (d._favoredTerrain) d.favoredTerrains = [d._favoredTerrain];
 
+    // Spells picked for a subclass in the class step
+    this._firstLevelSubclassChoices(d.charClass, d.charSubclass).filter(c => !c.options).forEach(c => {
+      ((d.subclassChoices || {})[ContentPacks._choiceKey(d.charClass, d.charSubclass, c.id)] || []).forEach(name => {
+        const spell = DndData.spells.find(s => s.name === name);
+        if (spell && !d.charSpells.some(s => s.name === name)) d.charSpells.push(...ContentPacks.spells([[name, spell.level]]));
+      });
+    });
+
     // Auto-populate class, race, and feat resources
     if (typeof ClassResources !== 'undefined') {
       ClassResources.addStartingResources(d);
@@ -901,6 +929,25 @@ window.Wizard = {
           </div>
         </div>` : '';
 
+      // Ability increases the player chooses (Half-Elf, Variant Human, Monsters of the Multiverse)
+      const _abilityModes = lineageChosen ? getRaceAbilityModes(d.charRace, subraceName) : [];
+      const _abilityMode = _abilityModes[d._raceAbilityMode || 0];
+      const abilityChoiceHtml = _abilityMode ? `
+        <div class="wiz-stat-row" style="margin-top:6px">
+          <strong>Choose Ability Increases:</strong>
+          ${_abilityModes.length > 1 ? `<div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">${_abilityModes.map((m, i) => `
+            <label class="lu-asi-choice${(d._raceAbilityMode || 0) === i ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
+              <input type="radio" name="wiz-race-ab-mode" value="${i}" ${(d._raceAbilityMode || 0) === i ? 'checked' : ''}> ${m.label}
+            </label>`).join('')}</div>` : ''}
+          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap">${_abilityMode.slots.map((slot, i) => `
+            <label style="font-size:0.82rem">+${slot.amount}
+              <select class="wiz-race-ab-pick" data-slot="${i}">
+                <option value="">Choose</option>
+                ${slot.from.map(ab => `<option value="${ab}"${(d._raceAbilityPicks || [])[i] === ab ? ' selected' : ''}>${abilityNames[ab] || ab}</option>`).join('')}
+              </select>
+            </label>`).join('')}</div>
+        </div>` : '';
+
       // Skill proficiency picker (e.g. Changeling Instincts — choose 2 from a list)
       const _skillChooseEntry = (info.skillProficiencies || []).find(sp => sp.choose);
       const SKILL_NAMES = { acrobatics:'Acrobatics', animalHandling:'Animal Handling', arcana:'Arcana', athletics:'Athletics', deception:'Deception', history:'History', insight:'Insight', intimidation:'Intimidation', investigation:'Investigation', medicine:'Medicine', nature:'Nature', perception:'Perception', performance:'Performance', persuasion:'Persuasion', religion:'Religion', sleightOfHand:'Sleight of Hand', stealth:'Stealth', survival:'Survival' };
@@ -932,11 +979,26 @@ window.Wizard = {
           <div class="wiz-stat-row"><strong>Speed:</strong> ${info.speed} ft.${flySpeed ? ` | <strong>Fly:</strong> ${flySpeed} ft.` : ''}${swimSpeed ? ` | <strong>Swim:</strong> ${swimSpeed} ft.` : ''}</div>
           ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
           ${resist.length ? `<div class="wiz-stat-row"><strong>Resistances:</strong> ${resist.map(r => typeof r === 'string' ? r.charAt(0).toUpperCase() + r.slice(1) : (r?.choose?.from ? r.choose.from.map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(', ') + ' (choose one)' : '')).filter(Boolean).join(', ')}</div>` : ''}
+          ${abilityChoiceHtml}
           ${sizePickerHtml}
           ${skillPickerHtml}
           ${spellHtml}
           <div class="wiz-traits">${info.traitsHtml || ''}</div>
         </div>`;
+      // Bind chosen ability increases
+      preview.querySelectorAll('input[name="wiz-race-ab-mode"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+          d._raceAbilityMode = parseInt(radio.value);
+          d._raceAbilityPicks = [];
+          showPreview(d.charRace);
+        });
+      });
+      preview.querySelectorAll('.wiz-race-ab-pick').forEach(sel => {
+        sel.addEventListener('change', () => {
+          d._raceAbilityPicks = d._raceAbilityPicks || [];
+          d._raceAbilityPicks[parseInt(sel.dataset.slot)] = sel.value;
+        });
+      });
       // Bind racial spellcasting ability picker
       preview.querySelectorAll('input[name="wiz-racial-ab"]').forEach(radio => {
         radio.addEventListener('change', () => {
@@ -986,6 +1048,7 @@ window.Wizard = {
         d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
+      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; }
       d.charRace = name;
       d._raceInfo = info;
 
@@ -1003,6 +1066,7 @@ window.Wizard = {
         pickerEl.className = 'wiz-lineage-picker';
         pickerEl.innerHTML = this._lineageTableHtml(info, d.charSubrace);
         const choose = row => {
+          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; }
           d.charSubrace = row.dataset.lineage;
           showPreview(d.charRace);
           preview.querySelector(`.wiz-lineage-row[data-lineage="${CSS.escape(d.charSubrace)}"]`)?.focus();
@@ -1476,6 +1540,62 @@ window.Wizard = {
   },
 
   // ========== STEP: CLASS ==========
+  // Cleric, Sorcerer and Warlock choose a subclass at 1st level, along with anything it asks for.
+  _firstLevelSubclassChoices(className, subclassName) {
+    const pack = typeof ContentPacks !== 'undefined' ? ContentPacks.get(className, subclassName) : null;
+    return (pack?.choices || []).filter(c => c.level === 1);
+  },
+
+  _renderSubclassPicker(className, info) {
+    const d = this.draft;
+    const host = document.getElementById('wiz-subclass-choices');
+    if (!host) return;
+    host.innerHTML = '';
+    if (LevelUp.SUBCLASS_LEVELS[className] !== 1) return;
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const title = DndData.classDetails[className]?.class?.subclassTitle || 'Subclass';
+    const choices = d.charSubclass ? this._firstLevelSubclassChoices(className, d.charSubclass) : [];
+    const keyOf = c => ContentPacks._choiceKey(className, d.charSubclass, c.id);
+    const choiceHtml = choices.map(c => {
+      const key = keyOf(c);
+      const saved = (d.subclassChoices || {})[key];
+      if (c.options) {
+        return `<label class="wiz-subclass-choice">${esc(c.label)}
+          <select class="wiz-search wiz-search-sm" data-choice="${esc(key)}"><option value="">Choose</option>
+            ${Object.keys(c.options).map(o => `<option value="${esc(o)}"${saved === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}
+          </select></label>`;
+      }
+      const pool = Sheet._subclassChoiceSpells(c);
+      return `<div class="wiz-subclass-choice">${esc(c.label)}${Array.from({ length: c.count }, (_, i) => `
+        <select class="wiz-search wiz-search-sm" data-choice="${esc(key)}" data-slot="${i}"><option value="">Choose</option>
+          ${pool.map(s => `<option value="${esc(s.name)}"${saved?.[i] === s.name ? ' selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select>`).join('')}</div>`;
+    }).join('');
+    host.innerHTML = `
+      <div class="wiz-subtitle">${esc(title)}</div>
+      <select id="wiz-subclass-select" class="wiz-search wiz-search-sm"><option value="">Choose</option>
+        ${info.subclasses.slice().sort((a, b) => a.name.localeCompare(b.name)).map(sc => `<option value="${esc(sc.name)}"${d.charSubclass === sc.name ? ' selected' : ''}>${esc(sc.name)} [${esc(sc.src || sc.source)}]</option>`).join('')}
+      </select>
+      ${choiceHtml}`;
+    host.querySelector('#wiz-subclass-select').addEventListener('change', e => {
+      d.charSubclass = e.target.value;
+      d.subclassChoices = {};
+      this._renderSubclassPicker(className, info);
+    });
+    host.querySelectorAll('select[data-choice]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        d.subclassChoices = d.subclassChoices || {};
+        if (sel.dataset.slot === undefined) {
+          d.subclassChoices[sel.dataset.choice] = sel.value;
+        } else {
+          const list = d.subclassChoices[sel.dataset.choice] || [];
+          list[parseInt(sel.dataset.slot)] = sel.value;
+          d.subclassChoices[sel.dataset.choice] = list;
+        }
+      });
+    });
+  },
+
   _step_class(container) {
     const d = this.draft;
     container.innerHTML = `
@@ -1484,6 +1604,7 @@ window.Wizard = {
         <p class="wiz-desc">Your class is your primary adventuring role — how you fight, what you can do, and how you grow.</p>
         <input type="text" id="wiz-class-search" list="class-list" class="wiz-search" placeholder="Search class..." value="${d.charClass || ''}" autocomplete="off">
         <div id="wiz-class-preview" class="wiz-preview"></div>
+        <div id="wiz-subclass-choices" class="wiz-choices"></div>
         <div id="wiz-skill-choices" class="wiz-choices"></div>
       </div>`;
     const input = document.getElementById('wiz-class-search');
@@ -1500,6 +1621,8 @@ window.Wizard = {
         d._fightingStyle = null;
         d._classToolChoices = [];
         d._classToolCategories = [];
+        d.charSubclass = '';
+        d.subclassChoices = {};
       }
       d.charClass = className;
       d._classInfo = info;
@@ -1517,6 +1640,8 @@ window.Wizard = {
           <div class="wiz-stat-row"><strong>Weapons:</strong> ${weapons}</div>
           ${info.subclasses.length ? `<div class="wiz-stat-row"><strong>Subclasses:</strong> ${[...new Map(info.subclasses.filter(s => { const _ua=typeof isUAEnabled==='function'?isUAEnabled():true; const _s24=typeof is2024Enabled==='function'?is2024Enabled():true; const _s14=typeof is2014Enabled==='function'?is2014Enabled():false; if(s.source==='UA2024') return _ua&&_s24; if(typeof is2024Source==='function'&&is2024Source(s.source)) return _s24; return _s14; }).map(s => [s.name, s])).values()].map(s => s.name).join(', ')}</div>` : ''}
         </div>`;
+
+      this._renderSubclassPicker(className, info);
 
       // Skill choices (rendered below the preview card)
       renderSkillChoices(info, d);
@@ -2412,6 +2537,7 @@ window.Wizard = {
         <div class="wiz-equip-search">
           <input type="text" id="wiz-item-search" class="wiz-search" placeholder="Search items to add..." autocomplete="off">
           <div id="wiz-item-results" class="autocomplete-dropdown" style="display:none"></div>
+          <label class="wiz-magic-toggle"><input type="checkbox" id="wiz-item-magic"${d._wizShowMagicItems ? ' checked' : ''}> Include magic items, if your DM lets you start with one</label>
         </div>
         <div id="wiz-equip-list" class="wiz-equip-list"></div>
         <div class="wiz-currency-row">
@@ -2562,10 +2688,11 @@ window.Wizard = {
     // Item search — only show items with a known value
     const input = document.getElementById('wiz-item-search');
     const dropdown = document.getElementById('wiz-item-results');
+    document.getElementById('wiz-item-magic')?.addEventListener('change', e => { d._wizShowMagicItems = e.target.checked; });
     input.addEventListener('input', () => {
       const q = input.value.toLowerCase().trim();
       if (q.length < 2) { dropdown.style.display = 'none'; return; }
-      const matches = DndData.allItems.filter(i => i.value && i.name.toLowerCase().includes(q)).slice(0, 20);
+      const matches = DndData.allItems.filter(i => (i.value || (d._wizShowMagicItems && i._isMagic)) && i.name.toLowerCase().includes(q)).slice(0, 20);
       dropdown.innerHTML = '';
       if (!matches.length) { dropdown.style.display = 'none'; return; }
       matches.forEach(item => {
@@ -2580,7 +2707,7 @@ window.Wizard = {
           if (existing) {
             existing.qty = (existing.qty || 1) + 1;
           } else {
-            d.inventory.push({ name: item.name, type: item._type, damage: item._dmgStr || '', properties: item._propStr || '', weight: item.weight || 0, value: item._valueStr || '', _valueCp: item.value || 0, ac: item.ac || 0, rarity: item.rarity || 'none', category: item._category, qty: 1 });
+            d.inventory.push({ ...getItemBonusFields(item), reqAttune: item._reqAttune || false, attuned: false, name: item.name, type: item._type, damage: item._dmgStr || '', properties: item._propStr || '', weight: item.weight || 0, value: item._valueStr || '', _valueCp: item.value || 0, ac: item.ac || 0, rarity: item.rarity || 'none', category: item._category, qty: 1 });
           }
           renderList();
           input.value = '';
@@ -2600,7 +2727,7 @@ window.Wizard = {
     const ua     = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
     const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
     const show14 = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-    const allSpells = className ? getSpellsForClass(className, d.charSubclass || '') : DndData.spells;
+    const allSpells = className ? getSpellsForClass(className, d.charSubclass || '', d) : DndData.spells;
     const spells = allSpells.filter(s => {
       if (s.source === 'UA2024') return ua && show24;
       if (typeof is2024Source === 'function' && is2024Source(s.source)) return show24;
@@ -2698,7 +2825,7 @@ window.Wizard = {
     let _finalAbScore = d[_spAbKey] || 10;
     if (d._raceInfo) {
       const _clampAb = (s, n) => Math.min(20, s + n);
-      _finalAbScore = _clampAb(_finalAbScore, getRacialAbilityBonuses(d.charRace, d.charSubrace)[_spAbKey] || 0);
+      _finalAbScore = _clampAb(_finalAbScore, getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice())[_spAbKey] || 0);
     }
     const _preparedDescCount = Math.max(1, 1 + Math.floor((_finalAbScore - 10) / 2));
     const descText = isSpellbook
@@ -3009,7 +3136,7 @@ window.Wizard = {
             <h4>Ability Scores</h4>
             ${(() => {
               // Compute race ASI bonuses for display (2014 rules)
-              const raceBonus = getRacialAbilityBonuses(d.charRace, d.charSubrace);
+              const raceBonus = getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice());
               return ABS.map(ab => {
                 const base = d[ab] || 10;
                 const bonus = raceBonus[ab] || 0;

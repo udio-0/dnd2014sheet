@@ -405,8 +405,274 @@ async function emptyCacheOffline() {
   }
 }
 
+// Runs in the page: creates a character through every wizard step, picking the first valid
+// answers. Returns what stopped it, or a summary of the character it made.
+async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPicks }) {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const setInput = (id, v) => { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
+  location.hash = '#home'; await wait(150);
+  document.getElementById('btn-new-char').click(); await wait(250);
+  const d = () => Wizard.draft;
+  const blocked = [];
+  const next = async label => {
+    const err = Wizard._validateStep();
+    if (err) { blocked.push(label + ': ' + err); return false; }
+    Wizard.currentStep++; Wizard.maxVisitedStep = Math.max(Wizard.maxVisitedStep, Wizard.currentStep); Wizard.renderStep(); await wait(100);
+    return true;
+  };
+  setInput('wiz-race-search', race); await wait(100);
+  const rows = [...document.querySelectorAll('.wiz-lineage-row')];
+  const row = lineage ? rows.find(r => r.dataset.lineage === lineage) : rows[0];
+  if (row) { row.click(); await wait(60); }
+  document.querySelectorAll('#wiz-race-preview input[type=radio]').forEach(r => { if (![...document.querySelectorAll('input[name="' + r.name + '"]')].some(x => x.checked)) r.click(); });
+  await wait(30);
+  if (abilityPicks) d()._raceAbilityPicks = abilityPicks;
+  const skill = d()._raceInfo?.skillProficiencies?.find(s => s.choose);
+  if (skill) d()._raceSkillChoices = skill.choose.from.slice(0, skill.choose.count || 1);
+  if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
+  if (!(await next('race'))) return { blocked };
+  setInput('wiz-bg-search', bg); await wait(100);
+  const lang = Wizard._langRequirements(d());
+  if (lang.chooseCount) d()._bgLanguages = ['Elvish', 'Dwarvish', 'Giant', 'Orc', 'Gnomish'].filter(l => !lang.fixed.includes(l)).slice(0, lang.chooseCount);
+  if (d()._bgInfo?.startingEquipment?.length && !d()._bgEquipChoice) d()._bgEquipChoice = Object.keys(d()._bgInfo.startingEquipment.find(r => !r._) || { a: 1 }).find(k => k !== '_') || 'a';
+  d()._bgGamingSetChoice = 'Dice Set';
+  d()._bgInstrumentChoice = 'Lute';
+  if (!(await next('background'))) return { blocked };
+  setInput('wiz-class-search', cls); await wait(100);
+  const ci = d()._classInfo;
+  if (subclass) { const sel = document.getElementById('wiz-subclass-select'); sel.value = subclass; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(40); }
+  if (picks) picks();
+  document.querySelectorAll('#wiz-subclass-choices select[data-choice]').forEach((sel, i) => {
+    if (sel.value) return;
+    sel.selectedIndex = Math.min(1 + i, sel.options.length - 1);
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  if (ci?.skillChoices) d()._classSkillChoices = ci.skillChoices.from.slice(0, ci.skillChoices.count || 2);
+  if (ci?.expertiseCount) d()._expertiseChoices = (d()._classSkillChoices || []).slice(0, ci.expertiseCount);
+  if (ci?.fightingStyleLevel === 1) { const s = getFightingStyles()[0]; d()._fightingStyle = s?.name || s; }
+  if (ci?.toolProfChoices?.length) { const n = ci.toolProfChoices.reduce((s, g) => s + g.count, 0); d()._classToolChoices = Array(n).fill("Thieves' Tools"); d()._classToolCategories = Array(n).fill('artisan'); }
+  if (!(await next('class'))) return { blocked };
+  ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach((a, i) => { d()[a] = [15, 14, 13, 12, 10, 8][i]; });
+  if (!(await next('abilities'))) return { blocked };
+  (ci?.startingEquipment?.defaultData || []).forEach((r, i) => { const keys = Object.keys(r).filter(k => k !== '_'); if (!r._ && keys.length) d()['_equipChoice_' + i] = keys[0]; });
+  d()._equipInstrument = d()._equipInstrument || 'Lute';
+  if (!(await next('equipment'))) return { blocked };
+  if (Wizard.steps[Wizard.currentStep] === 'spells') {
+    // Tick boxes through the real controls, a few from each list.
+    const lists = [...document.querySelectorAll('#wizard-body input[type=checkbox]')].filter(b => !b.disabled);
+    lists.slice(0, 3).forEach(b => b.click());
+    await wait(40);
+    if (!(await next('spells'))) return { blocked };
+  }
+  if (Wizard.steps[Wizard.currentStep] === 'options' && !(await next('options'))) return { blocked };
+  const finalStep = Wizard.steps[Wizard.currentStep];
+  Wizard.finish(); await wait(1000);
+  const spells = CharStore.lv('charSpells', []) || [];
+  const names = spells.map(s => s.name + '/' + s.level);
+  const prompt = document.getElementById('subclass-choice-modal')?.textContent.replace(/\s+/g, ' ').slice(0, 80) || null;
+  return {
+    finalStep, opened: !!CharStore.activeId, cls: CharStore.lv('charClass'), subclass: CharStore.lv('charSubclass'), sub: CharStore.lv('charSubrace'),
+    scores: ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(a => CharStore.lv(a)).join(),
+    resources: (CharStore.lv('resources', []) || []).map(r => r.name + ':' + r.max),
+    spells: names, dup: names.filter((n, i) => names.indexOf(n) !== i), hp: CharStore.lv('hpMax'), prompt,
+    bg: document.getElementById('full-background-text')?.textContent.length || 0,
+  };
+}
+
+const callWizard = (b, spec) => b.evaluate('(' + driveWizard.toString() + ')(' + JSON.stringify(spec) + ')');
+const dismissPrompts = b => b.evaluate("document.getElementById('subclass-choice-modal')?.remove(); document.getElementById('subrace-modal')?.remove()");
+
+async function wizardEveryClass() {
+  const b = await launch(9345);
+  try {
+    await b.load();
+    console.log('\n-- Wizard, start to finish, every class');
+    const specs = [
+      { race: 'Human', lineage: 'Standard', bg: 'Acolyte', cls: 'Barbarian', scores: '16,15,14,13,11,9' },
+      { race: 'Dwarf', lineage: 'Hill', bg: 'Soldier', cls: 'Bard', scores: '15,14,15,12,11,8' },
+      { race: 'Elf', lineage: 'High', bg: 'Sage', cls: 'Cleric', subclass: 'Life Domain', scores: '15,16,13,13,10,8', res: [] },
+      { race: 'Halfling', lineage: 'Lightfoot', bg: 'Criminal', cls: 'Druid', scores: '15,16,13,12,10,9' },
+      { race: 'Half-Orc', lineage: 'Standard', bg: 'Soldier', cls: 'Fighter', scores: '17,14,14,12,10,8', res: ['Second Wind:1', 'Relentless Endurance:1'] },
+      { race: 'Tiefling', lineage: 'Zariel', bg: 'Noble', cls: 'Monk', scores: '16,14,13,12,10,10' },
+      { race: 'Dragonborn', lineage: 'Standard', bg: 'Noble', cls: 'Paladin', scores: '17,14,13,12,10,9', res: ['Divine Sense:1', 'Lay on Hands:5', 'Breath Weapon:1'] },
+      { race: 'Half-Elf', lineage: 'Standard', bg: 'Folk Hero', cls: 'Ranger', abilityPicks: ['str', 'con'], scores: '16,14,14,12,10,10' },
+      { race: 'Gnome', lineage: 'Rock', bg: 'Guild Artisan', cls: 'Rogue', scores: '15,14,14,14,10,8' },
+      { race: 'Human', lineage: 'Variant', bg: 'Hermit', cls: 'Sorcerer', subclass: 'Divine Soul', abilityPicks: ['str', 'dex'], scores: '16,15,13,12,10,8' },
+      { race: 'Tiefling', lineage: 'Variant; Winged', bg: 'Charlatan', cls: 'Warlock', subclass: 'The Fiend', abilityPicks: ['cha'], scores: '15,14,13,13,10,10' },
+      { race: 'Elf', lineage: 'Wood', bg: 'Sage', cls: 'Wizard', scores: '15,16,13,12,11,8' },
+      { race: 'Gnome', lineage: 'Forest', bg: 'Outlander', cls: 'Artificer', scores: '15,15,13,14,10,8' },
+    ];
+    for (const spec of specs) {
+      const r = await callWizard(b, spec);
+      const label = spec.cls + ' (' + spec.race + ' ' + spec.lineage + ')';
+      check(label + ' reaches a sheet', r.opened && r.finalStep === 'review' && r.cls === spec.cls, JSON.stringify(r.blocked || r).slice(0, 300));
+      if (!r.opened) continue;
+      check('  ability scores include every racial bonus', r.scores === spec.scores, r.scores + ' expected ' + spec.scores);
+      check('  no spell listed twice', r.dup.length === 0, r.dup.join());
+      check('  background details on the Features tab', r.bg > 20, String(r.bg));
+      if (spec.subclass) check('  has its subclass from the wizard', r.subclass === spec.subclass, String(r.subclass));
+      (spec.res || []).forEach(x => check('  has ' + x, r.resources.includes(x), r.resources.join()));
+      check('  no script errors', b.errors.length === 0, b.errors.splice(0).slice(0, 2).join(' | ').slice(0, 400));
+      await dismissPrompts(b);
+    }
+
+    console.log('\n-- Choices in the wizard');
+    const land = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      Wizard.currentStep = 2; Wizard.renderStep(); await wait(80);
+      const i = document.getElementById('wiz-class-search'); i.value = 'Warlock'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
+      const sel = document.getElementById('wiz-subclass-select');
+      const noneYet = Wizard._validateStep();
+      sel.value = 'The Genie'; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(50);
+      const choice = document.querySelector('#wiz-subclass-choices select[data-choice]');
+      const needsPatron = Wizard._validateStep();
+      choice.value = 'Efreeti'; choice.dispatchEvent(new Event('change', { bubbles: true }));
+      return { noneYet, needsPatron, expanded: getSpellsForClass('Warlock', d.charSubclass, d).some(s => s.name === 'Burning Hands'), plain: getSpellsForClass('Warlock', '').some(s => s.name === 'Burning Hands') };
+    })()`);
+    check('Warlock must choose a patron', /Otherworldly Patron/.test(land.noneYet || ''), land.noneYet);
+    check('The Genie must choose a kind of genie', /genie/i.test(land.needsPatron || ''), land.needsPatron);
+    check('the kind sets the spell list in the wizard', land.expanded && !land.plain, JSON.stringify(land));
+
+    console.log('\n-- Book versions and chosen increases');
+    const versions = await b.evaluate(String.raw`(() => {
+      const label = [...document.querySelectorAll('#race-list option')].map(o => o.value).find(v => v.startsWith('Goliath') && /Volo/.test(v));
+      const mpmm = [...document.querySelectorAll('#race-list option')].map(o => o.value).find(v => v.startsWith('Goliath') && !/Volo/.test(v));
+      const res = n => ClassResources.getRaceResources(n, 5, '').map(r => r.name + ':' + r.max + ':' + r.refresh).join();
+      return { label, mpmm, volo: res(label), multi: res(mpmm), voloBonus: getRacialAbilityBonuses(label, ''), modes: getRaceAbilityModes(mpmm, '').map(m => m.label),
+        modeBonus: getRacialAbilityBonuses(mpmm, '', { mode: 1, picks: ['str', 'dex', 'con'] }), orc: ClassResources.getRaceResources('Half-Orc', 1, '').length };
+    })()`);
+    check("Volo's Goliath has its own bonuses and Short Rest use", versions.voloBonus.str === 2 && versions.voloBonus.con === 1 && /Stone's Endurance:1:sr/.test(versions.volo), JSON.stringify(versions));
+    check('Multiverse Goliath offers +2/+1 or +1/+1/+1', versions.modes.length === 2 && versions.modeBonus.str === 1 && versions.modeBonus.con === 1, JSON.stringify(versions.modes));
+
+    console.log('\n-- Level 1 caster made without a subclass');
+    await openFixture(b, { charClass: 'Cleric', charLevel: '1', charSubclass: '', wis: 16 });
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(500);
+    check('level 2 offers the missed subclass', await b.evaluate("!!document.getElementById('lu-subclass-select-2')"));
+    await b.evaluate("document.getElementById('levelup-cancel').click()"); await sleep(200);
+
+    console.log('\n-- Lineage prompt on the sheet');
+    await b.evaluate(String.raw`(async () => {
+      const id = CharStore.createCharacter({ charName: 'NoLineage', charRace: 'Tiefling', charClass: 'Fighter', charLevel: '1', _meta: { wizardComplete: true } });
+      location.hash = '#sheet/' + id;
+    })()`);
+    await sleep(1500);
+    check('it uses the comparison table', (await b.evaluate("document.querySelectorAll('#subrace-modal .wiz-lineage-row').length")) === 14);
+    await b.evaluate(String.raw`(() => { document.querySelector('#subrace-modal .wiz-lineage-row[data-lineage="Zariel"]').click(); document.getElementById('subrace-confirm').click(); })()`);
+    await sleep(400);
+    check('choosing from it saves the lineage', (await b.evaluate("CharStore.lv('charSubrace')")) === 'Zariel');
+
+    console.log('\n-- Optional class features');
+    await openFixture(b, { charClass: 'Warlock', charLevel: '3', charSubclass: 'The Fiend', spellcastingAbility: 'cha' });
+    const firstAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent");
+    check('Warlock 3 is asked for Invocations', firstAsk === 'Eldritch Invocations', String(firstAsk));
+    const hidden = await b.evaluate(String.raw`(() => [...document.querySelectorAll('#subclass-choice-modal input')].map(i => i.value).filter(v => v === 'Ascendant Step' || v === 'Book of Ancient Secrets'))()`);
+    check('options above your level or pact stay hidden', hidden.length === 0, hidden.join());
+    await b.evaluate(String.raw`(() => { const boxes = document.querySelectorAll('#subclass-choice-modal input'); boxes[0].click(); boxes[1].click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    await sleep(300);
+    check('then for a Pact Boon', (await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent")) === 'Pact Boon');
+    await b.evaluate(String.raw`(() => { const box = document.querySelector('#subclass-choice-modal input[value="Pact of the Tome"]'); box.click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    await sleep(300);
+    check('Tome-only invocations open up after that', await b.evaluate("getOptionalFeatureOptions({ className: 'Warlock', level: 3, featureType: ['EI'] }, CharStore.lv('optionalPicks')).some(o => o.name === 'Book of Ancient Secrets')"));
+    check('the picks show on the Features tab', await b.evaluate("document.getElementById('full-options-list').textContent.includes('Pact of the Tome')"));
+
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Rune Knight' });
+    await b.evaluate(String.raw`(() => { const boxes = document.querySelectorAll('#subclass-choice-modal input'); boxes[0].click(); boxes[1].click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    await sleep(300);
+    let res = await resources(b);
+    check('each rune gets its own uses', Object.keys(res).filter(n => n.startsWith('Rune: ')).length === 2, Object.keys(res).join());
+    await openFixture(b, { charClass: 'Monk', charLevel: '3', charSubclass: 'Way of the Four Elements' });
+    check('Elemental Attunement is added for you', await b.evaluate("(CharStore.lv('optionalPicks', {})['Monk:Elemental Disciplines'] || []).includes('Elemental Attunement')"));
+    await dismissPrompts(b);
+
+    console.log('\n-- Eldritch Knight schools');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Eldritch Knight', int: 14, charSpells: [] });
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
+    const school = await b.evaluate(String.raw`(() => {
+      const shield = DndData.spells.find(s => s.name === 'Shield');
+      const sleep = DndData.spells.find(s => s.name === 'Sleep');
+      return { a: LevelUp._schoolPickBlocked('Fighter', 4, shield), e: LevelUp._schoolPickBlocked('Fighter', 4, sleep), hint: document.getElementById('lu-prepared-section-4')?.textContent.includes('abjuration or evocation') };
+    })()`);
+    check('level 4 picks must be abjuration or evocation', !school.a && school.e && school.hint, JSON.stringify(school));
+    await b.evaluate("document.getElementById('levelup-cancel').click()"); await sleep(200);
+
+    console.log('\n-- Magic items');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, dex: 12 });
+    const items = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const get = n => DndData.allItems.find(i => i.name === n);
+      const out = { sword: !!get('+1 Longsword'), mail: !!get('+1 Chain Mail'), shield: !!get('+2 Shield'), generic: !!get('+1 Weapon') };
+      Sheet.addItemToInventory(get('+1 Longsword'));
+      Sheet.addItemToInventory(get('+1 Chain Mail'));
+      Sheet.addItemToInventory(get('Ring of Protection'));
+      await wait(100);
+      out.weaponBonus = Sheet._weaponMagicBonus('+1 Longsword');
+      const inv = CharStore.lv('inventory');
+      const mail = inv.find(i => i.name === '+1 Chain Mail');
+      mail.equipped = true;
+      CharStore.sv('inventory', inv);
+      Sheet.recalcAll();
+      out.ac = parseInt(document.getElementById('armorClass').value);
+      const before = parseInt(document.getElementById('save-str')?.textContent) || null;
+      const ring = CharStore.lv('inventory').find(i => i.name === 'Ring of Protection');
+      out.ringOff = Sheet._activeItemEffects().ac;
+      ring.attuned = true;
+      out.ringOn = Sheet._activeItemEffects().ac;
+      out.ringSaves = Sheet._activeItemEffects().saves.all;
+      return out;
+    })()`);
+    check('+1 weapons and armor exist as real items', items.sword && items.mail && items.shield && !items.generic, JSON.stringify(items));
+    check('+1 Longsword adds to its attacks', items.weaponBonus === 1, String(items.weaponBonus));
+    check('+1 Chain Mail gives AC 17 when worn', items.ac === 17, String(items.ac));
+    check('Ring of Protection only works attuned', items.ringOff === 0 && items.ringOn === 1 && items.ringSaves === 1, JSON.stringify(items));
+
+    console.log('\n-- Smaller fixes');
+    const misc = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value; };
+      const out = { speed: set('speed', '9000'), hpMax: set('hpMax', '40'), hp: set('hpCurrent', '999') };
+      CharStore.sv('feats', ['Alert']);
+      Sheet.sv('resistances', ['slashing']);
+      out.magicalResist = Sheet._calcDamageResult(10, 'slashing-magical');
+      Sheet.sv('bpsNonmagicalOnly', true);
+      out.magicalNonmagicalOnly = Sheet._calcDamageResult(10, 'slashing-magical');
+      out.plain = Sheet._calcDamageResult(10, 'slashing');
+      return out;
+    })()`);
+    check('speed stops at 500', misc.speed === '500', misc.speed);
+    check('current HP stops at max HP', misc.hp === '40', misc.hp);
+    check('resistance covers magical slashing by default', /5/.test(misc.magicalResist), misc.magicalResist);
+    check('"nonmagical only" makes magical slashing hit in full', /10/.test(misc.magicalNonmagicalOnly) && /5/.test(misc.plain), misc.magicalNonmagicalOnly + ' / ' + misc.plain);
+
+    await openFixture(b, { charClass: 'Fighter', charLevel: '7', str: 14, feats: ['Alert'] });
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
+    const asi = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const sec = document.getElementById('lu-asi-section-8');
+      const radio = [...sec.querySelectorAll('input[type=radio]')][0];
+      radio.click(); await wait(100);
+      [...sec.querySelectorAll('.lu-ab-stepper-btn')].find(x => x.textContent.trim() === '+').click(); await wait(100);
+      const deltas = LevelUp._pending[8].asi?.deltas || {};
+      const list = [...sec.querySelectorAll('datalist option')].map(o => o.value);
+      return { total: Object.values(deltas).reduce((a, b) => a + b, 0), alert: list.some(v => v.startsWith('Alert')), lucky: list.some(v => v.startsWith('Lucky')) };
+    })()`);
+    check('level 8 ASI "+" buttons work', asi.total === 1, JSON.stringify(asi));
+    check('a feat you have is not offered again', !asi.alert && asi.lucky, JSON.stringify(asi));
+    await b.evaluate("document.getElementById('levelup-cancel').click()");
+    check('no uncaught errors', b.errors.length === 0, b.errors.slice(0, 3).join(' | ').slice(0, 500));
+  } finally {
+    await b.close();
+  }
+}
+
 (async () => {
   await mainProfile();
+  await wizardEveryClass();
   await emptyCacheOffline();
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);

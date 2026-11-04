@@ -313,10 +313,16 @@ window.ClassResources = {
       { name: 'Infernal Legacy (3rd level)', maxAt: [{ level: 3, max: 1 }], refresh: 'lr' },
       { name: 'Infernal Legacy (5th level)', maxAt: [{ level: 5, max: 1 }], refresh: 'lr' },
     ],
+    // Book-specific entries are keyed "Name|SOURCE" and win over the plain name.
+    'Aasimar|DMG': [],
+    'Goliath|VGM': [
+      { name: "Stone's Endurance", maxAt: [{ level: 1, max: 1 }], refresh: 'sr' },
+    ],
     'Half-Orc': [
       { name: 'Relentless Endurance', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
     ],
-    'Orc': [
+    'Orc': [],
+    'Orc|MPMM': [
       { name: 'Relentless Endurance', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
     ],
     'Aasimar': [
@@ -559,10 +565,13 @@ window.ClassResources = {
   /**
    * Get race resources.
    */
-  getRaceResources(raceName, level, subraceName) {
-    // Try subrace first (e.g. "Astral Elf"), then race name
-    let defs = null;
-    if (subraceName) {
+  getRaceResources(raceLabel, level, subraceName) {
+    // The name may carry its book ("Goliath — Volo's"), which decides which version applies.
+    const info = typeof getRaceInfo === 'function' ? getRaceInfo(raceLabel) : null;
+    const raceName = info?.name || raceLabel;
+    // Try the book's version, then subrace (e.g. "Astral Elf"), then race name
+    let defs = info ? this.RACE_RESOURCES[`${info.name}|${info.source}`] : null;
+    if (!defs && subraceName) {
       defs = this.RACE_RESOURCES[subraceName];
       if (!defs) {
         for (const [key, val] of Object.entries(this.RACE_RESOURCES)) {
@@ -659,6 +668,15 @@ window.ClassResources = {
       if (c.subclassName) this.getSubclassResources(c.className, c.subclassName, c.level, ctx).forEach(add);
     });
     if (data.charRace) this.getRaceResources(data.charRace, ctx.totalLevel, data.charSubrace || '').forEach(add);
+    // Options picked from a pack's list, each with its own uses (Rune Knight's runes).
+    classes.forEach(c => {
+      const pack = typeof ContentPacks !== 'undefined' ? ContentPacks.get(c.className, c.subclassName) : null;
+      Object.entries(pack?.pickResources || {}).forEach(([pickName, def]) => {
+        (data.optionalPicks?.[`${c.className}:${pickName}`] || []).forEach(name => {
+          add({ name: `${def.prefix}${name}`, max: this._resolveMax(def.maxAt, c.level, c.className, ctx), used: 0, refresh: def.refresh });
+        });
+      });
+    });
     (data.feats || []).forEach(f => {
       this.getFeatResources(f, ctx.totalLevel).forEach(r => {
         // Metamagic Adept's points join a Sorcerer's existing pool
@@ -685,7 +703,12 @@ window.ClassResources = {
       (this.CLASS_RESOURCES[c.className] || []).forEach(d => tableNames.add(d.name));
       (this.SUBCLASS_RESOURCES[`${c.className}:${c.subclassName}`] || []).forEach(d => tableNames.add(d.name));
     });
-    const resources = (data.resources || []).filter(r => targetNames.has(r.name) || !tableNames.has(r.name));
+    const pickPrefixes = classes.flatMap(c => {
+      const pack = typeof ContentPacks !== 'undefined' ? ContentPacks.get(c.className, c.subclassName) : null;
+      return Object.values(pack?.pickResources || {}).map(def => def.prefix);
+    });
+    const resources = (data.resources || []).filter(r => targetNames.has(r.name)
+      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p))));
     target.forEach(t => {
       const existing = resources.find(r => r.name === t.name);
       if (!existing) { resources.push(t); return; }

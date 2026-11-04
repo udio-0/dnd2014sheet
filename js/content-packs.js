@@ -10,6 +10,10 @@
                  feature names the 5etools feature when it differs from name.
      grants    : { level: { spells, spellMods, conditionalCantrip, ... } }
      expanded  : { classes, spells } added to the class spell list
+     spellSchools : { schools, freeAt } limits new spells to those schools, except for
+                 freeAt[level] picks at that level
+     pickResources: { pickName: { prefix, maxAt, refresh } } gives each option picked its
+                 own resource (Rune Knight's runes)
      choices   : decisions the player makes, offered on the sheet
                  { id, label, level, options: { Name: { grants, expanded } } }
                  { id, label, level, count, spellLevels, class?, school? }
