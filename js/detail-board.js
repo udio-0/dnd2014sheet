@@ -365,7 +365,7 @@ const ChoicePopup = {
           </button>`;
         };
         const groups = [...new Set(s.options.map(o => o.group || ''))];
-        const list = groups.map(g => `${g ? `<div class="cp-group">${esc(g)}</div>` : ''}<div class="cp-options">${s.options.filter(o => (o.group || '') === g).map(row).join('')}</div>`).join('');
+        const list = groups.map(g => `${g ? `<div class="cp-group">${esc(g)}</div>` : ''}<div class="cp-options${s.options.every(o => o.label.length <= 26) ? ' is-short' : ''}">${s.options.filter(o => (o.group || '') === g).map(row).join('')}</div>`).join('');
         const customRows = customs.map(v => row({ value: v, label: v.slice(this.CUSTOM.length) })).join('');
         return `<section class="cp-section" data-section="${esc(s.key)}">
           <div class="cp-head">

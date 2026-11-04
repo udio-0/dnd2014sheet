@@ -9650,6 +9650,8 @@ textarea::placeholder { color: var(--ink-faint); }
 .cp-count { font-size: 0.82rem; color: var(--ink-faint); margin-right: auto; }
 .cp-group { margin: 8px 0 3px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint); }
 .cp-options { display: grid; gap: 3px; }
+/* Short names sit in two columns, so a long list doesn't fill the screen. */
+.cp-options.is-short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cp-option { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 6px 9px; text-align: left; font: inherit; font-size: 0.93rem; color: var(--ink); background: none; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; }
 .cp-option:hover:not(.is-closed), .cp-option:focus-visible { background: var(--parchment-dk); outline: none; }
 .cp-option.is-on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, transparent); }

@@ -1640,6 +1640,9 @@ async function wizardEveryClass() {
       out.toolAfter = { text: tileText('Tool'), done: classes('Tool').includes('is-done'), value: d._bgGamingSetChoice };
 
       await __open('Language');
+      const columns = el => getComputedStyle(el).gridTemplateColumns.split(' ').length;
+      out.langColumns = columns(document.querySelector('.cp-options'));
+      out.popupFits = document.querySelector('.choice-modal').getBoundingClientRect().height < innerHeight * 0.75;
       out.langNote = document.querySelector('.cp-note')?.textContent;
       const sylvan = document.querySelector('.cp-option[data-value="Sylvan"]');
       sylvan.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
@@ -1678,6 +1681,7 @@ async function wizardEveryClass() {
       out.rowsNeed = [...document.querySelectorAll('#wiz-bg-characteristics .is-pick')].map(t => t.querySelector('.db-label').textContent + ':' + t.classList.contains('is-needs'));
       out.noWall = document.querySelectorAll('#wiz-bg-characteristics .lu-asi-choice').length === 0;
       await __open('Personality');
+      out.traitColumns = getComputedStyle(document.querySelector('.cp-options')).gridTemplateColumns.split(' ').length;
       const typeOwn = async text => { const i = document.querySelector('.cp-custom-input'); i.value = text; document.querySelector('.cp-custom-add').click(); await wait(10); };
       await typeOwn('I collect odd spoons.');
       out.ownCount = document.querySelector('.cp-count').textContent;
@@ -1723,6 +1727,7 @@ async function wizardEveryClass() {
     check('hovering or tapping an option explains it', /Hover over/.test(popups.hint) && /Dice Set: A game/.test(popups.hoverDetail || '') && /Dice Set: A game/.test(popups.tapDetail || ''), JSON.stringify([popups.hint, popups.hoverDetail, popups.tapDetail]));
     check('skills, tools, instruments and languages all have explanations', /Intelligence/.test(popups.skillDetail || '') && /metal/i.test(popups.artisanDetail || '') && (popups.artisanDetail || '').length < 300 && /musical instrument/.test(popups.instrumentDetail || '') && /fey/.test(popups.langDetail || ''), JSON.stringify([popups.skillDetail, popups.artisanDetail, popups.instrumentDetail, popups.langDetail]));
     check('languages moved to their tile, with what you know already', popups.langBefore.needs && /Common/.test(popups.langNote || '') && !popups.common && popups.langAfter.done && /Sylvan/.test(popups.langAfter.text) && /Sylvan/.test(popups.langAfter.kept), JSON.stringify([popups.langBefore, popups.langNote, popups.langAfter]));
+    check('short lists take two columns, long text one', popups.langColumns === 2 && popups.popupFits && popups.traitColumns === 1, JSON.stringify([popups.langColumns, popups.popupFits, popups.traitColumns]));
     check('Escape closes the pop-up', popups.escapeCloses === true, String(popups.escapeCloses));
     check('characteristics are four short rows, not a wall', popups.rowsNeed.length === 4 && popups.rowsNeed.every(r => /true$/.test(r)) && popups.noWall, JSON.stringify(popups.rowsNeed));
     check('your own words count toward the limit', popups.ownCount === '1/2' && popups.fullAfter && popups.ownLimit === '2/2' && /odd spoons/.test(popups.traitRow) && popups.traitDone && popups.ownKept.join() === 'I collect odd spoons.', JSON.stringify([popups.ownCount, popups.fullAfter, popups.ownLimit, popups.traitRow, popups.ownKept]));
