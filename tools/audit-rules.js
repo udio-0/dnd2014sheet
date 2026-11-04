@@ -312,7 +312,7 @@ async function main() {
 
   // Feats named in the tables must exist.
   const feats = new Set((await getJson('feats.json')).feat.map(f => f.name));
-  for (const table of ['FEAT_RESOURCES', 'FEAT_SPELL_CHOICES', 'FEAT_CUSTOM_CHOICES']) {
+  for (const table of ['FEAT_RESOURCES', 'FEAT_CUSTOM_CHOICES']) {
     Object.keys(ClassResources[table]).filter(n => !feats.has(n)).forEach(n => {
       findings.push({ kind: 'MISMATCH', text: `${table}["${n}"] matches no 2014 feat.` });
     });

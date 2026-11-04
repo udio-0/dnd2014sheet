@@ -634,68 +634,20 @@ window.LevelUp = {
     }
   },
 
-  // Parse allowed abilities from a feat's ability array
-  _parseFeatAbilities(abilityArr) {
-    const result = new Set();
-    (abilityArr || []).forEach(ab => {
-      if (ab.choose) {
-        (ab.choose.from || []).forEach(a => result.add(a));
-      } else {
-        Object.keys(ab).forEach(a => { if (a !== 'count') result.add(a); });
-      }
-    });
-    return [...result];
-  },
-
-  // Evaluate a feat's prerequisites against the current character.
-  // Returns { met: bool, unmet: [readable strings] }. Only race, ability, and
-  // level are reliably checkable here; other prereq types (proficiency,
-  // spellcasting, etc.) are left unflagged to avoid false warnings.
-  _evalFeatPrereqs(featInfo, level) {
-    const groups = featInfo?.prerequisite || [];
-    if (!groups.length) return { met: true, unmet: [] };
-
-    const ABBR = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
-    const raceLower = (Sheet.lv('charRace', '') || '').toLowerCase();
-    const totalLevel = typeof this._getPendingTotalLevel === 'function' ? this._getPendingTotalLevel() : Sheet.getLevel();
-    const cap = s => s.replace(/\b\w/g, c => c.toUpperCase());
-
-    // Each top-level group is OR'd; a group is met when it has no unmet conditions.
-    let bestUnmet = null;
-    for (const g of groups) {
-      const unmet = [];
-
-      if (g.race) {
-        // Race options with vague names (e.g. "small race") can't be verified — skip if present.
-        const checkable = g.race.filter(r => !/\b(race|size|small|medium|large|tiny|huge)\b/i.test(r.name || ''));
-        const hasUncheckable = g.race.length > checkable.length;
-        const matched = checkable.some(r => raceLower.includes((r.name || '').toLowerCase()));
-        if (!matched && !hasUncheckable) {
-          unmet.push('Race: ' + g.race.map(r => cap(r.displayEntry || r.name || '')).join(' or '));
-        }
-      }
-
-      if (g.ability) {
-        // g.ability is a list of ability-requirement objects, OR'd together.
-        const meets = g.ability.some(o =>
-          Object.entries(o).every(([ab, req]) => Sheet.getAbilityScore(ab) >= req));
-        if (!meets) {
-          const txt = g.ability.map(o =>
-            Object.entries(o).map(([ab, req]) => `${ABBR[ab] || ab.toUpperCase()} ${req}`).join(' & ')
-          ).join(' or ');
-          unmet.push('Ability: ' + txt);
-        }
-      }
-
-      if (g.level != null) {
-        const req = typeof g.level === 'object' ? g.level.level : g.level;
-        if (req && totalLevel < req) unmet.push(`Level ${req}+`);
-      }
-
-      if (unmet.length === 0) return { met: true, unmet: [] };
-      if (!bestUnmet || unmet.length < bestUnmet.length) bestUnmet = unmet;
-    }
-    return { met: false, unmet: bestUnmet || [] };
+  // The character as they stand at this level of the level up.
+  _featCharacterAt(level) {
+    const scores = {};
+    Sheet.ABILITIES.forEach(ab => { scores[ab] = this._getPendingScore(ab, level); });
+    const base = FeatRules.characterOf(CharStore.activeData);
+    const earlier = Object.entries(this._pending)
+      .filter(([lvl, p]) => parseInt(lvl) < level && p.asi?.type === 'feat' && p.asi.feat)
+      .map(([, p]) => ({ name: p.asi.feat, choices: p.asi.featChoices || {} }));
+    return {
+      ...base,
+      scores,
+      level: typeof this._getPendingTotalLevel === 'function' ? this._getPendingTotalLevel() : base.level,
+      feats: [...base.feats, ...earlier],
+    };
   },
 
   // Get UA subclass features for a specific level by parsing entry name prefixes
@@ -1051,24 +1003,6 @@ window.LevelUp = {
     // ASI section — 2 options: Ability Score Improvement or Take a Feat
     if (needsAsi) {
       this._pending[level].asi ??= { type: null };
-      const ua      = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
-      const show24f = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
-      const show14f = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-      // All feats are available at ASI levels in 2014 rules (exclude only Fighting Styles)
-      const featOptions = DndData.feats
-        .filter(f => {
-          if (f.category === 'FS') return false; // Fighting Styles are separate
-          if (!f.repeatable && (Sheet.lv('feats', []) || []).some(t => Sheet._featName(t).toLowerCase() === f.name.toLowerCase())) return false;
-          // UA2024 feats require both UA and 2024 toggles on
-          if (f.source === 'UA2024') return ua && show24f;
-          // Other 2024-edition feats (XPHB etc.)
-          if (typeof is2024Source === 'function' && is2024Source(f.source)) return show24f;
-          // Everything else is 2014-era (including old UA like UAFeats, UAGrappler…)
-          return show14f;
-        })
-        .sort((a, b) => a.name.localeCompare(b.name));
-      const featDatalist = featOptions.map(f => `<option value="${f.name} — ${f._src || ''}">`).join('');
-
       html += `
         <div class="lu-section" id="lu-asi-section-${level}">
           <div class="lu-section-title">Ability Score Improvement</div>
@@ -1104,18 +1038,8 @@ window.LevelUp = {
           </div>
 
           <div id="lu-asi-feat-${level}" style="display:none; margin-top:0.75rem;">
-            <input class="lu-feat-search" id="lu-feat-input-${level}" list="lu-feat-datalist-${level}"
-              placeholder="Search feats…" autocomplete="off">
-            <datalist id="lu-feat-datalist-${level}">${featDatalist}</datalist>
-            <div id="lu-feat-prereq-${level}" class="lu-feat-prereq" style="display:none;"></div>
-            <div id="lu-feat-desc-${level}" class="lu-feat-desc" style="display:none;"></div>
-            <div id="lu-feat-ability-panel-${level}" style="display:none; margin-top:0.85rem;">
-              <div class="lu-feat-ability-header">This feat grants <strong>+1</strong> to one ability score:</div>
-              <div class="lu-feat-ab-cards" id="lu-feat-ability-grid-${level}"></div>
-            </div>
-            <div id="lu-feat-spell-panel-${level}" style="display:none; margin-top:0.85rem;"></div>
-            <div id="lu-feat-psionic-panel-${level}" style="display:none; margin-top:0.85rem;"></div>
-            <div id="lu-feat-metamagic-panel-${level}" style="display:none; margin-top:0.85rem;"></div>
+            <div id="lu-feat-picker-${level}"></div>
+            <div id="lu-feat-choices-${level}"></div>
           </div>
         </div>`;
     }
@@ -3031,343 +2955,32 @@ window.LevelUp = {
       });
     });
 
-    // Feat search input
-    const featInput = sectionEl.querySelector(`#lu-feat-input-${level}`);
-    if (featInput) {
-      featInput.addEventListener('input', e => {
-        const val  = e.target.value;
-        const parts = val.includes(' — ') ? val.split(' — ') : [val];
-        const name = parts[0].trim();
-        const src  = parts[1]?.trim() || null;
-        if (!this._pending[level]) this._pending[level] = {};
-        this._pending[level].asi = { type: 'feat', feat: name, featAbility: null };
-
-        // Check if this feat has an ability bonus and render picker
-        const abilityPanel = sectionEl.querySelector(`#lu-feat-ability-panel-${level}`);
-        const abilityGrid  = sectionEl.querySelector(`#lu-feat-ability-grid-${level}`);
-        if (!abilityPanel || !abilityGrid) return;
-
-        const featInfo = typeof getFeatInfo === 'function' ? getFeatInfo(name, src) : null;
-
-        // Prerequisite check — warn + require acknowledgment if unmet (homebrew override)
-        const prereqEl = sectionEl.querySelector(`#lu-feat-prereq-${level}`);
-        if (prereqEl) {
-          const pr = featInfo ? this._evalFeatPrereqs(featInfo, level) : { met: true, unmet: [] };
-          if (!pr.met) {
-            this._pending[level].asi.prereqOverride = false;
-            prereqEl.style.display = 'block';
-            prereqEl.innerHTML = `
-              <div class="lu-feat-prereq-warn">
-                <span class="lu-feat-prereq-icon">⚠</span>
-                <div>
-                  <div class="lu-feat-prereq-title">You don't meet this feat's prerequisite${pr.unmet.length > 1 ? 's' : ''}:</div>
-                  <ul class="lu-feat-prereq-list">${pr.unmet.map(u => `<li>${u}</li>`).join('')}</ul>
-                  <label class="lu-feat-prereq-ack">
-                    <input type="checkbox" id="lu-feat-prereq-ack-${level}">
-                    <span>I understand my character doesn't qualify, but I want to take it anyway (homebrew).</span>
-                  </label>
-                </div>
-              </div>`;
-            const ack = prereqEl.querySelector(`#lu-feat-prereq-ack-${level}`);
-            ack.addEventListener('change', () => {
-              if (this._pending[level]?.asi) this._pending[level].asi.prereqOverride = ack.checked;
-            });
-          } else {
-            prereqEl.style.display = 'none';
-            prereqEl.innerHTML = '';
-            if (this._pending[level]?.asi) this._pending[level].asi.prereqOverride = true;
-          }
-        }
-
-        // Show/update feat description
-        const descEl = sectionEl.querySelector(`#lu-feat-desc-${level}`);
-        if (descEl) {
-          if (featInfo?.description) {
-            descEl.innerHTML = `
-              <div class="lu-feat-desc-header">
-                <span class="lu-feat-desc-name">${featInfo.name}</span>
-                ${featInfo.category ? `<span class="lu-feat-desc-cat">${featInfo.category}</span>` : ''}
-                ${featInfo.src ? `<span class="lu-feat-desc-src">${featInfo.src}</span>` : ''}
-              </div>
-              <div class="lu-feat-desc-body">${featInfo.description}</div>`;
-            descEl.style.display = 'block';
-          } else {
-            descEl.style.display = 'none';
-            descEl.innerHTML = '';
-          }
-        }
-
-        const customConfig = ClassResources?.FEAT_CUSTOM_CHOICES?.[name];
-        // 2014 feats with metamagic custom choices grant +1 to any ability
-        const rawAllowed = featInfo?.ability?.length ? this._parseFeatAbilities(featInfo.ability) : [];
-        const allowed = rawAllowed.length === 0 && customConfig?.type === 'metamagic'
-          ? ['str', 'dex', 'con', 'int', 'wis', 'cha']
-          : rawAllowed;
-
-        if (allowed.length) {
-          abilityPanel.style.display = 'block';
-          abilityGrid.className = 'lu-feat-ab-cards';
-          abilityGrid.innerHTML = allowed.map(ab => {
-            const score = this._getPendingScore(ab, level);
-            const atCap = score >= 20;
-            return `
-            <div class="lu-feat-ab-card${atCap ? ' lu-feat-ab-card--capped' : ''}" data-ab="${ab}">
-              <div class="lu-feat-ab-card-name">${ab.toUpperCase()}</div>
-              ${atCap
-                ? `<div class="lu-feat-ab-card-score">${score} <span class="lu-feat-ab-arrow" style="color:var(--ink-faint)">—</span> <span style="color:var(--ink-faint);font-size:0.8rem">at max</span></div>
-                   <div class="lu-feat-ab-card-tag" style="background:var(--parchment-dk);color:var(--ink-faint)">cap</div>`
-                : `<div class="lu-feat-ab-card-score">${score} <span class="lu-feat-ab-arrow">→</span> <span class="lu-feat-ab-new">${score + 1}</span></div>
-                   <div class="lu-feat-ab-card-tag">+1</div>`
-              }
-            </div>`;
-          }).join('');
-
-          // Bind feat ability cards — only one can be selected, capped abilities are inert
-          const selectableCards = [...abilityGrid.querySelectorAll('.lu-feat-ab-card:not(.lu-feat-ab-card--capped)')];
-
-          // If only one option, auto-select it with no way to deselect
-          if (selectableCards.length === 1) {
-            selectableCards[0].classList.add('selected');
-            this._pending[level].asi.featAbility = selectableCards[0].dataset.ab;
-          }
-
-          selectableCards.forEach(card => {
-            card.addEventListener('click', () => {
-              // Single option: clicking does nothing (already locked in)
-              if (selectableCards.length === 1) return;
-              const ab = card.dataset.ab;
-              const isSelected = this._pending[level]?.asi?.featAbility === ab;
-              abilityGrid.querySelectorAll('.lu-feat-ab-card').forEach(c => c.classList.remove('selected'));
-              if (!isSelected) {
-                card.classList.add('selected');
-                this._pending[level].asi.featAbility = ab;
-              } else {
-                this._pending[level].asi.featAbility = null;
-              }
+    // Feat list: open feats, then greyed ones with what they need.
+    const featPicker = sectionEl.querySelector(`#lu-feat-picker-${level}`);
+    const featChoices = sectionEl.querySelector(`#lu-feat-choices-${level}`);
+    if (featPicker && featChoices) {
+      let ignorePrereqs = false;
+      const openList = () => {
+        FeatUI.renderPicker(featPicker, {
+          char: this._featCharacterAt(level),
+          allowOverride: true,
+          onOverride: on => { ignorePrereqs = on; if (this._pending[level]?.asi) this._pending[level].asi.prereqOverride = on; },
+          onSelect: feat => {
+            const state = { chosen: {} };
+            const asi = { type: 'feat', feat: feat.name, featChoices: state.chosen, featAbility: null, prereqOverride: ignorePrereqs };
+            if (!this._pending[level]) this._pending[level] = {};
+            this._pending[level].asi = asi;
+            FeatUI.renderChoices(featChoices, feat, state, this._featCharacterAt(level), () => {
+              asi.featChoices = state.chosen;
+              asi.featAbility = FeatRules.grantsOf(feat, state.chosen).ability;
               this._updateHpSection();
             });
-          });
-        } else {
-          abilityPanel.style.display = 'none';
-          if (this._pending[level]?.asi) this._pending[level].asi.featAbility = null;
-        }
-
-        // Check if this feat has spell choices
-        const spellPanel = sectionEl.querySelector(`#lu-feat-spell-panel-${level}`);
-        if (spellPanel) {
-          const spellConfig = ClassResources?.FEAT_SPELL_CHOICES?.[name];
-          if (spellConfig) {
-            spellPanel.style.display = 'block';
-            spellPanel.innerHTML = '';
-            this._pending[level].asi.featSpells = [];
-            this._pending[level].asi.featSpellClass = '';
-
-            // Reuse Sheet's spell picker builder via a simpler inline version
-            const chosenSpells = [];
-            const buildLuPickers = (selectedClass) => {
-              spellPanel.innerHTML = '';
-
-              if (spellConfig.requireClassPick) {
-                const classRow = document.createElement('div');
-                classRow.className = 'feat-spell-class-row';
-                classRow.innerHTML = `<label class="feat-spell-label">Spell Class:</label>`;
-                const select = document.createElement('select');
-                select.className = 'feat-spell-class-select';
-                select.innerHTML = `<option value="">Choose class...</option>` +
-                  spellConfig.classOptions.map(c =>
-                    `<option value="${c}" ${c === selectedClass ? 'selected' : ''}>${c}</option>`
-                  ).join('');
-                select.addEventListener('change', () => {
-                  chosenSpells.length = 0;
-                  this._pending[level].asi.featSpellClass = select.value;
-                  this._pending[level].asi.featSpells = [];
-                  buildLuPickers(select.value);
-                });
-                classRow.appendChild(select);
-                spellPanel.appendChild(classRow);
-              }
-
-              if (spellConfig.autoSpells?.length) {
-                const autoDiv = document.createElement('div');
-                autoDiv.className = 'feat-spell-auto-row';
-                autoDiv.innerHTML = `<span class="feat-spell-label">Always prepared:</span> ${
-                  spellConfig.autoSpells.map(s => `<span class="feat-spell-tag feat-spell-auto">${s}</span>`).join('')
-                }`;
-                spellPanel.appendChild(autoDiv);
-              }
-
-              (spellConfig.picks || []).forEach((pickDef, pickIdx) => {
-                const pool = ClassResources.getFeatSpellPool(pickDef, selectedClass);
-                const section = document.createElement('div');
-                section.className = 'feat-spell-pick-section';
-
-                const label = document.createElement('div');
-                label.className = 'feat-spell-pick-label';
-                label.textContent = pickDef.label || `Choose ${pickDef.count} spell(s)`;
-                section.appendChild(label);
-
-                const prevCount = spellConfig.picks.slice(0, pickIdx).reduce((s, p) => s + p.count, 0);
-                const mySpells = chosenSpells.slice(prevCount, prevCount + pickDef.count);
-
-                const tagsDiv = document.createElement('div');
-                tagsDiv.className = 'feat-spell-selected-tags';
-                mySpells.forEach((spellName, i) => {
-                  const tag = document.createElement('span');
-                  tag.className = 'feat-spell-tag';
-                  tag.innerHTML = `${spellName} <button class="feat-spell-tag-remove" title="Remove">&times;</button>`;
-                  tag.querySelector('.feat-spell-tag-remove').addEventListener('click', () => {
-                    chosenSpells.splice(prevCount + i, 1);
-                    this._pending[level].asi.featSpells = [...chosenSpells];
-                    buildLuPickers(selectedClass);
-                  });
-                  tagsDiv.appendChild(tag);
-                });
-                section.appendChild(tagsDiv);
-
-                if (mySpells.length < pickDef.count && pool.length) {
-                  const searchWrap = document.createElement('div');
-                  searchWrap.className = 'feat-spell-search-wrap';
-                  const input = document.createElement('input');
-                  input.type = 'text';
-                  input.className = 'feat-spell-search';
-                  input.placeholder = `Search ${pickDef.label || 'spells'}...`;
-                  const dropdown = document.createElement('div');
-                  dropdown.className = 'feat-spell-dropdown';
-
-                  const renderDropdown = (filter) => {
-                    const query = (filter || '').toLowerCase();
-                    const filtered = pool.filter(s =>
-                      s.name.toLowerCase().includes(query) &&
-                      !chosenSpells.some(c => c.toLowerCase() === s.name.toLowerCase())
-                    ).slice(0, 30);
-                    dropdown.innerHTML = '';
-                    if (!filtered.length) {
-                      dropdown.innerHTML = '<div class="feat-spell-dd-empty">No matches</div>';
-                      return;
-                    }
-                    filtered.forEach(spell => {
-                      const item = document.createElement('div');
-                      item.className = 'feat-spell-dd-item';
-                      item.innerHTML = `<span class="feat-spell-dd-name">${spell.name}</span>
-                        <span class="feat-spell-dd-meta">${spell._schoolName} · ${spell._src || ''}</span>`;
-                      item.addEventListener('click', () => {
-                        chosenSpells.splice(prevCount + mySpells.length, 0, spell.name);
-                        this._pending[level].asi.featSpells = [...chosenSpells];
-                        buildLuPickers(selectedClass);
-                      });
-                      dropdown.appendChild(item);
-                    });
-                  };
-
-                  input.addEventListener('input', () => { dropdown.style.display = 'block'; renderDropdown(input.value); });
-                  input.addEventListener('focus', () => { dropdown.style.display = 'block'; renderDropdown(input.value); });
-                  document.addEventListener('click', (e) => {
-                    if (!searchWrap.contains(e.target)) dropdown.style.display = 'none';
-                  });
-
-                  searchWrap.appendChild(input);
-                  searchWrap.appendChild(dropdown);
-                  section.appendChild(searchWrap);
-                }
-
-                spellPanel.appendChild(section);
-              });
-            };
-
-            buildLuPickers('');
-          } else {
-            spellPanel.style.display = 'none';
-            spellPanel.innerHTML = '';
-          }
-        }
-
-        // Check if this feat requires a spellcasting ability choice
-        const psionicPanel = sectionEl.querySelector(`#lu-feat-psionic-panel-${level}`);
-        if (psionicPanel) {
-          const customConfig = ClassResources?.FEAT_CUSTOM_CHOICES?.[name];
-          if (customConfig?.type === 'spellAbility') {
-            psionicPanel.style.display = 'block';
-            psionicPanel.innerHTML = `<div class="lu-feat-psionic-label">${customConfig.label || 'Spellcasting Ability'} <span style="font-size:0.8rem;color:var(--ink-faint)">(Choose one)</span></div>
-              <div class="lu-feat-psionic-hint" style="font-size:0.8rem;color:var(--ink-faint);margin-bottom:6px">${customConfig.hint || ''}</div>`;
-            if (this._pending[level]?.asi) this._pending[level].asi.psionicAbility = null;
-            const abGrid = document.createElement('div');
-            abGrid.className = 'lu-feat-ab-cards';
-            [['int', 'INT', 'Intelligence'], ['wis', 'WIS', 'Wisdom'], ['cha', 'CHA', 'Charisma']].forEach(([key, abbr, label]) => {
-              const card = document.createElement('div');
-              card.className = 'lu-feat-ab-card';
-              card.dataset.ab = key;
-              card.innerHTML = `<div class="lu-feat-ab-card-name">${abbr}</div><div class="lu-feat-ab-card-score" style="font-size:0.8rem">${label}</div>`;
-              card.addEventListener('click', () => {
-                abGrid.querySelectorAll('.lu-feat-ab-card').forEach(c => c.classList.remove('selected'));
-                card.classList.add('selected');
-                if (this._pending[level]?.asi) this._pending[level].asi.psionicAbility = key;
-              });
-              abGrid.appendChild(card);
-            });
-            psionicPanel.appendChild(abGrid);
-          } else {
-            psionicPanel.style.display = 'none';
-            psionicPanel.innerHTML = '';
-            if (this._pending[level]?.asi) delete this._pending[level].asi.psionicAbility;
-          }
-        }
-
-        // Check if this feat requires metamagic choices (e.g. Metamagic Adept)
-        const metamagicPanel = sectionEl.querySelector(`#lu-feat-metamagic-panel-${level}`);
-        if (metamagicPanel) {
-          if (customConfig?.type === 'metamagic') {
-            const mmOptions = ClassResources?.METAMAGIC_OPTIONS || [];
-            const count = customConfig.count || 2;
-            // Exclude options already taken by Sorcerer class metamagic
-            const classChosen = Sheet.lv('charMetamagic', []) || [];
-            const available = mmOptions.filter(o => !classChosen.includes(o.name));
-
-            metamagicPanel.style.display = 'block';
-            metamagicPanel.innerHTML = `
-              <div class="lu-feat-psionic-label">${customConfig.label} <span style="font-size:0.8rem;color:var(--ink-faint)">(Choose ${count})</span></div>
-              <div class="lu-feat-psionic-hint" style="font-size:0.8rem;color:var(--ink-faint);margin-bottom:8px">${customConfig.hint || ''}</div>
-              <div class="lu-feat-mm-pick-list"></div>`;
-
-            if (this._pending[level]?.asi) this._pending[level].asi.metamagicChoices = [];
-            const listEl = metamagicPanel.querySelector('.lu-feat-mm-pick-list');
-
-            const renderFeatMmList = () => {
-              listEl.innerHTML = '';
-              available.forEach(opt => {
-                const chosen = this._pending[level]?.asi?.metamagicChoices || [];
-                const isChosen = chosen.includes(opt.name);
-                const atMax = !isChosen && chosen.length >= count;
-                const row = document.createElement('div');
-                row.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:4px 6px;border-radius:4px;cursor:pointer;' + (isChosen ? 'background:var(--accent-faint,rgba(139,90,43,0.12))' : '');
-                if (atMax) row.style.opacity = '0.45';
-                row.innerHTML = `
-                  <input type="checkbox" ${isChosen ? 'checked' : ''} ${atMax ? 'disabled' : ''} style="margin-top:3px;flex-shrink:0">
-                  <div>
-                    <div style="font-weight:600;font-size:0.85rem">${opt.name} <span style="font-weight:400;color:var(--ink-faint)">(${opt.cost} SP)</span></div>
-                    <div style="font-size:0.78rem;color:var(--ink-light)">${opt.text}</div>
-                  </div>`;
-                const cb = row.querySelector('input');
-                cb.addEventListener('change', () => {
-                  if (!this._pending[level].asi.metamagicChoices) this._pending[level].asi.metamagicChoices = [];
-                  if (cb.checked) {
-                    if (this._pending[level].asi.metamagicChoices.length >= count) { cb.checked = false; return; }
-                    this._pending[level].asi.metamagicChoices.push(opt.name);
-                  } else {
-                    this._pending[level].asi.metamagicChoices = this._pending[level].asi.metamagicChoices.filter(n => n !== opt.name);
-                  }
-                  renderFeatMmList();
-                });
-                listEl.appendChild(row);
-              });
-            };
-            renderFeatMmList();
-          } else {
-            metamagicPanel.style.display = 'none';
-            metamagicPanel.innerHTML = '';
-            if (this._pending[level]?.asi) delete this._pending[level].asi.metamagicChoices;
-          }
-        }
-      });
+          },
+        });
+        featChoices.innerHTML = '';
+      };
+      // The list depends on scores and earlier feats, so it's drawn when opened.
+      typeRadios.forEach(radio => radio.addEventListener('change', () => { if (radio.value === 'feat') openList(); }));
     }
   },
 
@@ -3495,29 +3108,16 @@ window.LevelUp = {
           }
           if (p.asi.type === 'feat' && !p.asi.feat) { alert(`Please select a feat for level ${lvl}.`); return; }
           if (p.asi.type === 'feat' && p.asi.feat) {
-            const fi = typeof getFeatInfo === 'function' ? getFeatInfo(p.asi.feat) : null;
-            // Prerequisite gate — allow override only if the user acknowledged it (homebrew)
-            const pr = fi ? this._evalFeatPrereqs(fi, lvl) : { met: true, unmet: [] };
+            const feat = FeatRules.find(p.asi.feat);
+            const char = this._featCharacterAt(lvl);
+            const pr = FeatRules.checkPrereqs(feat, char);
             if (!pr.met && !p.asi.prereqOverride) {
-              alert(`"${p.asi.feat}" requires ${pr.unmet.join('; ')} at level ${lvl}.\n\nTick the acknowledgment box under the feat to take it anyway (homebrew).`);
+              alert(`"${p.asi.feat}": ${pr.text}.`);
               return;
             }
-            const abilOptions = fi?.ability?.length ? this._parseFeatAbilities(fi.ability) : [];
-            const nonCapped = abilOptions.filter(ab => Sheet.getAbilityScore(ab) < 20);
-            // For metamagic feats with no ability data, all 6 are valid — treat as requiring a choice
-            const mmCfg = ClassResources?.FEAT_CUSTOM_CHOICES?.[p.asi.feat];
-            const effectiveNonCapped = nonCapped.length === 0 && mmCfg?.type === 'metamagic'
-              ? ['str', 'dex', 'con', 'int', 'wis', 'cha'].filter(ab => Sheet.getAbilityScore(ab) < 20)
-              : nonCapped;
-            if (effectiveNonCapped.length > 1 && !p.asi.featAbility) {
-              alert(`Please select an ability score bonus for your feat at level ${lvl}.`); return;
-            }
-            // Validate metamagic choices
-            if (mmCfg?.type === 'metamagic') {
-              const needed = mmCfg.count || 2;
-              if (!p.asi.metamagicChoices || p.asi.metamagicChoices.length < needed) {
-                alert(`Please choose ${needed} Metamagic options for your feat at level ${lvl}.`); return;
-              }
+            if (!FeatRules.isComplete(feat, p.asi.featChoices || {}, char)) {
+              alert(`Please finish the choices for ${p.asi.feat} at level ${lvl}.`);
+              return;
             }
           }
         }
@@ -3659,34 +3259,7 @@ window.LevelUp = {
               }
             });
           } else if (p.asi.type === 'feat' && p.asi.feat) {
-            // Check if this feat has spell choices
-            const spellConfig = ClassResources?.FEAT_SPELL_CHOICES?.[p.asi.feat];
-            const spellAbility = p.asi.psionicAbility || p.asi.featAbility || null;
-            const mmCfgConfirm = ClassResources?.FEAT_CUSTOM_CHOICES?.[p.asi.feat];
-            if (spellConfig && (p.asi.featSpells?.length || spellConfig.autoSpells?.length || spellAbility)) {
-              const featObj = {
-                name: p.asi.feat,
-                ...(p.asi.featSpells?.length && { chosenSpells: p.asi.featSpells.flat() }),
-                ...(p.asi.featSpellClass && { spellClass: p.asi.featSpellClass }),
-                ...(spellAbility && { spellAbility }),
-              };
-              if (typeof Sheet.addFeat === 'function') Sheet.addFeat(featObj);
-            } else if (mmCfgConfirm?.type === 'metamagic' && p.asi.metamagicChoices?.length) {
-              const featObj = {
-                name: p.asi.feat,
-                customChoices: p.asi.metamagicChoices,
-              };
-              if (typeof Sheet.addFeat === 'function') Sheet.addFeat(featObj);
-            } else {
-              if (typeof Sheet.addFeatByName === 'function') Sheet.addFeatByName(p.asi.feat);
-            }
-            // Apply feat ability bonus if chosen
-            if (p.asi.featAbility) {
-              const cur = Sheet.getAbilityScore(p.asi.featAbility);
-              const el = document.getElementById(p.asi.featAbility);
-              if (el) el.value = Math.min(20, cur + 1);
-              Sheet.sv(p.asi.featAbility, Math.min(20, cur + 1));
-            }
+            Sheet.addFeat({ name: p.asi.feat, choices: p.asi.featChoices || {} });
           }
         }
 
@@ -3905,6 +3478,8 @@ window.LevelUp = {
 
     // Update class/race resources for new level
     if (typeof ClassResources !== 'undefined') {
+      // Tough grows with every level, including the feat taken in this one.
+      FeatRules.syncHitPoints(CharStore.activeData, k => Sheet.lv(k, undefined), (k, v) => Sheet.sv(k, v));
       ClassResources.updateResourcesOnLevelUp();
     }
 

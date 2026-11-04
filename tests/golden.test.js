@@ -57,7 +57,8 @@ test('Barbarian: Rage damage', () => {
 
 test('Feats', () => {
   assert.equal(plain(ClassResources.getFeatResources('Lucky', 20))[0].max, 3);
-  assert.deepEqual(plain(ClassResources.getFeatResources('Fey Touched', 1)).map(r => r.name), ['Fey Touched: Misty Step', 'Fey Touched: Bonus Spell']);
+  assert.deepEqual([1, 5, 9, 13, 17].map(l => plain(ClassResources.getFeatResources('Knight of the Rose', l))[0].max), [2, 3, 4, 5, 6]);
+  assert.equal(plain(ClassResources.getFeatResources('Martial Adept', 20))[0].refresh, 'sr');
 });
 
 test('Races', () => {

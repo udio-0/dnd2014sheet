@@ -535,8 +535,6 @@ document.addEventListener('change', e => {
     fill('bg-list-wizard', _bgList.filter(b => getBackgroundFamily(b.name)?.parent === b), b => backgroundFamilyLabel(b));
 
     // Feats
-    fill('feat-list', [...DndData.feats].filter(filter).sort((a, b) => a.name.localeCompare(b.name)),
-      f => f.name, f => `${f.name} — ${f._src}`);
 
     // Char options
     fill('charopt-list', DndData.charOptions.filter(filter).sort((a, b) => a.name.localeCompare(b.name)),

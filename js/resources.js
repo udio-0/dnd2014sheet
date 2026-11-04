@@ -346,56 +346,33 @@ window.ClassResources = {
      FEAT RESOURCE DEFINITIONS
      ================================================================ */
   FEAT_RESOURCES: {
-    'Lucky': [
-      { name: 'Luck Points', maxAt: [{ level: 1, max: 3 }], refresh: 'lr' },
+    'Lucky': [{ name: 'Luck Points', maxAt: 3, refresh: 'lr' }],
+    'Metamagic Adept': [{ name: 'Metamagic Sorcery Points', maxAt: 2, refresh: 'lr' }],
+    'Martial Adept': [{ name: 'Martial Adept: Superiority Die', maxAt: 1, refresh: 'sr' }],
+    'Agent of Order': [{ name: 'Agent of Order: Stasis Strike', maxAt: 'PB', refresh: 'lr' }],
+    'Baleful Scion': [{ name: 'Baleful Scion: Grasp of Avarice', maxAt: 'PB', refresh: 'lr' }],
+    'Righteous Heritor': [{ name: 'Righteous Heritor: Soothe Pain', maxAt: 'PB', refresh: 'lr' }],
+    'Chef': [{ name: 'Chef: Treats', maxAt: 'PB', refresh: 'lr' }],
+    'Ember of the Fire Giant': [{ name: 'Ember of the Fire Giant: Searing Ignition', maxAt: 'PB', refresh: 'lr' }],
+    'Fury of the Frost Giant': [{ name: 'Fury of the Frost Giant: Frigid Retaliation', maxAt: 'PB', refresh: 'lr' }],
+    'Guile of the Cloud Giant': [{ name: 'Guile of the Cloud Giant: Cloudy Escape', maxAt: 'PB', refresh: 'lr' }],
+    'Keenness of the Stone Giant': [{ name: 'Keenness of the Stone Giant: Stone Throw', maxAt: 'PB', refresh: 'lr' }],
+    'Soul of the Storm Giant': [{ name: 'Soul of the Storm Giant: Maelstrom Aura', maxAt: 'PB', refresh: 'lr' }],
+    'Strike of the Giants': [{ name: 'Strike of the Giants: Strike', maxAt: 'PB', refresh: 'lr' }],
+    'Gift of the Chromatic Dragon': [
+      { name: 'Gift of the Chromatic Dragon: Chromatic Infusion', maxAt: 1, refresh: 'lr' },
+      { name: 'Gift of the Chromatic Dragon: Reactive Resistance', maxAt: 'PB', refresh: 'lr' },
     ],
-    'Magic Initiate': [
-      { name: 'Magic Initiate Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-    ],
-    'Fey Touched': [
-      { name: 'Fey Touched: Misty Step', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-      { name: 'Fey Touched: Bonus Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-    ],
-    'Shadow Touched': [
-      { name: 'Shadow Touched: Invisibility', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-      { name: 'Shadow Touched: Bonus Spell', maxAt: [{ level: 1, max: 1 }], refresh: 'lr' },
-    ],
-    'Metamagic Adept': [
-      { name: 'Metamagic Sorcery Points', maxAt: [{ level: 1, max: 2 }], refresh: 'lr' },
-    ],
-  },
-
-  /* ================================================================
-     FEAT SPELL CHOICES — defines what sub-picks each feat requires.
-     Used by the spell picker UI in sheet.js and levelup.js.
-     ================================================================ */
-  FEAT_SPELL_CHOICES: {
-    'Magic Initiate': {
-      requireClassPick: true,
-      classOptions: ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard'],
-      picks: [
-        { label: 'Cantrips', count: 2, level: 0, filter: 'class' },
-        { label: 'Level 1 Spell', count: 1, level: 1, filter: 'class' },
-      ],
-    },
-    'Fey Touched': {
-      autoSpells: ['Misty Step'],
-      picks: [
-        { label: 'Level 1 Divination or Enchantment', count: 1, level: 1, filter: 'school', schools: ['D', 'E'] },
-      ],
-    },
-    'Shadow Touched': {
-      autoSpells: ['Invisibility'],
-      picks: [
-        { label: 'Level 1 Illusion or Necromancy', count: 1, level: 1, filter: 'school', schools: ['I', 'N'] },
-      ],
-    },
-    'Ritual Caster': {
-      picks: [
-        { label: 'Level 1 Ritual Spells', count: 2, level: 1, filter: 'classAndRitual', classOptions: ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock', 'Wizard'] },
-      ],
-    },
-    // Spell Sniper: "Increased Range" applies to all attack roll spells automatically — no pick needed
+    'Gift of the Gem Dragon': [{ name: 'Gift of the Gem Dragon: Telekinetic Reprisal', maxAt: 'PB', refresh: 'lr' }],
+    'Gift of the Metallic Dragon': [{ name: 'Gift of the Metallic Dragon: Protective Wings', maxAt: 'PB', refresh: 'lr' }],
+    'Knight of the Crown': [{ name: 'Knight of the Crown: Commanding Rally', maxAt: 'PB', refresh: 'lr' }],
+    'Knight of the Rose': [{ name: 'Knight of the Rose: Bolstering Rally', maxAt: 'PB', refresh: 'lr' }],
+    'Knight of the Sword': [{ name: 'Knight of the Sword: Demoralizing Strike', maxAt: 'PB', refresh: 'lr' }],
+    'Squire of Solamnia': [{ name: 'Squire of Solamnia: Precise Strike', maxAt: 'PB', refresh: 'lr' }],
+    'Fade Away': [{ name: 'Fade Away', maxAt: 1, refresh: 'sr' }],
+    'Orcish Fury': [{ name: 'Orcish Fury: Extra Die', maxAt: 1, refresh: 'sr' }],
+    'Second Chance': [{ name: 'Second Chance', maxAt: 1, refresh: 'sr' }],
+    'Vampiric Exultation': [{ name: 'Vampiric Exultation', maxAt: 1, refresh: 'sr' }],
   },
 
   /* ================================================================
@@ -427,44 +404,6 @@ window.ClassResources = {
     { name: 'Transmuted Spell', cost: 1, text: "When you cast a spell that deals acid, cold, fire, lightning, poison, or thunder damage, change that damage type to another type from the list. (Tasha's)" },
     { name: 'Twinned Spell',    cost: 'Spell level', text: "When you cast a spell that targets only one creature and doesn't have a range of self, spend sorcery points equal to the spell's level (1 for a cantrip) to target a second creature in range. The spell must be incapable of targeting more than one creature at its current level." },
   ],
-
-  /**
-   * Get the filtered spell pool for a feat pick definition.
-   */
-  getFeatSpellPool(pickDef, chosenClass) {
-    if (!DndData?.spells?.length) return [];
-    let pool = DndData.spells.filter(s => s.level === pickDef.level);
-
-    if (pickDef.filter === 'class') {
-      if (!chosenClass) return [];
-      const classSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass(chosenClass) : [];
-      const classNames = new Set(classSpells.map(s => s.name.toLowerCase()));
-      pool = pool.filter(s => classNames.has(s.name.toLowerCase()));
-    } else if (pickDef.filter === 'school') {
-      pool = pool.filter(s => pickDef.schools.includes(s.school));
-    } else if (pickDef.filter === 'classAndRitual') {
-      const allClassSpells = new Set();
-      (pickDef.classOptions || []).forEach(cls => {
-        (typeof getSpellsForClass === 'function' ? getSpellsForClass(cls) : [])
-          .forEach(s => allClassSpells.add(s.name.toLowerCase()));
-      });
-      pool = pool.filter(s => allClassSpells.has(s.name.toLowerCase()));
-      pool = pool.filter(s => s.meta && s.meta.ritual);
-    } else if (pickDef.filter === 'classAndAttackRoll') {
-      const allClassSpells = new Set();
-      (pickDef.classOptions || []).forEach(cls => {
-        (typeof getSpellsForClass === 'function' ? getSpellsForClass(cls) : [])
-          .forEach(s => allClassSpells.add(s.name.toLowerCase()));
-      });
-      pool = pool.filter(s => allClassSpells.has(s.name.toLowerCase()));
-      pool = pool.filter(s => {
-        const text = JSON.stringify(s.entries || []);
-        return /{@atk\s/.test(text);
-      });
-    }
-
-    return pool.sort((a, b) => a.name.localeCompare(b.name));
-  },
 
   /* ================================================================
      PREPARED SPELL CLASSES — classes that change prepared spells on LR
@@ -637,28 +576,12 @@ window.ClassResources = {
    */
   getFeatResources(featNameOrObj, level) {
     const featName = typeof featNameOrObj === 'string' ? featNameOrObj : featNameOrObj?.name || '';
-    const featObj = typeof featNameOrObj === 'object' ? featNameOrObj : null;
     const lvl = parseInt(level) || (typeof CharStore !== 'undefined' ? parseInt(CharStore.lv('charLevel', 1)) : 1);
-    // Try exact match then partial
-    let defs = this.FEAT_RESOURCES[featName];
-    if (!defs) {
-      for (const [key, val] of Object.entries(this.FEAT_RESOURCES)) {
-        if (featName.toLowerCase().includes(key.toLowerCase())) {
-          defs = val;
-          break;
-        }
-      }
-    }
-    if (!defs) return [];
-    return defs.map(def => {
-      let name = def.name;
-      // Replace "Bonus Spell" with actual chosen spell name if available
-      if (name.includes('Bonus Spell') && featObj?.chosenSpells?.length) {
-        const chosenSpell = featObj.chosenSpells[featObj.chosenSpells.length - 1];
-        if (chosenSpell) name = name.replace('Bonus Spell', chosenSpell);
-      }
-      return { name, max: this._resolveMax(def.maxAt, lvl), used: 0, refresh: def.refresh };
-    });
+    const defs = this.FEAT_RESOURCES[featName] || [];
+    const uses = defs.map(def => ({ name: def.name, max: this._resolveMax(def.maxAt, lvl, null, { totalLevel: lvl }), used: 0, refresh: def.refresh }));
+    // Each spell cast without a slot has its own use.
+    const spells = typeof FeatRules !== 'undefined' ? FeatRules.spellResources(featNameOrObj) : [];
+    return [...uses, ...spells];
   },
 
   // Every class on a character, primary first. Works on a draft or a saved character.
@@ -723,7 +646,7 @@ window.ClassResources = {
         // Metamagic Adept's points join a Sorcerer's existing pool
         const pool = byName.get('Sorcery Points');
         if (r.name === 'Metamagic Sorcery Points' && pool) { pool.max += r.max; return; }
-        add(r);
+        add({ ...r, fromFeat: true });
       });
     });
     return [...byName.values()];
@@ -750,7 +673,7 @@ window.ClassResources = {
     });
     const optionsLoaded = typeof DndData !== 'undefined' && DndData.optionalFeatures?.length > 0;
     const resources = (data.resources || []).filter(r => targetNames.has(r.name)
-      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p)) && !(r.fromOption && optionsLoaded)));
+      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p)) && !(r.fromOption && optionsLoaded) && !r.fromFeat));
     target.forEach(t => {
       const existing = resources.find(r => r.name === t.name);
       if (!existing) { resources.push(t); return; }
@@ -761,6 +684,7 @@ window.ClassResources = {
       if (t.rechargeLongRests) existing.rechargeLongRests = t.rechargeLongRests;
       if (t.surges) existing.surges = true;
       if (t.fromOption) existing.fromOption = true;
+      if (t.fromFeat) existing.fromFeat = true;
     });
     data.resources = resources;
     const barbarian = classes.find(c => c.className === 'Barbarian');

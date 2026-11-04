@@ -45,7 +45,7 @@ test('2014 corrections fix limits and drop features that are not in the 2014 rul
   assert.deepEqual(plain(data.resources), [
     { name: 'Sorcery Points', max: 5, used: 2, refresh: 'lr' },
     { name: 'Breath Weapon', max: 1, used: 1, refresh: 'sr' },
-    { name: 'Luck Points', max: 3, used: 1, refresh: 'lr' },
+    { name: 'Luck Points', max: 3, used: 1, refresh: 'lr', fromFeat: true },
     { name: 'My Homebrew', max: 2, used: 1, refresh: 'sr' },
   ]);
 });

@@ -492,6 +492,7 @@ window.Sheet = {
         return bgLang.fixed;
       })()),
       ...classLangs.filter(l => !chosenLangs.some(c => c.toLowerCase() === l.toLowerCase())),
+      ...CharStore.lv('featLanguages', []),
     ];
     if (allLangs.length) parts.push(`Languages: ${allLangs.map(toSentenceCase).join(', ')}`);
     else {
@@ -502,10 +503,10 @@ window.Sheet = {
     const tools = CharStore.lv('toolProficiencies', []);
     if (tools.length) parts.push(`Tools: ${tools.map(toSentenceCase).join(', ')}`);
     // Weapon proficiencies from class
-    const wpn = CharStore.lv('classWeaponProf', []);
+    const wpn = [...CharStore.lv('classWeaponProf', []), ...CharStore.lv('featWeaponProf', [])];
     if (wpn.length) parts.push(`Weapons: ${wpn.map(w => toSentenceCase(stripTags(w))).join(', ')}`);
     // Armor proficiencies from class
-    const arm = CharStore.lv('classArmorProf', []);
+    const arm = [...CharStore.lv('classArmorProf', []), ...CharStore.lv('featArmorProf', [])];
     if (arm.length) parts.push(`Armor: ${arm.map(a => toSentenceCase(stripTags(a))).join(', ')}`);
     el.value = parts.join('\n');
     CharStore.sv('profLanguages', el.value);
@@ -734,7 +735,8 @@ window.Sheet = {
     // Passive perception
     const passiveEl = this.$('passivePerception');
     if (passiveEl) {
-      const passiveVal = 10 + mods.wis + percBonus + percItemBonus;
+      const featPassive = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).passivePerception : 0;
+      const passiveVal = 10 + mods.wis + percBonus + percItemBonus + featPassive;
       passiveEl.textContent = passiveVal;
       const parts = [
         { label: 'Base', value: 10, signed: false },
@@ -743,6 +745,7 @@ window.Sheet = {
       if (percIsExpert) parts.push({ label: 'Perception proficiency', value: percBonus, note: 'Expertise (×2)' });
       else if (percIsProf) parts.push({ label: 'Perception proficiency', value: percBonus });
       else if (percIsJoat) parts.push({ label: 'Jack of All Trades', value: percBonus, note: '½ proficiency (Bard)' });
+      if (featPassive) parts.push({ label: 'Observant', value: featPassive });
       (itemFx.sources['skill_perception'] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
       this._setCalcTip(passiveEl, {
         title: 'Passive Perception',
@@ -824,7 +827,6 @@ window.Sheet = {
     }
     this.buildSpellSlots();
 
-    this.refreshFeatList();
     this.renderCarryCapacity();
     this.qsa('#attacks-body tr').forEach(tr => tr._refreshRow?.());
     this.syncHitDice();
@@ -841,10 +843,13 @@ window.Sheet = {
       this._unarmoredACActive = false;
     } else {
       this._armorACActive = false;
-      // Subclass unarmored defense (e.g. College of Dance: 10 + Dex + Cha)
+      // Subclass unarmored defense (e.g. College of Dance: 10 + Dex + Cha), or Dragon Hide's 13 + Dex
       const unarmoredDef = this.lv('subclassUnarmoredDefense', null);
-      if (unarmoredDef?.abilities?.length) {
-        const unarmoredAC = 10 + unarmoredDef.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0);
+      const hideBase = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).unarmoredBase : 0;
+      if (unarmoredDef?.abilities?.length || hideBase) {
+        const unarmoredAC = Math.max(
+          unarmoredDef?.abilities?.length ? 10 + unarmoredDef.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0) : 0,
+          hideBase ? hideBase + (mods.dex || 0) : 0);
         const acEl = this.$('armorClass');
         if (acEl) {
           // Compare against the stored *base* AC, not the displayed value (which may
@@ -939,10 +944,12 @@ window.Sheet = {
         ac = armorBase;
         subtitle = 'Heavy armor (no Dex)';
       } else if (tc === 'MA') {
-        const capped = Math.min(dex, 2);
+        // Medium Armor Master lifts the limit to +3.
+        const dexCap = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).mediumDexCap : 2;
+        const capped = Math.min(dex, dexCap);
         ac = armorBase + capped;
-        parts.push({ label: 'Dexterity modifier', value: capped, note: dex > 2 ? 'capped at +2 (medium armor)' : null });
-        subtitle = 'Medium armor (Dex max +2)';
+        parts.push({ label: 'Dexterity modifier', value: capped, note: dex > dexCap ? `capped at +${dexCap} (medium armor)` : null });
+        subtitle = `Medium armor (Dex max +${dexCap})`;
       } else {
         ac = armorBase + dex;
         parts.push({ label: 'Dexterity modifier', value: dex });
@@ -951,9 +958,18 @@ window.Sheet = {
     } else {
       // Shield only — build off the Unarmored (Defense) base.
       const ud = this.lv('subclassUnarmoredDefense', null);
+      const hideBase = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).unarmoredBase : 0;
+      const udTotal = ud?.abilities?.length ? 10 + ud.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0) : 0;
       ac = 10;
-      parts.push({ label: 'Base', value: 10, signed: false });
-      if (ud?.abilities?.length) {
+      if (hideBase && hideBase + dex >= udTotal) {
+        ac = hideBase + dex;
+        parts.push({ label: 'Dragon Hide', value: hideBase, signed: false });
+        parts.push({ label: 'Dexterity modifier', value: dex });
+        subtitle = 'Dragon Hide';
+      } else parts.push({ label: 'Base', value: 10, signed: false });
+      if (hideBase && hideBase + dex >= udTotal) {
+        // Counted above.
+      } else if (ud?.abilities?.length) {
         ud.abilities.forEach(ab => {
           const m = mods[ab] || 0;
           ac += m;
@@ -1379,7 +1395,9 @@ window.Sheet = {
     // Clear all saving throw proficiencies first, then apply the new class's
     ['str','dex','con','int','wis','cha'].forEach(ab => {
       const cb = this.qs(`.save-prof[data-save-ab="${ab}"]`);
-      if (cb) { cb.checked = false; this.sv(`saveProf_${ab}`, false); }
+      // A save from a feat (Resilient) isn't the class's to take away.
+      const fromFeat = (this.lv('feats', []) || []).some(f => f.granted?.saves?.includes(ab));
+      if (cb && !fromFeat) { cb.checked = false; this.sv(`saveProf_${ab}`, false); }
     });
     info.savingThrows.forEach(ab => {
       const cb = this.qs(`.save-prof[data-save-ab="${ab}"]`);
@@ -1843,7 +1861,6 @@ window.Sheet = {
     }
 
     this._renderRaceTraits(info, subraceInfo);
-    this.refreshFeatList();
   },
 
   _applyRacialSpells(info, subraceName) {
@@ -1966,7 +1983,8 @@ window.Sheet = {
   _renderRaceTraits(info, subraceInfo) {
     // Merge subrace physical stats — subrace values take priority over parent race
     const sr = subraceInfo;
-    const darkvision = sr?.darkvision ?? info.darkvision;
+    const featDark = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).darkvision : 0;
+    const darkvision = ((sr?.darkvision ?? info.darkvision) || 0) + featDark;
     const flySpeed = sr?.speed?.fly ?? info.flySpeed;
     const swimSpeed = sr?.speed?.swim ?? info.swimSpeed;
     const rawResist = (sr?.resist?.length ? sr.resist : info.resist) || [];
@@ -2353,402 +2371,87 @@ window.Sheet = {
 
   // ---- FEAT SYSTEM ----
   initFeatSystem() {
-    const addBtn = this.$('btn-add-feat');
-    const searchInput = this.$('feat-search');
-    if (addBtn && searchInput) {
-      addBtn.addEventListener('click', () => {
-        const name = searchInput.value.trim();
-        if (!name) return;
-        const info = typeof getFeatInfo === 'function' ? getFeatInfo(name) : null;
-        const canonical = info?.name || name;
-        const rawAllowed = info?.ability?.length && typeof LevelUp !== 'undefined'
-          ? LevelUp._parseFeatAbilities(info.ability) : [];
-        const spellConfig = typeof ClassResources !== 'undefined'
-          ? ClassResources.FEAT_SPELL_CHOICES?.[canonical] : null;
-        const customConfig = typeof ClassResources !== 'undefined'
-          ? ClassResources.FEAT_CUSTOM_CHOICES?.[canonical] : null;
-        // 2014 feats with metamagic custom choices grant +1 to any ability
-        const allowed = rawAllowed.length === 0 && customConfig?.type === 'metamagic'
-          ? ['str', 'dex', 'con', 'int', 'wis', 'cha']
-          : rawAllowed;
-        if (allowed.length > 0 || spellConfig || customConfig) {
-          this._showFeatOptionsPicker(canonical, info, allowed, spellConfig, () => { searchInput.value = ''; }, customConfig);
-        } else {
-          this.addFeat(name);
-          searchInput.value = '';
-        }
-      });
-    }
+    this.$('btn-add-feat')?.addEventListener('click', () => {
+      FeatUI.openModal({ char: this._featCharacter(), onConfirm: picked => this.addFeat(picked) });
+    });
   },
 
-  _showFeatOptionsPicker(featName, featInfo, abilities, spellConfig, onDone, customConfig) {
-    document.querySelector('.feat-opts-overlay')?.remove();
+  _featCharacter() { return FeatRules.characterOf(CharStore.activeData); },
+  _featGet() { return k => this.lv(k, undefined); },
+  _featSet() { return (k, v) => this.sv(k, v); },
 
-    const overlay = document.createElement('div');
-    overlay.className = 'feat-opts-overlay';
-    const modal = document.createElement('div');
-    modal.className = 'feat-opts-modal';
-
-    // State
-    let selectedAbility = null;
-    let selectedClass = '';
-    const chosenSpells = [];
-    const chosenCustom = [];
-
-    const abNames = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
-
-    // --- Build header ---
-    const header = document.createElement('div');
-    header.className = 'feat-opts-header';
-    header.innerHTML = `<div class="feat-opts-title">${featName}</div>`;
-    modal.appendChild(header);
-
-    if (featInfo?.description) {
-      const desc = document.createElement('div');
-      desc.className = 'feat-opts-desc';
-      desc.innerHTML = featInfo.description;
-      modal.appendChild(desc);
-    }
-
-    // --- Ability score section ---
-    let abilitySection = null;
-    if (abilities.length > 0) {
-      abilitySection = document.createElement('div');
-      abilitySection.className = 'feat-opts-section';
-      abilitySection.innerHTML = `<div class="feat-opts-section-title">Ability Score Increase <span class="feat-opts-section-hint">Choose one (+1)</span></div>`;
-      const grid = document.createElement('div');
-      grid.className = 'feat-opts-ab-grid';
-
-      const nonCapped = abilities.filter(ab => this.getAbilityScore(ab) < 20);
-
-      abilities.forEach(ab => {
-        const score = this.getAbilityScore(ab);
-        const atCap = score >= 20;
-        const card = document.createElement('div');
-        card.className = 'feat-opts-ab-card' + (atCap ? ' capped' : '');
-        card.dataset.ab = ab;
-        card.innerHTML = `
-          <div class="feat-opts-ab-name">${ab.toUpperCase()}</div>
-          <div class="feat-opts-ab-label">${abNames[ab] || ab}</div>
-          <div class="feat-opts-ab-score">${atCap
-            ? `<span class="feat-opts-ab-current">${score}</span> <span class="feat-opts-ab-max">max</span>`
-            : `<span class="feat-opts-ab-current">${score}</span> <span class="feat-opts-ab-arrow">→</span> <span class="feat-opts-ab-new">${score + 1}</span>`
-          }</div>`;
-        if (!atCap) {
-          card.addEventListener('click', () => {
-            grid.querySelectorAll('.feat-opts-ab-card').forEach(c => c.classList.remove('selected'));
-            card.classList.add('selected');
-            selectedAbility = ab;
-            updateConfirm();
-          });
-        }
-        grid.appendChild(card);
-      });
-
-      // Auto-select if only one non-capped
-      if (nonCapped.length === 1) {
-        selectedAbility = nonCapped[0];
-        setTimeout(() => grid.querySelector(`.feat-opts-ab-card[data-ab="${nonCapped[0]}"]`)?.classList.add('selected'), 0);
-      }
-
-      abilitySection.appendChild(grid);
-      modal.appendChild(abilitySection);
-    }
-
-    // --- Spell choices section ---
-    let spellSection = null;
-    if (spellConfig) {
-      spellSection = document.createElement('div');
-      spellSection.className = 'feat-opts-section';
-      spellSection.innerHTML = `<div class="feat-opts-section-title">Spell Choices</div>`;
-      const spellContent = document.createElement('div');
-      spellContent.className = 'feat-opts-spell-content';
-      spellSection.appendChild(spellContent);
-      modal.appendChild(spellSection);
-
-      const buildSpellPickers = (cls) => {
-        spellContent.innerHTML = '';
-
-        // Class picker
-        if (spellConfig.requireClassPick) {
-          const classRow = document.createElement('div');
-          classRow.className = 'feat-opts-class-row';
-          classRow.innerHTML = `<label class="feat-opts-label">Spellcasting Class:</label>`;
-          const select = document.createElement('select');
-          select.className = 'feat-opts-class-select';
-          select.innerHTML = `<option value="">Choose class...</option>` +
-            spellConfig.classOptions.map(c => `<option value="${c}" ${c === cls ? 'selected' : ''}>${c}</option>`).join('');
-          select.addEventListener('change', () => {
-            selectedClass = select.value;
-            chosenSpells.length = 0;
-            buildSpellPickers(select.value);
-            updateConfirm();
-          });
-          classRow.appendChild(select);
-          spellContent.appendChild(classRow);
-        }
-
-        // Auto-spells
-        if (spellConfig.autoSpells?.length) {
-          const autoDiv = document.createElement('div');
-          autoDiv.className = 'feat-opts-auto-spells';
-          autoDiv.innerHTML = `<span class="feat-opts-label">Always prepared:</span> ${
-            spellConfig.autoSpells.map(s => `<span class="feat-opts-spell-tag auto">${s}</span>`).join('')}`;
-          spellContent.appendChild(autoDiv);
-        }
-
-        // Spell pick sections
-        spellConfig.picks.forEach((pickDef, pickIdx) => {
-          const pool = typeof ClassResources !== 'undefined'
-            ? ClassResources.getFeatSpellPool(pickDef, cls) : [];
-          const pickSection = document.createElement('div');
-          pickSection.className = 'feat-opts-pick-section';
-
-          const pickLabel = document.createElement('div');
-          pickLabel.className = 'feat-opts-pick-label';
-          pickLabel.textContent = `${pickDef.label || 'Choose spell(s)'} (${pickDef.count})`;
-          pickSection.appendChild(pickLabel);
-
-          // Figure out which spells belong to this pick
-          const prevCount = spellConfig.picks.slice(0, pickIdx).reduce((s, p) => s + p.count, 0);
-          const mySpells = chosenSpells.slice(prevCount, prevCount + pickDef.count);
-
-          // Show chosen spell tags
-          const tagsDiv = document.createElement('div');
-          tagsDiv.className = 'feat-opts-spell-tags';
-          mySpells.forEach((spellName, i) => {
-            const tag = document.createElement('span');
-            tag.className = 'feat-opts-spell-tag chosen';
-            tag.innerHTML = `${spellName} <button class="feat-opts-spell-remove" title="Remove">&times;</button>`;
-            tag.querySelector('.feat-opts-spell-remove').addEventListener('click', () => {
-              chosenSpells.splice(prevCount + i, 1);
-              buildSpellPickers(cls);
-              updateConfirm();
-            });
-            tagsDiv.appendChild(tag);
-          });
-          pickSection.appendChild(tagsDiv);
-
-          // Search input if still need more picks
-          if (mySpells.length < pickDef.count && pool.length) {
-            const searchWrap = document.createElement('div');
-            searchWrap.className = 'feat-opts-spell-search-wrap';
-            const input = document.createElement('input');
-            input.type = 'text';
-            input.className = 'feat-opts-spell-search';
-            input.placeholder = `Search ${pickDef.label || 'spells'}...`;
-            const dropdown = document.createElement('div');
-            dropdown.className = 'feat-opts-spell-dropdown';
-
-            const renderDropdown = (filter) => {
-              const query = (filter || '').toLowerCase();
-              const filtered = pool.filter(s =>
-                s.name.toLowerCase().includes(query) &&
-                !chosenSpells.some(c => c.toLowerCase() === s.name.toLowerCase())
-              ).slice(0, 30);
-              dropdown.innerHTML = '';
-              if (!filtered.length) {
-                dropdown.innerHTML = '<div class="feat-opts-dd-empty">No matches</div>';
-                return;
-              }
-              filtered.forEach(spell => {
-                const item = document.createElement('div');
-                item.className = 'feat-opts-dd-item';
-                item.innerHTML = `<span class="feat-opts-dd-name">${spell.name}</span>
-                  <span class="feat-opts-dd-meta">${spell._schoolName || ''} · ${spell._src || ''}</span>`;
-                item.addEventListener('click', () => {
-                  dropdown.style.display = 'none';
-                  chosenSpells.splice(prevCount + mySpells.length, 0, spell.name);
-                  buildSpellPickers(cls);
-                  updateConfirm();
-                });
-                dropdown.appendChild(item);
-              });
-            };
-
-            const positionDropdown = () => {
-              const rect = input.getBoundingClientRect();
-              dropdown.style.left = rect.left + 'px';
-              dropdown.style.top = rect.bottom + 'px';
-              dropdown.style.width = rect.width + 'px';
-            };
-            const showDropdown = () => { dropdown.style.display = 'block'; positionDropdown(); renderDropdown(input.value); };
-            input.addEventListener('input', showDropdown);
-            input.addEventListener('focus', showDropdown);
-            modal.addEventListener('scroll', () => { if (dropdown.style.display === 'block') positionDropdown(); });
-            document.addEventListener('click', e => { if (!searchWrap.contains(e.target) && !dropdown.contains(e.target)) dropdown.style.display = 'none'; });
-
-            searchWrap.appendChild(input);
-            document.body.appendChild(dropdown);
-            // Clean up dropdown when overlay is removed
-            const obs = new MutationObserver(() => { if (!document.body.contains(overlay)) { dropdown.remove(); obs.disconnect(); } });
-            obs.observe(document.body, { childList: true });
-            pickSection.appendChild(searchWrap);
-          }
-
-          spellContent.appendChild(pickSection);
-        });
-      };
-
-      buildSpellPickers(selectedClass);
-    }
-
-    // --- Custom choices section (e.g. Metamagic) ---
-    let customSection = null;
-    if (customConfig && customConfig.type === 'metamagic') {
-      customSection = document.createElement('div');
-      customSection.className = 'feat-opts-section';
-      customSection.innerHTML = `<div class="feat-opts-section-title">${customConfig.label} <span class="feat-opts-section-hint">Choose ${customConfig.count}</span></div>`;
-      if (customConfig.hint) {
-        const hint = document.createElement('div');
-        hint.style.cssText = 'font-size:0.82rem;color:var(--ink-faint);margin-bottom:8px;';
-        hint.textContent = customConfig.hint;
-        customSection.appendChild(hint);
-      }
-      const mmList = document.createElement('div');
-      mmList.className = 'feat-opts-mm-list';
-
-      const renderMmOptions = () => {
-        mmList.innerHTML = '';
-        const options = ClassResources?.METAMAGIC_OPTIONS || [];
-        options.forEach(opt => {
-          const isSelected = chosenCustom.includes(opt.name);
-          const atMax = !isSelected && chosenCustom.length >= customConfig.count;
-          const card = document.createElement('div');
-          card.className = 'feat-opts-mm-card' + (isSelected ? ' selected' : '') + (atMax ? ' disabled' : '');
-          card.innerHTML = `
-            <div class="feat-opts-mm-header">
-              <span class="feat-opts-mm-name">${opt.name}</span>
-              <span class="feat-opts-mm-cost">${opt.cost} SP</span>
-            </div>
-            <div class="feat-opts-mm-text">${this._highlightKeywords(opt.text)}</div>`;
-          if (!atMax || isSelected) {
-            card.addEventListener('click', () => {
-              if (isSelected) {
-                chosenCustom.splice(chosenCustom.indexOf(opt.name), 1);
-              } else if (chosenCustom.length < customConfig.count) {
-                chosenCustom.push(opt.name);
-              }
-              renderMmOptions();
-              updateConfirm();
-            });
-          }
-          mmList.appendChild(card);
-        });
-      };
-
-      customSection.appendChild(mmList);
-      modal.appendChild(customSection);
-      renderMmOptions();
-    }
-
-    // --- Actions ---
-    const actions = document.createElement('div');
-    actions.className = 'feat-opts-actions';
-    const cancelBtn = document.createElement('button');
-    cancelBtn.className = 'feat-opts-btn cancel';
-    cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', () => overlay.remove());
-    const confirmBtn = document.createElement('button');
-    confirmBtn.className = 'feat-opts-btn confirm';
-    confirmBtn.textContent = 'Add Feat';
-    confirmBtn.disabled = true;
-
-    const updateConfirm = () => {
-      let ready = true;
-      // Need ability selected if half-feat
-      if (abilities.length > 0 && !selectedAbility) ready = false;
-      // Need spell choices filled if spell feat
-      if (spellConfig) {
-        const totalNeeded = spellConfig.picks.reduce((s, p) => s + p.count, 0);
-        if (chosenSpells.length < totalNeeded) ready = false;
-        if (spellConfig.requireClassPick && !selectedClass) ready = false;
-      }
-      // Need custom choices filled
-      if (customConfig && customConfig.type === 'metamagic' && chosenCustom.length < customConfig.count) ready = false;
-      // Need psionic spell ability chosen
-      if (customConfig && customConfig.type === 'spellAbility' && !selectedSpellAbility) ready = false;
-      confirmBtn.disabled = !ready;
-    };
-    updateConfirm();
-
-    confirmBtn.addEventListener('click', () => {
-      if (confirmBtn.disabled) return;
-      // Apply ability increase
-      if (selectedAbility) {
-        const scoreEl = this.$(selectedAbility);
-        if (scoreEl) scoreEl.value = parseInt(scoreEl.value || 10) + 1;
-        this.recalcAll();
-      }
-      // Build feat object
-      const featObj = { name: featName };
-      if (selectedAbility) featObj.spellAbility = selectedAbility;
-      if (selectedSpellAbility) featObj.spellAbility = selectedSpellAbility;
-      if (spellConfig && chosenSpells.length) featObj.chosenSpells = [...chosenSpells];
-      if (selectedClass) featObj.spellClass = selectedClass;
-      if (customConfig && chosenCustom.length) featObj.customChoices = [...chosenCustom];
-      this.addFeat(featObj);
-      overlay.remove();
-      if (onDone) onDone();
+  // Everything on the sheet a feat can change.
+  _afterFeatChange() {
+    this.ABILITIES.forEach(ab => {
+      const el = this.$(ab);
+      if (el) el.value = this.lv(ab, el.value);
     });
-
-    actions.appendChild(cancelBtn);
-    actions.appendChild(confirmBtn);
-    modal.appendChild(actions);
-
-    overlay.appendChild(modal);
-    document.body.appendChild(overlay);
+    FeatRules.syncSpells(this._featGet(), this._featSet());
+    FeatRules.syncHitPoints(CharStore.activeData, this._featGet(), this._featSet());
+    ['hpMax', 'hpCurrent'].forEach(k => {
+      const el = this.$(k);
+      if (el) el.value = this.lv(k, el.value);
+    });
+    ClassResources.reconcileResources(CharStore.activeData);
+    this.sv('resources', CharStore.activeData.resources);
+    this.buildSkills();
+    this.buildSaves();
+    this.buildAttacks();
+    this.refreshProfLanguages();
+    this._updateResistSummary();
+    this.renderResources();
+    if (typeof DndData !== 'undefined' && DndData.spells) this.restoreSpells();
+    this.renderFeats();
+    this.recalcAll();
   },
 
   // Helper: extract feat name from string or object
   _featName(f) { return typeof f === 'string' ? f : f.name; },
 
   addFeat(nameOrObj) {
-    const isObj = typeof nameOrObj === 'object';
-    const rawName = isObj ? nameOrObj.name : nameOrObj;
-    const info = typeof getFeatInfo === 'function' ? getFeatInfo(rawName) : null;
-    const canonical = info?.name || rawName;
-    const feats = this.lv('feats', []);
-    // De-duplicate case-insensitively
-    if (feats.some(f => this._featName(f).toLowerCase() === canonical.toLowerCase())) return;
-    if (isObj) {
-      feats.push({ ...nameOrObj, name: canonical });
-    } else {
-      feats.push(canonical);
-    }
-    this.sv('feats', feats);
-    this.renderFeats();
-    // Auto-add any limited resources from this feat
-    if (typeof ClassResources !== 'undefined') {
-      const level = parseInt(this.lv('charLevel', 1)) || 1;
-      const storedEntry = feats.find(f => this._featName(f).toLowerCase() === canonical.toLowerCase());
-      const featRes = ClassResources.getFeatResources(storedEntry || canonical, level);
-      if (featRes.length) {
-        const resources = this.lv('resources', []);
-        let added = false;
-        featRes.forEach(r => {
-          if (!resources.some(x => x.name === r.name)) {
-            resources.push(r);
-            added = true;
-          }
-        });
-        if (added) { this.sv('resources', resources); this.renderResources(); }
-      }
-    }
-    // Auto-add feat spells to charSpells
-    if (isObj && nameOrObj.chosenSpells?.length) {
-      this._syncFeatSpells();
-    }
+    const asked = typeof nameOrObj === 'string' ? { name: nameOrObj } : nameOrObj;
+    const feat = FeatRules.find(asked.name);
+    const canonical = feat?.name || asked.name;
+    const held = this.lv('feats', []).some(f => this._featName(f).toLowerCase() === canonical.toLowerCase());
+    if (held && !FeatRules.isRepeatable(feat)) return;
+    // Applied first: a feat can add other entries, like a Fighting Style.
+    const entry = FeatRules.apply({ ...asked, name: canonical }, this._featGet(), this._featSet());
+    this.sv('feats', [...this.lv('feats', []), feat ? entry : canonical]);
+    this._afterFeatChange();
   },
 
   addFeatByName(name) { this.addFeat(name); },
 
   removeFeat(nameOrObj) {
-    const targetName = typeof nameOrObj === 'string' ? nameOrObj : nameOrObj.name;
-    const feats = this.lv('feats', []).filter(f => this._featName(f) !== targetName);
-    this.sv('feats', feats);
-    this._syncFeatSpells();
-    this.renderFeats();
+    const feats = this.lv('feats', []);
+    const name = this._featName(nameOrObj);
+    const exact = feats.findIndex(f => JSON.stringify(f) === JSON.stringify(nameOrObj));
+    const at = exact >= 0 ? exact : feats.findIndex(f => this._featName(f) === name);
+    if (at < 0) return;
+    FeatRules.undo(feats[at], this._featGet(), this._featSet());
+    // Undoing can change the list too, so read it again.
+    const list = this.lv('feats', []);
+    const place = list.findIndex(f => JSON.stringify(f) === JSON.stringify(feats[at]));
+    if (place >= 0) list.splice(place, 1);
+    this.sv('feats', list);
+    this._afterFeatChange();
+  },
+
+  // Change a feat's choices: what it gave goes back, then the new choices apply.
+  _editFeat(entry) {
+    const stored = typeof entry === 'string' ? { name: entry, choices: {} } : entry;
+    FeatUI.openModal({
+      char: FeatRules.withoutEntry(this._featCharacter(), stored),
+      entry: stored,
+      onConfirm: picked => {
+        FeatRules.undo(stored, this._featGet(), this._featSet());
+        const next = FeatRules.apply({ name: stored.name, choices: picked.choices }, this._featGet(), this._featSet());
+        const list = this.lv('feats', []);
+        list[list.findIndex(f => JSON.stringify(f) === JSON.stringify(entry))] = next;
+        this.sv('feats', list);
+        this._afterFeatChange();
+      },
+    });
   },
 
   restoreFeats() { this.renderFeats(); },
@@ -2766,47 +2469,19 @@ window.Sheet = {
       const featObj = typeof entry === 'object' ? entry : null;
       const info = typeof getFeatInfo === 'function' ? getFeatInfo(name) : null;
       const desc = info?.description || '';
-      const spellConfig = ClassResources?.FEAT_SPELL_CHOICES?.[name];
       const card = document.createElement('div');
       card.className = 'feat-card';
 
-      // Build spell choices display
-      let spellsHtml = '';
-      if (spellConfig) {
-        const autoSpells = spellConfig.autoSpells || [];
-        const chosenSpells = featObj?.chosenSpells || [];
-        const spellClass = featObj?.spellClass || '';
-        const tags = [];
-        if (spellClass) tags.push(`<span class="feat-spell-tag feat-spell-class">${spellClass}</span>`);
-        autoSpells.forEach(s => tags.push(`<span class="feat-spell-tag feat-spell-auto" title="Always prepared">${s}</span>`));
-        chosenSpells.forEach(s => tags.push(`<span class="feat-spell-tag">${s}</span>`));
-        const needsPick = !chosenSpells.length;
-        spellsHtml = `<div class="feat-spell-choices">
-          <span class="feat-spell-label">Spells:</span>
-          ${tags.join('')}
-          ${needsPick ? '<span class="feat-spell-needed">Choose spells</span>' : ''}
-          <button class="feat-spell-edit-btn" title="Edit spell choices">${needsPick ? 'Pick' : 'Edit'}</button>
-        </div>`;
-      }
-
-      // Build custom choices display (e.g. Metamagic)
-      let customHtml = '';
-      const customConfig = ClassResources?.FEAT_CUSTOM_CHOICES?.[name];
-      if (customConfig && customConfig.type === 'metamagic') {
-        const chosen = featObj?.customChoices || [];
-        const mmOptions = ClassResources?.METAMAGIC_OPTIONS || [];
-        const tags = chosen.map(c => {
-          const opt = mmOptions.find(o => o.name === c);
-          return `<span class="feat-spell-tag" title="${opt?.text || ''}">${c}${opt ? ` (${opt.cost} SP)` : ''}</span>`;
-        }).join('');
-        const needsPick = chosen.length < customConfig.count;
-        customHtml = `<div class="feat-spell-choices">
-          <span class="feat-spell-label">Metamagic:</span>
-          ${tags}
-          ${needsPick ? `<span class="feat-spell-needed">Choose ${customConfig.count - chosen.length} more</span>` : ''}
-          <button class="feat-spell-edit-btn" data-custom-edit title="Edit metamagic choices">${needsPick ? 'Pick' : 'Edit'}</button>
-        </div>`;
-      }
+      // What was picked, and whether anything is still to pick.
+      const feat = typeof FeatRules !== 'undefined' ? FeatRules.find(name) : null;
+      const choices = feat ? FeatRules.getChoices(feat, featObj?.choices || {}, FeatRules.withoutEntry(this._featCharacter(), featObj)) : [];
+      const picked = feat ? FeatRules.summary(featObj || name) : [];
+      const needsPick = !!feat && !FeatRules.isComplete(feat, FeatRules.normalize(feat, featObj?.choices || {}, FeatRules.withoutEntry(this._featCharacter(), featObj)), FeatRules.withoutEntry(this._featCharacter(), featObj));
+      const choicesHtml = (picked.length || choices.length) ? `<div class="feat-spell-choices">
+          ${picked.map(p => `<span class="feat-spell-tag">${p}</span>`).join('')}
+          ${needsPick ? '<span class="feat-spell-needed">Choices to make</span>' : ''}
+          ${choices.length ? `<button class="feat-spell-edit-btn" title="Change this feat's choices">${needsPick ? 'Choose' : 'Change'}</button>` : ''}
+        </div>` : '';
 
       card.innerHTML = `
         <div class="feat-card-header">
@@ -2819,8 +2494,7 @@ window.Sheet = {
             <button class="feat-card-del" title="Remove">✕</button>
           </div>
         </div>
-        ${spellsHtml}
-        ${customHtml}
+        ${choicesHtml}
         ${desc ? `<div class="feat-card-body" style="display:none"><div class="feat-card-desc">${desc}</div></div>` : ''}`;
       if (desc) {
         const toggle = card.querySelector('.feat-card-toggle');
@@ -2834,21 +2508,7 @@ window.Sheet = {
       }
       card.querySelector('.feat-card-del').addEventListener('click', () => this.removeFeat(entry));
 
-      // Spell edit button
-      const editBtn = card.querySelector('.feat-spell-edit-btn');
-      if (editBtn && spellConfig) {
-        editBtn.addEventListener('click', () => {
-          this._openFeatSpellEditor(idx, name, featObj, spellConfig, card);
-        });
-      }
-
-      // Metamagic edit button
-      const customEditBtn = card.querySelector('[data-custom-edit]');
-      if (customEditBtn && customConfig) {
-        customEditBtn.addEventListener('click', () => {
-          this._openFeatCustomEditor(idx, name, featObj, customConfig);
-        });
-      }
+      card.querySelector('.feat-spell-edit-btn')?.addEventListener('click', () => this._editFeat(entry));
 
       container.appendChild(card);
 
@@ -2869,34 +2529,7 @@ window.Sheet = {
   // ---- FEAT SPELL SYNC ----
   // Keeps charSpells in sync with feat-sourced spells
   _syncFeatSpells() {
-    const feats = this.lv('feats', []);
-    const charSpells = this.lv('charSpells', []) || [];
-    // Remove all feat-sourced spells
-    const nonFeat = charSpells.filter(s => !s.featSource);
-    // Re-add from current feat objects
-    feats.forEach(f => {
-      if (typeof f === 'string') return;
-      const config = ClassResources?.FEAT_SPELL_CHOICES?.[f.name];
-      if (!config) return;
-      const charLevel = parseInt(this.lv('charLevel', 1)) || 1;
-      const levelSpells = (config.levelSpells || [])
-        .filter(entry => charLevel >= entry.minLevel)
-        .flatMap(entry => entry.spells || []);
-      const allSpells = [...(config.autoSpells || []), ...levelSpells, ...(f.chosenSpells || [])];
-      allSpells.forEach(spellName => {
-        const spellData = DndData?.spells?.find(s => s.name.toLowerCase() === spellName.toLowerCase());
-        if (spellData && !nonFeat.some(s => s.name.toLowerCase() === spellName.toLowerCase())) {
-          nonFeat.push({
-            name: spellData.name,
-            level: spellData.level,
-            prepared: true,
-            featSource: f.name,
-            ...(f.spellAbility && { featSpellAbility: f.spellAbility }),
-          });
-        }
-      });
-    });
-    this.sv('charSpells', nonFeat);
+    FeatRules.syncSpells(this._featGet(), this._featSet());
     this.restoreSpells();
   },
 
@@ -2931,294 +2564,10 @@ window.Sheet = {
     this._updatePreparedCount();
   },
 
-  // ---- FEAT SPELL EDITOR ----
-  _openFeatSpellEditor(featIdx, featName, featObj, spellConfig, cardEl) {
-    // Remove any existing editor
-    cardEl.querySelector('.feat-spell-editor')?.remove();
-
-    const editor = document.createElement('div');
-    editor.className = 'feat-spell-editor';
-
-    const chosenSpells = [...(featObj?.chosenSpells || [])];
-    const chosenClass = featObj?.spellClass || '';
-
-    // Build the picker content
-    const buildPickers = (selectedClass) => {
-      editor.innerHTML = '';
-
-      // Class picker for Magic Initiate etc.
-      if (spellConfig.requireClassPick) {
-        const classRow = document.createElement('div');
-        classRow.className = 'feat-spell-class-row';
-        classRow.innerHTML = `<label class="feat-spell-label">Class:</label>`;
-        const select = document.createElement('select');
-        select.className = 'feat-spell-class-select';
-        select.innerHTML = `<option value="">Choose class...</option>` +
-          spellConfig.classOptions.map(c =>
-            `<option value="${c}" ${c === selectedClass ? 'selected' : ''}>${c}</option>`
-          ).join('');
-        select.addEventListener('change', () => {
-          chosenSpells.length = 0;
-          buildPickers(select.value);
-        });
-        classRow.appendChild(select);
-        editor.appendChild(classRow);
-      }
-
-      // Auto-spells display
-      if (spellConfig.autoSpells?.length) {
-        const autoDiv = document.createElement('div');
-        autoDiv.className = 'feat-spell-auto-row';
-        autoDiv.innerHTML = `<span class="feat-spell-label">Always prepared:</span> ${
-          spellConfig.autoSpells.map(s => `<span class="feat-spell-tag feat-spell-auto">${s}</span>`).join('')
-        }`;
-        editor.appendChild(autoDiv);
-      }
-
-      // Spell pickers for each pick definition
-      spellConfig.picks.forEach((pickDef, pickIdx) => {
-        const pool = ClassResources.getFeatSpellPool(pickDef, selectedClass);
-        const section = document.createElement('div');
-        section.className = 'feat-spell-pick-section';
-
-        const label = document.createElement('div');
-        label.className = 'feat-spell-pick-label';
-        label.textContent = pickDef.label || `Choose ${pickDef.count} spell(s)`;
-        section.appendChild(label);
-
-        // Figure out which spells in chosenSpells belong to this pick
-        // For simplicity: spells are stored flat, picks are filled in order
-        const prevCount = spellConfig.picks.slice(0, pickIdx).reduce((s, p) => s + p.count, 0);
-        const mySpells = chosenSpells.slice(prevCount, prevCount + pickDef.count);
-
-        // Show selected spell tags
-        const tagsDiv = document.createElement('div');
-        tagsDiv.className = 'feat-spell-selected-tags';
-        mySpells.forEach((spellName, i) => {
-          const tag = document.createElement('span');
-          tag.className = 'feat-spell-tag';
-          tag.innerHTML = `${spellName} <button class="feat-spell-tag-remove" title="Remove">&times;</button>`;
-          tag.querySelector('.feat-spell-tag-remove').addEventListener('click', () => {
-            chosenSpells.splice(prevCount + i, 1);
-            buildPickers(selectedClass);
-          });
-          tagsDiv.appendChild(tag);
-        });
-        section.appendChild(tagsDiv);
-
-        // Search input if we still need more picks
-        if (mySpells.length < pickDef.count && pool.length) {
-          const searchWrap = document.createElement('div');
-          searchWrap.className = 'feat-spell-search-wrap';
-          const input = document.createElement('input');
-          input.type = 'text';
-          input.className = 'feat-spell-search';
-          input.placeholder = `Search ${pickDef.label || 'spells'}...`;
-          const dropdown = document.createElement('div');
-          dropdown.className = 'feat-spell-dropdown';
-
-          const renderDropdown = (filter) => {
-            const query = (filter || '').toLowerCase();
-            const filtered = pool.filter(s =>
-              s.name.toLowerCase().includes(query) &&
-              !chosenSpells.some(c => c.toLowerCase() === s.name.toLowerCase())
-            ).slice(0, 30);
-            dropdown.innerHTML = '';
-            if (!filtered.length) {
-              dropdown.innerHTML = '<div class="feat-spell-dd-empty">No matches</div>';
-              return;
-            }
-            filtered.forEach(spell => {
-              const item = document.createElement('div');
-              item.className = 'feat-spell-dd-item';
-              item.innerHTML = `<span class="feat-spell-dd-name">${spell.name}</span>
-                <span class="feat-spell-dd-meta">${spell._schoolName} · ${spell._src || ''}</span>`;
-              item.addEventListener('click', () => {
-                // Insert at correct position
-                chosenSpells.splice(prevCount + mySpells.length, 0, spell.name);
-                buildPickers(selectedClass);
-              });
-              dropdown.appendChild(item);
-            });
-          };
-
-          input.addEventListener('input', () => {
-            dropdown.style.display = 'block';
-            renderDropdown(input.value);
-          });
-          input.addEventListener('focus', () => {
-            dropdown.style.display = 'block';
-            renderDropdown(input.value);
-          });
-          // Close dropdown on outside click
-          document.addEventListener('click', (e) => {
-            if (!searchWrap.contains(e.target)) dropdown.style.display = 'none';
-          }, { once: false });
-
-          searchWrap.appendChild(input);
-          searchWrap.appendChild(dropdown);
-          section.appendChild(searchWrap);
-        }
-
-        editor.appendChild(section);
-      });
-
-      // Save / Cancel buttons
-      const actions = document.createElement('div');
-      actions.className = 'feat-spell-editor-actions';
-      const saveBtn = document.createElement('button');
-      saveBtn.className = 'btn btn-sm feat-spell-save-btn';
-      saveBtn.textContent = 'Save';
-      saveBtn.addEventListener('click', () => {
-        const feats = this.lv('feats', []);
-        const newObj = {
-          name: featName,
-          chosenSpells: [...chosenSpells],
-          ...(selectedClass && { spellClass: selectedClass }),
-        };
-        feats[featIdx] = newObj;
-        this.sv('feats', feats);
-        this._syncFeatSpells();
-        this.renderFeats();
-      });
-      const cancelBtn = document.createElement('button');
-      cancelBtn.className = 'btn btn-sm';
-      cancelBtn.textContent = 'Cancel';
-      cancelBtn.addEventListener('click', () => editor.remove());
-      actions.appendChild(saveBtn);
-      actions.appendChild(cancelBtn);
-      editor.appendChild(actions);
-    };
-
-    buildPickers(chosenClass);
-
-    // Insert editor after the spell choices row
-    const spellRow = cardEl.querySelector('.feat-spell-choices');
-    if (spellRow) spellRow.after(editor);
-    else cardEl.appendChild(editor);
-  },
-
-  _openFeatCustomEditor(featIdx, featName, featObj, customConfig) {
-    // Use the feat options modal approach — show an overlay picker
-    document.querySelector('.feat-opts-overlay')?.remove();
-    const overlay = document.createElement('div');
-    overlay.className = 'feat-opts-overlay';
-    const modal = document.createElement('div');
-    modal.className = 'feat-opts-modal';
-
-    const header = document.createElement('div');
-    header.className = 'feat-opts-header';
-    header.innerHTML = `<div class="feat-opts-title">${featName} — ${customConfig.label}</div>`;
-    modal.appendChild(header);
-
-    if (customConfig.hint) {
-      const hint = document.createElement('div');
-      hint.style.cssText = 'font-size:0.82rem;color:var(--ink-faint);margin-bottom:8px;';
-      hint.textContent = customConfig.hint;
-      modal.appendChild(hint);
-    }
-
-    const chosen = [...(featObj?.customChoices || [])];
-
-    const mmList = document.createElement('div');
-    mmList.className = 'feat-opts-mm-list';
-    modal.appendChild(mmList);
-
-    const renderMmOptions = () => {
-      mmList.innerHTML = '';
-      const options = ClassResources?.METAMAGIC_OPTIONS || [];
-      options.forEach(opt => {
-        const isSelected = chosen.includes(opt.name);
-        const atMax = !isSelected && chosen.length >= customConfig.count;
-        const card = document.createElement('div');
-        card.className = 'feat-opts-mm-card' + (isSelected ? ' selected' : '') + (atMax ? ' disabled' : '');
-        card.innerHTML = `
-          <div class="feat-opts-mm-header">
-            <span class="feat-opts-mm-name">${opt.name}</span>
-            <span class="feat-opts-mm-cost">${opt.cost} SP</span>
-          </div>
-          <div class="feat-opts-mm-text">${this._highlightKeywords(opt.text)}</div>`;
-        if (!atMax || isSelected) {
-          card.addEventListener('click', () => {
-            if (isSelected) chosen.splice(chosen.indexOf(opt.name), 1);
-            else if (chosen.length < customConfig.count) chosen.push(opt.name);
-            renderMmOptions();
-            saveBtn.disabled = chosen.length < customConfig.count;
-          });
-        }
-        mmList.appendChild(card);
-      });
-    };
-    renderMmOptions();
-
-    const actions = document.createElement('div');
-    actions.className = 'feat-opts-actions';
-    const cancelBtn = document.createElement('button');
-    cancelBtn.className = 'feat-opts-btn cancel';
-    cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', () => overlay.remove());
-    const saveBtn = document.createElement('button');
-    saveBtn.className = 'feat-opts-btn confirm';
-    saveBtn.textContent = 'Save';
-    saveBtn.disabled = chosen.length < customConfig.count;
-    saveBtn.addEventListener('click', () => {
-      const feats = this.lv('feats', []);
-      const newObj = { ...(featObj || { name: featName }), customChoices: [...chosen] };
-      feats[featIdx] = newObj;
-      this.sv('feats', feats);
-      this.renderFeats();
-      overlay.remove();
-    });
-    actions.appendChild(cancelBtn);
-    actions.appendChild(saveBtn);
-    modal.appendChild(actions);
-
-    overlay.appendChild(modal);
-    document.body.appendChild(overlay);
-  },
-
   // ---- POPULATE DATALISTS ----
   // Global datalists (class-list, race-list, bg-list, feat-list, charopt-list, weapon-list)
   // are populated by app.js once data loads. This is a no-op kept for compatibility.
   populateDataLists() {},
-
-  // ---- FEAT LIST FILTER ----
-  // Re-populates feat-list datalist filtered by level (boons) and race (racial feats)
-  refreshFeatList() {
-    const dl = document.getElementById('feat-list');
-    if (!dl || !DndData?.feats?.length) return;
-    const level = this.getLevel();
-    const raceRaw = this.lv('charRace', '') || '';
-    const raceLower = raceRaw.toLowerCase();
-    const ua      = typeof isUAEnabled  === 'function' ? isUAEnabled()  : true;
-    const show24f = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
-    const show14f = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-
-    const held = new Set((this.lv('feats', []) || []).map(f => this._featName(f).toLowerCase()));
-    const feats = DndData.feats.filter(f => {
-      if (!f.repeatable && held.has(f.name.toLowerCase())) return false;
-      // 2014 only — exclude 2024 and UA sources
-      if (f.source === 'UA2024') return false;
-      if (typeof is2024Source === 'function' && is2024Source(f.source)) return false;
-      // Racial prerequisite
-      const prereqs = f.prerequisite || [];
-      for (const p of prereqs) {
-        if (p.race) {
-          const matches = p.race.some(r => raceLower.includes(r.name.toLowerCase()));
-          if (!matches) return false;
-        }
-      }
-      return true;
-    }).sort((a, b) => a.name.localeCompare(b.name));
-
-    dl.innerHTML = '';
-    feats.forEach(f => {
-      const opt = document.createElement('option');
-      opt.value = f.name;
-      opt.textContent = `${f.name} — ${f._src}`;
-      dl.appendChild(opt);
-    });
-  },
 
   // ---- ADD SPELL BUTTON + MODAL ----
   _initAddSpellButton() {
@@ -6317,10 +5666,11 @@ window.Sheet = {
     }
 
     // 6. Look up the feat that owns this resource and return its description
-    if (ClassResources?.FEAT_RESOURCES && typeof getFeatInfo === 'function') {
-      for (const [featName, defs] of Object.entries(ClassResources.FEAT_RESOURCES)) {
+    if (typeof getFeatInfo === 'function') {
+      for (const entry of this.lv('feats', []) || []) {
+        const featName = this._featName(entry);
         // exact match OR prefix match (e.g. "Fey Touched: Bless" → feat "Fey Touched")
-        const owned = defs.some(d => d.name === resourceName)
+        const owned = (ClassResources?.FEAT_RESOURCES?.[featName] || []).some(d => d.name === resourceName)
           || resourceName.toLowerCase().startsWith(featName.toLowerCase() + ':');
         if (owned) {
           const info = getFeatInfo(featName);
@@ -7064,15 +6414,15 @@ window.Sheet = {
             Level 1: max die (${level1Hp} HP), Levels 2+: chosen method per level
           </p>
           <div class="lu-hp-method-options">
-            <label class="lu-asi-choice${savedMethod === 'max' ? ' selected' : ''}" data-hp-val="${totalMax}">
+            <label class="lu-asi-choice${savedMethod === 'max' ? ' selected' : ''}" data-hp-val="${totalMax + (parseInt(this.lv('featHpBonus', 0)) || 0)}">
               <input type="radio" name="hp-recalc-method" value="max" ${savedMethod === 'max' ? 'checked' : ''}>
               <div class="lu-asi-label"><strong>Maximum</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelMax} = ` : ''}<strong>${totalMax}</strong></div>
             </label>
-            <label class="lu-asi-choice${savedMethod === 'avg' ? ' selected' : ''}" data-hp-val="${totalAvg}">
+            <label class="lu-asi-choice${savedMethod === 'avg' ? ' selected' : ''}" data-hp-val="${totalAvg + (parseInt(this.lv('featHpBonus', 0)) || 0)}">
               <input type="radio" name="hp-recalc-method" value="avg" ${savedMethod === 'avg' ? 'checked' : ''}>
               <div class="lu-asi-label"><strong>Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelAvg} = ` : ''}<strong>${totalAvg}</strong></div>
             </label>
-            <label class="lu-asi-choice${savedMethod === 'fixed' ? ' selected' : ''}" data-hp-val="${totalFixed}">
+            <label class="lu-asi-choice${savedMethod === 'fixed' ? ' selected' : ''}" data-hp-val="${totalFixed + (parseInt(this.lv('featHpBonus', 0)) || 0)}">
               <input type="radio" name="hp-recalc-method" value="fixed" ${savedMethod === 'fixed' ? 'checked' : ''}>
               <div class="lu-asi-label"><strong>Fixed Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelFixed} = ` : ''}<strong>${totalFixed}</strong></div>
             </label>
@@ -7496,7 +6846,9 @@ window.Sheet = {
     const conScore = parseInt(this.$('con')?.value) || 10;
     const conMod = Math.floor((conScore - 10) / 2);
     const roll = Dice.roll(hd.die);
-    const healing = Math.max(1, roll + conMod);
+    // Durable: the die counts as at least twice the Constitution modifier (minimum 2).
+    const durable = typeof FeatRules !== 'undefined' && FeatRules.sheetEffects(this.lv('feats', [])).hitDieFloor;
+    const healing = Math.max(1, (durable ? Math.max(roll, Math.max(2, 2 * conMod)) : roll) + conMod);
     const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
     const currentHP = parseInt(this.lv('hpCurrent', 0)) || 0;
     const newHP = Math.min(maxHP, currentHP + healing);
@@ -8594,6 +7946,19 @@ window.Sheet = {
 
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
+    const featSpeed = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : [];
+    const speedBonus = featSpeed.reduce((sum, s) => sum + s.value, 0);
+    if (speedBonus) {
+      const speedEl = this.$('speed');
+      if (speedEl) {
+        const effEl = document.createElement('div');
+        effEl.id = 'speed-effective';
+        effEl.className = 'speed-effective-display';
+        effEl.textContent = `→ ${(parseInt(speedEl.value) || 30) + speedBonus} ft`;
+        effEl.title = featSpeed.map(s => `${s.name} +${s.value}`).join(', ');
+        speedEl.closest('.combat-box')?.appendChild(effEl);
+      }
+    }
     if (!active.length && exhaustionLevel === 0) return;
 
     const fx = ConditionRules.getStatEffects(active, exhaustionLevel);
@@ -8602,7 +7967,8 @@ window.Sheet = {
     if (fx.speed) {
       const speedEl = this.$('speed');
       if (speedEl) {
-        const base = parseInt(speedEl.value) || 30;
+        const base = (parseInt(speedEl.value) || 30) + speedBonus;
+        document.getElementById('speed-effective')?.remove();
         let eff, label;
         if (fx.speed.type === 'zero') { eff = 0; label = 'Speed 0: ' + fx.speed.sources.join(', '); }
         else { eff = Math.floor(base / 2); label = 'Speed halved: ' + fx.speed.sources.join(', '); }

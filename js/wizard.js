@@ -90,8 +90,8 @@ window.Wizard = {
   CHARACTERISTIC_LIMITS: { traits: 2, ideals: 1, bonds: 1, flaws: 1 },
   CHARACTERISTIC_LABELS: { traits: 'Personality Traits', ideals: 'Ideal', bonds: 'Bond', flaws: 'Flaw' },
 
-  steps: ['race', 'background', 'class', 'abilities', 'equipment', 'spells', 'options', 'review'],
-  stepLabels: ['Race', 'Background', 'Class', 'Abilities', 'Equipment', 'Spells', 'Options', 'Review'],
+  steps: ['race', 'background', 'class', 'abilities', 'feat', 'equipment', 'spells', 'options', 'review'],
+  stepLabels: ['Race', 'Background', 'Class', 'Abilities', 'Feat', 'Equipment', 'Spells', 'Options', 'Review'],
   currentStep: 0,
   draft: {},
 
@@ -133,11 +133,8 @@ window.Wizard = {
   _doNext() {
     this._warnBypassed = false;
     if (this.currentStep < this.steps.length - 1) {
-      if (this.steps[this.currentStep + 1] === 'spells' && !this._isSpellcaster()) {
-        this.currentStep += 2;
-      } else {
-        this.currentStep++;
-      }
+      this.currentStep++;
+      while (this._stepSkipped(this.currentStep)) this.currentStep++;
       if (this.currentStep > (this.maxVisitedStep || 0)) this.maxVisitedStep = this.currentStep;
       this.renderStep();
       document.getElementById('wizard-body')?.scrollTo(0, 0);
@@ -343,7 +340,6 @@ window.Wizard = {
       if (racialSpells?.abilityChoices?.length && !d._racialSpellAbility) return 'Please choose a spellcasting ability for your racial spells.';
       if (racialSpells?.cantripChoices?.length && d._racialCantripChoice == null) return 'Please choose a racial cantrip.';
       if ((d._raceInfo?.sizes?.length || 0) > 1 && !d._raceSizeChoice) return 'Please choose a size for your race.';
-      if (this._raceGivesFeat() && !d._raceFeat) return 'Please choose a feat for your race.';
       const _needSkillChoices = this._raceSkillChoice();
       if (_needSkillChoices) {
         const _count = _needSkillChoices.count;
@@ -371,6 +367,19 @@ window.Wizard = {
     if (['race', 'background', 'class'].includes(step)) {
       const _twice = this._duplicateToolPick();
       if (_twice) return `You've chosen ${_twice} twice. Please choose a different tool.`;
+    }
+    if (step === 'feat' && this._raceGivesFeat()) {
+      if (!d._raceFeat) return 'Please choose a feat before continuing.';
+      const feat = FeatRules.find(d._raceFeat);
+      const char = this._featCharacter();
+      const pr = FeatRules.checkPrereqs(feat, char);
+      if (!pr.met) return `${d._raceFeat} isn't open to this character. ${pr.text}.`;
+      if (!FeatRules.isComplete(feat, d._raceFeatChoices || {}, char)) return `Please finish the choices for ${d._raceFeat}.`;
+    }
+    // Scores or class may have changed since the feat was picked.
+    if (step === 'review' && this._raceGivesFeat() && d._raceFeat
+      && !FeatRules.checkPrereqs(FeatRules.find(d._raceFeat), this._featCharacter()).met) {
+      return `${d._raceFeat} is no longer open to this character. Go back to the Feat step and choose again.`;
     }
     if (step === 'background' && !d.charBackground) return 'Please select a background before continuing.';
     if (step === 'background' && d._bgInfo?.name === 'Custom Background' && !d._customBgEquipSource) return 'Please select a background to use as your equipment source.';
@@ -556,9 +565,7 @@ window.Wizard = {
   back() {
     if (this.currentStep > 0) {
       this.currentStep--;
-      if (this.steps[this.currentStep] === 'spells' && !this._isSpellcaster()) {
-        this.currentStep--;
-      }
+      while (this.currentStep > 0 && this._stepSkipped(this.currentStep)) this.currentStep--;
       this.renderStep();
     }
   },
@@ -906,8 +913,17 @@ window.Wizard = {
     (d._expertiseChoices || []).forEach(sk => { d['skillExpert_' + sk] = true; });
 
     // Feat from the race
-    if (d._raceFeat && !(d.feats || []).some(f => (typeof f === 'string' ? f : f.name) === d._raceFeat)) {
-      d.feats = [...(d.feats || []), d._raceFeat];
+    if (d._raceFeat && this._raceGivesFeat() && !(d.feats || []).some(f => (typeof f === 'string' ? f : f.name) === d._raceFeat)) {
+      const get = k => d[k];
+      const set = (k, v) => { d[k] = v; };
+      const conBefore = Math.floor(((d.con || 10) - 10) / 2);
+      const entry = FeatRules.apply({ name: d._raceFeat, choices: d._raceFeatChoices || {} }, get, set);
+      d.feats = [...(d.feats || []), entry];
+      // Hit points were worked out before the feat raised Constitution.
+      const gain = Math.floor(((d.con || 10) - 10) / 2) - conBefore;
+      if (gain) { d.hpMax = (d.hpMax || 0) + gain; d.hpCurrent = d.hpMax; }
+      FeatRules.syncSpells(get, set);
+      FeatRules.syncHitPoints(d, get, set);
     }
 
     // Apply fighting style as a feat
@@ -974,6 +990,14 @@ window.Wizard = {
     Router.navigate('#sheet/' + id);
   },
 
+  // Steps that don't apply to this character.
+  _stepSkipped(index) {
+    const step = this.steps[index];
+    if (step === 'spells') return !this._isSpellcaster();
+    if (step === 'feat') return !this._raceGivesFeat();
+    return false;
+  },
+
   _isSpellcaster() {
     if (!this.draft.charClass) return false;
     const info = getClassInfo(this.draft.charClass);
@@ -986,7 +1010,11 @@ window.Wizard = {
     const bar = document.getElementById('wizard-progress');
     if (!bar) return;
     bar.innerHTML = '';
+    let shown = 0;
+    const lastShown = this.steps.length - 1;
     this.steps.forEach((s, i) => {
+      if (s === 'feat' && !this._raceGivesFeat()) return;
+      shown++;
       const step = document.createElement('div');
       const isOptionsLocked = this.steps[i] === 'options' && !(typeof is2014Enabled === 'function' && is2014Enabled());
       step.className = 'wiz-step' + (i === this.currentStep ? ' active' : '') + (i < this.currentStep ? ' done' : '') + (isOptionsLocked ? ' locked' : '');
@@ -996,13 +1024,13 @@ window.Wizard = {
       const maxVisited = this.maxVisitedStep || 0;
       const isVisited = i <= maxVisited && i > this.currentStep;
       if (isVisited) step.className += ' visited';
-      step.innerHTML = `<div class="wiz-step-dot">${i < this.currentStep ? '✓' : i + 1}</div><div class="wiz-step-label">${this.stepLabels[i]}</div>`;
+      step.innerHTML = `<div class="wiz-step-dot">${i < this.currentStep ? '✓' : shown}</div><div class="wiz-step-label">${this.stepLabels[i]}</div>`;
       if (i !== this.currentStep && i <= maxVisited && !isOptionsLocked) {
         step.style.cursor = 'pointer';
         step.addEventListener('click', () => { this.currentStep = i; this.renderStep(); });
       }
       bar.appendChild(step);
-      if (i < this.steps.length - 1) {
+      if (i < lastShown) {
         const line = document.createElement('div');
         line.className = 'wiz-step-line' + (i < this.currentStep ? ' done' : '');
         bar.appendChild(line);
@@ -1172,18 +1200,6 @@ window.Wizard = {
             </label>`).join('')}</div>
         </div>` : '';
 
-      // Feat of the player's choice (Variant Human, Custom Lineage)
-      const raceFeatHtml = lineageChosen && this._raceGivesFeat() ? `
-        <div class="wiz-stat-row" style="margin-top:6px">
-          <strong>Feat:</strong> Choose 1
-          <select class="wiz-select" id="wiz-race-feat">
-            <option value="">Choose a feat</option>
-            ${DndData.feats.filter(f => f.category !== 'FS' && !(typeof is2024Source === 'function' && is2024Source(f.source))).slice().sort((a, b) => a.name.localeCompare(b.name))
-              .map(f => `<option value="${f.name.replace(/"/g, '&quot;')}"${d._raceFeat === f.name ? ' selected' : ''}>${f.name} [${f._src || f.source}]</option>`).join('')}
-          </select>
-          <div class="wiz-char-note">Check its prerequisites with your race and scores. If it raises an ability or asks for a choice, set that on the sheet.</div>
-        </div>` : '';
-
       // Skill proficiency picker (e.g. Changeling Instincts — choose 2 from a list)
       const _raceSkillPick = lineageChosen ? this._raceSkillChoice() : null;
       const _skillChooseEntry = _raceSkillPick ? { choose: _raceSkillPick } : null;
@@ -1243,7 +1259,6 @@ window.Wizard = {
           ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
           ${resist.length ? `<div class="wiz-stat-row"><strong>Resistances:</strong> ${resist.map(r => typeof r === 'string' ? r.charAt(0).toUpperCase() + r.slice(1) : (r?.choose?.from ? r.choose.from.map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(', ') + ' (choose one)' : '')).filter(Boolean).join(', ')}</div>` : ''}
           ${abilityChoiceHtml}
-          ${raceFeatHtml}
           ${raceToolHtml}
           ${raceMixedHtml}
           ${sizePickerHtml}
@@ -1251,7 +1266,6 @@ window.Wizard = {
           ${spellHtml}
           <div class="wiz-traits">${info.traitsHtml || ''}</div>
         </div>`;
-      preview.querySelector('#wiz-race-feat')?.addEventListener('change', e => { d._raceFeat = e.target.value || null; });
       // Anything already held, by this list or another, is shown but closed.
       const refreshMixedPicks = () => {
         const skills = this._raceSkillKeys();
@@ -1348,9 +1362,10 @@ window.Wizard = {
         d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
-      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; }
+      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; }
       d.charRace = name;
       d._raceInfo = info;
+      this._renderProgress();
 
       // Resolve subrace from override or saved draft
       const subraceInfo = subraceOverride
@@ -1366,8 +1381,9 @@ window.Wizard = {
         pickerEl.className = 'wiz-lineage-picker';
         pickerEl.innerHTML = this._lineageTableHtml(info, d.charSubrace);
         const choose = row => {
-          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; }
+          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; }
           d.charSubrace = row.dataset.lineage;
+          this._renderProgress();
           showPreview(d.charRace);
           preview.querySelector(`.wiz-lineage-row[data-lineage="${CSS.escape(d.charSubrace)}"]`)?.focus();
         };
@@ -2929,6 +2945,51 @@ window.Wizard = {
   },
 
   // ========== STEP: EQUIPMENT ==========
+  // The character so far, for feat prerequisites. Race bonuses aren't on the scores
+  // until the end, and class proficiencies aren't on the draft yet.
+  _featCharacter() {
+    const d = this.draft;
+    const bonus = getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice());
+    const scores = {};
+    ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(ab => { scores[ab] = Math.min(20, (d[ab] || 10) + (bonus[ab] || 0)); });
+    const classInfo = d.charClass ? getClassInfo(d.charClass) : null;
+    const base = FeatRules.characterOf(d);
+    const clean = list => (list || []).map(x => stripTags(String(x)).toLowerCase());
+    return {
+      ...base,
+      scores,
+      skills: new Set([...base.skills, ...this._raceSkillKeys()]),
+      tools: this._heldToolNames(),
+      armor: clean(classInfo?.armorProf),
+      weapons: clean(classInfo?.weaponProf),
+      hasSpell: base.hasSpell || !!getLineageSpells(d._raceInfo, this._chosenSubrace())?.length,
+      feats: [],
+    };
+  },
+
+  _step_feat(container) {
+    const d = this.draft;
+    container.innerHTML = `
+      <div class="wiz-step-content">
+        <h2 class="wiz-title">Choose a Feat</h2>
+        <p class="wiz-desc">Your race starts with a feat. Greyed feats show what they need.</p>
+        <div id="wiz-feat-picker"></div>
+        <div id="wiz-feat-choices"></div>
+      </div>`;
+    const choicesHost = container.querySelector('#wiz-feat-choices');
+    const char = this._featCharacter();
+    const show = feat => {
+      const state = { chosen: d._raceFeat === feat.name ? (d._raceFeatChoices || {}) : {} };
+      d._raceFeat = feat.name;
+      FeatUI.renderChoices(choicesHost, feat, state, char, () => { d._raceFeatChoices = state.chosen; });
+    };
+    // A feat that's stopped being open is dropped rather than kept out of sight.
+    const current = d._raceFeat ? FeatRules.find(d._raceFeat) : null;
+    if (current && !FeatRules.checkPrereqs(current, char).met) { d._raceFeat = null; d._raceFeatChoices = {}; }
+    FeatUI.renderPicker(container.querySelector('#wiz-feat-picker'), { char, selected: d._raceFeat, onSelect: show });
+    if (d._raceFeat) show(FeatRules.find(d._raceFeat));
+  },
+
   _step_equipment(container) {
     const d = this.draft;
     const classInfo = d.charClass ? getClassInfo(d.charClass) : null;
@@ -3340,6 +3401,7 @@ window.Wizard = {
     let _finalAbScore = d[_spAbKey] || 10;
     if (d._raceInfo) {
       const _clampAb = (s, n) => Math.min(20, s + n);
+      if (d._raceFeat && this._raceGivesFeat() && FeatRules.grantsOf(FeatRules.find(d._raceFeat), d._raceFeatChoices || {}).ability === _spAbKey) _finalAbScore += 1;
       _finalAbScore = _clampAb(_finalAbScore, getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice())[_spAbKey] || 0);
     }
     const _preparedDescCount = Math.max(1, 1 + Math.floor((_finalAbScore - 10) / 2));
@@ -3647,16 +3709,24 @@ window.Wizard = {
             <div>Level: <strong>${d.charLevel || 1}</strong></div>
             ${d._bgLanguages?.length ? `<div>Languages: <strong>${d._bgLanguages.join(', ')}</strong></div>` : ''}
           </div>
+          ${d._raceFeat && this._raceGivesFeat() ? `<div class="wiz-review-card">
+            <h4>Feat</h4>
+            <div><strong>${d._raceFeat}</strong></div>
+            <div>${FeatRules.summary({ name: d._raceFeat, choices: d._raceFeatChoices || {} }).join(', ')}</div>
+          </div>` : ''}
           <div class="wiz-review-card">
             <h4>Ability Scores</h4>
             ${(() => {
               // Compute race ASI bonuses for display (2014 rules)
               const raceBonus = getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice());
+              const featAbility = d._raceFeat && this._raceGivesFeat() ? FeatRules.grantsOf(FeatRules.find(d._raceFeat), d._raceFeatChoices || {}).ability : null;
               return ABS.map(ab => {
                 const base = d[ab] || 10;
                 const bonus = raceBonus[ab] || 0;
-                const total = Math.min(20, base + bonus);
-                const bonusStr = bonus > 0 ? ` <span style="color:var(--green);font-size:0.85rem">+${bonus} Race</span>` : '';
+                const featBonus = featAbility === ab ? 1 : 0;
+                const total = Math.min(20, base + bonus + featBonus);
+                const bonusStr = (bonus > 0 ? ` <span style="color:var(--green);font-size:0.85rem">+${bonus} Race</span>` : '')
+                  + (featBonus ? ` <span style="color:var(--green);font-size:0.85rem">+1 Feat</span>` : '');
                 return `<div>${AB_NAMES[ab]}: <strong>${total}</strong> (${mod(total)})${bonusStr}</div>`;
               }).join('');
             })()}

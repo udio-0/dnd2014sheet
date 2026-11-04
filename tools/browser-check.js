@@ -451,7 +451,8 @@ async function driveWizard(spec) {
   if (abilityPicks) d()._raceAbilityPicks = abilityPicks;
   const skillChoice = Wizard._raceSkillChoice();
   if (skillChoice) d()._raceSkillChoices = (spec.raceSkills || skillChoice.from).slice(0, skillChoice.count);
-  if (Wizard._raceGivesFeat()) d()._raceFeat = 'Alert';
+  if (Wizard._raceGivesFeat()) d()._raceFeat = spec.feat || 'Alert';
+  if (spec.featChoices) d()._raceFeatChoices = spec.featChoices;
   if (Wizard._raceMixedCount()) d()._raceMixedChoices = spec.raceMixed || ALL_SKILL_KEYS.slice(0, Wizard._raceMixedCount()).map(sk => 'skill:' + _normalizeSkillKey(sk));
   if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
   document.querySelectorAll('.wiz-race-tool-pick').forEach(sel => { sel.selectedIndex = 1; sel.dispatchEvent(new Event('change', { bubbles: true })); });
@@ -488,6 +489,10 @@ async function driveWizard(spec) {
   if (!(await next('class'))) return { blocked };
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach((a, i) => { d()[a] = [15, 14, 13, 12, 10, 8][i]; });
   if (!(await next('abilities'))) return { blocked };
+  if (Wizard.steps[Wizard.currentStep] === 'feat') {
+    if (Wizard._stepSkipped(Wizard.currentStep)) { Wizard.currentStep++; Wizard.renderStep(); await wait(100); }
+    else if (!(await next('feat'))) return { blocked };
+  }
   (ci?.startingEquipment?.defaultData || []).forEach((r, i) => { const keys = Object.keys(r).filter(k => k !== '_'); if (!r._ && keys.length) d()['_equipChoice_' + i] = keys[0]; });
   d()._equipInstrument = d()._equipInstrument || 'Lute';
   if (!(await next('equipment'))) return { blocked };
@@ -940,13 +945,11 @@ async function wizardEveryClass() {
       await pickRace('Half-Elf', 'Standard');
       out.halfElf = { boxes: boxes().length, choice: Wizard._raceSkillChoice() };
       await pickRace('Human', 'Variant');
-      out.variant = { boxes: boxes().length, feat: !!document.getElementById('wiz-race-feat'), feats: document.getElementById('wiz-race-feat')?.options.length };
+      out.variant = { boxes: boxes().length, feat: Wizard._raceGivesFeat() };
       d._raceAbilityPicks = ['str', 'dex'];
-      out.variant.needsFeat = Wizard._validateStep();
-      const feat = document.getElementById('wiz-race-feat'); feat.value = 'Alert'; feat.dispatchEvent(new Event('change', { bubbles: true }));
       out.variant.needsSkill = Wizard._validateStep();
       await pickRace('Human', 'Standard');
-      out.standard = { boxes: boxes().length, feat: !!document.getElementById('wiz-race-feat'), kept: d._raceFeat };
+      out.standard = { boxes: boxes().length, feat: Wizard._raceGivesFeat() };
       await pickRace('Human', 'Keldon');
       out.keldon = [...Wizard._raceSkillKeys()].join();
       await pickRace('Warforged');
@@ -956,8 +959,8 @@ async function wizardEveryClass() {
       return out;
     })()`);
     check('Half-Elf chooses its 2 skills', raceSkills.halfElf.boxes === 18 && raceSkills.halfElf.choice?.count === 2, JSON.stringify(raceSkills.halfElf));
-    check('Variant Human chooses a skill and a feat', raceSkills.variant.boxes === 18 && raceSkills.variant.feat && raceSkills.variant.feats > 50 && /feat/.test(raceSkills.variant.needsFeat || '') && /skill/.test(raceSkills.variant.needsSkill || ''), JSON.stringify(raceSkills.variant));
-    check('Standard Human has neither, and forgets the feat', raceSkills.standard.boxes === 0 && !raceSkills.standard.feat && !raceSkills.standard.kept, JSON.stringify(raceSkills.standard));
+    check('Variant Human chooses a skill and a feat', raceSkills.variant.boxes === 18 && raceSkills.variant.feat && /skill/.test(raceSkills.variant.needsSkill || ''), JSON.stringify(raceSkills.variant));
+    check('Standard Human has neither', raceSkills.standard.boxes === 0 && !raceSkills.standard.feat, JSON.stringify(raceSkills.standard));
     check("a lineage's own skills count", /athletics/i.test(raceSkills.keldon), raceSkills.keldon);
     check('fixed race skills still count', /perception/.test(raceSkills.elf), raceSkills.elf);
 
@@ -1486,12 +1489,353 @@ async function wizardEveryClass() {
       radio.click(); await wait(100);
       [...sec.querySelectorAll('.lu-ab-stepper-btn')].find(x => x.textContent.trim() === '+').click(); await wait(100);
       const deltas = LevelUp._pending[8].asi?.deltas || {};
-      const list = [...sec.querySelectorAll('datalist option')].map(o => o.value);
-      return { total: Object.values(deltas).reduce((a, b) => a + b, 0), alert: list.some(v => v.startsWith('Alert')), lucky: list.some(v => v.startsWith('Lucky')) };
+      const total = Object.values(deltas).reduce((a, b) => a + b, 0);
+      sec.querySelector('input[value="feat"]').click(); await wait(100);
+      const row = name => sec.querySelector('.feat-row[data-feat="' + name + '"]');
+      return { total, alert: row('Alert')?.classList.contains('is-locked'), alertWhy: row('Alert')?.querySelector('.feat-row-req')?.textContent, lucky: row('Lucky') && !row('Lucky').classList.contains('is-locked') };
     })()`);
     check('level 8 ASI "+" buttons work', asi.total === 1, JSON.stringify(asi));
-    check('a feat you have is not offered again', !asi.alert && asi.lucky, JSON.stringify(asi));
+    check('a feat you have is greyed, with the reason', asi.alert && /already have/.test(asi.alertWhy || '') && asi.lucky, JSON.stringify(asi));
     await b.evaluate("document.getElementById('levelup-cancel').click()");
+
+    console.log('\n-- Feats');
+    // Every feat: its choices can all be answered, it does something, and taking it back leaves no trace.
+    const allFeats = await b.evaluate(String.raw`(() => {
+      const out = { total: 0, inert: [], incomplete: [], leftovers: [], thrown: [], empty: [] };
+      const char = FeatRules.characterOf({ charClass: 'Fighter', charLevel: 5, str: 16, dex: 14, con: 14, int: 12, wis: 10, cha: 8, classArmorProf: ['light'], skillProf_stealth: true });
+      const fill = (feat, chosen) => {
+        for (let pass = 0; pass < 4; pass++) {
+          FeatRules.getChoices(feat, chosen, char).forEach(c => {
+            const open = c.options.filter(o => !o.disabled);
+            if (!open.length) out.empty.push(feat.name + ':' + c.key);
+            if (!(chosen[c.key] || []).length) chosen[c.key] = open.slice(0, c.count).map(o => o.value);
+          });
+        }
+        return chosen;
+      };
+      FeatRules.all().forEach(feat => {
+        out.total++;
+        try {
+          const sets = FeatRules.getChoices(feat, {}, char).find(c => c.key === 'set')?.options.filter(o => !o.disabled) || [{ value: null }];
+          sets.forEach(set => {
+            const chosen = fill(feat, set.value ? { set: [set.value] } : {});
+            if (!FeatRules.isComplete(feat, chosen, char)) out.incomplete.push(feat.name);
+            const g = FeatRules.grantsOf(feat, chosen);
+            const rule = FeatRules.table[feat.name] || {};
+            const does = g.ability || Object.values(g).some(v => Array.isArray(v) && v.length) || g.darkvision
+              || Object.keys(rule).length || ClassResources.FEAT_RESOURCES[feat.name];
+            if (!does) out.inert.push(feat.name);
+            const data = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, feats: [], toolProficiencies: ['Lute'], resistances: ['acid'], speed: 30 };
+            const before = JSON.stringify(data);
+            const get = k => data[k];
+            const put = (k, v) => { data[k] = v; };
+            const entry = FeatRules.apply({ name: feat.name, choices: chosen }, get, put);
+            FeatRules.undo(entry, get, put);
+            const clean = JSON.parse(JSON.stringify(data));
+            Object.keys(clean).forEach(k => {
+              if (clean[k] === false || (Array.isArray(clean[k]) && !clean[k].length && !(k in JSON.parse(before))) || (clean[k] && typeof clean[k] === 'object' && !Array.isArray(clean[k]) && !Object.keys(clean[k]).length)) delete clean[k];
+            });
+            if (JSON.stringify(clean) !== before) out.leftovers.push(feat.name);
+          });
+        } catch (e) { out.thrown.push(feat.name + ': ' + e.message); }
+      });
+      out.unknown = Object.keys(FeatRules.table).filter(n => !FeatRules.find(n));
+      out.unknownUses = Object.keys(ClassResources.FEAT_RESOURCES).filter(n => !FeatRules.find(n));
+      return out;
+    })()`);
+    check('all 108 feats are read', allFeats.total === 108 && !allFeats.thrown.length, JSON.stringify(allFeats.thrown).slice(0, 400) + ' total ' + allFeats.total);
+    check('every feat does something, or says it is played at the table', !allFeats.inert.length, allFeats.inert.join());
+    check('every choice has answers and can be finished', !allFeats.incomplete.length && !allFeats.empty.length, JSON.stringify([allFeats.incomplete, allFeats.empty]).slice(0, 400));
+    check('taking a feat back leaves no trace', !allFeats.leftovers.length, allFeats.leftovers.join());
+    check('feat tables only name real feats', !allFeats.unknown.length && !allFeats.unknownUses.length, JSON.stringify([allFeats.unknown, allFeats.unknownUses]));
+
+    const prereqs = await b.evaluate(String.raw`(() => {
+      const base = { charClass: 'Fighter', charLevel: 1, str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+      const check = (name, data) => { const r = FeatRules.checkPrereqs(FeatRules.find(name), FeatRules.characterOf({ ...base, ...data })); return { met: r.met, text: r.text, note: r.note }; };
+      return {
+        grapplerNo: check('Grappler', {}), grapplerYes: check('Grappler', { str: 13 }),
+        ritual: check('Ritual Caster', { wis: 13 }),
+        drowHalf: check('Drow High Magic', { charRace: 'Half-Elf', charSubrace: 'Drow' }),
+        drowElf: check('Drow High Magic', { charRace: 'Elf', charSubrace: 'Drow' }),
+        accuracyHalf: check('Elven Accuracy', { charRace: 'Half-Elf' }),
+        squat: check('Squat Nimbleness', { charRace: 'Halfling' }), squatNo: check('Squat Nimbleness', { charRace: 'Human' }),
+        heavyNo: check('Heavily Armored', {}), heavyYes: check('Heavily Armored', { classArmorProf: ['light', 'medium'] }),
+        warNo: check('War Caster', {}), warYes: check('War Caster', { charClass: 'Wizard' }),
+        adeptNo: check('Eldritch Adept', {}), adeptYes: check('Eldritch Adept', { charClass: 'Sorcerer' }),
+        ember: check('Ember of the Fire Giant', { charLevel: 4, feats: [{ name: 'Strike of the Giants', choices: { set: ['Frost Strike'] } }] }),
+        emberYes: check('Ember of the Fire Giant', { charLevel: 4, feats: [{ name: 'Strike of the Giants', choices: { set: ['Fire Strike'] } }] }),
+        emberLow: check('Ember of the Fire Giant', { charLevel: 3, feats: [{ name: 'Strike of the Giants', choices: { set: ['Fire Strike'] } }] }),
+        scion: check('Scion of the Outer Planes', {}),
+        tough: check('Tough', {}),
+      };
+    })()`);
+    check('an unmet score closes a feat, with a short reason', !prereqs.grapplerNo.met && prereqs.grapplerNo.text === 'Requires Strength 13', JSON.stringify(prereqs.grapplerNo));
+    check('a met score opens it', prereqs.grapplerYes.met && prereqs.ritual.met, JSON.stringify([prereqs.grapplerYes, prereqs.ritual]));
+    check('a Half-Elf is not an Elf, unless the feat says so', !prereqs.drowHalf.met && prereqs.drowElf.met && prereqs.accuracyHalf.met, JSON.stringify([prereqs.drowHalf, prereqs.drowElf, prereqs.accuracyHalf]));
+    check('a Small race is recognised', prereqs.squat.met && !prereqs.squatNo.met, JSON.stringify([prereqs.squat, prereqs.squatNo]));
+    check('armor proficiency is checked', !prereqs.heavyNo.met && prereqs.heavyYes.met && /Medium armor/.test(prereqs.heavyNo.text), JSON.stringify([prereqs.heavyNo, prereqs.heavyYes]));
+    check('spellcasting is checked', !prereqs.warNo.met && prereqs.warYes.met && !prereqs.adeptNo.met && prereqs.adeptYes.met, JSON.stringify([prereqs.warNo, prereqs.warYes, prereqs.adeptNo, prereqs.adeptYes]));
+    check('a feat that needs another feat checks the choice and level', !prereqs.ember.met && prereqs.emberYes.met && !prereqs.emberLow.met, JSON.stringify([prereqs.ember, prereqs.emberYes, prereqs.emberLow]));
+    check('a campaign is a note and never closes a feat', prereqs.scion.met && /Planescape/.test(prereqs.scion.note), JSON.stringify(prereqs.scion));
+    check('no prerequisite, no text', prereqs.tough.met && !prereqs.tough.text, JSON.stringify(prereqs.tough));
+
+    // The sheet: real clicks through the window.
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10, hpMax: 40, hpCurrent: 40, speed: 30, classArmorProf: ['light', 'medium', 'heavy', 'shields'], classWeaponProf: ['simple', 'martial'], skillProf_stealth: true });
+    const sheetFeats = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      const open = async () => { document.getElementById('btn-add-feat').click(); await wait(60); };
+      const row = name => document.querySelector('.feat-opts-overlay .feat-row[data-feat="' + name + '"]');
+      const take = async (name, picks = {}) => {
+        await open();
+        row(name).click(); await wait(40);
+        for (const [key, values] of Object.entries(picks)) {
+          for (let i = 0; i < values.length; i++) {
+            const sel = document.querySelector('.feat-opts-overlay .feat-choice-select[data-key="' + key + '"][data-slot="' + i + '"]');
+            sel.value = values[i]; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+          }
+        }
+        const ok = document.querySelector('.feat-modal-confirm');
+        const wasOpen = !ok.disabled;
+        ok.click(); await wait(80);
+        return wasOpen;
+      };
+      await open();
+      const locked = row('Ritual Caster');
+      out.locked = { greyed: locked.classList.contains('is-locked'), why: locked.querySelector('.feat-row-req')?.textContent };
+      locked.click(); await wait(20);
+      out.locked.noChoice = !document.querySelector('.feat-opts-overlay .feat-detail');
+      const list = [...document.querySelectorAll('.feat-opts-overlay .feat-row')];
+      out.order = list.findIndex(r => r.classList.contains('is-locked')) > list.findIndex(r => r.dataset.feat === 'Tough');
+      const search = document.querySelector('.feat-opts-overlay .feat-picker-search');
+      search.value = 'tough'; search.dispatchEvent(new Event('input')); await wait(20);
+      out.search = document.querySelectorAll('.feat-opts-overlay .feat-row').length;
+      search.value = ''; search.dispatchEvent(new Event('input')); await wait(20);
+      const override = document.querySelector('.feat-opts-overlay .feat-picker-override input'); override.click(); await wait(20);
+      out.override = !row('Ritual Caster').classList.contains('is-locked');
+      document.querySelector('.feat-modal-cancel').click(); await wait(20);
+
+      out.resilient = await take('Resilient', { ability: ['wis'] });
+      out.resilientFx = { wis: CharStore.lv('wis'), input: document.getElementById('wis').value, save: CharStore.lv('saveProf_wis') };
+      await take('Tough');
+      out.tough = { max: CharStore.lv('hpMax'), cur: CharStore.lv('hpCurrent') };
+      await take('Mobile');
+      out.mobile = { el: document.getElementById('speed-effective')?.textContent, base: CharStore.lv('speed') };
+      await take('Observant', { ability: ['int'] });
+      out.passive = document.getElementById('passivePerception').textContent;
+      await take('Skill Expert', { ability: ['str'], skills: ['arcana'], expertise: ['arcana'] });
+      out.expert = { prof: CharStore.lv('skillProf_arcana'), exp: CharStore.lv('skillExpert_arcana') };
+      await take('Linguist', { languages: ['Giant', 'Orc', 'Sylvan'] });
+      out.lang = document.getElementById('profLanguages').value;
+      await take('Fey Touched', { ability: ['cha'], spells0: ['Bless'] });
+      out.fey = { spells: CharStore.lv('charSpells', []).filter(s => s.featSource === 'Fey Touched').map(s => s.name + ':' + s.featSpellAbility), res: CharStore.lv('resources', []).filter(r => r.name.startsWith('Fey Touched')).map(r => r.name + ':' + r.max + r.refresh) };
+      await take('Magic Initiate', { set: ['Wizard Spells'], spells0: ['Light', 'Mage Hand'], spells1: ['Shield'] });
+      out.mi = CharStore.lv('charSpells', []).filter(s => s.featSource === 'Magic Initiate').map(s => s.name + ':' + s.featSpellAbility);
+      await take('Heavy Armor Master');
+      out.ham = CharStore.lv('str');
+      await take('Martial Adept', { options: ['Ambush', 'Bait and Switch'] });
+      out.ma = CharStore.lv('resources', []).some(r => r.name === 'Martial Adept: Superiority Die');
+      await take('Tavern Brawler', { ability: ['str'] });
+      out.brawler = CharStore.lv('attacks', []).map(a => a.name);
+      out.names = [...document.querySelectorAll('.feat-card-name')].map(x => x.textContent);
+      out.stuck = !!document.querySelector('.feat-opts-overlay');
+
+      // Changing choices swaps what was given.
+      const card = [...document.querySelectorAll('.feat-card')].find(c => c.textContent.includes('Resilient'));
+      if (!card) return out;
+      card.querySelector('.feat-spell-edit-btn').click(); await wait(50);
+      const sel = document.querySelector('.feat-opts-overlay .feat-choice-select[data-key="ability"]');
+      sel.value = 'int'; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+      document.querySelector('.feat-modal-confirm').click(); await wait(80);
+      out.edit = { wis: CharStore.lv('wis'), int: CharStore.lv('int'), wisSave: CharStore.lv('saveProf_wis'), intSave: CharStore.lv('saveProf_int') };
+
+      // Removing a feat gives everything back.
+      const remove = async name => {
+        [...document.querySelectorAll('.feat-card')].find(c => c.querySelector('.feat-card-name').textContent === name).querySelector('.feat-card-del').click();
+        await wait(80);
+      };
+      await remove('Tough');
+      await remove('Mobile');
+      await remove('Fey Touched');
+      await remove('Skill Expert');
+      await remove('Linguist');
+      await remove('Tavern Brawler');
+      out.removed = {
+        hp: CharStore.lv('hpMax'), speed: !!document.getElementById('speed-effective'),
+        fey: CharStore.lv('charSpells', []).some(s => s.featSource === 'Fey Touched'),
+        feyRes: CharStore.lv('resources', []).some(r => r.name.startsWith('Fey Touched')),
+        cha: CharStore.lv('cha'), arcana: !!CharStore.lv('skillProf_arcana'), stealth: !!CharStore.lv('skillProf_stealth'),
+        lang: /Giant/.test(document.getElementById('profLanguages').value),
+        attacks: CharStore.lv('attacks', []).length,
+      };
+      return out;
+    })()`);
+    check('every feat taken shows a card', sheetFeats.names?.length === 11 && !sheetFeats.stuck, JSON.stringify(sheetFeats).slice(0, 700));
+    check('a closed feat is greyed, says why, and can\'t be picked', sheetFeats.locked.greyed && /Intelligence 13 or Wisdom 13/.test(sheetFeats.locked.why || '') && sheetFeats.locked.noChoice, JSON.stringify(sheetFeats.locked));
+    check('open feats list first, and search works', sheetFeats.order && sheetFeats.search === 1, JSON.stringify([sheetFeats.order, sheetFeats.search]));
+    check('the sheet can ignore prerequisites', sheetFeats.override === true, String(sheetFeats.override));
+    check('Resilient: +1 and the matching save', sheetFeats.resilient && sheetFeats.resilientFx.wis == 11 && sheetFeats.resilientFx.input == 11 && sheetFeats.resilientFx.save === true, JSON.stringify(sheetFeats.resilientFx));
+    check('Tough: +2 per level', sheetFeats.tough.max == 50 && sheetFeats.tough.cur == 50, JSON.stringify(sheetFeats.tough));
+    check('Mobile: speed shown with the bonus, base untouched', /40/.test(sheetFeats.mobile.el || '') && sheetFeats.mobile.base == 30, JSON.stringify(sheetFeats.mobile));
+    check('Observant: +5 passive Perception', sheetFeats.passive == 15, sheetFeats.passive);
+    check('Skill Expert: proficiency and expertise', sheetFeats.expert.prof === true && sheetFeats.expert.exp === true, JSON.stringify(sheetFeats.expert));
+    check('Linguist: languages reach the sheet', /Giant/.test(sheetFeats.lang) && /Sylvan/.test(sheetFeats.lang), sheetFeats.lang);
+    check('Fey Touched: both spells, the raised ability, one use each', sheetFeats.fey.spells.join() === 'Misty Step:cha,Bless:cha' && sheetFeats.fey.res.length === 2, JSON.stringify(sheetFeats.fey));
+    check('Magic Initiate: the spells of the chosen list, with its ability', sheetFeats.mi.join() === 'Light:int,Mage Hand:int,Shield:int', sheetFeats.mi.join());
+    check('a feat with a fixed bonus applies it (16, +1 Skill Expert, +1 here)', sheetFeats.ham == 18, String(sheetFeats.ham));
+    check('Martial Adept: its die', sheetFeats.ma === true, String(sheetFeats.ma));
+    check('Tavern Brawler: its attack', sheetFeats.brawler.some(a => /Tavern Brawler/.test(a)), sheetFeats.brawler.join());
+    check('changing a choice moves what it gave', sheetFeats.edit.wis == 10 && sheetFeats.edit.int == 13 && !sheetFeats.edit.wisSave && sheetFeats.edit.intSave === true, JSON.stringify(sheetFeats.edit));
+    const gone = sheetFeats.removed;
+    check('removing a feat gives everything back, and only that', gone.hp == 40 && !gone.speed && !gone.fey && !gone.feyRes && gone.cha == 10 && !gone.arcana && gone.stealth && !gone.lang && gone.attacks === 0, JSON.stringify(gone));
+
+    // Bonuses the sheet works out, and lists read from other data.
+    await openFixture(b, { charClass: 'Wizard', charLevel: '4', dex: 14, con: 12, str: 10, charRace: 'Dragonborn', charSubrace: 'Standard', hpMax: 20, hpCurrent: 20 });
+    const worked = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      Sheet.addFeat({ name: 'Dragon Hide', choices: { ability: ['con'] } }); await wait(60);
+      out.ac = document.getElementById('armorClass').value;
+      out.attacks = CharStore.lv('attacks', []).map(a => a.name);
+      Sheet.addFeat({ name: 'Keenness of the Stone Giant', choices: { ability: ['str'] } }); await wait(60);
+      out.uses = CharStore.lv('resources', []).find(r => r.name === 'Keenness of the Stone Giant: Stone Throw')?.max;
+      const options = (name, data) => FeatRules.getChoices(FeatRules.find(name), {}, FeatRules.characterOf(data)).find(c => c.key === 'options').options;
+      out.invocations = options('Eldritch Adept', { charClass: 'Sorcerer', charLevel: 4 }).filter(o => !o.disabled).length;
+      out.invocationReason = options('Eldritch Adept', { charClass: 'Sorcerer', charLevel: 4 }).find(o => o.disabled)?.reason;
+      out.maneuvers = options('Martial Adept', { charClass: 'Fighter', charLevel: 4 }).length;
+      out.metamagic = options('Metamagic Adept', { charClass: 'Sorcerer', charLevel: 4 }).length;
+      out.rituals = FeatRules.spellPool({ filter: 'level=1|class=Wizard|components & miscellaneous=ritual' }).map(s => s.name);
+      out.attackCantrips = FeatRules.spellPool({ filter: 'level=0|class=Wizard|spell attack=m;r;o' }).map(s => s.name);
+      out.clericSniper = FeatRules.getChoices(FeatRules.find('Spell Sniper'), {}, FeatRules.characterOf({ charClass: 'Wizard', charLevel: 4 })).find(c => c.key === 'set').options.find(o => o.value === 'Cleric Spells');
+      const weapons = FeatRules.getChoices(FeatRules.find('Weapon Master'), {}, FeatRules.characterOf({ charClass: 'Wizard', charLevel: 4, classWeaponProf: ['daggers'] })).find(c => c.key === 'weapons').options;
+      out.weapons = weapons.length;
+      out.greatsword = weapons.some(o => o.value === 'Greatsword');
+      return out;
+    })()`);
+    check('Dragon Hide: 13 + Dex with no armor, and claws', worked.ac == 15 && worked.attacks.includes('Claws'), JSON.stringify([worked.ac, worked.attacks]));
+    check('uses follow the proficiency bonus', worked.uses === 2, String(worked.uses));
+    check('invocations with a prerequisite are closed to a non-warlock', worked.invocations > 5 && !!worked.invocationReason, JSON.stringify([worked.invocations, worked.invocationReason]));
+    check('maneuvers and Metamagic list in full', worked.maneuvers >= 16 && worked.metamagic >= 8, JSON.stringify([worked.maneuvers, worked.metamagic]));
+    check('ritual and attack spell filters work', worked.rituals.includes('Find Familiar') && !worked.rituals.includes('Magic Missile') && worked.attackCantrips.includes('Fire Bolt') && !worked.attackCantrips.includes('Light'), JSON.stringify([worked.rituals, worked.attackCantrips]).slice(0, 300));
+    check('a list with nothing that fits is closed', worked.clericSniper?.disabled === true, JSON.stringify(worked.clericSniper));
+    check('Weapon Master lists real weapons', worked.weapons >= 37 && worked.greatsword, String(worked.weapons));
+
+    // A repeatable feat, and the wizard's step.
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', int: 16, hpMax: 30, hpCurrent: 30 });
+    const repeat = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      Sheet.addFeat({ name: 'Elemental Adept', choices: { damage: ['Fire'] } });
+      await wait(40);
+      document.getElementById('btn-add-feat').click(); await wait(60);
+      const row = document.querySelector('.feat-opts-overlay .feat-row[data-feat="Elemental Adept"]');
+      const open = !row.classList.contains('is-locked');
+      row.click(); await wait(30);
+      const sel = document.querySelector('.feat-opts-overlay .feat-choice-select[data-key="damage"]');
+      const fire = [...sel.options].find(o => o.value === 'Fire');
+      const out = { open, fireClosed: fire.disabled, label: fire.textContent };
+      sel.value = 'Cold'; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+      document.querySelector('.feat-modal-confirm').click(); await wait(60);
+      out.count = CharStore.lv('feats', []).filter(f => f.name === 'Elemental Adept').length;
+      return out;
+    })()`);
+    check('Elemental Adept can be taken again, with a different type', repeat.open && repeat.fireClosed && repeat.count === 2, JSON.stringify(repeat));
+
+    const flow = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      const labels = () => [...document.querySelectorAll('#wizard-progress .wiz-step-label')].map(x => x.textContent);
+      out.hiddenAtStart = !labels().includes('Feat');
+      const race = document.getElementById('wiz-race-search');
+      race.value = 'Human'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+      document.querySelector('.wiz-lineage-row[data-lineage="Variant"]').click(); await wait(40);
+      out.shown = labels().includes('Feat');
+      Object.assign(d, { str: 8, dex: 14, con: 13, int: 12, wis: 10, cha: 15, _raceAbilityPicks: ['con', 'cha'], _raceSkillChoices: ['stealth'], charClass: 'Fighter' });
+      Wizard.currentStep = Wizard.steps.indexOf('abilities');
+      Wizard._doNext(); await wait(70);
+      out.step = Wizard.steps[Wizard.currentStep];
+      out.needsFeat = Wizard._validateStep();
+      const row = name => document.querySelector('#wiz-feat-picker .feat-row[data-feat="' + name + '"]');
+      out.grappler = { locked: row('Grappler').classList.contains('is-locked'), why: row('Grappler').querySelector('.feat-row-req')?.textContent };
+      out.overrideOffered = !!document.querySelector('#wiz-feat-picker .feat-picker-override');
+      // Charisma 15 + 1 from the race: Inspiring Leader is open.
+      out.leader = !row('Inspiring Leader').classList.contains('is-locked');
+      row('Resilient').click(); await wait(40);
+      out.needsChoice = Wizard._validateStep();
+      const sel = document.querySelector('#wiz-feat-choices .feat-choice-select[data-key="ability"]');
+      sel.value = 'con'; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(20);
+      out.done = Wizard._validateStep();
+      Wizard._doNext(); await wait(70);
+      out.after = Wizard.steps[Wizard.currentStep];
+      Wizard.back(); await wait(70);
+      out.backTo = Wizard.steps[Wizard.currentStep];
+      out.keeps = document.querySelector('#wiz-feat-picker .feat-row.is-selected')?.dataset.feat;
+      out.keptChoice = document.querySelector('#wiz-feat-choices .feat-choice-select[data-key="ability"]')?.value;
+      return out;
+    })()`);
+    check('the Feat step only shows for those who get one', flow.hiddenAtStart && flow.shown, JSON.stringify([flow.hiddenAtStart, flow.shown]));
+    check('it follows Abilities and is required', flow.step === 'feat' && /feat/i.test(flow.needsFeat || ''), JSON.stringify([flow.step, flow.needsFeat]));
+    check('greyed feats use the real scores, with racial bonuses', flow.grappler.locked && /Strength 13/.test(flow.grappler.why || '') && flow.leader, JSON.stringify([flow.grappler, flow.leader]));
+    check('the wizard offers no way round a prerequisite', !flow.overrideOffered, String(flow.overrideOffered));
+    check("a feat's choices must be made", /choices/.test(flow.needsChoice || '') && !flow.done, JSON.stringify([flow.needsChoice, flow.done]));
+    check('moving on and back keeps the feat', flow.after === 'equipment' && flow.backTo === 'feat' && flow.keeps === 'Resilient' && flow.keptChoice === 'con', JSON.stringify(flow));
+    const skipped = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const race = document.getElementById('wiz-race-search');
+      race.value = 'Dwarf'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+      document.querySelector('.wiz-lineage-row[data-lineage="Hill"]').click(); await wait(40);
+      Wizard.currentStep = Wizard.steps.indexOf('abilities');
+      Wizard._doNext(); await wait(70);
+      const forward = Wizard.steps[Wizard.currentStep];
+      Wizard.back(); await wait(70);
+      return { forward, back: Wizard.steps[Wizard.currentStep] };
+    })()`);
+    check('others go straight past it, both ways', skipped.forward === 'equipment' && skipped.back === 'abilities', JSON.stringify(skipped));
+    await dismissPrompts(b);
+    const fromWizard = await callWizard(b, { race: 'Human', lineage: 'Variant', bg: 'Hermit', cls: 'Fighter', abilityPicks: ['con', 'dex'], raceSkills: ['stealth'], feat: 'Resilient', featChoices: { ability: ['wis'] } });
+    const wizardSheet = await b.evaluate("({ save: CharStore.lv('saveProf_wis'), wis: CharStore.lv('wis'), feats: CharStore.lv('feats', []), keep: CharStore.lv('skillProf_stealth') })");
+    check("the wizard's feat reaches the sheet with all it gives", wizardSheet.save === true && JSON.stringify(wizardSheet.feats).includes('Resilient') && wizardSheet.keep === true, JSON.stringify([wizardSheet, fromWizard.blocked]));
+    await dismissPrompts(b);
+
+    // A level up.
+    await openFixture(b, { charClass: 'Fighter', charSubclass: 'Champion', charLevel: '7', str: 14, con: 14, wis: 10, cha: 10, hpMax: 60, hpCurrent: 60, classArmorProf: ['light', 'medium', 'heavy', 'shields'] });
+    const leveled = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      Sheet.addFeat('Tough'); await wait(40);
+      out.toughBefore = CharStore.lv('hpMax');
+      LevelUp.open(); await wait(400);
+      document.getElementById('lu-lvl-inc').click(); await wait(500);
+      const sec = document.getElementById('lu-asi-section-8');
+      out.hasSection = !!sec;
+      if (!sec) return out;
+      sec.querySelector('input[value="feat"]').click(); await wait(100);
+      const row = name => sec.querySelector('.feat-row[data-feat="' + name + '"]');
+      out.locked = row('Grappler').classList.contains('is-locked') === false;
+      out.toughHeld = row('Tough').classList.contains('is-locked');
+      out.lockedLeader = row('Inspiring Leader').classList.contains('is-locked');
+      row('Resilient').click(); await wait(40);
+      const sel = sec.querySelector('.feat-choice-select[data-key="ability"]');
+      sel.value = 'wis'; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(30);
+      out.pendingAbility = LevelUp._pending[8].asi.featAbility;
+      out.score = LevelUp._getPendingScore('wis', 9);
+      return out;
+    })()`);
+    check('level up: the same list, with real scores', leveled.hasSection && leveled.locked && leveled.lockedLeader, JSON.stringify(leveled));
+    check('level up: a pending feat counts toward later scores', leveled.pendingAbility === 'wis' && leveled.score === 11, JSON.stringify(leveled));
+    b.dialogs.length = 0;
+    const committed = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      document.querySelector('#levelup-confirm')?.click(); await wait(500);
+      return { hp: CharStore.lv('hpMax'), bonus: CharStore.lv('featHpBonus'), wis: CharStore.lv('wis'), save: CharStore.lv('saveProf_wis'), level: CharStore.lv('charLevel'), feats: CharStore.lv('feats', []).map(f => f.name || f) };
+    })()`);
+    check('level up: the feat lands, and Tough grows with the level', committed.level == 8 && committed.wis == 11 && committed.save === true && committed.bonus == 16 && committed.feats.includes('Resilient'), JSON.stringify([committed, b.dialogs]));
+    await b.evaluate("document.getElementById('levelup-cancel')?.click()");
+
     check('no uncaught errors', b.errors.length === 0, b.errors.slice(0, 3).join(' | ').slice(0, 500));
   } finally {
     await b.close();
