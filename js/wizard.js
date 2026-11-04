@@ -147,6 +147,113 @@ window.Wizard = {
   // 2014 rules: languages are granted by the race (Common + a racial language, sometimes
   // plus a choice) and the background (choices). Returns the fixed languages known and how
   // many additional languages of choice the character gets in total.
+  // ---- TOOL PROFICIENCIES ACROSS STEPS ----
+  _raceToolProf() {
+    const d = this.draft;
+    const subrace = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
+    return subrace?.toolProficiencies?.[0] || d._raceInfo?.toolProf || {};
+  },
+
+  // Tools each source gives outright, and those the player has picked.
+  _toolSources() {
+    const d = this.draft;
+    const toolProf = d._bgInfo?.toolProf || {};
+    const bgPicks = [...(d._bgToolChoices || [])];
+    if (Object.keys(toolProf).some(k => /anyMusicalInstrument/i.test(k))) bgPicks.push(d._bgInstrumentChoice);
+    if (Object.keys(toolProf).some(k => /anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set')) bgPicks.push(d._bgGamingSetChoice);
+    return {
+      fixed: {
+        race: getFixedTools(this._raceToolProf()),
+        background: getFixedTools(toolProf),
+        class: d.charClass ? (getClassInfo(d.charClass)?.fixedToolProf || []) : [],
+      },
+      picks: [
+        ...(d._raceToolChoices || []), ...bgPicks, ...(d._classToolChoices || []),
+        ...Object.values(d._toolReplacements || {}),
+      ].filter(Boolean),
+    };
+  },
+
+  _heldToolNames() {
+    const { fixed, picks } = this._toolSources();
+    return new Set([...Object.values(fixed).flat(), ...picks].map(t => t.toLowerCase()));
+  },
+
+  // In every tool list, what's already held is shown but closed, with the reason.
+  _refreshToolSelects() {
+    const held = this._heldToolNames();
+    document.querySelectorAll('#wizard-body select.wiz-tool-select').forEach(sel => {
+      [...sel.options].forEach(option => {
+        if (!option.value) return;
+        const taken = held.has(option.value.toLowerCase()) && option.value !== sel.value;
+        option.dataset.base = option.dataset.base || option.textContent;
+        option.textContent = taken ? `${option.dataset.base} (already proficient)` : option.dataset.base;
+        option.disabled = taken;
+      });
+    });
+  },
+
+  // Tools given outright by one source and also held from another. The PHB lets the
+  // player take a different tool instead: [{ tool, sources }].
+  _toolOverlaps() {
+    const { fixed, picks } = this._toolSources();
+    const LABELS = { race: 'your race', background: 'your background', class: 'your class' };
+    const given = Object.entries(fixed).flatMap(([source, tools]) => tools.map(tool => ({ tool, source: LABELS[source] })));
+    const seen = new Map();
+    given.forEach(({ tool, source }) => {
+      const key = tool.toLowerCase();
+      seen.set(key, { tool, sources: [...(seen.get(key)?.sources || []), source] });
+    });
+    picks.forEach(pick => {
+      const entry = seen.get(pick.toLowerCase());
+      if (entry) entry.picked = true;
+    });
+    return [...seen.values()].filter(e => e.sources.length > 1);
+  },
+
+  _renderToolOverlaps(host) {
+    const d = this.draft;
+    host.querySelector('.wiz-tool-overlaps')?.remove();
+    const overlaps = this._toolOverlaps();
+    if (!overlaps.length) return;
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const section = document.createElement('div');
+    section.className = 'wiz-tool-overlaps';
+    const groups = getToolSlots({ any: 1 })[0].options;
+    section.innerHTML = overlaps.map(({ tool, sources }) => `
+      <div class="lu-section" style="margin-top:12px">
+        <div class="lu-section-title">Same Tool Twice: ${esc(tool)}</div>
+        <div class="wiz-char-note">${esc(sources.join(' and '))} both give you this. You can take a different tool instead.</div>
+        <select class="wiz-select wiz-tool-select wiz-tool-replacement" data-tool="${esc(tool)}">
+          <option value="">Keep it as it is</option>
+          ${groups.map(g => `<optgroup label="${esc(g.group)}">${g.names.map(n => `<option value="${esc(n)}"${(d._toolReplacements || {})[tool] === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`).join('')}
+        </select>
+      </div>`).join('');
+    host.appendChild(section);
+    section.querySelectorAll('.wiz-tool-replacement').forEach(sel => {
+      sel.addEventListener('change', () => {
+        d._toolReplacements = { ...(d._toolReplacements || {}), [sel.dataset.tool]: sel.value };
+        this._refreshToolSelects();
+      });
+    });
+    this._refreshToolSelects();
+  },
+
+  _duplicateToolPick() {
+    const picks = this._toolSources().picks;
+    const lower = picks.map(t => t.toLowerCase());
+    return picks.find((t, i) => lower.indexOf(t.toLowerCase()) !== i) || null;
+  },
+
+  // The artisan's tools a chosen equipment package gives, if no proficiency choice decides them.
+  _bgGearNeedsTool() {
+    const d = this.draft;
+    const row = d._bgInfo?.startingEquipment?.[0];
+    const items = row && d._bgEquipChoice ? (row[d._bgEquipChoice] || []) : [];
+    if (!items.some(it => it?.equipmentType === 'toolArtisan')) return false;
+    return !(d._bgToolChoices || []).some(t => ARTISAN_TOOL_NAMES.includes(t));
+  },
+
   _raceAbilityChoice() {
     return { mode: this.draft._raceAbilityMode || 0, picks: this.draft._raceAbilityPicks || [] };
   },
@@ -192,6 +299,16 @@ window.Wizard = {
         if (new Set(_picks).size < _picks.length) return 'Please choose a different ability for each increase.';
       }
     }
+    if (step === 'race' && d.charRace) {
+      const _raceSlots = getToolSlots(this._raceToolProf(), { includeSingleKinds: true });
+      if ((d._raceToolChoices || []).filter(Boolean).length < _raceSlots.length) {
+        return `Please choose ${_raceSlots.length === 1 ? 'a tool proficiency' : `${_raceSlots.length} tool proficiencies`} for your race.`;
+      }
+    }
+    if (['race', 'background', 'class'].includes(step)) {
+      const _twice = this._duplicateToolPick();
+      if (_twice) return `You've chosen ${_twice} twice. Please choose a different tool.`;
+    }
     if (step === 'background' && !d.charBackground) return 'Please select a background before continuing.';
     if (step === 'background' && d._bgInfo?.name === 'Custom Background' && !d._customBgEquipSource) return 'Please select a background to use as your equipment source.';
     if (step === 'background' && d._bgInfo?.startingEquipment?.length && !d._bgEquipChoice) return 'Please choose a starting equipment option (A or B) before continuing.';
@@ -204,6 +321,7 @@ window.Wizard = {
       if (toolPicks.length < tools.length) return `Please choose ${tools.length === 1 ? 'a tool proficiency' : `${tools.length} tool proficiencies`} for your background.`;
       if (new Set(toolPicks).size < toolPicks.length) return 'Please choose different tools for your background.';
     }
+    if (step === 'background' && this._bgGearNeedsTool() && !d._bgEquipArtisanTool) return "Please choose which artisan's tools you start with.";
     if (step === 'background') {
       const { fixed, chooseCount } = this._langRequirements(d);
       if (chooseCount > 0) {
@@ -559,7 +677,7 @@ window.Wizard = {
     // Merge background starting equipment into inventory
     if (d._bgInfo?.startingEquipment?.length && d._bgEquipChoice) {
       const bgRow = d._bgInfo.startingEquipment[0];
-      const chosenArtisanTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t));
+      const chosenArtisanTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t)) || d._bgEquipArtisanTool;
       const bgItems = (bgRow[d._bgEquipChoice] || []).map(it => {
         if (it?.equipmentType === 'toolArtisan' && chosenArtisanTool) return chosenArtisanTool;
         if (it?.equipmentType === 'instrumentMusical' && d._bgInstrumentChoice) return d._bgInstrumentChoice;
@@ -707,7 +825,12 @@ window.Wizard = {
           }
         }
       }
-      (d._bgToolChoices || []).filter(Boolean).forEach(name => {
+      // Race tools, what the background picked, and tools taken in place of a repeated one.
+      const replaced = new Set(Object.entries(d._toolReplacements || {}).filter(([, to]) => to).map(([from]) => from.toLowerCase()));
+      [
+        ...getFixedTools(this._raceToolProf()), ...(d._raceToolChoices || []),
+        ...(d._bgToolChoices || []), ...Object.values(d._toolReplacements || {}),
+      ].filter(Boolean).forEach(name => {
         if (!existingTools.has(name.toLowerCase())) {
           d.toolProficiencies = [...(d.toolProficiencies || []), name];
           existingTools.add(name.toLowerCase());
@@ -1005,6 +1128,17 @@ window.Wizard = {
         </div>`;
       })() : '';
 
+      // Tool proficiencies the race leaves to the player (Dwarf, Githyanki, ...)
+      const _raceToolSlots = lineageChosen ? getToolSlots(this._raceToolProf(), { includeSingleKinds: true }) : [];
+      const raceToolHtml = _raceToolSlots.map((slot, i) => `
+        <div class="wiz-stat-row" style="margin-top:6px">
+          <strong>Tool Proficiency${_raceToolSlots.length > 1 ? ` ${i + 1}` : ''}:</strong>
+          <select class="wiz-select wiz-tool-select wiz-race-tool-pick" data-slot="${i}">
+            <option value="">Choose a tool</option>
+            ${slot.options.map(g => `<optgroup label="${g.group.replace(/"/g, '&quot;')}">${g.names.map(n => `<option value="${n.replace(/"/g, '&quot;')}"${(d._raceToolChoices || [])[i] === n ? ' selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('')}
+          </select>
+        </div>`).join('');
+
       preview.innerHTML = `
         <div class="wiz-preview-card">
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
@@ -1014,11 +1148,20 @@ window.Wizard = {
           ${darkvision ? `<div class="wiz-stat-row"><strong>Darkvision:</strong> ${darkvision} ft.</div>` : ''}
           ${resist.length ? `<div class="wiz-stat-row"><strong>Resistances:</strong> ${resist.map(r => typeof r === 'string' ? r.charAt(0).toUpperCase() + r.slice(1) : (r?.choose?.from ? r.choose.from.map(x=>x.charAt(0).toUpperCase()+x.slice(1)).join(', ') + ' (choose one)' : '')).filter(Boolean).join(', ')}</div>` : ''}
           ${abilityChoiceHtml}
+          ${raceToolHtml}
           ${sizePickerHtml}
           ${skillPickerHtml}
           ${spellHtml}
           <div class="wiz-traits">${info.traitsHtml || ''}</div>
         </div>`;
+      preview.querySelectorAll('.wiz-race-tool-pick').forEach(sel => {
+        sel.addEventListener('change', () => {
+          d._raceToolChoices = d._raceToolChoices || [];
+          d._raceToolChoices[parseInt(sel.dataset.slot)] = sel.value;
+          this._refreshToolSelects();
+        });
+      });
+      this._refreshToolSelects();
       // Bind chosen ability increases
       preview.querySelectorAll('input[name="wiz-race-ab-mode"]').forEach(radio => {
         radio.addEventListener('change', () => {
@@ -1082,7 +1225,7 @@ window.Wizard = {
         d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
-      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; }
+      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; }
       d.charRace = name;
       d._raceInfo = info;
 
@@ -1100,7 +1243,7 @@ window.Wizard = {
         pickerEl.className = 'wiz-lineage-picker';
         pickerEl.innerHTML = this._lineageTableHtml(info, d.charSubrace);
         const choose = row => {
-          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; }
+          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; }
           d.charSubrace = row.dataset.lineage;
           showPreview(d.charRace);
           preview.querySelector(`.wiz-lineage-row[data-lineage="${CSS.escape(d.charSubrace)}"]`)?.focus();
@@ -1157,6 +1300,7 @@ window.Wizard = {
         <div id="wiz-bg-instrument-picker"></div>
         <div id="wiz-bg-gamingset-picker"></div>
         <div id="wiz-bg-equip" class="wiz-bg-equip"></div>
+        <div id="wiz-bg-gear-tool"></div>
         <div id="wiz-bg-lang" class="wiz-bg-equip"></div>
         <div id="wiz-bg-characteristics"></div>
       </div>`;
@@ -1181,7 +1325,7 @@ window.Wizard = {
       if (it.equipmentType) {
         const typeNames = { weaponMartial: 'any martial weapon', weaponSimple: 'any simple weapon', toolArtisan: 'any artisan tool', instrumentMusical: 'Musical Instrument (same as above)', setGaming: 'Gaming Set (same as above)' };
         // Resolve tool placeholder to the chosen background tool
-        const _chosenTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t));
+        const _chosenTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t)) || d._bgEquipArtisanTool;
         if (it.equipmentType === 'toolArtisan' && _chosenTool) {
           return (it.quantity ? `${it.quantity}× ` : '') + _chosenTool;
         }
@@ -1433,7 +1577,7 @@ window.Wizard = {
       const toolsHtml = tools.map((slot, i) => `
         <div class="lu-section" style="margin-top:12px">
           <div class="lu-section-title">Tool Proficiency${tools.length > 1 ? ` ${i + 1}` : ''}</div>
-          <select class="wiz-select wiz-bg-tool-pick" data-slot="${i}">
+          <select class="wiz-select wiz-tool-select wiz-bg-tool-pick" data-slot="${i}">
             <option value="">Choose a tool</option>
             ${slot.options.map(group => (group.names.length > 1
               ? `<optgroup label="${esc(group.group)}">${group.names.map(n => `<option value="${esc(n)}"${(d._bgToolChoices || [])[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`
@@ -1472,10 +1616,34 @@ window.Wizard = {
           if (INSTRUMENT_NAMES.includes(sel.value)) d._bgInstrumentChoice = sel.value;
           if (GAMING_SET_NAMES.includes(sel.value)) d._bgGamingSetChoice = sel.value;
           if (d._bgInfo) renderEquipPicker(d._bgInfo);
+          renderGearTool();
+          this._refreshToolSelects();
         });
       });
       if (skills) refreshSkills();
+      this._refreshToolSelects();
     };
+
+    // Equipment that includes artisan's tools, when no proficiency choice says which.
+    const renderGearTool = () => {
+      const host = document.getElementById('wiz-bg-gear-tool');
+      if (!host) return;
+      if (!this._bgGearNeedsTool()) { host.innerHTML = ''; return; }
+      host.innerHTML = `
+        <div class="lu-section" style="margin-top:12px">
+          <div class="lu-section-title">Which Artisan's Tools Do You Start With?</div>
+          <select class="wiz-select" id="wiz-bg-gear-tool-pick">
+            <option value="">Choose a tool</option>
+            ${ARTISAN_TOOL_NAMES.map(n => `<option value="${n.replace(/"/g, '&quot;')}"${d._bgEquipArtisanTool === n ? ' selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </div>`;
+      host.querySelector('select').addEventListener('change', e => {
+        d._bgEquipArtisanTool = e.target.value || null;
+        renderEquipPicker(d._bgInfo);
+      });
+    };
+    // Any change to the equipment choice can open or close it.
+    equipDiv.addEventListener('change', () => renderGearTool());
 
     const showPreview = (name) => {
       const info = getBackgroundInfo(name);
@@ -1548,21 +1716,14 @@ window.Wizard = {
         instrPickerDiv.innerHTML = `
           <div class="lu-section" style="margin-top:12px">
             <div class="lu-section-title">Musical Instrument Proficiency</div>
-            <select class="wiz-select" id="wiz-bg-instrument">
+            <select class="wiz-select wiz-tool-select" id="wiz-bg-instrument">
               <option value="">— Choose an instrument —</option>
               ${BG_INSTRUMENTS.map(n => `<option value="${n}" ${d._bgInstrumentChoice === n ? 'selected' : ''}>${n}</option>`).join('')}
             </select>
           </div>`;
         instrPickerDiv.querySelector('select').addEventListener('change', function () {
           d._bgInstrumentChoice = this.value || null;
-          // Update the tool proficiency display in the preview card
-          const toolsRow = preview.querySelector('.wiz-stat-row:nth-child(2)');
-          if (toolsRow) {
-            const updatedNames = Object.keys(info.toolProf).map(k =>
-              /anyMusicalInstrument/i.test(k) ? (d._bgInstrumentChoice || 'Musical Instrument (choose below)') : k
-            );
-            toolsRow.innerHTML = `<strong>Tool Proficiencies:</strong> ${updatedNames.join(', ')}`;
-          }
+          Wizard._refreshToolSelects();
           // Re-render equipment to update instrument name in equipment text
           if (!isCustomBg) renderEquipPicker(info);
         });
@@ -1577,21 +1738,14 @@ window.Wizard = {
         gamingPickerDiv.innerHTML = `
           <div class="lu-section" style="margin-top:12px">
             <div class="lu-section-title">Gaming Set Proficiency</div>
-            <select class="wiz-select" id="wiz-bg-gamingset">
+            <select class="wiz-select wiz-tool-select" id="wiz-bg-gamingset">
               <option value="">— Choose a gaming set —</option>
               ${BG_GAMING_SETS.map(n => `<option value="${n}" ${d._bgGamingSetChoice === n ? 'selected' : ''}>${n}</option>`).join('')}
             </select>
           </div>`;
         gamingPickerDiv.querySelector('select').addEventListener('change', function () {
           d._bgGamingSetChoice = this.value || null;
-          // Update the tool proficiency display in the preview card
-          const toolsRow = preview.querySelector('.wiz-stat-row:nth-child(2)');
-          if (toolsRow) {
-            const updatedNames = Object.keys(info.toolProf).map(k =>
-              (/anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set') ? (d._bgGamingSetChoice || 'Gaming Set (choose below)') : k
-            );
-            toolsRow.innerHTML = `<strong>Tool Proficiencies:</strong> ${updatedNames.join(', ')}`;
-          }
+          Wizard._refreshToolSelects();
           // Re-render equipment to update gaming set name in equipment text
           if (!isCustomBg) renderEquipPicker(info);
         });
@@ -1709,6 +1863,8 @@ window.Wizard = {
         btn.addEventListener('click', () => {
           showPreview(btn.dataset.variant);
           renderVariantTabs(family, btn.dataset.variant);
+          renderGearTool();
+          this._refreshToolSelects();
         });
       });
     };
@@ -1722,6 +1878,8 @@ window.Wizard = {
       if (family?.variants.length) input.value = `${family.parent.name} — ${family.parent._src}`;
       showPreview(info.name);
       renderVariantTabs(family, info.name);
+      renderGearTool();
+      this._refreshToolSelects();
     };
 
     renderLangPicker();
@@ -1836,6 +1994,7 @@ window.Wizard = {
 
       // Skill choices (rendered below the preview card)
       renderSkillChoices(info, d);
+      this._renderToolOverlaps(skillDiv);
     };
 
     const renderSkillChoices = (info, d) => {
@@ -2171,12 +2330,14 @@ window.Wizard = {
               const otherChosen = d._classToolChoices.filter((v, i) => i !== pick.idx && v && d._classToolCategories[i] === category);
               const items = allItems.filter(n => !otherChosen.includes(n));
               const cur = d._classToolChoices[pick.idx];
-              dropWrap.innerHTML = `<select class="wiz-select">
+              dropWrap.innerHTML = `<select class="wiz-select wiz-tool-select">
                 <option value="">— Choose a ${category === 'artisan' ? "tool" : "instrument"} —</option>
                 ${items.map(n => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
               </select>`;
+              Wizard._refreshToolSelects();
               dropWrap.querySelector('select').addEventListener('change', function () {
                 d._classToolChoices[pick.idx] = this.value || null;
+                Wizard._refreshToolSelects();
                 // Re-render all other dropdowns to update available options
                 toolSection.querySelectorAll('.wiz-tool-drop-wrap').forEach((w, i) => {
                   if (i !== pick.idx && w._renderDrop && d._classToolCategories[i]) w._renderDrop(d._classToolCategories[i]);
@@ -2186,7 +2347,7 @@ window.Wizard = {
             dropWrap.className = 'wiz-tool-drop-wrap';
             dropWrap._renderDrop = renderDrop;
 
-            if (savedCategory) renderDrop(savedCategory);
+            if (savedCategory) { renderDrop(savedCategory); Wizard._refreshToolSelects(); }
             pickWrap.appendChild(dropWrap);
 
             btnArtisan.addEventListener('click', () => {
@@ -2218,13 +2379,15 @@ window.Wizard = {
               const otherChosen = d._classToolChoices.filter((v, i) => i !== pick.idx && v && d._classToolCategories[i] === pick.type);
               const items = allItems.filter(n => !otherChosen.includes(n));
               const cur = d._classToolChoices[pick.idx];
-              singleDropWrap.innerHTML = `<select class="wiz-select">
+              singleDropWrap.innerHTML = `<select class="wiz-select wiz-tool-select">
                 <option value="">— Choose a ${label} —</option>
                 ${items.map(n => `<option value="${n}" ${cur === n ? 'selected' : ''}>${n}</option>`).join('')}
               </select>`;
+              Wizard._refreshToolSelects();
               singleDropWrap.querySelector('select').addEventListener('change', function () {
                 d._classToolChoices[pick.idx] = this.value || null;
                 d._classToolCategories[pick.idx] = pick.type;
+                Wizard._refreshToolSelects();
                 toolSection.querySelectorAll('.wiz-tool-drop-wrap').forEach((w, i) => {
                   if (i !== pick.idx && w._renderDrop && d._classToolCategories[i]) w._renderDrop(d._classToolCategories[i]);
                   else if (i !== pick.idx && w._renderSingleDrop) w._renderSingleDrop();
@@ -2240,6 +2403,7 @@ window.Wizard = {
         });
 
         skillDiv.appendChild(toolSection);
+        this._refreshToolSelects();
       }
 
     };

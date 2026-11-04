@@ -451,6 +451,7 @@ async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPic
   const skill = d()._raceInfo?.skillProficiencies?.find(s => s.choose);
   if (skill) d()._raceSkillChoices = skill.choose.from.slice(0, skill.choose.count || 1);
   if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
+  document.querySelectorAll('.wiz-race-tool-pick').forEach(sel => { sel.selectedIndex = 1; sel.dispatchEvent(new Event('change', { bubbles: true })); });
   if (!(await next('race'))) return { blocked };
   setInput('wiz-bg-search', bg); await wait(100);
   const lang = Wizard._langRequirements(d());
@@ -474,7 +475,13 @@ async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPic
   if (ci?.skillChoices) d()._classSkillChoices = ci.skillChoices.from.slice(0, ci.skillChoices.count || 2);
   if (ci?.expertiseCount) d()._expertiseChoices = (d()._classSkillChoices || []).slice(0, ci.expertiseCount);
   if (ci?.fightingStyleLevel === 1) { const s = getFightingStyles()[0]; d()._fightingStyle = s?.name || s; }
-  if (ci?.toolProfChoices?.length) { const n = ci.toolProfChoices.reduce((s, g) => s + g.count, 0); d()._classToolChoices = Array(n).fill("Thieves' Tools"); d()._classToolCategories = Array(n).fill('artisan'); }
+  if (ci?.toolProfChoices?.length) {
+    const artisan = ["Brewer's Supplies", "Cobbler's Tools", "Mason's Tools"];
+    const instruments = ['Flute', 'Drum', 'Horn'];
+    const picks = ci.toolProfChoices.flatMap(g => Array.from({ length: g.count }, () => g.type));
+    d()._classToolChoices = picks.map(type => (type === 'artisan' || type === 'artisanOrInstrument' ? artisan.shift() : instruments.shift()));
+    d()._classToolCategories = picks.map(type => (type === 'artisanOrInstrument' ? 'artisan' : type));
+  }
   if (!(await next('class'))) return { blocked };
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach((a, i) => { d()[a] = [15, 14, 13, 12, 10, 8][i]; });
   if (!(await next('abilities'))) return { blocked };
@@ -737,9 +744,106 @@ async function wizardEveryClass() {
     check('chosen skills leave with the background', !cards.afterSwitch.nature && !cards.afterSwitch.history && cards.afterSwitch.boxes === 0, JSON.stringify(cards.afterSwitch));
     check("Folk Hero chooses an artisan's tool", cards.hero.selects === 1 && cards.hero.options === 18 && /tool proficiency/.test(cards.hero.blocked || '') && cards.hero.chosen === "Smith's Tools", JSON.stringify(cards.hero));
     check('Urban Bounty Hunter chooses 2, from mixed lists', cards.hunter.selects === 2 && /Gaming Sets/.test(cards.hunter.groups) && /Musical/.test(cards.hunter.groups) && cards.hunter.thieves, JSON.stringify(cards.hunter));
-    check('the same tool twice is refused', /different tools/.test(cards.hunter.dupe || ''), String(cards.hunter.dupe));
+    check('the same tool twice is refused', /Lute twice/.test(cards.hunter.dupe || ''), String(cards.hunter.dupe));
     check('a chosen instrument fills equipment that asks for one', cards.hunter.instrument === 'Lute');
     check('Custom Background chooses any 2 skills', cards.custom.boxes === 18 && cards.custom.closed === 16, JSON.stringify(cards.custom));
+
+    const toolPicks = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      const out = {};
+      const input = document.getElementById('wiz-bg-search');
+      const pick = v => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      const tab = label => [...document.querySelectorAll('.wiz-variant-tab')].find(t => t.textContent.trim().startsWith(label));
+      const setSel = (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+      const opt = (sel, v) => [...sel.options].find(o => o.value === v);
+
+      // Guild Merchant taking navigator's tools still has to say which artisan's tools it carries.
+      pick('Guild Artisan'); await wait(70);
+      tab('Guild Merchant').click(); await wait(70);
+      setSel(document.querySelector('.wiz-bg-tool-pick'), "Navigator's Tools"); await wait(30);
+      document.querySelectorAll('#bg-equip-choices input')[0].click(); await wait(30);
+      const gearSel = document.getElementById('wiz-bg-gear-tool-pick');
+      out.gear = { shown: !!gearSel, options: gearSel?.options.length, blocked: Wizard._validateStep() };
+      setSel(gearSel, "Smith's Tools"); await wait(30);
+      out.gear.text = document.getElementById('wiz-bg-equip').textContent.includes('Any artisan');
+      out.gear.after = /artisan/i.test(Wizard._validateStep() || '');
+      document.querySelectorAll('#bg-equip-choices input')[1].click(); await wait(30);
+      out.gear.closedForMule = !document.getElementById('wiz-bg-gear-tool-pick');
+      setSel(document.querySelector('.wiz-bg-tool-pick'), "Brewer's Supplies"); await wait(30);
+      document.querySelectorAll('#bg-equip-choices input')[0].click(); await wait(30);
+      out.gear.closedWhenDecided = !document.getElementById('wiz-bg-gear-tool-pick');
+
+      // Two slots: what one holds closes in the other, and reopens when changed.
+      pick('Urban Bounty Hunter'); await wait(70);
+      const [a, b2] = document.querySelectorAll('.wiz-bg-tool-pick');
+      setSel(a, 'Lute'); await wait(20);
+      out.slots = { closed: opt(b2, 'Lute').disabled, label: opt(b2, 'Lute').textContent, own: opt(a, 'Lute').disabled };
+      setSel(a, 'Flute'); await wait(20);
+      out.slots.reopened = !opt(b2, 'Lute').disabled && opt(b2, 'Lute').textContent === 'Lute';
+      return out;
+    })()`);
+    check("gear with artisan's tools asks which, when nothing else decides", toolPicks.gear.shown && toolPicks.gear.options === 18 && /artisan/i.test(toolPicks.gear.blocked || ''), JSON.stringify(toolPicks.gear));
+    check('that pick fills the equipment text and clears the block', !toolPicks.gear.text && !toolPicks.gear.after, JSON.stringify(toolPicks.gear));
+    check('it closes for the mule and cart, and when a proficiency decides', toolPicks.gear.closedForMule && toolPicks.gear.closedWhenDecided, JSON.stringify(toolPicks.gear));
+    check('a tool held in one slot closes in the other, and says why', toolPicks.slots.closed && /already proficient/.test(toolPicks.slots.label) && !toolPicks.slots.own, JSON.stringify(toolPicks.slots));
+    check('changing it opens the tool again', toolPicks.slots.reopened, JSON.stringify(toolPicks.slots));
+
+    const acrossSteps = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      const setSel = (sel, v) => { sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); };
+      const opt = (sel, v) => [...sel.options].find(o => o.value === v);
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const d = Wizard.draft;
+      // Dwarf picks a tool in the race step.
+      const race = document.getElementById('wiz-race-search'); race.value = 'Dwarf'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      out.beforeLineage = document.querySelectorAll('.wiz-race-tool-pick').length;
+      document.querySelector('.wiz-lineage-row[data-lineage="Hill"]').click(); await wait(50);
+      const raceSel = document.querySelector('.wiz-race-tool-pick');
+      out.dwarf = { options: [...raceSel.options].map(o => o.value).filter(Boolean).join(), blocked: Wizard._validateStep() };
+      setSel(raceSel, "Smith's Tools"); await wait(20);
+      // Background: Folk Hero's list closes it, and the class step does too.
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      const bg = document.getElementById('wiz-bg-search'); bg.value = 'Folk Hero'; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      const bgSel = document.querySelector('.wiz-bg-tool-pick');
+      out.bgClosed = opt(bgSel, "Smith's Tools").disabled;
+      setSel(bgSel, "Mason's Tools"); await wait(20);
+      Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
+      const cls = document.getElementById('wiz-class-search'); cls.value = 'Monk'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      out.monkSelects = document.querySelectorAll('#wizard-body select.wiz-tool-select').length;
+      [...document.querySelectorAll('#wizard-body .bg-asi-card')].find(b => /Artisan/.test(b.textContent))?.click(); await wait(30);
+      const classSel = [...document.querySelectorAll('#wizard-body select.wiz-tool-select')].find(s => opt(s, "Smith's Tools"));
+      out.classClosed = classSel ? { smith: opt(classSel, "Smith's Tools").disabled, mason: opt(classSel, "Mason's Tools").disabled, brewer: opt(classSel, "Brewer's Supplies").disabled } : null;
+      // A pick made twice through going back is refused.
+      d._classToolChoices = ["Mason's Tools"];
+      out.twice = Wizard._validateStep();
+      d._classToolChoices = [];
+
+      // Unavoidable overlap: Criminal and Rogue both give Thieves' Tools.
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      const bg2 = document.getElementById('wiz-bg-search'); bg2.value = 'Criminal'; bg2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
+      const cls2 = document.getElementById('wiz-class-search'); cls2.value = 'Rogue'; cls2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
+      const rep = document.querySelector('.wiz-tool-replacement');
+      out.overlap = { shown: !!rep, tool: rep?.dataset.tool, note: document.querySelector('.wiz-tool-overlaps .wiz-char-note')?.textContent, thievesClosed: rep && opt(rep, "Thieves' Tools").disabled, blocked: Wizard._validateStep() };
+      setSel(rep, 'Disguise Kit'); await wait(20);
+      out.replacement = d._toolReplacements;
+      return out;
+    })()`);
+    check('a Dwarf chooses its tool in the race step, after its lineage', acrossSteps.beforeLineage === 0 && /Smith's Tools.*Brewer's Supplies.*Mason's Tools/.test(acrossSteps.dwarf.options) && /tool proficiency/.test(acrossSteps.dwarf.blocked || ''), JSON.stringify(acrossSteps.dwarf));
+    check('a racial tool closes in the background step', acrossSteps.bgClosed === true);
+    check('earlier tools close in the class step', acrossSteps.classClosed?.smith === true && acrossSteps.classClosed?.mason === true && acrossSteps.classClosed?.brewer === false, JSON.stringify(acrossSteps.classClosed));
+    check('a tool picked twice is refused', /Mason's Tools twice/.test(acrossSteps.twice || ''), String(acrossSteps.twice));
+    check("an unavoidable overlap offers another tool", acrossSteps.overlap.shown && /Thieves' Tools/i.test(acrossSteps.overlap.tool) && /background and your class/.test(acrossSteps.overlap.note || '') && acrossSteps.overlap.thievesClosed, JSON.stringify(acrossSteps.overlap));
+    check('taking it is optional', !/tool/i.test(acrossSteps.overlap.blocked || ''), String(acrossSteps.overlap.blocked));
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(200);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`);
+    await sleep(300);
+    await b.evaluate("Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep();");
+    await sleep(100);
 
     const equipmentPicks = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -808,6 +912,16 @@ async function wizardEveryClass() {
     check('larger choices are all there', gold.charlatan === 4 && gold.athlete === 4, JSON.stringify([gold.charlatan, gold.athlete]));
     check('every background has one row of complete packages', gold.singleRow.length === 0 && gold.lost.length === 0, JSON.stringify([gold.singleRow, gold.lost]));
 
+    const dwarf = await callWizard(b, { race: 'Dwarf', lineage: 'Hill', bg: 'Criminal', cls: 'Rogue' });
+    const dwarfTools = await b.evaluate("CharStore.lv('toolProficiencies', [])");
+    check('a racial tool and an overlap reach the sheet once each', dwarfTools.includes("Smith's Tools") && dwarfTools.filter(t => /thieves/i.test(t)).length === 1, JSON.stringify([dwarfTools, dwarf.blocked]));
+    await dismissPrompts(b);
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(200);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`);
+    await sleep(300);
+    await b.evaluate("Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep();");
+    await sleep(100);
     const paid = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Acolyte', cls: 'Fighter' });
     const purse = await b.evaluate("({ gp: parseInt(CharStore.lv('gp', 0)) || 0, coin: (CharStore.lv('inventory', []).find(i => i.isCoin && i.coinKey === 'gp')?.qty) || 0, book: CharStore.lv('inventory', []).some(i => /book/i.test(i.name)), wheel: CharStore.lv('inventory', []).some(i => /prayer wheel/i.test(i.name)) })");
     check('that gold reaches the sheet, unspent', purse.gp + purse.coin === 15, JSON.stringify([purse, paid.blocked]));

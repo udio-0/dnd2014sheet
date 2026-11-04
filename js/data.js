@@ -1629,6 +1629,7 @@ function getRaceInfo(name, source) {
     resist: race.resist || [],
     languageProf: race.languageProficiencies || [],
     skillProficiencies: race.skillProficiencies || [],
+    toolProf: race.toolProficiencies?.[0] || {},
     abilityBonus: formatAbilityBonus(race),
     subraces,
     hasLineage: !!race.lineage,
@@ -1912,6 +1913,7 @@ function describeBackgroundDifference(variant, parent) {
 const ARTISAN_TOOL_NAMES = ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"];
 const INSTRUMENT_NAMES = ['Bagpipes', 'Bandore', 'Cittern', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol', 'Yarting'];
 const GAMING_SET_NAMES = ['Dice Set', 'Dragonchess Set', 'Playing Card Set', 'Three-Dragon Ante Set'];
+const OTHER_TOOL_NAMES = ['Disguise Kit', 'Forgery Kit', 'Herbalism Kit', "Navigator's Tools", "Poisoner's Kit", "Thieves' Tools"];
 const _SUMMARY_ITEM = /^(Skill Proficiencies|Tool Proficiencies|Languages|Languages and Tool Proficiencies|Equipment):?$/;
 
 // The words a background's summary list uses for its equipment.
@@ -1958,22 +1960,38 @@ function getBackgroundChoices(info) {
   const skills = skillProf.choose
     ? { from: skillProf.choose.from, count: skillProf.choose.count || 1 }
     : (skillProf.any ? { from: ALL_SKILL_KEYS, count: skillProf.any === true ? 1 : skillProf.any } : null);
+  return { skills, tools: getToolSlots(info?.toolProf) };
+}
+
+// The tools a proficiency list names outright, in the app's spelling.
+function getFixedTools(toolProf) {
+  return Object.entries(toolProf || {})
+    .filter(([key, value]) => value === true && !/^any/i.test(key) && key.toLowerCase() !== 'gaming set')
+    .map(([key]) => key.split('|')[0].replace(/\b\w/g, c => c.toUpperCase()).replace(/'S\b/g, "'s"));
+}
+
+// One slot per tool the list leaves to the player: [{ options: [{ group, names }] }].
+// A lone instrument or gaming set has its own picker in the background step (see below).
+function getToolSlots(toolProf, { includeSingleKinds = false } = {}) {
+  const ARTISAN = { group: "Artisan's Tools", names: ARTISAN_TOOL_NAMES };
+  const INSTRUMENTS = { group: 'Musical Instruments', names: INSTRUMENT_NAMES };
+  const GAMING = { group: 'Gaming Sets', names: GAMING_SET_NAMES };
   const optionsFor = kind => {
     const key = String(kind).split('|')[0];
-    if (/artisan/i.test(key)) return [{ group: "Artisan's Tools", names: ARTISAN_TOOL_NAMES }];
-    if (/musical instrument/i.test(key)) return [{ group: 'Musical Instruments', names: INSTRUMENT_NAMES }];
-    if (/gaming set/i.test(key)) return [{ group: 'Gaming Sets', names: GAMING_SET_NAMES }];
+    if (/artisan/i.test(key)) return [ARTISAN];
+    if (/musical instrument/i.test(key)) return [INSTRUMENTS];
+    if (/gaming set/i.test(key)) return [GAMING];
     return [{ group: 'Tools', names: [key.replace(/\b\w/g, c => c.toUpperCase()).replace(/'S\b/g, "'s")] }];
   };
-  const tools = [];
-  Object.entries(info?.toolProf || {}).forEach(([key, value]) => {
-    if (/anyArtisansTool/i.test(key)) {
-      for (let i = 0; i < (typeof value === 'number' ? value : 1); i++) tools.push({ options: optionsFor(key) });
-    } else if (key === 'choose') {
-      for (let i = 0; i < (value.count || 1); i++) tools.push({ options: value.from.flatMap(optionsFor) });
-    }
+  const times = (value, options) => Array.from({ length: typeof value === 'number' ? value : 1 }, () => ({ options }));
+  return Object.entries(toolProf || {}).flatMap(([key, value]) => {
+    if (/anyArtisansTool/i.test(key)) return times(value, [ARTISAN]);
+    if (includeSingleKinds && /anyMusicalInstrument/i.test(key)) return times(value, [INSTRUMENTS]);
+    if (includeSingleKinds && /anyGamingSet/i.test(key)) return times(value, [GAMING]);
+    if (key === 'any') return times(value, [ARTISAN, INSTRUMENTS, GAMING, { group: 'Other Tools', names: OTHER_TOOL_NAMES }]);
+    if (key === 'choose') return times(value.count || 1, value.from.flatMap(optionsFor));
+    return [];
   });
-  return { skills, tools };
 }
 
 function getBackgroundInfo(name) {
