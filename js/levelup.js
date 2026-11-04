@@ -2668,8 +2668,11 @@ window.LevelUp = {
     // Level 1 HP = max hit die + CON mod; levels 2+ = floor(die/2) + 1 + CON mod
     const level1Hp  = Math.max(1, hitDieFaces + conMod);
     const perLevel  = Math.max(1, Math.floor(hitDieFaces / 2) + 1 + conMod);
-    const recalcTotal = level1Hp + (nl - 1) * perLevel;
-    const recalcDelta = recalcTotal - currentMax;
+    // Items stay. Tough loses 2 per level dropped, which is taken off when the level changes.
+    const toughRate = (Sheet.lv('feats', []) || []).reduce((sum, f) => sum + (FeatRules.table[FeatRules.nameOf(f)]?.hpPerLevel || 0), 0);
+    const toughDrop = toughRate * Math.max(0, this._startLevel - nl);
+    const recalcTotal = level1Hp + (nl - 1) * perLevel + Sheet._hpBonuses() - toughDrop;
+    const recalcDelta = recalcTotal + toughDrop - currentMax;
 
     this._hp = { choice: 'recalc', rolls: [], manualValue: recalcDelta };
 

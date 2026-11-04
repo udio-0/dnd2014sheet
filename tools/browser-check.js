@@ -1720,6 +1720,55 @@ async function wizardEveryClass() {
     check('a list with nothing that fits is closed', worked.clericSniper?.disabled === true, JSON.stringify(worked.clericSniper));
     check('Weapon Master lists real weapons', worked.weapons >= 37 && worked.greatsword, String(worked.weapons));
 
+    // Speed and hit points from custom items.
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', speed: 30, hpMax: 40, hpCurrent: 25, inventory: [
+      { name: 'Boots', qty: 1, category: 'gear', active: true, effects: { speed: 10 } },
+      { name: 'Amulet', qty: 1, category: 'gear', reqAttune: true, attuned: false, effects: { hpMax: 10 } },
+    ] });
+    const itemBonuses = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      const shown = () => document.getElementById('speed-effective')?.textContent;
+      const hp = () => [CharStore.lv('hpMax'), CharStore.lv('hpCurrent'), document.getElementById('hpMax').value];
+      const setItem = fn => { const inv = CharStore.lv('inventory', []); fn(inv); CharStore.sv('inventory', inv); Sheet.recalcAll(); };
+      Sheet.recalcAll(); await wait(30);
+      out.speedOn = shown();
+      out.base = CharStore.lv('speed');
+      out.hpOff = hp();
+      setItem(inv => { inv[1].attuned = true; }); await wait(30);
+      out.hpOn = hp();
+      out.tip = document.getElementById('hpMax').title;
+      Sheet.recalcAll(); Sheet.recalcAll(); await wait(30);
+      out.hpAgain = hp();
+      CharStore.sv('hpCurrent', 50); setItem(inv => { inv[1].attuned = false; }); await wait(30);
+      out.hpOffAgain = hp();
+      setItem(inv => { inv[0].active = false; }); await wait(30);
+      out.speedOff = shown() || null;
+      return out;
+    })()`);
+    check('an item adds to speed, base untouched', /40/.test(itemBonuses.speedOn || '') && itemBonuses.base == 30 && itemBonuses.speedOff === null, JSON.stringify(itemBonuses));
+    check('an item adds to the hit point maximum, once, without healing', itemBonuses.hpOff[0] == 40 && itemBonuses.hpOn[0] == 50 && itemBonuses.hpOn[1] == 25 && itemBonuses.hpOn[2] == 50 && itemBonuses.hpAgain[0] == 50 && /Amulet/.test(itemBonuses.tip), JSON.stringify(itemBonuses));
+    check('taking it off lowers the maximum and caps current hit points', itemBonuses.hpOffAgain[0] == 40 && itemBonuses.hpOffAgain[1] == 40, JSON.stringify(itemBonuses.hpOffAgain));
+
+    // Dropping a level recalculates hit points and keeps what items and Tough add.
+    await openFixture(b, { charClass: 'Fighter', charSubclass: 'Champion', charLevel: '5', con: 10, speed: 30, hpMax: 34, hpCurrent: 34, hitDice: JSON.stringify([{ die: 10, total: 5, used: 0 }]), inventory: [
+      { name: 'Amulet', qty: 1, category: 'gear', active: true, effects: { hpMax: 10 } },
+    ] });
+    const dropped = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      Sheet.recalcAll(); await wait(30);
+      Sheet.addFeat('Tough'); await wait(60);
+      const before = CharStore.lv('hpMax');
+      LevelUp.open(); await wait(400);
+      document.getElementById('lu-lvl-dec').click(); await wait(500);
+      const preview = document.getElementById('lu-hp-arrow-down')?.textContent;
+      document.getElementById('levelup-confirm').click(); await wait(600);
+      return { before, preview, after: CharStore.lv('hpMax'), level: CharStore.lv('charLevel'), tough: CharStore.lv('featHpBonus'), item: CharStore.lv('itemHpBonus') };
+    })()`);
+    await dismissPrompts(b);
+    // 10 at level 1 + 6 x 3 levels = 28, + 10 from the item, + 8 from Tough at level 4.
+    check('dropping a level keeps item and Tough hit points', dropped.level == 4 && dropped.after == 46 && /46/.test(dropped.preview || '') && dropped.tough == 8 && dropped.item == 10, JSON.stringify(dropped));
+
     // A repeatable feat, and the wizard's step.
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', int: 16, hpMax: 30, hpCurrent: 30 });
     const repeat = await b.evaluate(String.raw`(async () => {

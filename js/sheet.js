@@ -867,6 +867,7 @@ window.Sheet = {
 
     // Apply custom-item AC bonus on top of the base AC (single source of truth).
     this._applyItemACBonus(itemFx);
+    this._syncItemHitPoints(itemFx);
 
     // Re-render multiclass section on main sheet
     if (typeof Multiclass !== 'undefined') Multiclass.renderSection();
@@ -877,6 +878,33 @@ window.Sheet = {
 
   // Displays base AC + summed active-item AC bonus in the AC field, while the
   // stored `armorClass` value remains the base. A calc tooltip breaks it down.
+  // Hit points are stored, so what items add is tracked apart, like Tough's. A rising
+  // maximum doesn't heal: otherwise taking an item off and on again would.
+  _syncItemHitPoints(itemFx) {
+    const target = itemFx?.hpMax || 0;
+    const delta = target - (parseInt(this.lv('itemHpBonus', 0)) || 0);
+    const hpEl = this.$('hpMax');
+    if (hpEl) {
+      const sources = (itemFx?.sources?.hpMax || []).map(s => `${s.name} ${s.value > 0 ? '+' : ''}${s.value}`).join(', ');
+      hpEl.title = sources ? `Includes ${sources}` : '';
+    }
+    if (!delta) return;
+    this.sv('itemHpBonus', target);
+    const max = Math.max(1, (parseInt(this.lv('hpMax', 0)) || 0) + delta);
+    this.sv('hpMax', max);
+    if (hpEl) hpEl.value = max;
+    if ((parseInt(this.lv('hpCurrent', 0)) || 0) > max) {
+      this.sv('hpCurrent', max);
+      const curEl = this.$('hpCurrent');
+      if (curEl) curEl.value = max;
+    }
+  },
+
+  // Bonuses a recalculation of hit points has to keep.
+  _hpBonuses() {
+    return (parseInt(this.lv('featHpBonus', 0)) || 0) + (parseInt(this.lv('itemHpBonus', 0)) || 0);
+  },
+
   _applyItemACBonus(itemFx) {
     const acEl = this.$('armorClass');
     if (!acEl) return;
@@ -6414,15 +6442,15 @@ window.Sheet = {
             Level 1: max die (${level1Hp} HP), Levels 2+: chosen method per level
           </p>
           <div class="lu-hp-method-options">
-            <label class="lu-asi-choice${savedMethod === 'max' ? ' selected' : ''}" data-hp-val="${totalMax + (parseInt(this.lv('featHpBonus', 0)) || 0)}">
+            <label class="lu-asi-choice${savedMethod === 'max' ? ' selected' : ''}" data-hp-val="${totalMax + this._hpBonuses()}">
               <input type="radio" name="hp-recalc-method" value="max" ${savedMethod === 'max' ? 'checked' : ''}>
               <div class="lu-asi-label"><strong>Maximum</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelMax} = ` : ''}<strong>${totalMax}</strong></div>
             </label>
-            <label class="lu-asi-choice${savedMethod === 'avg' ? ' selected' : ''}" data-hp-val="${totalAvg + (parseInt(this.lv('featHpBonus', 0)) || 0)}">
+            <label class="lu-asi-choice${savedMethod === 'avg' ? ' selected' : ''}" data-hp-val="${totalAvg + this._hpBonuses()}">
               <input type="radio" name="hp-recalc-method" value="avg" ${savedMethod === 'avg' ? 'checked' : ''}>
               <div class="lu-asi-label"><strong>Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelAvg} = ` : ''}<strong>${totalAvg}</strong></div>
             </label>
-            <label class="lu-asi-choice${savedMethod === 'fixed' ? ' selected' : ''}" data-hp-val="${totalFixed + (parseInt(this.lv('featHpBonus', 0)) || 0)}">
+            <label class="lu-asi-choice${savedMethod === 'fixed' ? ' selected' : ''}" data-hp-val="${totalFixed + this._hpBonuses()}">
               <input type="radio" name="hp-recalc-method" value="fixed" ${savedMethod === 'fixed' ? 'checked' : ''}>
               <div class="lu-asi-label"><strong>Fixed Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelFixed} = ` : ''}<strong>${totalFixed}</strong></div>
             </label>
@@ -7946,7 +7974,8 @@ window.Sheet = {
 
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
-    const featSpeed = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : [];
+    const itemSpeed = (this._itemEffectsCache || this._activeItemEffects()).sources?.speed || [];
+    const featSpeed = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...itemSpeed];
     const speedBonus = featSpeed.reduce((sum, s) => sum + s.value, 0);
     if (speedBonus) {
       const speedEl = this.$('speed');
@@ -7954,8 +7983,8 @@ window.Sheet = {
         const effEl = document.createElement('div');
         effEl.id = 'speed-effective';
         effEl.className = 'speed-effective-display';
-        effEl.textContent = `→ ${(parseInt(speedEl.value) || 30) + speedBonus} ft`;
-        effEl.title = featSpeed.map(s => `${s.name} +${s.value}`).join(', ');
+        effEl.textContent = `→ ${Math.max(0, (parseInt(speedEl.value) || 30) + speedBonus)} ft`;
+        effEl.title = featSpeed.map(s => `${s.name} ${s.value > 0 ? '+' : ''}${s.value}`).join(', ');
         speedEl.closest('.combat-box')?.appendChild(effEl);
       }
     }
@@ -7967,7 +7996,7 @@ window.Sheet = {
     if (fx.speed) {
       const speedEl = this.$('speed');
       if (speedEl) {
-        const base = (parseInt(speedEl.value) || 30) + speedBonus;
+        const base = Math.max(0, (parseInt(speedEl.value) || 30) + speedBonus);
         document.getElementById('speed-effective')?.remove();
         let eff, label;
         if (fx.speed.type === 'zero') { eff = 0; label = 'Speed 0: ' + fx.speed.sources.join(', '); }
