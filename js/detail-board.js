@@ -47,6 +47,48 @@ const DETAIL_TERMS = {
   'long rest': 'Eight hours of downtime. You regain your hit points, and most abilities come back.',
 };
 
+// What a skill is for, in a line.
+const SKILL_DETAILS = {
+  acrobatics: 'Dexterity. Keeping your balance, tumbling and staying on your feet.',
+  'animal handling': 'Wisdom. Calming, training and reading animals.',
+  arcana: 'Intelligence. Knowing about spells, magic items and the planes.',
+  athletics: 'Strength. Climbing, jumping, swimming and grappling.',
+  deception: 'Charisma. Hiding the truth and telling convincing lies.',
+  history: 'Intelligence. Knowing about past events, people and wars.',
+  insight: 'Wisdom. Telling what someone really means or intends.',
+  intimidation: 'Charisma. Getting your way through threats.',
+  investigation: 'Intelligence. Looking for clues and working out what happened.',
+  medicine: 'Wisdom. Stabilizing the dying and diagnosing illness.',
+  nature: 'Intelligence. Knowing about terrain, plants, animals and weather.',
+  perception: 'Wisdom. Noticing things with your senses. One of the most used skills.',
+  performance: 'Charisma. Entertaining a crowd through music, dance or acting.',
+  persuasion: 'Charisma. Winning people over with tact and good faith.',
+  religion: 'Intelligence. Knowing about deities, rites and holy symbols.',
+  'sleight of hand': 'Dexterity. Picking pockets and doing tricks with your hands.',
+  stealth: 'Dexterity. Moving and hiding without being noticed.',
+  survival: 'Wisdom. Tracking, hunting and finding your way in the wild.',
+};
+
+// Who speaks a language, and the script it's written in (Player's Handbook).
+const LANGUAGE_DETAILS = {
+  Common: 'Spoken by humans and most folk. The language nearly everyone shares.',
+  Dwarvish: 'Spoken by dwarves. Written in Dwarvish script.',
+  Elvish: 'Spoken by elves. Written in Elvish script.',
+  Giant: 'Spoken by ogres and giants. Written in Dwarvish script.',
+  Gnomish: 'Spoken by gnomes. Written in Dwarvish script.',
+  Goblin: 'Spoken by goblinoids. Written in Dwarvish script.',
+  Halfling: 'Spoken by halflings. Written in Common script.',
+  Orc: 'Spoken by orcs. Written in Dwarvish script.',
+  Abyssal: 'Exotic. Spoken by demons. Written in Infernal script.',
+  Celestial: 'Exotic. Spoken by celestials. Written in Celestial script.',
+  Draconic: 'Exotic. Spoken by dragons and dragonborn. Written in Draconic script.',
+  'Deep Speech': 'Exotic. Spoken by aboleths and cloakers. It has no written form.',
+  Infernal: 'Exotic. Spoken by devils. Written in Infernal script.',
+  Primordial: 'Exotic. Spoken by elementals. Written in Dwarvish script.',
+  Sylvan: 'Exotic. Spoken by fey creatures. Written in Elvish script.',
+  Undercommon: 'Exotic. Spoken by traders in the Underdark. Written in Elvish script.',
+};
+
 const DetailBoard = {
   _esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); },
 
@@ -63,14 +105,35 @@ const DetailBoard = {
     }).join('');
   },
 
-  // { name, src, intro, tiles: [{ label, value, kind, tip, wide }], ladder: { title, tip, rungs: [{ label, spells }] },
+  skillDetail(key) {
+    const label = typeof _skillLabel === 'function' ? _skillLabel(key) : String(key);
+    return SKILL_DETAILS[label.toLowerCase()] || '';
+  },
+
+  languageDetail(name) {
+    return LANGUAGE_DETAILS[String(name).split(' (')[0]] || '';
+  },
+
+  // The rules data describes most tools, some at length: the first sentences are enough here.
+  toolDetail(name) {
+    if (INSTRUMENT_NAMES.includes(name)) return `A musical instrument. You add your proficiency bonus to checks to play the ${name.toLowerCase()}.`;
+    if (GAMING_SET_NAMES.includes(name)) return 'A game of skill and chance. You add your proficiency bonus to checks to play it.';
+    const item = (DndData.allItems || []).find(i => i.name.toLowerCase() === String(name).toLowerCase());
+    const text = entriesToText((item?.entries?.length ? item.entries : item?.additionalEntries) || []).replace(/\s+/g, ' ').trim();
+    if (!text) return `You add your proficiency bonus to checks using ${String(name).toLowerCase()}.`;
+    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+    let out = '';
+    for (const s of sentences) {
+      if (out && (out + s).length > 240) break;
+      out += s;
+    }
+    return out.trim();
+  },
+
+  // { name, src, intro, tiles: [{ label, value, kind, tip, wide, pick: { key, state, cta } }], ladder: { title, tip, rungs: [{ label, spells }] },
   //   body: html for pickers, traits: [{ name, html, wide }], lore }
   html(board) {
-    const tile = t => `
-      <div class="db-tile${t.wide ? ' is-wide' : ''}"${t.tip ? ` tabindex="0" data-tip="${this._esc(t.tip)}"` : ''}>
-        <span class="db-label">${this._esc(t.label)}</span>
-        <span class="db-value${t.kind ? ` spell-kw-${t.kind}` : ''}">${this._esc(t.value)}</span>
-      </div>`;
+    const tile = t => this.tileHtml(t);
     const spell = name => `<span class="db-spell spell-kw-name" tabindex="0" data-tip="${this._esc(this.spellTip(name))}">${this._esc(name)}</span>`;
     const ladder = board.ladder?.rungs.length ? `
       <div class="db-ladder-box">
@@ -94,6 +157,28 @@ const DetailBoard = {
           </div>`).join('')}</div>` : ''}
         ${board.lore ? `<div class="db-lore">${this._esc(board.lore)}</div>` : ''}
       </div>`;
+  },
+
+  // A tile with a pick is a button, highlighted while something still needs choosing.
+  tileHtml(t) {
+    const tip = t.tip ? ` data-tip="${this._esc(t.tip)}"` : '';
+    const body = `
+        <span class="db-label">${this._esc(t.label)}</span>
+        <span class="db-value${t.kind ? ` spell-kw-${t.kind}` : ''}">${this._esc(t.value)}</span>`;
+    if (!t.pick) return `<div class="db-tile${t.wide ? ' is-wide' : ''}"${t.tip ? ' tabindex="0"' : ''}${tip}>${body}</div>`;
+    return `<button type="button" class="db-tile is-pick is-${t.pick.state}${t.wide ? ' is-wide' : ''}" data-pick="${this._esc(t.pick.key)}"${tip}>${body}
+        <span class="db-cta">${this._esc(t.pick.cta)}</span></button>`;
+  },
+
+  // Runs the handler for a pick tile clicked inside host. The host outlives what's drawn in it.
+  bindPicks(host, handlers) {
+    host._pickHandlers = handlers;
+    if (host._picksBound) return;
+    host._picksBound = true;
+    host.addEventListener('click', e => {
+      const btn = e.target.closest('[data-pick]');
+      if (btn) host._pickHandlers?.[btn.dataset.pick]?.();
+    });
   },
 
   // Named entries become cards. Long ones take the full width, and short ones sit in pairs,
@@ -196,7 +281,8 @@ const DetailBoard = {
     // A tap shows it; a tap anywhere else hides it.
     document.addEventListener('click', e => {
       const el = this._target(e.target);
-      if (el) this._show(el); else this.hideTip();
+      // A pick tile opens its pop-up, which has its own explanations.
+      if (el && !el.matches('.is-pick')) this._show(el); else this.hideTip();
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') this.hideTip(); });
     document.addEventListener('scroll', () => this.hideTip(), true);
@@ -204,3 +290,150 @@ const DetailBoard = {
 };
 
 DetailBoard.init();
+
+/* ---- THE PICK POP-UP ----
+   open({ title, sections, onDone }). Each section is
+   { key, label, note, count, optional, custom, roll, selected: [values],
+     options: [{ value, label, group, disabled, reason, detail }] }.
+   Nothing changes until Done. A section with custom has a box for the player's own words,
+   returned as "custom:text"; one with roll can fill itself at random. */
+const ChoicePopup = {
+  CUSTOM: 'custom:',
+
+  open({ title, sections, onDone }) {
+    this.close();
+    DetailBoard.hideTip();
+    const state = Object.fromEntries(sections.map(s => [s.key, [...(s.selected || [])]]));
+    const esc = v => DetailBoard._esc(v);
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay';
+    const hasDetails = sections.some(s => s.options.some(o => o.detail));
+    const HINT = 'Hover over or tap an option to read about it.';
+    overlay.innerHTML = `
+      <div class="choice-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+        <h3 class="choice-title">${esc(title)}</h3>
+        <div class="choice-body"></div>
+        ${hasDetails ? `<div class="cp-detail" aria-live="polite">${HINT}</div>` : ''}
+        <div class="choice-actions">
+          <button type="button" class="feat-opts-btn cancel cp-cancel">Cancel</button>
+          <button type="button" class="feat-opts-btn confirm cp-done">Done</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const body = overlay.querySelector('.choice-body');
+    const detailEl = overlay.querySelector('.cp-detail');
+    const find = (key, value) => sections.find(s => s.key === key)?.options.find(o => o.value === value);
+    const usedElsewhere = (key, value) => sections.some(s => s.key !== key && state[s.key].includes(value));
+
+    const draw = () => {
+      const scroll = body.scrollTop;
+      body.innerHTML = sections.map(s => {
+        const picked = state[s.key];
+        const customs = picked.filter(v => v.startsWith(this.CUSTOM));
+        const full = picked.length >= s.count;
+        const row = o => {
+          const on = picked.includes(o.value);
+          const taken = !on && usedElsewhere(s.key, o.value);
+          const closed = !on && (o.disabled || taken || (full && s.count > 1));
+          const why = taken ? 'already picked' : (o.disabled ? o.reason : '');
+          return `<button type="button" class="cp-option${on ? ' is-on' : ''}${closed ? ' is-closed' : ''}" role="checkbox" aria-checked="${on}"
+            ${closed ? 'aria-disabled="true"' : ''} data-section="${esc(s.key)}" data-value="${esc(o.value)}">
+            <span class="cp-mark" aria-hidden="true">${on ? '✓' : ''}</span>
+            <span class="cp-option-text">${esc(o.label)}${closed && why ? ` <em>(${esc(why)})</em>` : ''}</span>
+          </button>`;
+        };
+        const groups = [...new Set(s.options.map(o => o.group || ''))];
+        const list = groups.map(g => `${g ? `<div class="cp-group">${esc(g)}</div>` : ''}<div class="cp-options">${s.options.filter(o => (o.group || '') === g).map(row).join('')}</div>`).join('');
+        const customRows = customs.map(v => row({ value: v, label: v.slice(this.CUSTOM.length) })).join('');
+        return `<section class="cp-section" data-section="${esc(s.key)}">
+          <div class="cp-head">
+            <div class="cp-label">${esc(s.label)}</div>
+            <span class="cp-count">${picked.length}/${s.count}</span>
+            ${s.roll ? `<button type="button" class="btn btn-sm cp-roll" data-section="${esc(s.key)}">Roll for me</button>` : ''}
+          </div>
+          ${s.note ? `<div class="wiz-char-note cp-note">${esc(s.note)}</div>` : ''}
+          ${list}
+          ${customRows ? `<div class="cp-options cp-custom-list">${customRows}</div>` : ''}
+          ${s.custom ? `<div class="cp-custom">
+            <input type="text" class="wiz-select cp-custom-input" data-section="${esc(s.key)}" maxlength="300" placeholder="Write your own..." autocomplete="off" aria-label="Write your own">
+            <button type="button" class="btn btn-sm cp-custom-add" data-section="${esc(s.key)}">Add</button>
+          </div>` : ''}
+        </section>`;
+      }).join('');
+      body.scrollTop = scroll;
+    };
+
+    const showDetail = el => {
+      if (!detailEl) return;
+      const o = el.closest('.cp-option') && find(el.closest('.cp-option').dataset.section, el.closest('.cp-option').dataset.value);
+      if (o?.detail) detailEl.textContent = `${o.label}: ${o.detail}`;
+    };
+    body.addEventListener('mouseover', e => showDetail(e.target));
+    body.addEventListener('focusin', e => showDetail(e.target));
+
+    const addCustom = key => {
+      const s = sections.find(x => x.key === key);
+      const input = body.querySelector(`.cp-custom-input[data-section="${CSS.escape(key)}"]`);
+      const text = input.value.trim();
+      if (!text) return;
+      const value = this.CUSTOM + text;
+      if (state[key].includes(value)) { input.value = ''; return; }
+      // With one to pick, your own words replace the pick. With more, there has to be room.
+      if (s.count === 1) state[key] = [value];
+      else if (state[key].length < s.count) state[key].push(value);
+      else return;
+      draw();
+    };
+    const roll = key => {
+      const s = sections.find(x => x.key === key);
+      // Your own words stay; the rest is rolled again.
+      const kept = state[key].filter(v => v.startsWith(this.CUSTOM));
+      const pool = s.options.filter(o => !o.disabled && !usedElsewhere(key, o.value)).map(o => o.value);
+      const out = [...kept];
+      while (out.length < s.count && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      state[key] = out;
+      draw();
+    };
+
+    body.addEventListener('click', e => {
+      const add = e.target.closest('.cp-custom-add');
+      if (add) { addCustom(add.dataset.section); return; }
+      const rollBtn = e.target.closest('.cp-roll');
+      if (rollBtn) { roll(rollBtn.dataset.section); return; }
+      const btn = e.target.closest('.cp-option');
+      if (!btn) return;
+      showDetail(btn);
+      if (btn.classList.contains('is-closed')) return;
+      const key = btn.dataset.section;
+      const value = btn.dataset.value;
+      const s = sections.find(x => x.key === key);
+      if (state[key].includes(value)) state[key] = state[key].filter(v => v !== value);
+      else if (s.count === 1) state[key] = [value];
+      else state[key] = [...state[key], value];
+      draw();
+      body.querySelector(`.cp-option[data-section="${CSS.escape(key)}"][data-value="${CSS.escape(value)}"]`)?.focus();
+    });
+    body.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.matches('.cp-custom-input')) { e.preventDefault(); addCustom(e.target.dataset.section); }
+    });
+
+    const close = () => this.close();
+    overlay.querySelector('.cp-cancel').addEventListener('click', close);
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    overlay.querySelector('.cp-done').addEventListener('click', () => {
+      const result = state;
+      close();
+      onDone(result);
+    });
+    draw();
+    (body.querySelector('.cp-option:not(.is-closed)') || overlay.querySelector('.cp-done')).focus();
+    // Focus lands on the first option by itself: that's not asking about it.
+    if (detailEl) detailEl.textContent = HINT;
+    return overlay;
+  },
+
+  close() {
+    document.querySelector('.choice-overlay')?.remove();
+  },
+};

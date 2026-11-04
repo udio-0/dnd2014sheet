@@ -104,6 +104,7 @@ window.Wizard = {
 
   renderStep() {
     DetailBoard.hideTip();
+    ChoicePopup.close();
     this._renderProgress();
     this._renderNav();
     const body = document.getElementById('wizard-body');
@@ -406,7 +407,7 @@ window.Wizard = {
       const _needSkillChoices = this._raceSkillChoice();
       if (_needSkillChoices) {
         const _count = _needSkillChoices.count;
-        if ((d._raceSkillChoices || []).length < _count) return `Please choose ${_count} skill proficiency${_count > 1 ? 'ies' : 'y'} for your race.`;
+        if ((d._raceSkillChoices || []).length < _count) return `Please choose ${_count} skill proficienc${_count > 1 ? 'ies' : 'y'} for your race.`;
       }
     }
     if (step === 'race' && d.charRace) {
@@ -534,8 +535,9 @@ window.Wizard = {
     if (step === 'background' && d._bgCharacteristics?._lists) {
       const lists = d._bgCharacteristics._lists;
       const short = Object.entries(this.CHARACTERISTIC_LIMITS)
-        .filter(([key, limit]) => lists[key]?.length && d._bgCharacteristics[key].length < limit)
-        .map(([key, limit]) => `${this.CHARACTERISTIC_LABELS[key]} (${d._bgCharacteristics[key].length}/${limit})`);
+        .map(([key, limit]) => [key, limit, d._bgCharacteristics[key].length + (d._bgCharacteristics.own?.[key]?.length || 0)])
+        .filter(([key, limit, have]) => lists[key]?.length && have < limit)
+        .map(([key, limit, have]) => `${this.CHARACTERISTIC_LABELS[key]} (${have}/${limit})`);
       if (short.length) return `Still to choose: ${short.join(', ')}. You can also add these on the Chronicle tab later.`;
     }
     if (step === 'spells' && d.charClass) {
@@ -642,13 +644,14 @@ window.Wizard = {
     if (d._bgLanguages?.length) d.languages = d._bgLanguages;
 
     // Populate chronicle fields from selected suggested characteristics
-    if (d._bgCharacteristics?._lists) {
-      const sc = d._bgCharacteristics._lists;
-      const pick = (items, indices) => indices.map(i => items[i]).filter(Boolean).join('\n');
-      if (d._bgCharacteristics.traits.length) d.personalityTraits = pick(sc.traits, d._bgCharacteristics.traits);
-      if (d._bgCharacteristics.ideals.length)  d.ideals  = pick(sc.ideals,  d._bgCharacteristics.ideals);
-      if (d._bgCharacteristics.bonds.length)   d.bonds   = pick(sc.bonds,   d._bgCharacteristics.bonds);
-      if (d._bgCharacteristics.flaws.length)   d.flaws   = pick(sc.flaws,   d._bgCharacteristics.flaws);
+    if (d._bgCharacteristics) {
+      const sc = d._bgCharacteristics._lists || {};
+      const own = d._bgCharacteristics.own || {};
+      const pick = key => [...d._bgCharacteristics[key].map(i => sc[key]?.[i]), ...(own[key] || [])].filter(Boolean).join('\n');
+      if (pick('traits')) d.personalityTraits = pick('traits');
+      if (pick('ideals')) d.ideals = pick('ideals');
+      if (pick('bonds')) d.bonds = pick('bonds');
+      if (pick('flaws')) d.flaws = pick('flaws');
     }
 
     // Apply race ability score increases (2014 rules: ASIs come from race, not background)
@@ -1494,18 +1497,13 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
         <input type="text" id="wiz-bg-search" list="bg-list-wizard" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
         <div id="wiz-bg-variants"></div>
         <div id="wiz-bg-preview" class="wiz-preview"></div>
-        <div id="wiz-bg-choices"></div>
-        <div id="wiz-bg-instrument-picker"></div>
-        <div id="wiz-bg-gamingset-picker"></div>
+        <div id="wiz-bg-characteristics"></div>
         <div id="wiz-bg-equip" class="wiz-bg-equip"></div>
         <div id="wiz-bg-gear-tool"></div>
-        <div id="wiz-bg-lang" class="wiz-bg-equip"></div>
-        <div id="wiz-bg-characteristics"></div>
       </div>`;
     const input = document.getElementById('wiz-bg-search');
     const preview = document.getElementById('wiz-bg-preview');
     const equipDiv = document.getElementById('wiz-bg-equip');
-    const langDiv = document.getElementById('wiz-bg-lang');
     const charDiv = document.getElementById('wiz-bg-characteristics');
 
     const stripPrice = s => s.replace(/\s+\d+(\.\d+)?\s*(cp|sp|ep|gp|pp)$/i, '').trim();
@@ -1637,37 +1635,7 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       const prevChosen = (d._bgLanguages || []).filter(l => !fixed.includes(l)).slice(0, chooseCount);
       d._bgLanguages = [...fixed, ...prevChosen];
 
-      let html = `<div class="lu-section" style="margin-top:12px"><div class="lu-section-title">Languages</div>`;
-      html += `<div style="font-size:0.85rem;margin-bottom:6px">Granted by your race and background: <strong>${fixed.join(', ')}</strong>.`;
-      if (chooseCount > 0) html += ` Choose ${chooseCount} additional language${chooseCount > 1 ? 's' : ''} (${prevChosen.length}/${chooseCount} chosen):`;
-      html += `</div>`;
-      if (chooseCount > 0) {
-        html += `<div style="display:flex;flex-wrap:wrap;gap:6px">`;
-        STANDARD_LANGUAGES.filter(l => !fixed.includes(l)).forEach(lang => {
-          const isChosen = prevChosen.includes(lang);
-          const disabled = !isChosen && prevChosen.length >= chooseCount;
-          html += `<label class="lu-asi-choice${isChosen ? ' selected' : ''}${disabled ? ' disabled' : ''}" style="flex:none;padding:4px 10px;font-size:0.82rem;${disabled ? 'opacity:0.4;cursor:not-allowed' : ''}">
-            <input type="checkbox" name="bg-lang" value="${lang}" ${isChosen ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
-            ${lang}
-          </label>`;
-        });
-        html += `</div>`;
-      }
-      html += `</div>`;
-      langDiv.innerHTML = html;
-
-      langDiv.querySelectorAll('input[name="bg-lang"]').forEach(cb => {
-        cb.addEventListener('change', () => {
-          if (cb.checked) {
-            const currentChosen = d._bgLanguages.filter(l => !fixed.includes(l));
-            if (currentChosen.length < chooseCount) d._bgLanguages.push(cb.value);
-            else cb.checked = false;
-          } else {
-            d._bgLanguages = d._bgLanguages.filter(l => l !== cb.value);
-          }
-          renderLangPicker();
-        });
-      });
+      drawBgBoard();
     };
 
     const renderCustomBgEquipPicker = () => {
@@ -1762,119 +1730,200 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       this._raceSkillKeys().forEach(key => { d['skillProf_' + key] = true; });
     };
 
-    const renderBackgroundChoices = info => {
-      const host = document.getElementById('wiz-bg-choices');
-      const { skills, tools } = getBackgroundChoices(info);
-      // Skills this background names that the race gives too. The PHB lets the player
-      // take a different skill instead.
+    // Skills this background names that the race gives too. The PHB lets the player take
+    // a different skill instead.
+    const bgSkillOverlaps = info => {
       const raceKeys = this._raceSkillKeys();
-      const overlaps = Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any')
+      return Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any')
         .map(_normalizeSkillKey).filter(key => raceKeys.has(key));
+    };
+
+    const renderBackgroundChoices = info => {
+      const raceKeys = this._raceSkillKeys();
+      const overlaps = bgSkillOverlaps(info);
       d._skillReplacements = Object.fromEntries(Object.entries(d._skillReplacements || {})
         .filter(([from, to]) => overlaps.includes(from) && !raceKeys.has(to)));
       applyBackgroundSkills(info);
-      if (!skills && !tools.length && !overlaps.length) { host.innerHTML = ''; return; }
-      const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      // Everything held already, apart from a control's own value.
-      const heldSkills = () => new Set([
-        ...raceKeys,
-        ...Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any').map(_normalizeSkillKey),
-        ...(d._bgSkillChoices || []),
-        ...Object.values(d._skillReplacements || {}).filter(Boolean),
-      ]);
-      const chosenSkills = d._bgSkillChoices || [];
-      const skillsHtml = skills ? `
-        <div class="lu-section" style="margin-top:12px">
-          <div class="lu-section-title">Choose ${skills.count} Skill Proficienc${skills.count === 1 ? 'y' : 'ies'} <span class="wiz-char-count" id="wiz-bg-skill-count">${chosenSkills.length}/${skills.count}</span></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">${skills.from.map(sk => {
-            const key = _normalizeSkillKey(sk) || sk;
-            const on = chosenSkills.includes(key);
-            return `<label class="lu-asi-choice${on ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
-              <input type="checkbox" class="wiz-bg-skill-pick" value="${esc(key)}" ${on ? 'checked' : ''}> <span class="wiz-skill-name">${esc(_skillLabel(key))}</span></label>`;
-          }).join('')}</div>
-        </div>` : '';
-      const toolsHtml = tools.map((slot, i) => `
-        <div class="lu-section" style="margin-top:12px">
-          <div class="lu-section-title">Tool Proficiency${tools.length > 1 ? ` ${i + 1}` : ''}</div>
-          <select class="wiz-select wiz-tool-select wiz-bg-tool-pick" data-slot="${i}">
-            <option value="">Choose a tool</option>
-            ${slot.options.map(group => (group.names.length > 1
-              ? `<optgroup label="${esc(group.group)}">${group.names.map(n => `<option value="${esc(n)}"${(d._bgToolChoices || [])[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`
-              : group.names.map(n => `<option value="${esc(n)}"${(d._bgToolChoices || [])[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join(''))).join('')}
-          </select>
-        </div>`).join('');
-      const overlapHtml = overlaps.map(key => `
-        <div class="lu-section" style="margin-top:12px">
-          <div class="lu-section-title">Same Skill Twice: ${esc(_skillLabel(key))}</div>
-          <div class="wiz-char-note">Your race and your background both give you this. You can take a different skill instead.</div>
-          <select class="wiz-select wiz-skill-replacement" data-skill="${esc(key)}">
-            <option value="">Keep it as it is</option>
-            ${ALL_SKILL_KEYS.map(sk => _normalizeSkillKey(sk)).map(sk => `<option value="${esc(sk)}"${(d._skillReplacements || {})[key] === sk ? ' selected' : ''}>${esc(_skillLabel(sk))}</option>`).join('')}
-          </select>
-        </div>`).join('');
-      host.innerHTML = skillsHtml + toolsHtml + overlapHtml;
+    };
 
-      const refreshReplacements = () => {
-        const held = heldSkills();
-        host.querySelectorAll('.wiz-skill-replacement option').forEach(option => {
-          if (!option.value) return;
-          const taken = held.has(option.value) && option.value !== option.parentElement.value;
-          option.dataset.base = option.dataset.base || option.textContent;
-          option.textContent = taken ? `${option.dataset.base} (already proficient)` : option.dataset.base;
-          option.disabled = taken;
+    // What each row of the box says, and what it opens.
+    let bgBoardBase = null;
+    const drawBgBoard = () => {
+      const info = d._bgInfo;
+      if (!info || !bgBoardBase) return;
+      const { skills, tools } = getBackgroundChoices(info);
+      const overlaps = bgSkillOverlaps(info);
+      const fixedSkills = Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any').map(_normalizeSkillKey);
+      const needsInstrument = Object.keys(info.toolProf).some(k => /anyMusicalInstrument/i.test(k));
+      const needsGaming = Object.keys(info.toolProf).some(k => /anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set');
+      const toolOverlaps = this._toolOverlaps().filter(o => o.sources.includes('your background'));
+      const { fixed: langFixed, chooseCount: langCount } = this._langRequirements(d);
+      const langPicks = (d._bgLanguages || []).filter(l => !langFixed.includes(l));
+
+      // ---- Skills ----
+      const skillSections = () => {
+        const raceKeys = this._raceSkillKeys();
+        const replaced = Object.values(d._skillReplacements || {}).filter(Boolean);
+        const options = (from, own) => from.map(sk => {
+          const key = _normalizeSkillKey(sk) || sk;
+          const held = !own.includes(key) && (raceKeys.has(key) || fixedSkills.includes(key));
+          return { value: key, label: _skillLabel(key), disabled: held, reason: held ? 'already proficient' : '', detail: DetailBoard.skillDetail(key) };
         });
+        return [
+          ...(skills ? [{ key: 'skills', label: `Choose ${skills.count}`, count: skills.count, selected: d._bgSkillChoices || [], options: options(skills.from, d._bgSkillChoices || []) }] : []),
+          ...overlaps.map(key => ({
+            key: `swap:${key}`,
+            label: `Same Skill Twice: ${_skillLabel(key)}`,
+            note: 'Your race and your background both give you this. You can take a different skill instead, or leave this empty to keep it.',
+            count: 1,
+            optional: true,
+            selected: (d._skillReplacements || {})[key] ? [d._skillReplacements[key]] : [],
+            options: options(ALL_SKILL_KEYS, replaced),
+          })),
+        ];
       };
-      host.querySelectorAll('.wiz-skill-replacement').forEach(sel => {
-        sel.addEventListener('change', () => {
-          d._skillReplacements = { ...(d._skillReplacements || {}), [sel.dataset.skill]: sel.value };
+      const openSkills = () => ChoicePopup.open({
+        title: 'Skill Proficiencies',
+        sections: skillSections(),
+        onDone: result => {
+          if (result.skills) d._bgSkillChoices = result.skills;
+          const swaps = {};
+          overlaps.forEach(key => { const to = result[`swap:${key}`]?.[0]; if (to) swaps[key] = to; });
+          d._skillReplacements = swaps;
           applyBackgroundSkills(info);
-          refreshReplacements();
-          if (skills) refreshSkills();
-        });
+          drawBgBoard();
+        },
       });
 
-      const refreshSkills = () => {
-        const chosen = d._bgSkillChoices || [];
-        const held = heldSkills();
-        const count = document.getElementById('wiz-bg-skill-count');
-        if (count) count.textContent = `${chosen.length}/${skills.count}`;
-        host.querySelectorAll('.wiz-bg-skill-pick').forEach(box => {
-          const on = chosen.includes(box.value);
-          const alreadyHeld = !on && held.has(box.value);
-          box.checked = on;
-          box.disabled = alreadyHeld || (!on && chosen.length >= skills.count);
-          const label = box.closest('label');
-          const nameEl = label.querySelector('.wiz-skill-name');
-          if (nameEl) nameEl.textContent = _skillLabel(box.value) + (alreadyHeld ? ' (already proficient)' : '');
-          label.classList.toggle('selected', on);
-          label.classList.toggle('is-full', box.disabled);
-        });
+      // ---- Tools ----
+      const toolPicks = [
+        ...tools.map((slot, i) => ({ key: `slot${i}`, groups: slot.options, value: (d._bgToolChoices || [])[i] })),
+        ...(needsInstrument ? [{ key: 'instrument', groups: [{ group: '', names: INSTRUMENT_NAMES }], value: d._bgInstrumentChoice }] : []),
+        ...(needsGaming ? [{ key: 'gaming', groups: [{ group: '', names: GAMING_SET_NAMES }], value: d._bgGamingSetChoice }] : []),
+      ];
+      const toolSections = () => {
+        const own = [...toolPicks.map(p => p.value), ...toolOverlaps.map(o => (d._toolReplacements || {})[o.tool])].filter(Boolean).map(t => t.toLowerCase());
+        const held = [...this._heldToolNames()];
+        const remaining = held.filter(t => !own.includes(t));
+        const options = groups => groups.flatMap(g => g.names.map(name => {
+          const closed = remaining.includes(name.toLowerCase());
+          return { value: name, label: name, group: g.group, disabled: closed, reason: closed ? 'already proficient' : '', detail: DetailBoard.toolDetail(name) };
+        }));
+        const LABEL = { instrument: 'Musical Instrument', gaming: 'Gaming Set' };
+        return [
+          ...toolPicks.map((p, i) => ({
+            key: p.key,
+            label: LABEL[p.key] || (tools.length > 1 ? `Tool ${i + 1}` : 'Tool'),
+            count: 1,
+            selected: p.value ? [p.value] : [],
+            options: options(p.groups),
+          })),
+          ...toolOverlaps.map(o => ({
+            key: `swap:${o.tool}`,
+            label: `Same Tool Twice: ${o.tool}`,
+            note: `${o.sources.join(' and ')} both give you this. You can take a different tool instead, or leave this empty to keep it.`,
+            count: 1,
+            optional: true,
+            selected: (d._toolReplacements || {})[o.tool] ? [d._toolReplacements[o.tool]] : [],
+            options: options(getToolSlots({ any: 1 })[0].options),
+          })),
+        ];
       };
-      host.querySelectorAll('.wiz-bg-skill-pick').forEach(box => {
-        box.addEventListener('change', () => {
-          const chosen = (d._bgSkillChoices || []).filter(k => k !== box.value);
-          if (box.checked && chosen.length < skills.count) chosen.push(box.value);
-          d._bgSkillChoices = chosen;
-          applyBackgroundSkills(info);
-          refreshSkills();
-          refreshReplacements();
-        });
-      });
-      host.querySelectorAll('.wiz-bg-tool-pick').forEach(sel => {
-        sel.addEventListener('change', () => {
-          d._bgToolChoices = d._bgToolChoices || [];
-          d._bgToolChoices[parseInt(sel.dataset.slot)] = sel.value;
+      const openTools = () => ChoicePopup.open({
+        title: 'Tool Proficiencies',
+        sections: toolSections(),
+        onDone: result => {
+          d._bgToolChoices = tools.map((_, i) => result[`slot${i}`]?.[0] || '');
           // Starting equipment can include "one of your choice" of these.
-          if (INSTRUMENT_NAMES.includes(sel.value)) d._bgInstrumentChoice = sel.value;
-          if (GAMING_SET_NAMES.includes(sel.value)) d._bgGamingSetChoice = sel.value;
-          if (d._bgInfo) renderEquipPicker(d._bgInfo);
+          d._bgToolChoices.forEach(pick => {
+            if (INSTRUMENT_NAMES.includes(pick)) d._bgInstrumentChoice = pick;
+            if (GAMING_SET_NAMES.includes(pick)) d._bgGamingSetChoice = pick;
+          });
+          if (needsInstrument) d._bgInstrumentChoice = result.instrument?.[0] || null;
+          if (needsGaming) d._bgGamingSetChoice = result.gaming?.[0] || null;
+          const swaps = { ...(d._toolReplacements || {}) };
+          toolOverlaps.forEach(o => { swaps[o.tool] = result[`swap:${o.tool}`]?.[0] || ''; });
+          d._toolReplacements = swaps;
+          if (info.name === 'Custom Background') renderCustomBgEquipPicker();
+          else renderEquipPicker(info);
           renderGearTool();
-          this._refreshToolSelects();
-        });
+          drawBgBoard();
+        },
       });
-      if (skills) refreshSkills();
-      refreshReplacements();
-      this._refreshToolSelects();
+
+      // ---- Languages ----
+      const openLanguages = () => ChoicePopup.open({
+        title: 'Languages',
+        sections: [{
+          key: 'languages',
+          label: `Choose ${langCount}`,
+          note: langFixed.length ? `You already know ${langFixed.join(', ')}.` : '',
+          count: langCount,
+          selected: langPicks,
+          options: STANDARD_LANGUAGES.filter(l => !langFixed.includes(l)).map(l => ({ value: l, label: l, detail: DetailBoard.languageDetail(l) })),
+        }],
+        onDone: result => {
+          d._bgLanguages = [...langFixed, ...result.languages];
+          drawBgBoard();
+        },
+      });
+
+      // ---- Tiles ----
+      const pickState = (needed, done, swappable) => {
+        if (needed > done) return { state: 'needs', cta: needed - done === needed ? `Choose ${needed}` : `Choose ${needed - done} more` };
+        if (needed) return { state: 'done', cta: 'Change' };
+        return swappable ? { state: 'optional', cta: 'Same as your race: you can swap' } : null;
+      };
+      const rows = info.summaryRows.map(r => ({ ...r }));
+      const rowFor = (re, label) => {
+        let row = rows.find(r => re.test(r.label));
+        if (!row) { row = { label, text: '' }; rows.unshift(row); }
+        return row;
+      };
+      const handlers = {};
+      const extra = {};
+      if (skills || overlaps.length) {
+        const row = rowFor(/skill/i, 'Skill Proficiencies');
+        const chosen = d._bgSkillChoices || [];
+        const names = [
+          ...fixedSkills.map(k => { const to = (d._skillReplacements || {})[k]; return to ? _skillLabel(to) : _skillLabel(k); }),
+          ...chosen.map(_skillLabel),
+        ];
+        if (chosen.length || !skills || !row.text) row.text = names.join(', ') || row.text || 'Your choice';
+        const state = pickState(skills?.count || 0, chosen.length, overlaps.length);
+        extra[row.label] = { key: 'skills', ...state };
+        handlers.skills = openSkills;
+      }
+      if (toolPicks.length || toolOverlaps.length) {
+        const row = rowFor(/tool/i, 'Tool Proficiencies');
+        const chosen = toolPicks.map(p => p.value).filter(Boolean);
+        const fixedNames = getFixedTools(info.toolProf).map(t => (d._toolReplacements || {})[t] || t);
+        if (chosen.length) row.text = [...fixedNames, ...chosen].join(', ');
+        const state = pickState(toolPicks.length, chosen.length, toolOverlaps.length);
+        extra[row.label] = { key: 'tools', ...state };
+        handlers.tools = openTools;
+      }
+      const langRow = langFixed.length || langCount ? rowFor(/language/i, 'Languages') : null;
+      if (langRow) {
+        const names = [...langFixed, ...langPicks];
+        if (names.length) langRow.text = names.join(', ');
+        if (langCount) {
+          extra[langRow.label] = { key: 'languages', ...pickState(langCount, langPicks.length, false) };
+          handlers.languages = openLanguages;
+        }
+      }
+      const GLOSSARY_FOR_ROW = [[/skill/i, 'skills'], [/tool/i, 'tools'], [/language/i, 'languages'], [/equipment/i, 'equipment']];
+      preview.innerHTML = DetailBoard.html({
+        ...bgBoardBase,
+        tiles: rows.map(row => ({
+          label: row.label,
+          value: row.text,
+          wide: row.text.length > 42,
+          tip: DetailBoard.tip(GLOSSARY_FOR_ROW.find(([re]) => re.test(row.label))?.[1]),
+          ...(extra[row.label] ? { pick: extra[row.label] } : {}),
+        })),
+      });
+      DetailBoard.bindPicks(preview, handlers);
     };
 
     // Equipment that includes artisan's tools, when no proficiency choice says which.
@@ -1903,7 +1952,6 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       if (!info) {
         preview.innerHTML = '<div class="wiz-hint">Select a background to see details</div>';
         equipDiv.innerHTML = '';
-        document.getElementById('wiz-bg-choices').innerHTML = '';
         return;
       }
       // Reset background equipment gold if the equipment changed. Variants often share it,
@@ -1921,9 +1969,6 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       }
       d.charBackground = name;
       d._bgInfo = info;
-      // Check if background grants an instrument or gaming set choice
-      const bgNeedsInstrument = Object.keys(info.toolProf).some(k => /anyMusicalInstrument/i.test(k));
-      const bgNeedsGamingSet = Object.keys(info.toolProf).some(k => /anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set');
       // Choices carry across variants as long as they're offered the same choices.
       const choiceKey = JSON.stringify([info.skillProf, info.toolProf]);
       if (d._bgChoiceKey !== choiceKey) {
@@ -1935,8 +1980,6 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       applyBackgroundSkills(info);
 
       const isCustomBg = info.name === 'Custom Background';
-      const GLOSSARY_FOR_ROW = [[/skill/i, 'skills'], [/tool/i, 'tools'], [/language/i, 'languages'], [/equipment/i, 'equipment']];
-      const rowTip = label => DetailBoard.tip(GLOSSARY_FOR_ROW.find(([re]) => re.test(label))?.[1]);
       const bgTraits = isCustomBg
         ? [{ name: '', wide: true, html: `<p>Choose any two skill proficiencies, any two tool proficiencies or languages, and any feature from another background. Your ability score increases come from your race.</p>
            <p>For equipment, select any standard background below to use its starting equipment package.</p>` }]
@@ -1945,58 +1988,8 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       // Text before the first named entry introduces the background.
       const bgIntro = bgTraits[0] && !bgTraits[0].name && !isCustomBg ? bgTraits.shift().html : '';
 
-      preview.innerHTML = DetailBoard.html({
-        name: info.name,
-        src: info.src,
-        intro: bgIntro,
-        tiles: info.summaryRows.map(row => ({ label: row.label, value: row.text, wide: row.text.length > 42, tip: rowTip(row.label) })),
-        traits: bgTraits,
-      });
+      bgBoardBase = { name: info.name, src: info.src, intro: bgIntro, traits: bgTraits };
       renderBackgroundChoices(info);
-
-      // Instrument proficiency picker for backgrounds that grant a musical instrument choice
-      const instrPickerDiv = document.getElementById('wiz-bg-instrument-picker');
-      if (bgNeedsInstrument && instrPickerDiv) {
-        const BG_INSTRUMENTS = ['Bagpipes', 'Bandore', 'Cittern', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol', 'Yarting'];
-        instrPickerDiv.innerHTML = `
-          <div class="lu-section" style="margin-top:12px">
-            <div class="lu-section-title">Musical Instrument Proficiency</div>
-            <select class="wiz-select wiz-tool-select" id="wiz-bg-instrument">
-              <option value="">— Choose an instrument —</option>
-              ${BG_INSTRUMENTS.map(n => `<option value="${n}" ${d._bgInstrumentChoice === n ? 'selected' : ''}>${n}</option>`).join('')}
-            </select>
-          </div>`;
-        instrPickerDiv.querySelector('select').addEventListener('change', function () {
-          d._bgInstrumentChoice = this.value || null;
-          Wizard._refreshToolSelects();
-          // Re-render equipment to update instrument name in equipment text
-          if (!isCustomBg) renderEquipPicker(info);
-        });
-      } else if (instrPickerDiv) {
-        instrPickerDiv.innerHTML = '';
-      }
-
-      // Gaming set proficiency picker for backgrounds that grant a gaming set choice (e.g. Carouser)
-      const gamingPickerDiv = document.getElementById('wiz-bg-gamingset-picker');
-      if (bgNeedsGamingSet && gamingPickerDiv) {
-        const BG_GAMING_SETS = ["Dice Set", "Dragonchess Set", "Playing Card Set", "Three-Dragon Ante Set"];
-        gamingPickerDiv.innerHTML = `
-          <div class="lu-section" style="margin-top:12px">
-            <div class="lu-section-title">Gaming Set Proficiency</div>
-            <select class="wiz-select wiz-tool-select" id="wiz-bg-gamingset">
-              <option value="">— Choose a gaming set —</option>
-              ${BG_GAMING_SETS.map(n => `<option value="${n}" ${d._bgGamingSetChoice === n ? 'selected' : ''}>${n}</option>`).join('')}
-            </select>
-          </div>`;
-        gamingPickerDiv.querySelector('select').addEventListener('change', function () {
-          d._bgGamingSetChoice = this.value || null;
-          Wizard._refreshToolSelects();
-          // Re-render equipment to update gaming set name in equipment text
-          if (!isCustomBg) renderEquipPicker(info);
-        });
-      } else if (gamingPickerDiv) {
-        gamingPickerDiv.innerHTML = '';
-      }
 
       if (isCustomBg) {
         renderCustomBgEquipPicker();
@@ -2005,6 +1998,7 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       }
       renderLangPicker();
       renderCharacteristicsPicker(info);
+      drawBgBoard();
     };
 
     const renderCharacteristicsPicker = (info) => {
@@ -2013,75 +2007,85 @@ ${this._raceBoardHtml(info, subraceInfo, lineageChosen ? racialSpells : null, [
       const source = isCustom && d._customBgEquipSource ? getBackgroundInfo(d._customBgEquipSource) : null;
       const sc = isCustom ? source?.suggestedCharacteristics : info?.suggestedCharacteristics;
       const borrowedFrom = isCustom ? source?.name : sc?.from;
-      // Picks carry across variants as long as the lists are the same.
+      // Picks carry across variants as long as the lists are the same. Your own words
+      // stay whatever the lists do.
       const stateKey = JSON.stringify([sc?.traits, sc?.ideals, sc?.bonds, sc?.flaws]);
       if (!info) { charDiv.innerHTML = ''; d._bgCharacteristics = null; return; }
 
       if (!d._bgCharacteristics || d._bgCharacteristics._bg !== stateKey) {
-        d._bgCharacteristics = { _bg: stateKey, _lists: sc || null, traits: [], ideals: [], bonds: [], flaws: [] };
+        d._bgCharacteristics = { _bg: stateKey, _lists: sc || null, traits: [], ideals: [], bonds: [], flaws: [], own: d._bgCharacteristics?.own || {} };
       }
+      const chars = d._bgCharacteristics;
+      chars.own = chars.own || {};
 
       const limits = this.CHARACTERISTIC_LIMITS;
-      const sections = Object.keys(limits).map(key => ({
-        key, limit: limits[key], label: this.CHARACTERISTIC_LABELS[key], items: sc?.[key] || [],
-      }));
-      const shown = sections.filter(s => s.items.length);
-      const missing = sections.filter(s => !s.items.length).map(s => s.label);
+      const missing = Object.keys(limits).filter(key => !sc?.[key]?.length).map(key => this.CHARACTERISTIC_LABELS[key]);
       const notes = [];
-      if (isCustom && !source) notes.push('Choose a background above to use its suggested characteristics.');
+      if (isCustom && !source) notes.push('Choose a background above to use its suggested characteristics, or write your own.');
       else {
-        if (borrowedFrom) notes.push(`These come from the ${borrowedFrom} background${isCustom ? '' : ', as this background suggests'}. Reword them on the Chronicle tab to suit your character.`);
-        if (missing.length) notes.push(`This background has no list for ${missing.join(', ')}: add yours on the Chronicle tab.`);
+        if (borrowedFrom) notes.push(`These come from the ${borrowedFrom} background${isCustom ? '' : ', as this background suggests'}. Reword them on the Chronicle tab to suit ${info.name}.`);
+        if (missing.length) notes.push(`This background has no list for ${missing.join(', ')}: write your own here, or on the Chronicle tab.`);
       }
-
-      charDiv.innerHTML = `<div class="lu-section" style="margin-top:16px">
-        <div class="lu-section-title">Suggested Characteristics <span style="font-size:0.75rem;font-weight:400;color:var(--ink-faint)">(2 personality traits, 1 ideal, 1 bond and 1 flaw, which go on the Chronicle tab)</span></div>
-        ${notes.map(n => `<div class="wiz-char-note">${n}</div>`).join('')}
-        ${shown.map(sec => `
-          <div style="margin-top:10px">
-            <div class="wiz-char-heading">${sec.label} <span class="wiz-char-count" data-count="${sec.key}"></span></div>
-            <div class="wiz-char-list" data-key="${sec.key}">
-              ${sec.items.map((text, i) => {
-                const sel = d._bgCharacteristics[sec.key].includes(i);
-                return `<label class="lu-asi-choice${sel ? ' selected' : ''}" style="font-size:0.8rem;padding:5px 10px;align-items:flex-start">
-                  <input type="checkbox" data-key="${sec.key}" data-idx="${i}" ${sel ? 'checked' : ''} style="margin-top:2px;flex-shrink:0">
-                  <span>${text}</span>
-                </label>`;
-              }).join('')}
-            </div>
-          </div>`).join('')}
-      </div>`;
-
-      // Show the count, and close the rest of a list once it's full.
-      const refresh = key => {
-        const chosen = d._bgCharacteristics[key];
-        const limit = limits[key];
-        const countEl = charDiv.querySelector(`[data-count="${key}"]`);
-        if (countEl) countEl.textContent = `${chosen.length}/${limit}`;
-        charDiv.querySelectorAll(`input[data-key="${key}"]`).forEach(box => {
-          const on = chosen.includes(parseInt(box.dataset.idx));
-          box.checked = on;
-          // With a limit of one, picking another simply replaces it.
-          const full = limit > 1 && chosen.length >= limit && !on;
-          box.disabled = full;
-          const label = box.closest('label');
-          label.classList.toggle('selected', on);
-          label.classList.toggle('is-full', full);
+      const texts = key => [...chars[key].map(i => sc?.[key]?.[i]).filter(Boolean), ...(chars.own[key] || [])];
+      const TIPS = {
+        traits: 'How your character acts and speaks. You choose two.',
+        ideals: 'What your character believes in most.',
+        bonds: 'The person, place or thing your character cares about most.',
+        flaws: 'A weakness or vice that others could use against your character.',
+      };
+      const draw = () => {
+        charDiv.innerHTML = `<div class="lu-section" style="margin-top:12px">
+          <div class="wiz-char-top">
+            <div class="lu-section-title">Suggested Characteristics</div>
+            <button type="button" class="btn btn-sm" id="wiz-char-roll-all">Roll the rest for me</button>
+          </div>
+          ${notes.map(n => `<div class="wiz-char-note">${n}</div>`).join('')}
+          <div class="db-tiles db-char-tiles detail-board">${Object.keys(limits).map(key => {
+            const picked = texts(key);
+            const limit = limits[key];
+            const left = limit - picked.length;
+            return DetailBoard.tileHtml({
+              label: `${this.CHARACTERISTIC_LABELS[key]} ${picked.length}/${limit}`,
+              value: picked.join(' / ') || 'Nothing chosen yet',
+              tip: TIPS[key],
+              pick: { key, state: left > 0 ? 'needs' : 'done', cta: left > 0 ? `Choose ${left}${left < limit ? ' more' : ''}` : 'Change' },
+            });
+          }).join('')}</div>
+        </div>`;
+        charDiv.querySelector('#wiz-char-roll-all').addEventListener('click', () => {
+          Object.keys(limits).forEach(key => {
+            const items = sc?.[key] || [];
+            const pool = items.map((_, i) => i).filter(i => !chars[key].includes(i));
+            while (texts(key).length < limits[key] && pool.length) {
+              chars[key].push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+            }
+          });
+          draw();
         });
       };
-      charDiv.querySelectorAll('input[type="checkbox"][data-key]').forEach(cb => {
-        cb.addEventListener('change', () => {
-          const key = cb.dataset.key, idx = parseInt(cb.dataset.idx);
-          const limit = limits[key];
-          let arr = d._bgCharacteristics[key];
-          if (!cb.checked) arr = arr.filter(i => i !== idx);
-          else if (limit === 1) arr = [idx];
-          else if (arr.length < limit && !arr.includes(idx)) arr = [...arr, idx];
-          d._bgCharacteristics[key] = arr;
-          refresh(key);
+      const open = key => {
+        const limit = limits[key];
+        ChoicePopup.open({
+          title: this.CHARACTERISTIC_LABELS[key],
+          sections: [{
+            key,
+            label: limit > 1 ? `Choose ${limit}` : 'Choose 1',
+            count: limit,
+            custom: true,
+            roll: !!sc?.[key]?.length,
+            selected: [...chars[key].map(String), ...(chars.own[key] || []).map(t => ChoicePopup.CUSTOM + t)],
+            options: (sc?.[key] || []).map((text, i) => ({ value: String(i), label: text })),
+          }],
+          onDone: result => {
+            const picked = result[key];
+            chars[key] = picked.filter(v => !v.startsWith(ChoicePopup.CUSTOM)).map(Number);
+            chars.own[key] = picked.filter(v => v.startsWith(ChoicePopup.CUSTOM)).map(v => v.slice(ChoicePopup.CUSTOM.length));
+            draw();
+          },
         });
-      });
-      Object.keys(limits).forEach(refresh);
+      };
+      DetailBoard.bindPicks(charDiv, Object.fromEntries(Object.keys(limits).map(key => [key, () => open(key)])));
+      draw();
     };
 
     // One tab per variant, the original first, with what makes the open one different.

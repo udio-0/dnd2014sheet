@@ -24,6 +24,43 @@ function check(label, ok, detail = '') {
   if (!ok) failures++;
 }
 
+// Drive the pick tiles and their pop-up the way a player would.
+const PAGE_HELPERS = String.raw`if (!window.__open) {
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  window.__tile = label => [...document.querySelectorAll('#wizard-body .is-pick')].find(t => t.querySelector('.db-label').textContent.startsWith(label));
+  window.__open = async label => { window.__tile(label).click(); await pause(30); };
+  window.__opts = key => [...document.querySelectorAll('.cp-option[data-section="' + key + '"]')].map(b => ({
+    value: b.dataset.value, text: b.querySelector('.cp-option-text').textContent.trim(), closed: b.classList.contains('is-closed'), on: b.classList.contains('is-on'),
+  }));
+  window.__opt = (key, value) => window.__opts(key).find(o => o.value === value);
+  window.__tap = async (key, value) => { document.querySelector('.cp-option[data-section="' + key + '"][data-value="' + CSS.escape(value) + '"]').click(); await pause(10); };
+  window.__done = async () => { document.querySelector('.cp-done').click(); await pause(30); };
+  window.__cancel = async () => { document.querySelector('.cp-cancel').click(); await pause(20); };
+  window.__pick = async (label, picks) => {
+    await window.__open(label);
+    for (const [key, values] of Object.entries(picks)) for (const value of values) await window.__tap(key, value);
+    await window.__done();
+  };
+  // Answers every highlighted tile it matches with the first options open.
+  window.__fillNeeds = async pattern => {
+    for (const tile of [...document.querySelectorAll('#wizard-body .is-pick.is-needs')]) {
+      const label = tile.querySelector('.db-label').textContent;
+      if (!pattern.test(label)) continue;
+      await window.__open(label);
+      for (const section of [...document.querySelectorAll('.cp-section')]) {
+        const key = section.dataset.section;
+        if (key.startsWith('swap:')) continue;
+        const [have, want] = section.querySelector('.cp-count').textContent.split('/').map(Number);
+        for (let i = have; i < want; i++) {
+          const open = window.__opts(key).find(o => !o.closed && !o.on);
+          if (open) await window.__tap(key, open.value);
+        }
+      }
+      await window.__done();
+    }
+  };
+}`;
+
 async function launch(port) {
   const exe = BROWSERS.find(p => fs.existsSync(p));
   if (!exe) throw new Error('No Edge or Chrome found');
@@ -64,6 +101,7 @@ async function launch(port) {
     ws.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async expression => {
+    await send('Runtime.evaluate', { expression: PAGE_HELPERS });
     const { result } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || expression);
     return result?.result?.value;
@@ -462,10 +500,9 @@ async function driveWizard(spec) {
   if (lang.chooseCount) d()._bgLanguages = ['Elvish', 'Dwarvish', 'Giant', 'Orc', 'Gnomish'].filter(l => !lang.fixed.includes(l)).slice(0, lang.chooseCount);
   // The real control, so gold and everything else tied to it runs.
   document.querySelector('#bg-equip-choices input[type=radio]')?.click();
+  await window.__fillNeeds(/skill|tool/i);
   d()._bgGamingSetChoice = 'Dice Set';
   d()._bgInstrumentChoice = 'Lute';
-  document.querySelectorAll('#wiz-bg-choices .wiz-bg-skill-pick').forEach(box => { if (!box.disabled) box.click(); });
-  document.querySelectorAll('#wiz-bg-choices .wiz-bg-tool-pick').forEach((sel, i) => { sel.selectedIndex = i + 1; sel.dispatchEvent(new Event('change', { bubbles: true })); });
   if (!(await next('background'))) return { blocked };
   setInput('wiz-class-search', cls); await wait(100);
   const ci = d()._classInfo;
@@ -602,7 +639,6 @@ async function wizardEveryClass() {
       const tabs = () => [...document.querySelectorAll('.wiz-variant-tab')];
       const tab = label => tabs().find(t => t.textContent.trim().startsWith(label));
       const summary = () => document.querySelector('.wiz-variant-summary')?.textContent;
-      const boxes = key => [...document.querySelectorAll('#wiz-bg-characteristics input[data-key="' + key + '"]')];
 
       pick(out.criminalLabel); await wait(80);
       out.input = input.value;
@@ -611,12 +647,12 @@ async function wizardEveryClass() {
       out.bg = d.charBackground;
       out.parentCard = document.querySelector('#wiz-bg-preview').textContent.includes('Criminal Contact');
 
-      boxes('traits')[0].click(); boxes('traits')[3].click(); boxes('ideals')[1].click(); boxes('bonds')[2].click(); boxes('flaws')[4].click();
+      await __pick('Personality', { traits: ['0', '3'] }); await __pick('Ideal', { ideals: ['1'] }); await __pick('Bond', { bonds: ['2'] }); await __pick('Flaw', { flaws: ['4'] });
       const gpBefore = d.gp;
       const equipBefore = d._bgEquipChoice;
       tab('Spy').click(); await wait(80);
       out.spy = { bg: d.charBackground, card: document.querySelector('#wiz-bg-preview').textContent.includes('Spy Contact'), summary: summary(), active: document.querySelector('.wiz-variant-tab.active')?.textContent.trim() };
-      out.kept = { traits: boxes('traits').filter(x => x.checked).length, ideal: boxes('ideals').filter(x => x.checked).length, bond: d._bgCharacteristics.bonds[0], flaw: d._bgCharacteristics.flaws[0] };
+      out.kept = { traits: d._bgCharacteristics.traits.length, ideal: d._bgCharacteristics.ideals.length, bond: d._bgCharacteristics.bonds[0], flaw: d._bgCharacteristics.flaws[0] };
       out.gpSame = d.gp === gpBefore && d._bgEquipChoice === equipBefore;
 
       tab("Baldur's Gate").click(); await wait(80);
@@ -625,7 +661,7 @@ async function wizardEveryClass() {
       out.back = { bg: d.charBackground, summary: summary() };
 
       pick('Acolyte'); await wait(80);
-      out.switchedFamily = { traits: boxes('traits').filter(x => x.checked).length };
+      out.switchedFamily = { traits: d._bgCharacteristics.traits.length };
       out.acolyteSkills = Object.keys(d).filter(k => k.startsWith('skillProf_') && d[k]).sort().join();
       tab('Luxonborn').click(); await wait(80);
       out.luxon = summary();
@@ -694,9 +730,6 @@ async function wizardEveryClass() {
       const pick = v => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
       const card = () => document.querySelector('#wiz-bg-preview .wiz-preview-card').textContent.replace(/\s+/g, ' ');
       const times = (text, part) => text.split(part).length - 1;
-      const skillBoxes = () => [...document.querySelectorAll('.wiz-bg-skill-pick')];
-      const toolSelects = () => [...document.querySelectorAll('.wiz-bg-tool-pick')];
-      const setTool = (i, v) => { const s = toolSelects()[i]; s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); };
 
       pick('Criminal'); await wait(70);
       const crim = card();
@@ -715,42 +748,53 @@ async function wizardEveryClass() {
       }
 
       pick('Cloistered Scholar'); await wait(70);
-      out.scholar = { boxes: skillBoxes().map(x => x.value).join(), blocked: Wizard._validateStep(), history: !!d.skillProf_history };
-      skillBoxes()[0].click(); await wait(20);
-      out.scholar.others = skillBoxes().filter(x => x.disabled).length;
+      await __open('Skill');
+      out.scholar = { boxes: __opts('skills').map(x => x.value).join(), blocked: Wizard._validateStep(), history: !!d.skillProf_history };
+      await __tap('skills', 'arcana');
+      await __done();
       out.scholar.arcana = !!d.skillProf_arcana;
       out.scholar.chosen = d._bgSkillChoices.join();
-      skillBoxes()[0].click(); skillBoxes()[1].click(); await wait(20);
+      await __open('Skill');
+      await __tap('skills', 'nature');
+      out.scholar.onlyOne = __opts('skills').filter(x => x.on).length === 1;
+      await __done();
       out.scholar.swapped = { arcana: !!d.skillProf_arcana, nature: !!d.skillProf_nature };
 
       pick('Soldier'); await wait(70);
-      out.afterSwitch = { arcana: !!d.skillProf_arcana, nature: !!d.skillProf_nature, history: !!d.skillProf_history, boxes: skillBoxes().length };
+      out.afterSwitch = { arcana: !!d.skillProf_arcana, nature: !!d.skillProf_nature, history: !!d.skillProf_history, boxes: __tile('Skill') ? 1 : 0 };
 
       pick('Folk Hero'); await wait(70);
-      out.hero = { selects: toolSelects().length, options: toolSelects()[0]?.options.length, blocked: Wizard._validateStep() };
-      setTool(0, "Smith's Tools");
+      await __open('Tool');
+      out.hero = { selects: document.querySelectorAll('.cp-section').length, options: __opts('slot0').length, blocked: Wizard._validateStep() };
+      await __tap('slot0', "Smith's Tools");
+      await __done();
       out.hero.chosen = d._bgToolChoices.join();
 
       pick('Urban Bounty Hunter'); await wait(70);
-      out.hunter = { selects: toolSelects().length, groups: [...toolSelects()[0].querySelectorAll('optgroup')].map(g => g.label).join(), thieves: [...toolSelects()[0].options].some(o => o.value === "Thieves' Tools") };
-      skillBoxes().slice(0, 2).forEach(x => x.click());
-      setTool(0, 'Lute'); setTool(1, 'Lute');
-      out.hunter.dupe = Wizard._validateStep();
+      await __open('Tool');
+      out.hunter = { selects: document.querySelectorAll('.cp-section').length, groups: [...document.querySelectorAll('.cp-section[data-section="slot0"] .cp-group')].map(g => g.textContent).join(), thieves: !!__opt('slot0', "Thieves' Tools") };
+      await __tap('slot0', 'Lute');
+      await __done();
       out.hunter.instrument = d._bgInstrumentChoice;
+      await __fillNeeds(/skill/i);
+      d._bgToolChoices = ['Lute', 'Lute'];
+      out.hunter.dupe = Wizard._validateStep();
 
       pick('Custom Background'); await wait(70);
-      out.custom = { boxes: skillBoxes().length, limit: 0 };
-      skillBoxes()[0].click(); skillBoxes()[1].click(); await wait(20);
-      out.custom.closed = skillBoxes().filter(x => x.disabled).length;
+      await __open('Skill');
+      out.custom = { boxes: __opts('skills').length, limit: 0 };
+      await __tap('skills', __opts('skills')[0].value); await __tap('skills', __opts('skills')[1].value);
+      out.custom.closed = __opts('skills').filter(x => x.closed).length;
+      await __done();
       return out;
     })()`);
     check('skills and tools appear once on the card', cards.crim.skills === 1 && cards.crim.tools === 1 && cards.crim.words && cards.crim.feature, JSON.stringify(cards.crim));
     check('equipment only shows in its picker', cards.crim.equip === 0, JSON.stringify(cards.crim));
     check('no card shows raw data, and every background lists what it grants', cards.raw.length === 0 && cards.noRows.length === 0, JSON.stringify([cards.raw.slice(0, 6), cards.noRows.slice(0, 6)]));
     check('Cloistered Scholar chooses a skill, on top of History', cards.scholar.boxes === 'arcana,nature,religion' && cards.scholar.history && /skill proficiency/.test(cards.scholar.blocked || ''), JSON.stringify(cards.scholar));
-    check('the choice is limited and grants the skill', cards.scholar.others === 2 && cards.scholar.arcana && cards.scholar.swapped.nature && !cards.scholar.swapped.arcana, JSON.stringify(cards.scholar));
+    check('the choice is limited and grants the skill', cards.scholar.onlyOne && cards.scholar.arcana && cards.scholar.swapped.nature && !cards.scholar.swapped.arcana, JSON.stringify(cards.scholar));
     check('chosen skills leave with the background', !cards.afterSwitch.nature && !cards.afterSwitch.history && cards.afterSwitch.boxes === 0, JSON.stringify(cards.afterSwitch));
-    check("Folk Hero chooses an artisan's tool", cards.hero.selects === 1 && cards.hero.options === 18 && /tool proficiency/.test(cards.hero.blocked || '') && cards.hero.chosen === "Smith's Tools", JSON.stringify(cards.hero));
+    check("Folk Hero chooses an artisan's tool", cards.hero.selects === 1 && cards.hero.options === 17 && /tool proficiency/.test(cards.hero.blocked || '') && cards.hero.chosen === "Smith's Tools", JSON.stringify(cards.hero));
     check('Urban Bounty Hunter chooses 2, from mixed lists', cards.hunter.selects === 2 && /Gaming Sets/.test(cards.hunter.groups) && /Musical/.test(cards.hunter.groups) && cards.hunter.thieves, JSON.stringify(cards.hunter));
     check('the same tool twice is refused', /Lute twice/.test(cards.hunter.dupe || ''), String(cards.hunter.dupe));
     check('a chosen instrument fills equipment that asks for one', cards.hunter.instrument === 'Lute');
@@ -769,7 +813,7 @@ async function wizardEveryClass() {
       // Guild Merchant taking navigator's tools still has to say which artisan's tools it carries.
       pick('Guild Artisan'); await wait(70);
       tab('Guild Merchant').click(); await wait(70);
-      setSel(document.querySelector('.wiz-bg-tool-pick'), "Navigator's Tools"); await wait(30);
+      await __pick('Tool', { slot0: ["Navigator's Tools"] });
       document.querySelectorAll('#bg-equip-choices input')[0].click(); await wait(30);
       const gearSel = document.getElementById('wiz-bg-gear-tool-pick');
       out.gear = { shown: !!gearSel, options: gearSel?.options.length, blocked: Wizard._validateStep() };
@@ -778,23 +822,24 @@ async function wizardEveryClass() {
       out.gear.after = /artisan/i.test(Wizard._validateStep() || '');
       document.querySelectorAll('#bg-equip-choices input')[1].click(); await wait(30);
       out.gear.closedForMule = !document.getElementById('wiz-bg-gear-tool-pick');
-      setSel(document.querySelector('.wiz-bg-tool-pick'), "Brewer's Supplies"); await wait(30);
+      await __pick('Tool', { slot0: ["Brewer's Supplies"] });
       document.querySelectorAll('#bg-equip-choices input')[0].click(); await wait(30);
       out.gear.closedWhenDecided = !document.getElementById('wiz-bg-gear-tool-pick');
 
       // Two slots: what one holds closes in the other, and reopens when changed.
       pick('Urban Bounty Hunter'); await wait(70);
-      const [a, b2] = document.querySelectorAll('.wiz-bg-tool-pick');
-      setSel(a, 'Lute'); await wait(20);
-      out.slots = { closed: opt(b2, 'Lute').disabled, label: opt(b2, 'Lute').textContent, own: opt(a, 'Lute').disabled };
-      setSel(a, 'Flute'); await wait(20);
-      out.slots.reopened = !opt(b2, 'Lute').disabled && opt(b2, 'Lute').textContent === 'Lute';
+      await __open('Tool');
+      await __tap('slot0', 'Lute');
+      out.slots = { closed: __opt('slot1', 'Lute').closed, label: __opt('slot1', 'Lute').text, own: __opt('slot0', 'Lute').closed };
+      await __tap('slot0', 'Flute');
+      out.slots.reopened = !__opt('slot1', 'Lute').closed && __opt('slot1', 'Lute').text === 'Lute';
+      await __cancel();
       return out;
     })()`);
     check("gear with artisan's tools asks which, when nothing else decides", toolPicks.gear.shown && toolPicks.gear.options === 18 && /artisan/i.test(toolPicks.gear.blocked || ''), JSON.stringify(toolPicks.gear));
     check('that pick fills the equipment text and clears the block', !toolPicks.gear.text && !toolPicks.gear.after, JSON.stringify(toolPicks.gear));
     check('it closes for the mule and cart, and when a proficiency decides', toolPicks.gear.closedForMule && toolPicks.gear.closedWhenDecided, JSON.stringify(toolPicks.gear));
-    check('a tool held in one slot closes in the other, and says why', toolPicks.slots.closed && /already proficient/.test(toolPicks.slots.label) && !toolPicks.slots.own, JSON.stringify(toolPicks.slots));
+    check('a tool held in one slot closes in the other, and says why', toolPicks.slots.closed && /already picked/.test(toolPicks.slots.label) && !toolPicks.slots.own, JSON.stringify(toolPicks.slots));
     check('changing it opens the tool again', toolPicks.slots.reopened, JSON.stringify(toolPicks.slots));
 
     const acrossSteps = await b.evaluate(String.raw`(async () => {
@@ -815,9 +860,10 @@ async function wizardEveryClass() {
       // Background: Folk Hero's list closes it, and the class step does too.
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
       const bg = document.getElementById('wiz-bg-search'); bg.value = 'Folk Hero'; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      const bgSel = document.querySelector('.wiz-bg-tool-pick');
-      out.bgClosed = opt(bgSel, "Smith's Tools").disabled;
-      setSel(bgSel, "Mason's Tools"); await wait(20);
+      await __open('Tool');
+      out.bgClosed = __opt('slot0', "Smith's Tools").closed;
+      await __tap('slot0', "Mason's Tools");
+      await __done();
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls = document.getElementById('wiz-class-search'); cls.value = 'Monk'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
       out.monkSelects = document.querySelectorAll('#wizard-body select.wiz-tool-select').length;
@@ -888,7 +934,7 @@ async function wizardEveryClass() {
       tab('Guild Merchant').click(); await wait(70);
       out.merchant = options();
       pick('Folk Hero'); await wait(70);
-      const sel = document.querySelector('.wiz-bg-tool-pick'); sel.value = "Smith's Tools"; sel.dispatchEvent(new Event('change', { bubbles: true })); await wait(40);
+      await __pick('Tool', { slot0: ["Smith's Tools"] });
       out.heroEquip = document.getElementById('wiz-bg-equip').textContent.replace(/\s+/g, ' ');
       return out;
     })()`);
@@ -972,12 +1018,13 @@ async function wizardEveryClass() {
       const opt = (sel, v) => [...sel.options].find(o => o.value === v);
       // An Elf gets Perception; Far Traveler gives Insight and Perception.
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
-      const bg = document.getElementById('wiz-bg-search');
-      const pickBg = async name => { bg.value = name; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70); };
+      const pickBg = async name => { const bg = document.getElementById('wiz-bg-search'); bg.value = name; bg.dispatchEvent(new Event('change', { bubbles: true })); await wait(70); };
       await pickBg('Far Traveler');
-      let rep = document.querySelector('.wiz-skill-replacement');
-      out.far = { shown: !!rep, skill: rep?.dataset.skill, note: document.querySelector('#wiz-bg-choices .wiz-char-note')?.textContent, insightClosed: rep && opt(rep, 'insight').disabled, perceptionClosed: rep && opt(rep, 'perception').disabled, stealthOpen: rep && !opt(rep, 'stealth').disabled, blocked: /skill/i.test(Wizard._validateStep() || ''), perception: !!d.skillProf_perception };
-      setSel(rep, 'stealth'); await wait(20);
+      await __open('Skill');
+      const swapKey = 'swap:perception';
+      out.far = { shown: __opts(swapKey).length > 0, skill: 'perception', note: document.querySelector('.cp-section[data-section="swap:perception"] .cp-note')?.textContent, insightClosed: __opt(swapKey, 'insight').closed, perceptionClosed: __opt(swapKey, 'perception').closed, stealthOpen: !__opt(swapKey, 'stealth').closed, blocked: /skill/i.test(Wizard._validateStep() || ''), perception: !!d.skillProf_perception };
+      await __tap(swapKey, 'stealth');
+      await __done();
       out.far.after = { stealth: !!d.skillProf_stealth, perception: !!d.skillProf_perception, insight: !!d.skillProf_insight, keys: d._bgSkillKeys.join() };
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls = document.getElementById('wiz-class-search'); cls.value = 'Rogue'; cls.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
@@ -985,11 +1032,10 @@ async function wizardEveryClass() {
       out.classLocks = { stealth: lockText('stealth'), perception: lockText('perception'), insight: lockText('insight'), acrobatics: lockText('acrobatics') };
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
       await pickBg('Soldier');
-      out.gone = { stealth: !!d.skillProf_stealth, panel: !!document.querySelector('.wiz-skill-replacement'), perception: !!d.skillProf_perception, replacements: JSON.stringify(d._skillReplacements) };
+      out.gone = { stealth: !!d.skillProf_stealth, panel: !!__tile('Skill'), perception: !!d.skillProf_perception, replacements: JSON.stringify(d._skillReplacements) };
       // A background's chosen skill closes what the race has, and counts in the class step.
       await pickBg('Knight of the Order');
-      const box = sk => [...document.querySelectorAll('.wiz-bg-skill-pick')].find(x => x.value === sk);
-      box('arcana').click(); await wait(20);
+      await __pick('Skill', { skills: ['arcana'] });
       Wizard.currentStep = Wizard.steps.indexOf('class'); Wizard.renderStep(); await wait(70);
       const cls2 = document.getElementById('wiz-class-search'); cls2.value = 'Wizard'; cls2.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
       out.chosenLock = lockText('arcana');
@@ -1075,7 +1121,6 @@ async function wizardEveryClass() {
       Object.assign(d, { charRace: 'Human', charSubrace: 'Standard', _raceInfo: getRaceInfo('Human'), str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, charClass: 'Fighter', _classInfo: getClassInfo('Fighter') });
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
       const input = document.getElementById('wiz-bg-search'); input.value = 'Noble'; input.dispatchEvent(new Event('change', { bubbles: true })); await wait(70);
-      document.querySelector('.wiz-bg-tool-pick') && (document.querySelector('.wiz-bg-tool-pick').selectedIndex = 1);
       d._bgGamingSetChoice = 'Dice Set';
       Wizard.currentStep = Wizard.steps.indexOf('equipment'); Wizard.renderStep(); await wait(70);
       const search = document.getElementById('wiz-item-search'); search.value = 'Dagger'; search.dispatchEvent(new Event('input', { bubbles: true })); await wait(40);
@@ -1139,36 +1184,46 @@ async function wizardEveryClass() {
       const d = Wizard.draft;
       Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(80);
       const pick = name => { const i = document.getElementById('wiz-bg-search'); i.value = name; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); };
-      const boxes = key => [...document.querySelectorAll('#wiz-bg-characteristics input[data-key="' + key + '"]')];
       const note = () => [...document.querySelectorAll('#wiz-bg-characteristics .wiz-char-note')].map(n => n.textContent).join(' ');
       pick('Acolyte'); await wait(80);
       out.warnEmpty = Wizard._warnStep();
-      boxes('traits')[0].click(); boxes('traits')[1].click();
-      out.afterTwo = boxes('traits').filter(x => x.checked).length;
-      out.thirdClosed = boxes('traits')[2].disabled;
-      out.count = document.querySelector('[data-count="traits"]').textContent;
-      boxes('traits')[0].click();
-      out.reopened = !boxes('traits')[2].disabled;
-      boxes('traits')[0].click();
-      boxes('ideals')[0].click(); boxes('ideals')[1].click();
-      out.ideals = boxes('ideals').filter(x => x.checked).length;
-      out.idealKept = boxes('ideals')[1].checked;
-      boxes('bonds')[0].click(); boxes('flaws')[2].click();
+      await __open('Personality');
+      await __tap('traits', '0'); await __tap('traits', '1');
+      out.afterTwo = __opts('traits').filter(x => x.on).length;
+      out.thirdClosed = __opt('traits', '2').closed;
+      out.count = document.querySelector('.cp-count').textContent;
+      await __tap('traits', '0');
+      out.reopened = !__opt('traits', '2').closed;
+      await __tap('traits', '0');
+      await __done();
+      await __open('Ideal');
+      await __tap('ideals', '0'); await __tap('ideals', '1');
+      out.ideals = __opts('ideals').filter(x => x.on).length;
+      out.idealKept = __opt('ideals', '1').on;
+      await __done();
+      await __pick('Bond', { bonds: ['0'] }); await __pick('Flaw', { flaws: ['2'] });
       out.warnDone = Wizard._warnStep();
       out.state = { traits: d._bgCharacteristics.traits.length, ideals: d._bgCharacteristics.ideals.length, bonds: d._bgCharacteristics.bonds.length, flaws: d._bgCharacteristics.flaws.length };
       out.expectedFlaw = d._bgInfo.suggestedCharacteristics.flaws[2];
       pick('City Watch'); await wait(80);
       out.watchNote = note();
-      out.watchTraits = boxes('traits').length;
-      out.watchSame = boxes('traits')[0].closest('label').textContent.trim() === getBackgroundInfo('Soldier').suggestedCharacteristics.traits[0];
+      await __open('Personality');
+      out.watchTraits = __opts('traits').length;
+      out.watchSame = __opts('traits')[0].text === getBackgroundInfo('Soldier').suggestedCharacteristics.traits[0];
+      await __cancel();
       pick('Gate Warden'); await wait(80);
       out.wardenNote = note();
-      out.wardenTraits = boxes('traits').length;
-      out.wardenWarn = (() => { boxes('traits')[0].click(); boxes('traits')[1].click(); return Wizard._warnStep(); })();
+      await __open('Personality');
+      out.wardenTraits = __opts('traits').length;
+      await __tap('traits', '0'); await __tap('traits', '1');
+      await __done();
+      out.wardenWarn = Wizard._warnStep();
       pick('Knight of Solamnia'); await wait(80);
       out.knightNote = note();
       pick("Baldur's Gate Acolyte"); await wait(80);
-      out.gateTraits = boxes('traits').length;
+      await __open('Personality');
+      out.gateTraits = __opts('traits').length;
+      await __cancel();
       pick('Custom Background'); await wait(80);
       out.customBefore = note();
       return out;
@@ -1189,8 +1244,7 @@ async function wizardEveryClass() {
       const d = Wizard.draft;
       d.charRace = 'Human'; d.charSubrace = 'Standard'; d._raceInfo = getRaceInfo('Human');
       const i = document.getElementById('wiz-bg-search'); i.value = 'Acolyte'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
-      const boxes = key => [...document.querySelectorAll('#wiz-bg-characteristics input[data-key="' + key + '"]')];
-      boxes('traits')[0].click(); boxes('traits')[3].click(); boxes('ideals')[1].click(); boxes('bonds')[0].click(); boxes('flaws')[2].click();
+      await __pick('Personality', { traits: ['0', '3'] }); await __pick('Ideal', { ideals: ['1'] }); await __pick('Bond', { bonds: ['0'] }); await __pick('Flaw', { flaws: ['2'] });
       const sc = d._bgInfo.suggestedCharacteristics;
       const expected = { traits: sc.traits[0] + '\n' + sc.traits[3], ideal: sc.ideals[1], bond: sc.bonds[0], flaw: sc.flaws[2] };
       d.charClass = 'Fighter'; d._classInfo = getClassInfo('Fighter'); d.str = 15; d.dex = 14; d.con = 13; d.int = 12; d.wis = 10; d.cha = 8;
@@ -1525,6 +1579,140 @@ async function wizardEveryClass() {
     }
     await b.send('Emulation.clearDeviceMetricsOverride', {});
 
+    // Tiles that choose, and the pop-up.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    const popups = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const out = {};
+      location.hash = '#home'; await wait(120);
+      document.getElementById('btn-new-char').click(); await wait(220);
+      const d = Wizard.draft;
+      const race = document.getElementById('wiz-race-search');
+      race.value = 'Human'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(60);
+      document.querySelector('.wiz-lineage-row[data-lineage="Standard"]').click(); await wait(60);
+      Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep(); await wait(70);
+      const pick = name => { const i = document.getElementById('wiz-bg-search'); i.value = name; i.dispatchEvent(new Event('change', { bubbles: true })); };
+      pick('Noble'); await wait(80);
+      const tileText = label => __tile(label)?.textContent.replace(/\s+/g, ' ').trim();
+      const classes = label => __tile(label)?.className || '';
+
+      out.noOldPickers = !document.querySelector('.wiz-tool-select, input[name="bg-lang"], #wiz-bg-lang, #wiz-bg-choices');
+      out.skillPlain = !__tile('Skill') && /History, Persuasion/.test(document.querySelector('#wiz-bg-preview').textContent);
+      out.toolBefore = { text: tileText('Tool'), needs: classes('Tool').includes('is-needs') };
+      out.langBefore = { text: tileText('Language'), needs: classes('Language').includes('is-needs') };
+
+      await __open('Tool');
+      out.open = !!document.querySelector('.choice-overlay');
+      const detail = () => document.querySelector('.cp-detail')?.textContent;
+      out.hint = detail();
+      const dice = document.querySelector('.cp-option[data-value="Dice Set"]');
+      dice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.hoverDetail = detail();
+      await __tap('gaming', 'Dice Set');
+      await __cancel();
+      out.cancelled = { closed: !document.querySelector('.choice-overlay'), value: d._bgGamingSetChoice || null, needs: classes('Tool').includes('is-needs') };
+      await __open('Tool');
+      await __tap('gaming', 'Dice Set');
+      out.tapDetail = detail();
+      await __done();
+      out.toolAfter = { text: tileText('Tool'), done: classes('Tool').includes('is-done'), value: d._bgGamingSetChoice };
+
+      await __open('Language');
+      out.langNote = document.querySelector('.cp-note')?.textContent;
+      const sylvan = document.querySelector('.cp-option[data-value="Sylvan"]');
+      sylvan.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.langDetail = detail();
+      out.common = !!__opt('languages', 'Common');
+      await __tap('languages', 'Sylvan');
+      await __tap('languages', 'Giant');
+      await __done();
+      out.langAfter = { text: tileText('Language'), done: classes('Language').includes('is-done'), kept: d._bgLanguages.join() };
+
+      pick('Criminal'); await wait(80);
+      await __open('Tool');
+      const stealth = document.querySelector('.cp-option');
+      stealth.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.toolDetail = detail();
+      await __cancel();
+      pick('Folk Hero'); await wait(80);
+      await __open('Tool');
+      document.querySelector('.cp-option[data-value="Smith\'s Tools"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.artisanDetail = detail();
+      await __cancel();
+      pick('Far Traveler'); await wait(80);
+      await __open('Tool');
+      out.instrumentDetail = (() => { document.querySelector('.cp-option[data-value="Lute"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return detail(); })();
+      await __cancel();
+      pick('Cloistered Scholar'); await wait(80);
+      await __open('Skill');
+      document.querySelector('.cp-option[data-value="arcana"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await wait(10);
+      out.skillDetail = detail();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      document.querySelector('.choice-overlay').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(10);
+      out.escapeCloses = !document.querySelector('.choice-overlay');
+
+      // Characteristics.
+      pick('Acolyte'); await wait(80);
+      out.rowsNeed = [...document.querySelectorAll('#wiz-bg-characteristics .is-pick')].map(t => t.querySelector('.db-label').textContent + ':' + t.classList.contains('is-needs'));
+      out.noWall = document.querySelectorAll('#wiz-bg-characteristics .lu-asi-choice').length === 0;
+      await __open('Personality');
+      const typeOwn = async text => { const i = document.querySelector('.cp-custom-input'); i.value = text; document.querySelector('.cp-custom-add').click(); await wait(10); };
+      await typeOwn('I collect odd spoons.');
+      out.ownCount = document.querySelector('.cp-count').textContent;
+      await __tap('traits', '2');
+      out.fullAfter = __opt('traits', '3').closed;
+      await typeOwn('This will not fit.');
+      out.ownLimit = document.querySelector('.cp-count').textContent;
+      await __done();
+      out.traitRow = tileText('Personality');
+      out.traitDone = classes('Personality').includes('is-done');
+      await __open('Personality');
+      out.ownKept = [...document.querySelectorAll('.cp-custom-list .cp-option')].map(x => x.querySelector('.cp-option-text').textContent.trim());
+      const rolls = new Set();
+      for (let i = 0; i < 12; i++) { document.querySelector('.cp-roll').click(); await wait(5); rolls.add(__opts('traits').filter(x => x.on).map(x => x.value).join()); }
+      out.rolls = rolls.size;
+      out.rollKeepsOwn = document.querySelectorAll('.cp-custom-list .cp-option').length === 1 && __opts('traits').filter(x => x.on && !x.value.startsWith('custom:')).length === 1;
+      await __tap('traits', __opts('traits').find(x => x.on).value);
+      await __tap('traits', '5');
+      out.manualAfterRoll = __opt('traits', '5').on;
+      await __done();
+      await __open('Ideal');
+      await typeOwn('Spoons above all.');
+      out.ownIdeal = document.querySelector('.cp-count').textContent;
+      await typeOwn('On second thoughts, forks.');
+      out.ownIdealReplaced = [...document.querySelectorAll('.cp-custom-list .cp-option')].length === 1 && /forks/.test(document.querySelector('.cp-custom-list').textContent);
+      await __done();
+      document.getElementById('wiz-char-roll-all').click(); await wait(20);
+      const chars = d._bgCharacteristics;
+      out.rollAll = { traits: chars.traits.length, own: chars.own.traits?.length, ideal: chars.ideals.length, ownIdeal: chars.own.ideals?.length, bond: chars.bonds.length, flaw: chars.flaws.length };
+      out.warn = Wizard._warnStep();
+      pick('Soldier'); await wait(80);
+      out.ownSurvives = chars.own === d._bgCharacteristics.own || (d._bgCharacteristics.own.traits || []).length === 1;
+      out.soldierListsCleared = d._bgCharacteristics.bonds.length === 0;
+      pick('Acolyte'); await wait(80);
+      Object.assign(d, { charClass: 'Fighter', _classInfo: getClassInfo('Fighter'), str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 });
+      Wizard.finish(); await wait(1000);
+      out.sheet = { traits: CharStore.lv('personalityTraits'), ideal: CharStore.lv('ideals') };
+      return out;
+    })()`);
+    check('old pickers are gone, and fixed tiles stay plain', popups.noOldPickers && popups.skillPlain, JSON.stringify([popups.noOldPickers, popups.skillPlain]));
+    check('a tile with a choice is highlighted until answered', popups.toolBefore.needs && /Choose 1/.test(popups.toolBefore.text) && popups.toolAfter.done && /Dice Set/.test(popups.toolAfter.text) && /Change/.test(popups.toolAfter.text), JSON.stringify([popups.toolBefore, popups.toolAfter]));
+    check('Cancel changes nothing', popups.cancelled.closed && popups.cancelled.value === null && popups.cancelled.needs, JSON.stringify(popups.cancelled));
+    check('hovering or tapping an option explains it', /Hover over/.test(popups.hint) && /Dice Set: A game/.test(popups.hoverDetail || '') && /Dice Set: A game/.test(popups.tapDetail || ''), JSON.stringify([popups.hint, popups.hoverDetail, popups.tapDetail]));
+    check('skills, tools, instruments and languages all have explanations', /Intelligence/.test(popups.skillDetail || '') && /metal/i.test(popups.artisanDetail || '') && (popups.artisanDetail || '').length < 300 && /musical instrument/.test(popups.instrumentDetail || '') && /fey/.test(popups.langDetail || ''), JSON.stringify([popups.skillDetail, popups.artisanDetail, popups.instrumentDetail, popups.langDetail]));
+    check('languages moved to their tile, with what you know already', popups.langBefore.needs && /Common/.test(popups.langNote || '') && !popups.common && popups.langAfter.done && /Sylvan/.test(popups.langAfter.text) && /Sylvan/.test(popups.langAfter.kept), JSON.stringify([popups.langBefore, popups.langNote, popups.langAfter]));
+    check('Escape closes the pop-up', popups.escapeCloses === true, String(popups.escapeCloses));
+    check('characteristics are four short rows, not a wall', popups.rowsNeed.length === 4 && popups.rowsNeed.every(r => /true$/.test(r)) && popups.noWall, JSON.stringify(popups.rowsNeed));
+    check('your own words count toward the limit', popups.ownCount === '1/2' && popups.fullAfter && popups.ownLimit === '2/2' && /odd spoons/.test(popups.traitRow) && popups.traitDone && popups.ownKept.join() === 'I collect odd spoons.', JSON.stringify([popups.ownCount, popups.fullAfter, popups.ownLimit, popups.traitRow, popups.ownKept]));
+    check('with one to pick, your own words replace it', popups.ownIdeal === '1/1' && popups.ownIdealReplaced, JSON.stringify([popups.ownIdeal, popups.ownIdealReplaced]));
+    check('rolling varies, keeps your own words, and you can still pick by hand', popups.rolls > 1 && popups.rollKeepsOwn && popups.manualAfterRoll, JSON.stringify([popups.rolls, popups.rollKeepsOwn, popups.manualAfterRoll]));
+    check('rolling the rest only fills what is empty', popups.rollAll.traits === 1 && popups.rollAll.own === 1 && popups.rollAll.ideal === 0 && popups.rollAll.ownIdeal === 1 && popups.rollAll.bond === 1 && popups.rollAll.flaw === 1 && !popups.warn, JSON.stringify([popups.rollAll, popups.warn]));
+    check('your own words survive changing background', popups.ownSurvives && popups.soldierListsCleared, JSON.stringify([popups.ownSurvives, popups.soldierListsCleared]));
+    check('your own words reach the Chronicle tab', /odd spoons/.test(popups.sheet.traits || '') && /forks/.test(popups.sheet.ideal || ''), JSON.stringify(popups.sheet));
+    await dismissPrompts(b);
+    await b.send('Emulation.clearDeviceMetricsOverride', {});
+
     // The race, background and class boxes.
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 1000, deviceScaleFactor: 1, mobile: false });
     await sleep(200);
@@ -1656,7 +1844,7 @@ async function wizardEveryClass() {
     check('the spell trait\'s full text is behind its title', /Searing Smite/.test(boards.ladderTip || '') && /Charisma/.test(boards.ladderTip || ''), boards.ladderTip);
     check('rules terms in text are explained', /half damage/.test(boards.term[1] || ''), JSON.stringify(boards.term));
     check('every race, lineage, background and class draws cleanly, with no gaps', boards.drawn > 100 && !boards.bad.length, JSON.stringify([boards.drawn, boards.bad.slice(0, 12)]));
-    check('background: tiles, feature, and no repeat of the picker', boards.bgTiles.join() === 'Skill Proficiencies,Tool Proficiencies' && boards.bgTraits.includes('Feature: Criminal Contact') && !boards.bgTraits.includes('Suggested Characteristics') && /proficiency bonus/.test(boards.bgTip || ''), JSON.stringify([boards.bgTiles, boards.bgTraits, boards.bgTip]));
+    check('background: tiles, feature, and no repeat of the picker', boards.bgTiles.includes('Skill Proficiencies') && boards.bgTiles.includes('Tool Proficiencies') && boards.bgTraits.includes('Feature: Criminal Contact') && !boards.bgTraits.includes('Suggested Characteristics') && /proficiency bonus/.test(boards.bgTip || ''), JSON.stringify([boards.bgTiles, boards.bgTraits, boards.bgTip]));
     check('class: tiles, with spellcasting for casters', boards.classTiles.some(t => t === 'Hit Die d6') && boards.classTiles.some(t => t === 'Spellcasting Intelligence') && boards.classTiles.some(t => t.startsWith('Weapons Dagger')) && /hit points/.test(boards.hitDieTip || ''), JSON.stringify([boards.classTiles.slice(0, 5), boards.hitDieTip]));
     check('changing step clears an open explanation', boards.tipClearedByStep === null, String(boards.tipClearedByStep));
     await b.send('Emulation.clearDeviceMetricsOverride', {});
