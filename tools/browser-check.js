@@ -838,6 +838,15 @@ async function wizardEveryClass() {
     check('a tool picked twice is refused', /Mason's Tools twice/.test(acrossSteps.twice || ''), String(acrossSteps.twice));
     check("an unavoidable overlap offers another tool", acrossSteps.overlap.shown && /Thieves' Tools/i.test(acrossSteps.overlap.tool) && /background and your class/.test(acrossSteps.overlap.note || '') && acrossSteps.overlap.thievesClosed, JSON.stringify(acrossSteps.overlap));
     check('taking it is optional', !/tool/i.test(acrossSteps.overlap.blocked || ''), String(acrossSteps.overlap.blocked));
+    const replacedTools = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      Object.assign(d, { charRace: 'Human', charSubrace: 'Standard', _raceInfo: getRaceInfo('Human'), _raceToolChoices: [], str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 });
+      Wizard.finish(); await wait(1000);
+      return CharStore.lv('toolProficiencies', []);
+    })()`);
+    check('a replacement tool reaches the sheet, and the repeated tool stays once', replacedTools.includes('Disguise Kit') && replacedTools.filter(t => /thieves/i.test(t)).length === 1, JSON.stringify(replacedTools));
+    await dismissPrompts(b);
     await b.evaluate(`location.hash = '#home'`);
     await sleep(200);
     await b.evaluate(`document.getElementById('btn-new-char').click()`);

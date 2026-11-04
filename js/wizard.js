@@ -826,7 +826,6 @@ window.Wizard = {
         }
       }
       // Race tools, what the background picked, and tools taken in place of a repeated one.
-      const replaced = new Set(Object.entries(d._toolReplacements || {}).filter(([, to]) => to).map(([from]) => from.toLowerCase()));
       [
         ...getFixedTools(this._raceToolProf()), ...(d._raceToolChoices || []),
         ...(d._bgToolChoices || []), ...Object.values(d._toolReplacements || {}),
