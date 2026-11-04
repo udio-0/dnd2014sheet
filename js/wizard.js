@@ -197,6 +197,13 @@ window.Wizard = {
     if (step === 'background' && d._bgInfo?.startingEquipment?.length && !d._bgEquipChoice) return 'Please choose a starting equipment option (A or B) before continuing.';
     if (step === 'background' && d._bgInfo?.toolProf && Object.keys(d._bgInfo.toolProf).some(k => /anyMusicalInstrument/i.test(k)) && !d._bgInstrumentChoice) return 'Please choose a musical instrument proficiency for your background.';
     if (step === 'background' && d._bgInfo?.toolProf && Object.keys(d._bgInfo.toolProf).some(k => /anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set') && !d._bgGamingSetChoice) return 'Please choose a gaming set proficiency for your background.';
+    if (step === 'background' && d._bgInfo) {
+      const { skills, tools } = getBackgroundChoices(d._bgInfo);
+      if (skills && (d._bgSkillChoices || []).length < skills.count) return `Please choose ${skills.count} skill proficienc${skills.count === 1 ? 'y' : 'ies'} for your background.`;
+      const toolPicks = (d._bgToolChoices || []).filter(Boolean);
+      if (toolPicks.length < tools.length) return `Please choose ${tools.length === 1 ? 'a tool proficiency' : `${tools.length} tool proficiencies`} for your background.`;
+      if (new Set(toolPicks).size < toolPicks.length) return 'Please choose different tools for your background.';
+    }
     if (step === 'background') {
       const { fixed, chooseCount } = this._langRequirements(d);
       if (chooseCount > 0) {
@@ -693,6 +700,12 @@ window.Wizard = {
           }
         }
       }
+      (d._bgToolChoices || []).filter(Boolean).forEach(name => {
+        if (!existingTools.has(name.toLowerCase())) {
+          d.toolProficiencies = [...(d.toolProficiencies || []), name];
+          existingTools.add(name.toLowerCase());
+        }
+      });
       // Mark the background as applied so the sheet won't overwrite toolProficiencies on init
       d._appliedBg = d.charBackground;
     }
@@ -1133,6 +1146,7 @@ window.Wizard = {
         <input type="text" id="wiz-bg-search" list="bg-list-wizard" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
         <div id="wiz-bg-variants"></div>
         <div id="wiz-bg-preview" class="wiz-preview"></div>
+        <div id="wiz-bg-choices"></div>
         <div id="wiz-bg-instrument-picker"></div>
         <div id="wiz-bg-gamingset-picker"></div>
         <div id="wiz-bg-equip" class="wiz-bg-equip"></div>
@@ -1375,11 +1389,85 @@ window.Wizard = {
 
     };
 
+    // A background's skills, fixed and chosen, leave with it.
+    const applyBackgroundSkills = info => {
+      (d._bgSkillKeys || []).forEach(key => { delete d['skillProf_' + key]; });
+      d._bgSkillKeys = [];
+      [...Object.keys(info.skillProf).filter(k => k !== 'choose' && k !== 'any'), ...(d._bgSkillChoices || [])].forEach(sk => {
+        const key = _normalizeSkillKey(sk);
+        if (key) { d['skillProf_' + key] = true; d._bgSkillKeys.push(key); }
+      });
+    };
+
+    const renderBackgroundChoices = info => {
+      const host = document.getElementById('wiz-bg-choices');
+      const { skills, tools } = getBackgroundChoices(info);
+      if (!skills && !tools.length) { host.innerHTML = ''; return; }
+      const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const chosenSkills = d._bgSkillChoices || [];
+      const skillsHtml = skills ? `
+        <div class="lu-section" style="margin-top:12px">
+          <div class="lu-section-title">Choose ${skills.count} Skill Proficienc${skills.count === 1 ? 'y' : 'ies'} <span class="wiz-char-count" id="wiz-bg-skill-count">${chosenSkills.length}/${skills.count}</span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">${skills.from.map(sk => {
+            const key = _normalizeSkillKey(sk) || sk;
+            const on = chosenSkills.includes(key);
+            return `<label class="lu-asi-choice${on ? ' selected' : ''}" style="flex:none;padding:4px 12px;font-size:0.82rem">
+              <input type="checkbox" class="wiz-bg-skill-pick" value="${esc(key)}" ${on ? 'checked' : ''}> ${esc(_skillLabel(key))}</label>`;
+          }).join('')}</div>
+        </div>` : '';
+      const toolsHtml = tools.map((slot, i) => `
+        <div class="lu-section" style="margin-top:12px">
+          <div class="lu-section-title">Tool Proficiency${tools.length > 1 ? ` ${i + 1}` : ''}</div>
+          <select class="wiz-select wiz-bg-tool-pick" data-slot="${i}">
+            <option value="">Choose a tool</option>
+            ${slot.options.map(group => (group.names.length > 1
+              ? `<optgroup label="${esc(group.group)}">${group.names.map(n => `<option value="${esc(n)}"${(d._bgToolChoices || [])[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join('')}</optgroup>`
+              : group.names.map(n => `<option value="${esc(n)}"${(d._bgToolChoices || [])[i] === n ? ' selected' : ''}>${esc(n)}</option>`).join(''))).join('')}
+          </select>
+        </div>`).join('');
+      host.innerHTML = skillsHtml + toolsHtml;
+
+      const refreshSkills = () => {
+        const chosen = d._bgSkillChoices || [];
+        const count = document.getElementById('wiz-bg-skill-count');
+        if (count) count.textContent = `${chosen.length}/${skills.count}`;
+        host.querySelectorAll('.wiz-bg-skill-pick').forEach(box => {
+          const on = chosen.includes(box.value);
+          box.checked = on;
+          box.disabled = !on && chosen.length >= skills.count;
+          const label = box.closest('label');
+          label.classList.toggle('selected', on);
+          label.classList.toggle('is-full', box.disabled);
+        });
+      };
+      host.querySelectorAll('.wiz-bg-skill-pick').forEach(box => {
+        box.addEventListener('change', () => {
+          const chosen = (d._bgSkillChoices || []).filter(k => k !== box.value);
+          if (box.checked && chosen.length < skills.count) chosen.push(box.value);
+          d._bgSkillChoices = chosen;
+          applyBackgroundSkills(info);
+          refreshSkills();
+        });
+      });
+      host.querySelectorAll('.wiz-bg-tool-pick').forEach(sel => {
+        sel.addEventListener('change', () => {
+          d._bgToolChoices = d._bgToolChoices || [];
+          d._bgToolChoices[parseInt(sel.dataset.slot)] = sel.value;
+          // Starting equipment can include "one of your choice" of these.
+          if (INSTRUMENT_NAMES.includes(sel.value)) d._bgInstrumentChoice = sel.value;
+          if (GAMING_SET_NAMES.includes(sel.value)) d._bgGamingSetChoice = sel.value;
+          if (d._bgInfo) renderEquipPicker(d._bgInfo);
+        });
+      });
+      if (skills) refreshSkills();
+    };
+
     const showPreview = (name) => {
       const info = getBackgroundInfo(name);
       if (!info) {
         preview.innerHTML = '<div class="wiz-hint">Select a background to see details</div>';
         equipDiv.innerHTML = '';
+        document.getElementById('wiz-bg-choices').innerHTML = '';
         return;
       }
       // Reset background equipment gold if the equipment changed. Variants often share it,
@@ -1397,23 +1485,17 @@ window.Wizard = {
       }
       d.charBackground = name;
       d._bgInfo = info;
-      const skills = Object.keys(info.skillProf).join(', ') || 'None';
       // Check if background grants an instrument or gaming set choice
       const bgNeedsInstrument = Object.keys(info.toolProf).some(k => /anyMusicalInstrument/i.test(k));
       const bgNeedsGamingSet = Object.keys(info.toolProf).some(k => /anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set');
-      const toolDisplayNames = Object.keys(info.toolProf).map(k => {
-        if (/anyMusicalInstrument/i.test(k)) return d._bgInstrumentChoice || 'Musical Instrument (choose below)';
-        if (/anyGamingSet/i.test(k) || k.toLowerCase() === 'gaming set') return d._bgGamingSetChoice || 'Gaming Set (choose below)';
-        return k;
-      });
-      const tools = toolDisplayNames.join(', ') || 'None';
-      // A background's skills leave with it.
-      (d._bgSkillKeys || []).forEach(key => { delete d['skillProf_' + key]; });
-      d._bgSkillKeys = [];
-      Object.keys(info.skillProf).forEach(sk => {
-        const key = _normalizeSkillKey(sk);
-        if (key) { d['skillProf_' + key] = true; d._bgSkillKeys.push(key); }
-      });
+      // Choices carry across variants as long as they're offered the same choices.
+      const choiceKey = JSON.stringify([info.skillProf, info.toolProf]);
+      if (d._bgChoiceKey !== choiceKey) {
+        d._bgChoiceKey = choiceKey;
+        d._bgSkillChoices = [];
+        d._bgToolChoices = [];
+      }
+      applyBackgroundSkills(info);
 
       // Check for skill overlaps with race (fixed + chosen)
       const _raceFixedSkills = new Set();
@@ -1435,20 +1517,14 @@ window.Wizard = {
           <strong>⚠ Duplicate Proficiency:</strong> Your race already grants proficiency in <strong>${_overlappingSkills.join(', ')}</strong>. You will not gain any extra benefit from this background granting the same skill${_overlappingSkills.length > 1 ? 's' : ''} again.
         </div>` : '';
 
-      // 2014: a background grants languages of its own (Common + a racial language come from the race).
-      const _bgLang = typeof parseLanguageProf === 'function' ? parseLanguageProf(info.languageProf) : { fixed: [], chooseCount: 0 };
-      const _bgLangDesc = _bgLang.chooseCount
-        ? `${_bgLang.chooseCount} of your choice`
-        : (_bgLang.fixed.length ? _bgLang.fixed.join(', ') : 'None');
       preview.innerHTML = `
         <div class="wiz-preview-card">
           <h3>${info.name} <span class="wiz-source">${info.src}</span></h3>
-          <div class="wiz-stat-row"><strong>Skill Proficiencies:</strong> ${skills}</div>
-          <div class="wiz-stat-row"><strong>Tool Proficiencies:</strong> ${tools}</div>
-          <div class="wiz-stat-row"><strong>Languages:</strong> ${_bgLangDesc}</div>
+          ${info.summaryRows.map(row => `<div class="wiz-stat-row"><strong>${row.label}:</strong> ${row.text}</div>`).join('')}
           <div class="wiz-traits">${traitsHtml}</div>
           ${overlapWarningHtml}
         </div>`;
+      renderBackgroundChoices(info);
 
       // Instrument proficiency picker for backgrounds that grant a musical instrument choice
       const instrPickerDiv = document.getElementById('wiz-bg-instrument-picker');

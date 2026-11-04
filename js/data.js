@@ -286,8 +286,9 @@ function _applyCopyMod(value, op) {
     case 'prependArr': return [...items, ...list];
     case 'insertArr': { list.splice(op.index ?? list.length, 0, ...items); return list; }
     case 'replaceArr': {
-      const at = indexOfNamed(typeof op.replace === 'object' ? op.replace.name : op.replace);
-      if (at !== -1) list.splice(at, 1, ...items);
+      // The entry to replace is given by name, or by position as { index }.
+      const at = typeof op.replace?.index === 'number' ? op.replace.index : indexOfNamed(op.replace?.name ?? op.replace);
+      if (at !== -1 && at < list.length) list.splice(at, 1, ...items);
       return list;
     }
     case 'removeArr': {
@@ -1855,8 +1856,77 @@ function describeBackgroundDifference(variant, parent) {
       changes.push(`${label}: ${describe(variant[field]) || 'none'} (${parent.name} has ${describe(parent[field]) || 'none'})`);
     }
   });
-  if (JSON.stringify(variant.startingEquipment) !== JSON.stringify(parent.startingEquipment)) changes.push('Different starting equipment');
+  if (JSON.stringify(variant.startingEquipment) !== JSON.stringify(parent.startingEquipment)
+    || _backgroundEquipmentText(variant) !== _backgroundEquipmentText(parent)) changes.push('Different starting equipment');
   return [...new Set(changes)];
+}
+
+// ---- BACKGROUND SUMMARY AND CHOICES ----
+const ARTISAN_TOOL_NAMES = ["Alchemist's Supplies", "Brewer's Supplies", "Calligrapher's Supplies", "Carpenter's Tools", "Cartographer's Tools", "Cobbler's Tools", "Cook's Utensils", "Glassblower's Tools", "Jeweler's Tools", "Leatherworker's Tools", "Mason's Tools", "Painter's Supplies", "Potter's Tools", "Smith's Tools", "Tinker's Tools", "Weaver's Tools", "Woodcarver's Tools"];
+const INSTRUMENT_NAMES = ['Bagpipes', 'Bandore', 'Cittern', 'Drum', 'Dulcimer', 'Flute', 'Horn', 'Lute', 'Lyre', 'Pan Flute', 'Shawm', 'Viol', 'Yarting'];
+const GAMING_SET_NAMES = ['Dice Set', 'Dragonchess Set', 'Playing Card Set', 'Three-Dragon Ante Set'];
+const _SUMMARY_ITEM = /^(Skill Proficiencies|Tool Proficiencies|Languages|Languages and Tool Proficiencies|Equipment):?$/;
+
+// The words a background's summary list uses for its equipment.
+function _backgroundEquipmentText(bg) {
+  for (const e of bg?.entries || []) {
+    const item = e?.type === 'list' ? (e.items || []).find(i => /^Equipment/.test(i?.name || '')) : null;
+    if (item) return entriesToText(item.entry ?? item.entries);
+  }
+  return null;
+}
+
+// True for a variant that rewords its equipment without changing the data its picker uses,
+// so the picker alone would show the parent's gear.
+function _variantRewordsEquipment(bg) {
+  const parentName = _backgroundParentName(bg);
+  const parent = parentName ? DndData.backgrounds.find(b => b.name === parentName) : null;
+  return !!parent && JSON.stringify(bg.startingEquipment) === JSON.stringify(parent.startingEquipment)
+    && _backgroundEquipmentText(bg) !== _backgroundEquipmentText(parent);
+}
+
+// The opening list of a background's text, as { rows, entries }: rows are what it grants, in
+// the book's own words, and entries are the text without them. Equipment is left out when
+// the equipment picker already shows it.
+function _splitBackgroundSummary(bg) {
+  const rows = [];
+  const hideEquipment = bg.startingEquipment?.length && !_variantRewordsEquipment(bg);
+  const isSummaryItem = item => _SUMMARY_ITEM.test(item?.name || '')
+    && !(/^Equipment/.test(item.name) && !bg.startingEquipment?.length);
+  const entries = (bg.entries || []).flatMap(e => {
+    if (!e || e.type !== 'list' || !(e.items || []).some(isSummaryItem)) return [e];
+    e.items.filter(isSummaryItem).filter(item => !(/^Equipment/.test(item.name) && hideEquipment)).forEach(item => {
+      rows.push({ label: item.name.replace(/:$/, ''), text: entriesToText(item.entry ?? item.entries) });
+    });
+    const rest = e.items.filter(item => !isSummaryItem(item));
+    return rest.length ? [{ ...e, items: rest }] : [];
+  });
+  return { rows, entries };
+}
+
+// What a background asks the player to choose: { skills: { from, count }, tools: [{ label, options }] }.
+// Instruments and gaming sets on their own have their own pickers in the wizard.
+function getBackgroundChoices(info) {
+  const skillProf = info?.skillProf || {};
+  const skills = skillProf.choose
+    ? { from: skillProf.choose.from, count: skillProf.choose.count || 1 }
+    : (skillProf.any ? { from: ALL_SKILL_KEYS, count: skillProf.any === true ? 1 : skillProf.any } : null);
+  const optionsFor = kind => {
+    const key = String(kind).split('|')[0];
+    if (/artisan/i.test(key)) return [{ group: "Artisan's Tools", names: ARTISAN_TOOL_NAMES }];
+    if (/musical instrument/i.test(key)) return [{ group: 'Musical Instruments', names: INSTRUMENT_NAMES }];
+    if (/gaming set/i.test(key)) return [{ group: 'Gaming Sets', names: GAMING_SET_NAMES }];
+    return [{ group: 'Tools', names: [key.replace(/\b\w/g, c => c.toUpperCase()).replace(/'S\b/g, "'s")] }];
+  };
+  const tools = [];
+  Object.entries(info?.toolProf || {}).forEach(([key, value]) => {
+    if (/anyArtisansTool/i.test(key)) {
+      for (let i = 0; i < (typeof value === 'number' ? value : 1); i++) tools.push({ options: optionsFor(key) });
+    } else if (key === 'choose') {
+      for (let i = 0; i < (value.count || 1); i++) tools.push({ options: value.from.flatMap(optionsFor) });
+    }
+  });
+  return { skills, tools };
 }
 
 function getBackgroundInfo(name) {
@@ -1874,7 +1944,8 @@ function getBackgroundInfo(name) {
     skillProf: bg.skillProficiencies?.[0] || {},
     toolProf: bg.toolProficiencies?.[0] || {},
     description: entriesToText(bg.entries),
-    descriptionHtml: entriesToHtml(bg.entries),
+    descriptionHtml: entriesToHtml(_splitBackgroundSummary(bg).entries),
+    summaryRows: _splitBackgroundSummary(bg).rows,
     startingEquipment: bg.startingEquipment || null,
     languageProf: bg.languageProficiencies?.[0] || {},
     suggestedCharacteristics: getBackgroundCharacteristics(bg),

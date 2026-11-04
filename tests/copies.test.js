@@ -29,6 +29,8 @@ test('changes to entries are applied', () => {
   const base = { name: 'Base', source: 'PHB', entries: [feature('One'), feature('Two')] };
   const names = mod => plain(resolveCopies([JSON.parse(JSON.stringify(base)), { name: 'Copy', source: 'PHB', _copy: { name: 'Base', source: 'PHB', _mod: { entries: mod } } }]))[1].entries.map(e => e.name);
   assert.deepEqual(names({ mode: 'replaceArr', replace: 'One', items: feature('New') }), ['New', 'Two']);
+  assert.deepEqual(names({ mode: 'replaceArr', replace: { index: 1 }, items: feature('New') }), ['One', 'New']);
+  assert.deepEqual(names({ mode: 'replaceArr', replace: { index: 9 }, items: feature('New') }), ['One', 'Two']);
   assert.deepEqual(names({ mode: 'insertArr', index: 1, items: feature('New') }), ['One', 'New', 'Two']);
   assert.deepEqual(names({ mode: 'appendArr', items: feature('New') }), ['One', 'Two', 'New']);
   assert.deepEqual(names({ mode: 'removeArr', names: 'One' }), ['Two']);

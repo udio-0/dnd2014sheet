@@ -458,6 +458,8 @@ async function driveWizard({ race, lineage, bg, cls, subclass, picks, abilityPic
   if (d()._bgInfo?.startingEquipment?.length && !d()._bgEquipChoice) d()._bgEquipChoice = Object.keys(d()._bgInfo.startingEquipment.find(r => !r._) || { a: 1 }).find(k => k !== '_') || 'a';
   d()._bgGamingSetChoice = 'Dice Set';
   d()._bgInstrumentChoice = 'Lute';
+  document.querySelectorAll('#wiz-bg-choices .wiz-bg-skill-pick').forEach(box => { if (!box.disabled) box.click(); });
+  document.querySelectorAll('#wiz-bg-choices .wiz-bg-tool-pick').forEach((sel, i) => { sel.selectedIndex = i + 1; sel.dispatchEvent(new Event('change', { bubbles: true })); });
   if (!(await next('background'))) return { blocked };
   setInput('wiz-class-search', cls); await wait(100);
   const ci = d()._classInfo;
@@ -635,7 +637,10 @@ async function wizardEveryClass() {
     check('typing a variant still finds its family', families.spyFindable >= 1, String(families.spyFindable));
     check('choosing shows tabs with the original first', families.tabNames[0].startsWith('Criminal') && families.tabNames.length === 5 && families.active.startsWith('Criminal') && families.bg === 'Criminal' && families.parentCard, JSON.stringify(families.tabNames));
     const gladiator = await b.evaluate("describeBackgroundDifference(DndData.backgrounds.find(x => x.name === 'Variant Entertainer (Gladiator)'), DndData.backgrounds.find(x => x.name === 'Entertainer')).join(' | ')");
-    check('a reworded entry counts as a difference', gladiator.length > 0, gladiator);
+    const reworded = await b.evaluate("(() => { const info = getBackgroundInfo('Variant Entertainer (Gladiator)'); return { row: info.summaryRows.find(r => /Equipment/.test(r.label))?.text, plain: getBackgroundInfo('Entertainer').summaryRows.some(r => /Equipment/.test(r.label)), all: DndData.backgrounds.filter(x => getBackgroundInfo(x.name).summaryRows.some(r => /Equipment/.test(r.label))).map(x => x.name) }; })()");
+    check("a variant's reworded equipment stays on its card", /unusual/.test(reworded.row || '') && !reworded.plain && /Different starting equipment/.test(gladiator), JSON.stringify(reworded).slice(0, 400));
+    check('a reworded entry counts as a difference', /Changes By Popular Demand/.test(gladiator) && gladiator.split('By Popular Demand').length === 2, gladiator);
+    console.log('       Cards keeping their equipment line: ' + reworded.all.join(', '));
     check('the list label is tidied once chosen', /^Criminal — /.test(families.input) && !/variant/.test(families.input), families.input);
     check('a tab switches the whole background', families.spy.bg === 'Variant Criminal (Spy)' && families.spy.card && families.spy.active.startsWith('Spy'), JSON.stringify(families.spy));
     check('the tab says what is different', /Spy Contact replaces Criminal Contact/.test(families.spy.summary || ''), families.spy.summary);
@@ -662,6 +667,92 @@ async function wizardEveryClass() {
       return { first, active: document.querySelector('.wiz-variant-tab.active')?.textContent.trim(), bg: d.charBackground, input: document.getElementById('wiz-bg-search').value };
     })()`);
     check('going back to the step keeps the open tab', variantSaved.active?.startsWith('Spy') && variantSaved.bg === 'Variant Criminal (Spy)' && /^Criminal/.test(variantSaved.input), JSON.stringify(variantSaved));
+
+    console.log('\n-- Background details and choices');
+    const cards = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const d = Wizard.draft;
+      const out = {};
+      const input = document.getElementById('wiz-bg-search');
+      const pick = v => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      const card = () => document.querySelector('#wiz-bg-preview .wiz-preview-card').textContent.replace(/\s+/g, ' ');
+      const times = (text, part) => text.split(part).length - 1;
+      const skillBoxes = () => [...document.querySelectorAll('.wiz-bg-skill-pick')];
+      const toolSelects = () => [...document.querySelectorAll('.wiz-bg-tool-pick')];
+      const setTool = (i, v) => { const s = toolSelects()[i]; s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); };
+
+      pick('Criminal'); await wait(70);
+      const crim = card();
+      out.crim = { skills: times(crim, 'Skill Proficiencies'), tools: times(crim, 'Tool Proficiencies'), equip: times(crim, 'Equipment:'), words: crim.includes('Deception, Stealth'), feature: crim.includes('Criminal Contact') };
+
+      // No background may show a raw data key in its card, and each must have what it grants.
+      out.raw = [];
+      out.noRows = [];
+      for (const bg of DndData.backgrounds) {
+        const info = getBackgroundInfo(bg.name);
+        const text = info.summaryRows.map(r => r.text).join(' ');
+        if (/anyArtisansTool|anyStandard|\bchoose:|undefined|\[object/.test(text)) out.raw.push(bg.name);
+        if (!info.summaryRows.length && bg.name !== 'Custom Background') out.noRows.push(bg.name);
+        const c = getBackgroundChoices(info);
+        c.tools.forEach(t => { if (!t.options.flatMap(o => o.names).length) out.raw.push(bg.name + ' empty tool'); });
+      }
+
+      pick('Cloistered Scholar'); await wait(70);
+      out.scholar = { boxes: skillBoxes().map(x => x.value).join(), blocked: Wizard._validateStep(), history: !!d.skillProf_history };
+      skillBoxes()[0].click(); await wait(20);
+      out.scholar.others = skillBoxes().filter(x => x.disabled).length;
+      out.scholar.arcana = !!d.skillProf_arcana;
+      out.scholar.chosen = d._bgSkillChoices.join();
+      skillBoxes()[0].click(); skillBoxes()[1].click(); await wait(20);
+      out.scholar.swapped = { arcana: !!d.skillProf_arcana, nature: !!d.skillProf_nature };
+
+      pick('Soldier'); await wait(70);
+      out.afterSwitch = { arcana: !!d.skillProf_arcana, nature: !!d.skillProf_nature, history: !!d.skillProf_history, boxes: skillBoxes().length };
+
+      pick('Folk Hero'); await wait(70);
+      out.hero = { selects: toolSelects().length, options: toolSelects()[0]?.options.length, blocked: Wizard._validateStep() };
+      setTool(0, "Smith's Tools");
+      out.hero.chosen = d._bgToolChoices.join();
+
+      pick('Urban Bounty Hunter'); await wait(70);
+      out.hunter = { selects: toolSelects().length, groups: [...toolSelects()[0].querySelectorAll('optgroup')].map(g => g.label).join(), thieves: [...toolSelects()[0].options].some(o => o.value === "Thieves' Tools") };
+      skillBoxes().slice(0, 2).forEach(x => x.click());
+      setTool(0, 'Lute'); setTool(1, 'Lute');
+      out.hunter.dupe = Wizard._validateStep();
+      out.hunter.instrument = d._bgInstrumentChoice;
+
+      pick('Custom Background'); await wait(70);
+      out.custom = { boxes: skillBoxes().length, limit: 0 };
+      skillBoxes()[0].click(); skillBoxes()[1].click(); await wait(20);
+      out.custom.closed = skillBoxes().filter(x => x.disabled).length;
+      return out;
+    })()`);
+    check('skills and tools appear once on the card', cards.crim.skills === 1 && cards.crim.tools === 1 && cards.crim.words && cards.crim.feature, JSON.stringify(cards.crim));
+    check('equipment only shows in its picker', cards.crim.equip === 0, JSON.stringify(cards.crim));
+    check('no card shows raw data, and every background lists what it grants', cards.raw.length === 0 && cards.noRows.length === 0, JSON.stringify([cards.raw.slice(0, 6), cards.noRows.slice(0, 6)]));
+    check('Cloistered Scholar chooses a skill, on top of History', cards.scholar.boxes === 'arcana,nature,religion' && cards.scholar.history && /skill proficiency/.test(cards.scholar.blocked || ''), JSON.stringify(cards.scholar));
+    check('the choice is limited and grants the skill', cards.scholar.others === 2 && cards.scholar.arcana && cards.scholar.swapped.nature && !cards.scholar.swapped.arcana, JSON.stringify(cards.scholar));
+    check('chosen skills leave with the background', !cards.afterSwitch.nature && !cards.afterSwitch.history && cards.afterSwitch.boxes === 0, JSON.stringify(cards.afterSwitch));
+    check("Folk Hero chooses an artisan's tool", cards.hero.selects === 1 && cards.hero.options === 18 && /tool proficiency/.test(cards.hero.blocked || '') && cards.hero.chosen === "Smith's Tools", JSON.stringify(cards.hero));
+    check('Urban Bounty Hunter chooses 2, from mixed lists', cards.hunter.selects === 2 && /Gaming Sets/.test(cards.hunter.groups) && /Musical/.test(cards.hunter.groups) && cards.hunter.thieves, JSON.stringify(cards.hunter));
+    check('the same tool twice is refused', /different tools/.test(cards.hunter.dupe || ''), String(cards.hunter.dupe));
+    check('a chosen instrument fills equipment that asks for one', cards.hunter.instrument === 'Lute');
+    check('Custom Background chooses any 2 skills', cards.custom.boxes === 18 && cards.custom.closed === 16, JSON.stringify(cards.custom));
+
+    const granted = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Folk Hero', cls: 'Fighter' });
+    const toolsOnSheet = await b.evaluate("CharStore.lv('toolProficiencies', [])");
+    check('a chosen tool reaches the sheet', toolsOnSheet.length > 0 && toolsOnSheet.includes("Alchemist's Supplies"), JSON.stringify([toolsOnSheet, granted.blocked]));
+    await dismissPrompts(b);
+    const grantedSkill = await callWizard(b, { race: 'Human', lineage: 'Standard', bg: 'Cloistered Scholar', cls: 'Fighter' });
+    const skillOnSheet = await b.evaluate("[CharStore.lv('skillProf_history'), CharStore.lv('skillProf_arcana')]");
+    check('a chosen skill reaches the sheet', skillOnSheet[0] === true && skillOnSheet[1] === true, JSON.stringify([skillOnSheet, grantedSkill.blocked]));
+    await dismissPrompts(b);
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(200);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`);
+    await sleep(300);
+    await b.evaluate("Wizard.currentStep = Wizard.steps.indexOf('background'); Wizard.renderStep();");
+    await sleep(100);
 
     console.log('\n-- Personality traits, ideal, bond and flaw');
     const traits = await b.evaluate(String.raw`(async () => {
