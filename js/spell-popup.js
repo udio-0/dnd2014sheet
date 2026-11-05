@@ -101,6 +101,25 @@ const SpellPopup = {
       </div>`);
       return parts.join('');
     }
+    if (this._scrollCheck) {
+      const { dc, abilityName, mod, manual } = this._scrollCheck;
+      parts.push(`<div class="sp-warn sp-scroll-check">
+        <p><strong>${esc(spell.name)} is above the level you can cast.</strong> Reading it takes a DC ${dc} ${esc(abilityName)} check, with your modifier of ${Sheet.fmtMod(mod)}. If you fail, the spell fades and the scroll is used up.</p>
+        ${manual
+          ? `<p>Did your roll reach ${dc}?</p>
+             <div class="sp-warn-actions">
+               <button type="button" class="btn btn-sm sp-check-pass">I succeeded</button>
+               <button type="button" class="btn btn-sm sp-check-fail">I failed</button>
+               <button type="button" class="btn btn-sm sp-check-back">Back</button>
+             </div>`
+          : `<div class="sp-warn-actions">
+               <button type="button" class="btn btn-sm sp-check-roll">Roll in the app</button>
+               <button type="button" class="btn btn-sm sp-check-manual">Manual Roll</button>
+               <button type="button" class="btn btn-sm sp-check-cancel">Not now</button>
+             </div>`}
+      </div>`);
+      return parts.join('');
+    }
     const scroll = this._scrollItem();
     if (this._scrollId) {
       const { dc, attack } = scrollCastStats(spell.level);
@@ -217,7 +236,37 @@ const SpellPopup = {
     };
   },
 
-  _cast(how, confirmed = false) {
+  _rollScrollCheck() {
+    const { spell } = this;
+    const { dc, abilityName, ability, mod } = this._scrollCheck;
+    const label = `${abilityName} check, DC ${dc}`;
+    Sheet._conditionRollD20(label, mod, 'check', ability, result => {
+      if (this.spell !== spell || !document.querySelector('.spell-popup-overlay')) return;
+      const passed = result.total >= dc;
+      this._answerScrollCheck(passed, {
+        label, total: result.total, detail: Dice._buildBreakdown(result),
+        note: passed ? 'Success' : 'Failed', tone: passed ? '' : 'miss',
+      });
+    });
+  },
+
+  // The player's answer, whichever way they rolled.
+  _answerScrollCheck(passed, row = null) {
+    this._scrollCheck = null;
+    this._checkRow = row;
+    if (passed) {
+      this._cast('scroll', true, true);
+      return;
+    }
+    // Failing costs the scroll, but no spell happens, so concentration stays as it was.
+    const undo = this._spendScroll();
+    this._status = 'You failed the check. The spell fades and the scroll is used up.';
+    this._undo = () => { undo(); this._rolled = null; };
+    this._rolled = row ? { rows: [row], buttons: [], note: '' } : null;
+    this._drawCast();
+  },
+
+  _cast(how, confirmed = false, checked = false) {
     const { spell } = this;
     const saved = this._saved(spell);
     this._problem = '';
@@ -237,6 +286,14 @@ const SpellPopup = {
         this._drawCast();
       });
       return;
+    }
+    if (how === 'scroll' && !checked) {
+      const check = Sheet._scrollCheckFor(spell);
+      if (check) {
+        this._scrollCheck = check;
+        this._drawCast();
+        return;
+      }
     }
     const weapon = this._weapon;
     this._weapon = null;
@@ -284,6 +341,9 @@ const SpellPopup = {
     CastRolls.castRolls(spell, spell.level ? castLevel : null, saved, weapon, rolled => {
       // A condition can ask about the roll first, and the pop-up may have been closed by then.
       if (this.spell !== spell || !document.querySelector('.spell-popup-overlay')) return;
+      // Show the check that let the scroll work, ahead of what the spell rolled.
+      if (this._checkRow) rolled.rows.unshift(this._checkRow);
+      this._checkRow = null;
       this._rolled = rolled;
       this._drawCast();
     }, how === 'scroll' ? scrollCastStats(spell.level) : null);
@@ -325,6 +385,8 @@ const SpellPopup = {
     this.spell = spell;
     this._scrollId = scrollId;
     this._scrollOverride = false;
+    this._scrollCheck = null;
+    this._checkRow = null;
     this._status = '';
     this._undo = null;
     this._castLevel = null;
@@ -358,6 +420,12 @@ const SpellPopup = {
         else this._drawCast();
         return;
       }
+      if (e.target.closest('.sp-check-roll')) { this._rollScrollCheck(); return; }
+      if (e.target.closest('.sp-check-manual')) { this._scrollCheck.manual = true; this._drawCast(); return; }
+      if (e.target.closest('.sp-check-back')) { this._scrollCheck.manual = false; this._drawCast(); return; }
+      if (e.target.closest('.sp-check-cancel')) { this._scrollCheck = null; this._drawCast(); return; }
+      if (e.target.closest('.sp-check-pass')) { this._answerScrollCheck(true); return; }
+      if (e.target.closest('.sp-check-fail')) { this._answerScrollCheck(false); return; }
       const more = e.target.closest('.sp-roll-more');
       if (more) { this._rollMore(parseInt(more.dataset.roll)); return; }
       if (e.target.closest('[data-prepare]')) { this._prepare(); return; }

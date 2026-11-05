@@ -7392,17 +7392,44 @@ window.Sheet = {
 
   // A scroll can only be read if its spell is on a spell list of one of your classes.
   // Multiclassing gives you each class's list, and subclasses that cast use their own.
-  _spellOnClassLists(spell) {
+  _classesWithSpell(spell) {
     const low = spell.name.toLowerCase();
-    const classes = this._characterClasses();
-    return classes.some(({ className, subclassName, level }) => {
-      // A high-level Thief can use any magic item (Use Magic Device).
-      if (className === 'Rogue' && subclassName === 'Thief' && level >= 13) return true;
+    return this._characterClasses().filter(({ className, subclassName }) => {
       const list = subclassName === 'Eldritch Knight' || subclassName === 'Arcane Trickster'
         ? getSpellsForClass('Wizard', '')
         : getSpellsForClass(className, subclassName);
       return list.some(s => s.name.toLowerCase() === low);
     });
+  },
+
+  // A high-level Thief can use any magic item (Use Magic Device).
+  _usesAnyMagicItem() {
+    return this._characterClasses().some(c => c.className === 'Rogue' && c.subclassName === 'Thief' && c.level >= 13);
+  },
+
+  _spellOnClassLists(spell) {
+    return this._usesAnyMagicItem() || this._classesWithSpell(spell).length > 0;
+  },
+
+  // A spell on your list but above what you can cast takes a check to read from a scroll.
+  // Null if it needs none. A spell off your lists is the DM's call, so this rule isn't applied.
+  _scrollCheckFor(spell) {
+    if (!spell.level || this._usesAnyMagicItem()) return null;
+    const classes = this._classesWithSpell(spell);
+    if (!classes.length) return null;
+    for (let lvl = spell.level; lvl <= 9; lvl++) {
+      if (this.lv(`slotMax_${lvl}`, 0)) return null;
+    }
+    const { className, subclassName } = classes[0];
+    const ability = (getClassInfoFor(className, subclassName)?.spellcastingAbility || this.lv('spellcastingAbility', '') || 'int').toLowerCase();
+    // Jack of All Trades adds to any ability check you aren't proficient in.
+    const bard = this._characterClasses().some(c => c.className === 'Bard' && c.level >= 2);
+    return {
+      dc: 10 + spell.level,
+      ability,
+      abilityName: this.ABILITY_NAMES[ability] || ability,
+      mod: this.getEffectiveMod(ability) + (bard ? Math.floor(this._totalProfBonus() / 2) : 0),
+    };
   },
 
   _openCastScrollModal() {

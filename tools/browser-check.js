@@ -578,6 +578,73 @@ async function mainProfile() {
     check('but not a level 12 one', await hasListWarn());
     await b.evaluate(`SpellPopup.close()`);
 
+    console.log('\n-- Scrolls above your level');
+    const stack = { itemId: 'sc5', name: 'Spell Scroll (Fireball)', category: 'gear', typeCode: 'SC', scrollSpell: 'Fireball', qty: 3 };
+    const stackLeft = () => b.evaluate(`(CharStore.lv('inventory').find(i => i.itemId === 'sc5') || {}).qty || 0`);
+    const readIt = () => b.evaluate(`document.querySelector('[data-cast="scroll"]').click()`);
+    const checkShown = () => b.evaluate(`!!document.querySelector('.sp-scroll-check')`);
+    const rowsNow = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .roll-row')].map(r => r.querySelector('.roll-row-label').textContent + ': ' + r.querySelector('.roll-row-total').textContent)`);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '1', spellcastingAbility: 'int', int: 16, inventory: [stack] });
+    await openScroll(); await readIt(); await sleep(40);
+    check('a spell above your slots asks for a check', await checkShown() && await b.evaluate(`/DC 13 Intelligence check/.test(document.querySelector('.sp-scroll-check').textContent)`));
+    check('and has spent nothing yet', (await stackLeft()) === 3);
+    await b.evaluate(`document.querySelector('.sp-check-cancel').click()`); await sleep(30);
+    check('Not now backs out', !(await checkShown()) && (await stackLeft()) === 3);
+
+    await readIt(); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-manual').click()`); await sleep(30);
+    check('Manual Roll asks how it went', await b.evaluate(`!!document.querySelector('.sp-check-pass') && !!document.querySelector('.sp-check-fail')`));
+    await b.evaluate(`document.querySelector('.sp-check-back').click()`); await sleep(30);
+    check('and Back returns to the choice', await b.evaluate(`!!document.querySelector('.sp-check-manual')`));
+    await b.evaluate(`document.querySelector('.sp-check-manual').click()`); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-fail').click()`); await sleep(40);
+    check('saying you failed uses the scroll with no spell', (await stackLeft()) === 2 && /failed the check/.test(await b.evaluate(`document.querySelector('.sp-status').textContent`)) && (await rowsNow()).length === 0);
+    await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(30);
+    check('and Undo puts it back', (await stackLeft()) === 3);
+
+    await readIt(); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-manual').click()`); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-pass').click()`); await sleep(50);
+    let chk = await rowsNow();
+    check('saying you succeeded casts it', (await stackLeft()) === 2 && /^Dexterity save: DC 15$/.test(chk[0]), JSON.stringify(chk));
+    await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(30);
+
+    await b.evaluate(`window.__rng = Math.random; Math.random = () => 0.95`);
+    await readIt(); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-roll').click()`); await sleep(50);
+    chk = await rowsNow();
+    check('rolling well in the app casts it, showing the check first', /^Intelligence check, DC 13: 23$/.test(chk[0]) && /^Dexterity save/.test(chk[1]) && (await stackLeft()) === 2, JSON.stringify(chk));
+    await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(30);
+    await b.evaluate(`Math.random = () => 0`);
+    await readIt(); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-roll').click()`); await sleep(50);
+    chk = await rowsNow();
+    check('rolling badly uses it up, with the roll shown', chk.length === 1 && /^Intelligence check, DC 13: 4$/.test(chk[0]) && (await stackLeft()) === 2, JSON.stringify(chk));
+    await b.evaluate(`Math.random = window.__rng; SpellPopup.close()`);
+
+    const holdScroll = { ...stack, name: 'Spell Scroll (Hold Person)', scrollSpell: 'Hold Person' };
+    await openFixture(b, { charClass: 'Wizard', charLevel: '1', spellcastingAbility: 'int', int: 16, combat_concentrating: true, combat_concSpell: 'Bless', inventory: [holdScroll] });
+    await openScroll(); await readIt(); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-conc-yes').click()`); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-manual').click()`); await sleep(30);
+    await b.evaluate(`document.querySelector('.sp-check-fail').click()`); await sleep(40);
+    check('a failed check leaves your concentration alone', await b.evaluate(`CharStore.lv('combat_concSpell') === 'Bless'`));
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 16, inventory: [stack] });
+    await openScroll(); await readIt(); await sleep(40);
+    check('a spell you can cast needs no check', !(await checkShown()) && (await stackLeft()) === 2);
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Barbarian', charLevel: '5', inventory: [stack] });
+    await openScroll();
+    await b.evaluate(`document.querySelector('.sp-scroll-override').click()`); await sleep(30);
+    await readIt(); await sleep(40);
+    check('a spell allowed by the DM needs no check', !(await checkShown()) && (await stackLeft()) === 2);
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Bard', charLevel: '2', spellcastingAbility: 'cha', cha: 16, inventory: [{ ...stack, name: 'Spell Scroll (Hypnotic Pattern)', scrollSpell: 'Hypnotic Pattern' }] });
+    await openScroll(); await readIt(); await sleep(40);
+    check('Jack of All Trades adds to the check', await b.evaluate(`/DC 13 Charisma check, with your modifier of \\+4/.test(document.querySelector('.sp-scroll-check').textContent)`), await b.evaluate(`document.querySelector('.sp-scroll-check')?.textContent || ''`));
+    await b.evaluate(`SpellPopup.close()`);
+
     console.log('\n-- Spells in the attack table');
     await openFixture(b, { charClass: 'Wizard', charLevel: '11', spellcastingAbility: 'int', int: 16, charSubclass: 'School of Evocation', charSpells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Burning Hands', level: 1, prepared: true }, { name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Fireball', level: 3, prepared: true }],
       attacks: [{ name: 'Fire Bolt', ability: 'int', prof: true, damageDice: '1d10', damageType: 'Fire', isSpell: true }, { name: 'Burning Hands', ability: 'int', prof: true, damageDice: '3d6', damageType: 'Fire', isSpell: true }, { name: 'Cure Wounds', ability: 'int', prof: true, damageDice: '1d8', isSpell: true }, { name: 'Fireball', ability: 'int', prof: true, damageDice: '99d6', damageType: 'Fire', isSpell: true }] });
