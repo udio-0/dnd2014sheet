@@ -1859,6 +1859,19 @@ const LATER_DICE_SPELLS = [
 // Damage with no attack or save to go with it.
 const PLAIN_DAMAGE_SPELLS = ['heat metal', 'life transference'];
 
+// Divine Smite: 2d8 from a 1st-level slot, 1d8 more per slot level, up to 5d8.
+// Undead and fiends take 1d8 more, even past that limit.
+function divineSmiteDice(slotLevel, undeadOrFiend) {
+  return `${Math.min(5, slotLevel + 1) + (undeadOrFiend ? 1 : 0)}d8`;
+}
+
+// A spell scroll has its own save DC and attack bonus (Dungeon Master's Guide).
+const SCROLL_CAST_STATS = [[13, 5], [13, 5], [13, 5], [15, 7], [15, 7], [17, 9], [17, 9], [18, 10], [18, 10], [19, 11]];
+function scrollCastStats(spellLevel) {
+  const [dc, attack] = SCROLL_CAST_STATS[spellLevel] || SCROLL_CAST_STATS[0];
+  return { dc, attack };
+}
+
 function isWeaponSpell(spell) {
   return WEAPON_SPELLS.includes((spell?.name || '').toLowerCase());
 }

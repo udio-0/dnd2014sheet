@@ -82,11 +82,13 @@ const CastRolls = {
     const known = [...(Sheet.lv('classWeaponProf', []) || []), ...(Sheet.lv('featWeaponProf', []) || []), Sheet.lv('profLanguages', '')].join(' ').toLowerCase();
     const prof = row ? !!row.prof : !known.trim() || known.includes(name.toLowerCase()) || !!(data.weaponCategory && known.includes(data.weaponCategory.toLowerCase()));
     const dice = (row?.damageDice || item?.damage || data.dmg1 || '').match(/\d+d\d+/)?.[0] || '';
-    const type = row?.damageType || (item?.damage || '').replace(/^\S+\s*/, '') || this.DAMAGE_NAMES[data.dmgType] || '';
+    const type = row?.damageType || (item?.damage || '').match(/^\S+\s+([a-z]+)/i)?.[1] || this.DAMAGE_NAMES[data.dmgType] || '';
+    const twoHanded = Sheet._versatileDice(name);
     const magic = Sheet._weaponMagicBonus(name);
     const mod = Sheet.getEffectiveMod(ability);
     return {
       name, dice, ranged, finesse, ability, prof,
+      versatile: twoHanded && twoHanded !== dice ? twoHanded : '',
       type: type.toLowerCase(),
       toHit: mod + (prof ? Sheet._totalProfBonus() : 0) + magic,
       flat: mod + magic + Sheet._bowDamageBonus(name),
@@ -106,10 +108,13 @@ const CastRolls = {
       rows.filter(r => !items.some(i => i.name.toLowerCase() === r.name.toLowerCase()) && !/^(unarmed strike|improvised weapon)$/i.test(r.name))
         .forEach(r => list.push(this._weaponFrom(r.name, null, r)));
     }
+    // With no shield, a versatile weapon can be swung in both hands for its bigger die.
+    const shield = Sheet._shieldEquipped();
+    const withGrips = list.flatMap(w => (w.versatile && !shield ? [w, { ...w, name: `${w.name} (two hands)`, dice: w.versatile }] : [w]));
     const seen = new Set();
     return {
       anyEquipped: equipped.length > 0,
-      list: list.filter(w => {
+      list: withGrips.filter(w => {
         const key = w.name.toLowerCase();
         if (seen.has(key) || !w.dice || !fits(w)) return false;
         seen.add(key);
@@ -189,9 +194,9 @@ const CastRolls = {
 
   // Rolls what the casting itself rolls. done gets { rows, buttons, note }.
   // A button is { label, roll(add) }, for dice that wait until something happens.
-  castRolls(spell, castLevel, saved, weapon, done) {
+  castRolls(spell, castLevel, saved, weapon, done, statsOverride) {
     const plan = this.plan(spell, castLevel);
-    const stats = this.spellStats(saved);
+    const stats = { ...this.spellStats(saved), ...statsOverride };
     const flat = plan.addMod ? stats.mod : 0;
     const out = { rows: [], buttons: [], note: '' };
     const damage = (crit, word) => this.rollDice(this._damageLabel(plan, word), plan.dice, flat, crit);
@@ -303,13 +308,99 @@ const CastRolls = {
 
   renderExtras() {
     const button = document.getElementById('btn-sneak-attack');
-    if (!button) return;
-    const dice = this._sneakDice();
-    button.hidden = !dice;
-    button.textContent = `Sneak Attack (${dice})`;
-    if (button._wired) return;
-    button._wired = true;
-    button.addEventListener('click', () => this.sneakAttack());
+    if (button) {
+      const dice = this._sneakDice();
+      button.hidden = !dice;
+      button.textContent = `Sneak Attack (${dice})`;
+      if (!button._wired) {
+        button._wired = true;
+        button.addEventListener('click', () => this.sneakAttack());
+      }
+    }
+    const smite = document.getElementById('btn-divine-smite');
+    if (smite) {
+      smite.hidden = !this._canSmite();
+      if (!smite._wired) {
+        smite._wired = true;
+        smite.addEventListener('click', () => this.openSmite());
+      }
+    }
+  },
+
+  // ---- DIVINE SMITE ----
+  _canSmite() {
+    const paladin = Sheet._characterClasses().find(c => (c.className || '').toLowerCase() === 'paladin');
+    return (parseInt(paladin?.level) || 0) >= 2;
+  },
+
+  // You choose to smite after you hit, so the attack is optional here: it may already be rolled.
+  openSmite() {
+    document.querySelector('.roll-result-overlay')?.remove();
+    const state = { rows: [], extra: false, crit: false, undo: null, problem: '' };
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay roll-result-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal roll-result smite-panel" role="dialog" aria-modal="true" aria-label="Divine Smite" tabindex="-1">
+        <h3 class="choice-title">Divine Smite</h3>
+        <p class="sp-note">When you hit with a melee weapon, you can spend a spell slot for extra radiant damage. Already rolled your attack? Just pick a slot.</p>
+        <div class="smite-body"></div>
+        <div class="choice-actions"><button type="button" class="feat-opts-btn confirm roll-result-close">Close</button></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const body = overlay.querySelector('.smite-body');
+    const draw = () => {
+      const ways = [];
+      for (let lvl = 1; lvl <= 9; lvl++) {
+        if (!Sheet.lv(`slotMax_${lvl}`, 0)) continue;
+        const left = Sheet._slotsLeft(lvl);
+        ways.push(`<button type="button" class="sp-way" data-smite="${lvl}" ${left ? '' : 'disabled'}>${SpellPopup.ORDINALS[lvl]} level: ${divineSmiteDice(lvl, state.extra)}<small>${left} left</small></button>`);
+      }
+      body.innerHTML = `
+        <div class="sp-roll-buttons"><button type="button" class="btn btn-sm smite-attack">Attack with a weapon</button></div>
+        <div class="smite-options">
+          <label><input type="checkbox" class="smite-extra" ${state.extra ? 'checked' : ''}> Target is undead or a fiend</label>
+          <label><input type="checkbox" class="smite-crit" ${state.crit ? 'checked' : ''}> Critical hit</label>
+        </div>
+        ${ways.length ? `<div class="sp-way-label">Smite using</div><div class="sp-ways">${ways.join('')}</div>` : '<p class="sp-note">You have no spell slots to smite with.</p>'}
+        ${state.problem ? `<p class="sp-note sp-problem" role="alert">${this._esc(state.problem)}</p>` : ''}
+        ${state.undo ? '<p class="sp-status" role="status">Slot spent. <button type="button" class="sp-undo">Undo</button></p>' : ''}
+        <div class="sp-rolls">${this.rowsHtml(state.rows)}</div>`;
+    };
+    const close = () => overlay.remove();
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.roll-result-close')) { close(); return; }
+      if (e.target.closest('.smite-attack')) {
+        state.problem = '';
+        this.chooseWeapon(w => !w.ranged, 'a melee attack', weapon => {
+          this.rollWeaponHit(weapon, [], rows => {
+            state.rows = rows;
+            state.crit = rows[0].tone === 'crit';
+            state.undo = null;
+            draw();
+          });
+        }, reason => { state.problem = reason; draw(); });
+        return;
+      }
+      const way = e.target.closest('[data-smite]');
+      if (way && !way.disabled) {
+        const lvl = parseInt(way.dataset.smite);
+        if (!Sheet._useSlot(lvl)) return;
+        const row = this.rollDice(`Divine Smite (radiant, ${SpellPopup.ORDINALS[lvl]}-level slot)`, [divineSmiteDice(lvl, state.extra)], 0, state.crit);
+        state.rows.push(row);
+        state.undo = () => { Sheet._regainSlot(lvl); state.rows.splice(state.rows.indexOf(row), 1); };
+        draw();
+        return;
+      }
+      if (e.target.closest('.sp-undo')) { state.undo?.(); state.undo = null; draw(); }
+    });
+    overlay.addEventListener('change', e => {
+      if (e.target.closest('.smite-extra')) state.extra = e.target.checked;
+      if (e.target.closest('.smite-crit')) state.crit = e.target.checked;
+      draw();
+    });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    draw();
+    overlay.querySelector('.smite-panel').focus();
   },
 
   sneakAttack() {

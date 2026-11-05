@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScripts, plain } = require('./helpers');
 
-const { scaleSpellDice, getRacialSpellUses, getSpellRollPlan } = loadScripts('js/rules-cache.js', 'js/data.js');
+const { scaleSpellDice, getRacialSpellUses, getSpellRollPlan, divineSmiteDice, scrollCastStats } = loadScripts('js/rules-cache.js', 'js/data.js');
 
 const higher = (...tags) => [{ type: 'entries', name: 'At Higher Levels', entries: tags.map(t => `increases by {@scaledamage ${t}}`) }];
 const scaled = (...args) => plain(scaleSpellDice(...args));
@@ -134,6 +134,23 @@ test('a damage type stops at the word damage', () => {
 test('a spell with dice that are not damage rolls nothing by itself', () => {
   assert.equal(plan({ name: 'Bless', level: 1, entries: ['Add a {@dice d4} to the roll.'] }, ['1d4']).type, 'none');
   assert.equal(plan({ name: 'Sleep', level: 1, entries: ['Roll {@dice 5d8}; the total is how many hit points of creatures this spell can affect.'] }, ['5d8']).type, 'pool');
+});
+
+test('Divine Smite grows with the slot, up to 5d8', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 9].map(l => divineSmiteDice(l, false)), ['2d8', '3d8', '4d8', '5d8', '5d8', '5d8']);
+});
+
+test('undead and fiends take 1d8 more, even past the limit', () => {
+  assert.equal(divineSmiteDice(1, true), '3d8');
+  assert.equal(divineSmiteDice(4, true), '6d8');
+});
+
+test('a scroll has the save DC and attack bonus for its level', () => {
+  assert.deepEqual(plain(scrollCastStats(0)), { dc: 13, attack: 5 });
+  assert.deepEqual(plain(scrollCastStats(3)), { dc: 15, attack: 7 });
+  assert.deepEqual(plain(scrollCastStats(5)), { dc: 17, attack: 9 });
+  assert.deepEqual(plain(scrollCastStats(7)), { dc: 18, attack: 10 });
+  assert.deepEqual(plain(scrollCastStats(9)), { dc: 19, attack: 11 });
 });
 
 test('racial spell uses come from the data', () => {

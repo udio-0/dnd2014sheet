@@ -3172,7 +3172,7 @@ textarea::placeholder { color: var(--ink-faint); }
 
 /* The attack table's way into a spell */
 .atk-name-cell { position: relative; }
-.atk-name-cell .atk-name { padding-right: 46px; }
+.atk-name-cell:has(.atk-spell-open) .atk-name { padding-right: 46px; }
 .atk-spell-open { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); height: 22px; padding: 0 8px; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink); font-family: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
 .atk-spell-open:hover { border-color: var(--gold); background: var(--gold); color: #1A1208; }
 
@@ -3200,7 +3200,16 @@ textarea::placeholder { color: var(--ink-faint); }
 .weapon-pick, .roll-result { width: min(460px, 100%); }
 .weapon-pick:focus, .roll-result:focus { outline: none; }
 .weapon-pick-list { display: grid; gap: 4px; margin-bottom: 4px; }
-#btn-sneak-attack[hidden] { display: none; }
+#btn-sneak-attack[hidden], #btn-divine-smite[hidden] { display: none; }
+.smite-options { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; font-size: 0.88rem; color: var(--ink); }
+.smite-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.smite-body { overflow-y: auto; min-height: 0; }
+.atk-has-hands .atk-name { padding-right: 38px; }
+.atk-hands { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); height: 22px; width: 30px; padding: 0; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink); font-family: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+.atk-hands[hidden] { display: none; }
+.atk-hands:hover { border-color: var(--gold); }
+.atk-hands[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); color: #1A1208; }
+.atk-bonus-btn.is-dc { padding-left: 0; padding-right: 0; font-size: 0.68rem; }
 .atk-spell-open:hover { background: var(--gold); color: #1A1208; }
 
 /* Spell badges */

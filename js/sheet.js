@@ -1204,6 +1204,7 @@ window.Sheet = {
     const tr = document.createElement('tr');
     tr.dataset.id = id;
     if (data.isSpell) tr.dataset.isSpell = '1';
+    if (data.twoHanded) tr.dataset.twoHanded = '1';
 
     const abilities = ['str','dex','con','int','wis','cha'];
     const savedAb = data.ability || 'str';
@@ -1250,6 +1251,26 @@ window.Sheet = {
 
     const DMG_NAMES = { S:'Slashing', P:'Piercing', B:'Bludgeoning', N:'Necrotic', R:'Radiant', F:'Fire', C:'Cold', L:'Lightning', T:'Thunder', O:'Force', A:'Acid', Y:'Psychic', I:'Poison' };
 
+    const rowSpell = () => (tr.dataset.isSpell === '1'
+      ? DndData.spells?.find(s => s.name.toLowerCase() === nameInput.value.trim().toLowerCase())
+      : null);
+
+    // What the damage button rolls, with everything added on.
+    const damageExpr = () => {
+      const spell = rowSpell();
+      if (spell) {
+        const scaled = this._spellRowDamage(spell, diceEdit.value.trim());
+        if (scaled) return scaled.expr;
+      }
+      const name = nameInput.value;
+      const isSpell = tr.dataset.isSpell === '1';
+      const big = !isSpell && tr.dataset.twoHanded === '1' && !this._shieldEquipped() ? this._versatileDice(name) : '';
+      const dice = big || diceEdit.value.trim();
+      if (!dice) return '';
+      const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name);
+      return dice + CastRolls._signed(flat);
+    };
+
     // ---- refreshRow: recalculate bonus and damage display ----
     const refreshRow = () => {
       const prof  = this._totalProfBonus();
@@ -1284,6 +1305,18 @@ window.Sheet = {
         bonusBtn.title = diceBtn.title = 'Uses your weapon. Click to cast this spell.';
         return;
       }
+      // A spell with no attack roll has nothing for this button to roll.
+      const spellHere = rowSpell();
+      const noAttack = !!spellHere && !spellHere.spellAttack?.length;
+      bonusBtn.classList.toggle('is-dc', noAttack && !!spellHere.savingThrow?.length);
+      tr.classList.toggle('atk-no-attack', noAttack);
+      if (noAttack) {
+        const saves = spellHere.savingThrow?.length;
+        const dc = saves ? CastRolls.spellStats(SpellPopup._saved(spellHere)).dc : 0;
+        bonusBtn.textContent = saves ? `DC ${dc}` : '—';
+        bonusBtn.title = (saves ? `Targets make a ${CastRolls._title(spellHere.savingThrow[0])} save. ` : 'This spell has no attack roll. ') + 'Click to cast it.';
+        delete bonusBtn._calcBreakdown; bonusBtn.removeAttribute("data-has-calc");
+      } else {
       bonusBtn.textContent = this.fmtMod(bonus);
       this._setCalcTip(bonusBtn, {
         title: `${nameInput.value || (isSpellRow ? 'Spell' : 'Attack')} — To Hit`,
@@ -1292,31 +1325,37 @@ window.Sheet = {
         total: bonus,
         totalFormatted: this.fmtMod(bonus),
       });
-
-      const baseDice = diceEdit.value.trim();
-      const isSpell = tr.dataset.isSpell === '1';
-      // Damage flat add: ability modifier (non-spell) + magic weapon bonus.
-      const dmgFlat = isSpell ? 0 : (mod + wpnBonus + this._bowDamageBonus(nameInput.value));
-      if (baseDice) {
-        diceBtn.textContent = (dmgFlat !== 0)
-          ? `${baseDice}${dmgFlat >= 0 ? '+' : ''}${dmgFlat}`
-          : baseDice;
-      } else {
-        diceBtn.textContent = '—';
       }
 
+      // A versatile weapon can be held in two hands, unless a shield is in the way.
+      const handsBtn = tr.querySelector('.atk-hands');
+      if (handsBtn) {
+        const big = this._versatileDice(nameInput.value);
+        const can = !!big && !this._shieldEquipped();
+        handsBtn.hidden = !can;
+        const two = tr.dataset.twoHanded === '1';
+        handsBtn.textContent = two ? '2H' : '1H';
+        handsBtn.setAttribute('aria-pressed', two ? 'true' : 'false');
+        handsBtn.title = two ? `Held in two hands, for ${big}. Click for one hand.` : `Held in one hand. Click for two hands and ${big}.`;
+        tr.classList.toggle('atk-has-hands', can);
+      }
+
+      const expr = damageExpr();
+      diceBtn.textContent = expr || '—';
+      const level = rowSpell() && this.lv('spellLastCast', {})[nameInput.value.trim().toLowerCase()];
+      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + 'Click to roll damage · Double-click to edit dice';
     };
     tr._refreshRow = refreshRow;
 
     // ---- bonus button: click to roll attack ----
-    const openSwingSpell = () => {
-      if (!tr.classList.contains('atk-weapon-spell')) return false;
+    const openSwingSpell = (forAttack = false) => {
+      if (!tr.classList.contains('atk-weapon-spell') && !(forAttack && tr.classList.contains('atk-no-attack'))) return false;
       const sp = DndData.spells?.find(s => s.name.toLowerCase() === nameInput.value.trim().toLowerCase());
       if (sp) SpellPopup.open(sp);
       return true;
     };
     bonusBtn.addEventListener('click', () => {
-      if (openSwingSpell()) return;
+      if (openSwingSpell(true)) return;
       const bonusVal = parseInt(bonusBtn.textContent) || 0;
       this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, bonusVal, 'attack');
     });
@@ -1324,13 +1363,8 @@ window.Sheet = {
     // ---- damage button: click to roll, double-click to edit ----
     diceBtn.addEventListener('click', () => {
       if (openSwingSpell()) return;
-      const baseDice = diceEdit.value.trim();
-      if (!baseDice) return;
-      const isSpell = tr.dataset.isSpell === '1';
-      const mod = this.getEffectiveMod(abilitySelect.value);
-      const wpnBonus = isSpell ? 0 : this._weaponMagicBonus(nameInput.value);
-      const dmgFlat = isSpell ? 0 : (mod + wpnBonus + this._bowDamageBonus(nameInput.value));
-      const expr = (dmgFlat !== 0) ? `${baseDice}${dmgFlat >= 0 ? '+' : ''}${dmgFlat}` : baseDice;
+      const expr = damageExpr();
+      if (!expr) return;
       const result = Dice.rollDamageString(expr);
       if (result && result.total !== undefined) Dice.showResult(`${nameInput.value || 'Attack'} Damage`, result);
     });
@@ -1422,7 +1456,21 @@ window.Sheet = {
       });
       nameInput.parentElement.classList.add('atk-name-cell');
       nameInput.parentElement.appendChild(openBtn);
-    } else if (data.name) {
+    } else {
+      // One hand or two, for a versatile weapon.
+      const hands = document.createElement('button');
+      hands.type = 'button';
+      hands.className = 'atk-hands';
+      hands.hidden = true;
+      hands.addEventListener('click', () => {
+        tr.dataset.twoHanded = tr.dataset.twoHanded === '1' ? '' : '1';
+        refreshRow();
+        this.saveAttacks();
+      });
+      nameInput.parentElement.classList.add('atk-name-cell');
+      nameInput.parentElement.appendChild(hands);
+    }
+    if (!data.isSpell && data.name) {
       variants = (DndData.allItems || []).filter(i =>
         i.name.toLowerCase() === data.name.toLowerCase() && i.weaponCategory
       );
@@ -1430,6 +1478,53 @@ window.Sheet = {
       updateSrcBtn();
     }
     refreshRow();
+  },
+
+  _shieldEquipped() {
+    return (this.lv('inventory', []) || []).some(i => i.equipped && this._isShield(i));
+  },
+
+  // The bigger die a versatile weapon rolls in two hands, if it is one.
+  _versatileDice(name) {
+    if (!name) return '';
+    const item = (this.lv('inventory', []) || []).find(i => (i.name || '').toLowerCase() === name.trim().toLowerCase());
+    const fromText = `${item?.damage || ''} ${item?.properties || ''}`.match(/(\d+d\d+) versatile|versatile\s*\(?(\d+d\d+)/i);
+    if (fromText) return fromText[1] || fromText[2];
+    return (typeof DndData !== 'undefined' && DndData.allItems) ? (this._findDndItem(name)?.dmg2 || '') : '';
+  },
+
+  // Remembers what level a spell was last cast at, so its damage button rolls the same dice.
+  // Gives back a way to undo that.
+  _rememberCastLevel(spell, level) {
+    const key = spell.name.toLowerCase();
+    const levels = { ...this.lv('spellLastCast', {}) };
+    const before = levels[key];
+    levels[key] = level;
+    this.sv('spellLastCast', levels);
+    this._refreshAttackRows();
+    return () => {
+      const now = { ...this.lv('spellLastCast', {}) };
+      if (before) now[key] = before; else delete now[key];
+      this.sv('spellLastCast', now);
+      this._refreshAttackRows();
+    };
+  },
+
+  _refreshAttackRows() {
+    this.qsa('#attacks-body tr').forEach(tr => tr._refreshRow?.());
+  },
+
+  // What a spell row's damage button rolls: the spell's own dice at the level last cast, which
+  // also follow the character's level for a cantrip. Null if someone typed their own dice.
+  _spellRowDamage(spell, typed) {
+    const clean = d => (d || '').replace(/\s/g, '');
+    const tiers = [spell.scalingLevelDice].flat().filter(Boolean).flatMap(r => Object.values(r.scaling || {}));
+    if (!typed || ![...this._extractDice(spell), ...tiers].map(clean).includes(clean(typed))) return null;
+    const level = spell.level ? this.lv('spellLastCast', {})[spell.name.toLowerCase()] : null;
+    const plan = CastRolls.plan(spell, level);
+    if (!plan.dice.length) return null;
+    const flat = plan.addMod ? CastRolls.spellStats(SpellPopup._saved(spell)).mod : 0;
+    return { expr: plan.dice.map(clean).join('+') + CastRolls._signed(flat), level };
   },
 
   saveAttacks() {
@@ -1442,6 +1537,7 @@ window.Sheet = {
         damageDice: tr.querySelector('.atk-dice-edit')?.value || '',
         damageType: tr.querySelector('.atk-type')?.value || '',
         _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
+        ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
@@ -7340,51 +7436,13 @@ window.Sheet = {
       });
     });
 
-    // Concentrate buttons inside spell details
-    modal.querySelectorAll('.spell-hover-conc-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const row = btn.closest('.scroll-cast-row');
-        const castBtn = row?.querySelector('.scroll-cast-btn');
-        const spellName = castBtn?.dataset.spell;
-        if (spellName) this._setConcentration(spellName);
-      });
-    });
-
-    // Cast buttons
+    // Casting opens the spell pop-up, which warns about concentration and rolls the dice.
     modal.querySelectorAll('.scroll-cast-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        const itemId = btn.dataset.item;
-        const spellName = btn.dataset.spell;
-
-        // Remove one scroll from inventory
-        const inv = this.lv('inventory', []);
-        const idx = inv.findIndex(i => i.itemId === itemId);
-        if (idx >= 0) {
-          if (inv[idx].qty > 1) {
-            inv[idx].qty--;
-            const qtyEl = btn.closest('.scroll-cast-row').querySelector('.scroll-cast-qty');
-            if (qtyEl) qtyEl.textContent = `×${inv[idx].qty}`;
-          } else {
-            inv.splice(idx, 1);
-            btn.closest('.scroll-cast-row').remove();
-          }
-          this.sv('inventory', inv);
-          this.renderInventory();
-        }
-
-        // Set concentration if applicable
-        const spell = DndData.spells.find(s => s.name === spellName);
-        if (spell && this._isConcentration(spell)) {
-          this._setConcentration(spellName);
-        }
-
-        // Mark as cast visually
-        const row = btn.closest('.scroll-cast-row');
-        if (row && !row.querySelector('.scroll-cast-row')) {
-          btn.disabled = true;
-          btn.textContent = 'Cast!';
-          setTimeout(() => { if (row.parentNode) row.style.opacity = '0.5'; }, 300);
-        }
+        const spell = DndData.spells.find(s => s.name === btn.dataset.spell);
+        if (!spell) return;
+        document.getElementById('scroll-modal-backdrop')?.remove();
+        SpellPopup.open(spell, { scrollId: btn.dataset.item });
       });
     });
 
@@ -7863,6 +7921,8 @@ window.Sheet = {
     if (exhaustion > 0) this.sv('combat_exhaustion', exhaustion - 1);
 
     this._endConcentration();
+    this.sv('spellLastCast', {});
+    this._refreshAttackRows();
 
     // Apply pending attunement changes from the rest modal
     this._applyPendingAttune();

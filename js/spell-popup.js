@@ -101,7 +101,14 @@ const SpellPopup = {
       </div>`);
       return parts.join('');
     }
-    if (!spell.level) {
+    const scroll = this._scrollItem();
+    if (this._scrollId) {
+      const { dc, attack } = scrollCastStats(spell.level);
+      parts.push(`<p class="sp-note">Reading a scroll uses it up. It has its own save DC of ${dc} and attack bonus of +${attack}.</p>`);
+      parts.push(scroll
+        ? `<div class="sp-ways"><button type="button" class="sp-way" data-cast="scroll">Read the scroll<small>${scroll.qty || 1} left</small></button></div>`
+        : '<p class="sp-note">You have no more of these scrolls.</p>');
+    } else if (!spell.level) {
       parts.push('<p class="sp-note">Cantrips don\'t use a spell slot.</p>');
       parts.push('<div class="sp-ways"><button type="button" class="sp-way" data-cast="free">Cast</button></div>');
     } else if (this._mustPrepare(spell, saved)) {
@@ -143,6 +150,24 @@ const SpellPopup = {
       }
     }
     return parts.join('');
+  },
+
+  _scrollItem() {
+    return this._scrollId ? (CharStore.lv('inventory', []) || []).find(i => i.itemId === this._scrollId) : null;
+  },
+
+  // Uses up one scroll. Gives back a way to put it back.
+  _spendScroll() {
+    const before = JSON.parse(JSON.stringify(CharStore.lv('inventory', [])));
+    const inv = CharStore.lv('inventory', []);
+    const index = inv.findIndex(i => i.itemId === this._scrollId);
+    if (index >= 0) {
+      if ((inv[index].qty || 1) > 1) inv[index].qty--;
+      else inv.splice(index, 1);
+      CharStore.sv('inventory', inv);
+      Sheet.renderInventory();
+    }
+    return () => { CharStore.sv('inventory', before); Sheet.renderInventory(); };
   },
 
   _inAttacks(spell) {
@@ -210,7 +235,10 @@ const SpellPopup = {
     let text;
     let undo;
     let castLevel = spell.level;
-    if (how === 'ritual') {
+    if (how === 'scroll') {
+      text = 'Cast from the scroll, which is now used up.';
+      undo = this._spendScroll();
+    } else if (how === 'ritual') {
       text = 'Cast as a ritual, with no slot used.';
       undo = () => {};
     } else if (how === 'free') {
@@ -240,7 +268,8 @@ const SpellPopup = {
     }
     this._status = text + conc.text;
     this._castLevel = castLevel;
-    this._undo = () => { undo(); conc.undo(); this._castLevel = null; this._rolled = null; };
+    const forgetLevel = spell.level ? Sheet._rememberCastLevel(spell, castLevel) : () => {};
+    this._undo = () => { undo(); conc.undo(); forgetLevel(); this._castLevel = null; this._rolled = null; };
     this._rolled = null;
     this._drawCast();
     CastRolls.castRolls(spell, spell.level ? castLevel : null, saved, weapon, rolled => {
@@ -248,7 +277,7 @@ const SpellPopup = {
       if (this.spell !== spell || !document.querySelector('.spell-popup-overlay')) return;
       this._rolled = rolled;
       this._drawCast();
-    });
+    }, how === 'scroll' ? scrollCastStats(spell.level) : null);
   },
 
   _rollMore(index) {
@@ -282,9 +311,10 @@ const SpellPopup = {
     this._drawCast();
   },
 
-  open(spell) {
+  open(spell, { scrollId = null } = {}) {
     this.close();
     this.spell = spell;
+    this._scrollId = scrollId;
     this._status = '';
     this._undo = null;
     this._castLevel = null;
