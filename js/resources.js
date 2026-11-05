@@ -315,10 +315,8 @@ window.ClassResources = {
       { name: 'Breath Weapon', maxAt: 'PB', refresh: 'lr' },
       { name: 'Gem Flight', maxAt: [{ level: 5, max: 1 }], refresh: 'lr' },
     ],
-    'Tiefling': [
-      { name: 'Infernal Legacy (3rd level)', maxAt: [{ level: 3, max: 1 }], refresh: 'lr' },
-      { name: 'Infernal Legacy (5th level)', maxAt: [{ level: 5, max: 1 }], refresh: 'lr' },
-    ],
+    // Its spells have uses of their own, read from the lineage's data: see getRaceSpellResources.
+    'Tiefling': [],
     // Book-specific entries are keyed "Name|SOURCE" and win over the plain name.
     'Aasimar|DMG': [],
     'Goliath|VGM': [
@@ -575,6 +573,26 @@ window.ClassResources = {
   },
 
   /**
+   * The uses of a race's spells, one row per spell or per group sharing their uses.
+   */
+  getRaceSpellResources(raceLabel, subraceName, level) {
+    if (typeof getRaceInfo !== 'function' || typeof getRacialSpellUses !== 'function') return [];
+    const info = getRaceInfo(raceLabel);
+    if (!info) return [];
+    const subrace = info.subraces?.find(s => s.name === subraceName);
+    const proper = name => DndData.spells?.find(s => s.name.toLowerCase() === name.toLowerCase())?.name
+      || name.replace(/(^|[\s/])(\w)/g, (_, a, b) => a + b.toUpperCase());
+    return getRacialSpellUses(getLineageSpells(info, subrace), subraceName)
+      .filter(u => u.level <= level)
+      .map(u => ({
+        name: `${info.name}: ${u.spells.map(proper).join(' / ')}`,
+        max: u.count, used: 0, refresh: u.refresh, fromRace: true,
+        spells: u.spells.map(s => s.toLowerCase()),
+        ...(u.castLevel && { castLevel: u.castLevel }),
+      }));
+  },
+
+  /**
    * Get feat resources.
    */
   getFeatResources(featNameOrObj, level) {
@@ -622,7 +640,10 @@ window.ClassResources = {
       this.getClassResources(c.className, c.level, ctx).forEach(add);
       if (c.subclassName) this.getSubclassResources(c.className, c.subclassName, c.level, ctx).forEach(add);
     });
-    if (data.charRace) this.getRaceResources(data.charRace, ctx.totalLevel, data.charSubrace || '').forEach(add);
+    if (data.charRace) {
+      this.getRaceResources(data.charRace, ctx.totalLevel, data.charSubrace || '').forEach(add);
+      this.getRaceSpellResources(data.charRace, data.charSubrace || '', ctx.totalLevel).forEach(add);
+    }
     // Options picked from a pack's list, each with its own uses (Rune Knight's runes).
     classes.forEach(c => {
       const pack = typeof ContentPacks !== 'undefined' ? ContentPacks.get(c.className, c.subclassName) : null;
@@ -675,8 +696,12 @@ window.ClassResources = {
       return Object.values(pack?.pickResources || {}).map(def => def.prefix);
     });
     const optionsLoaded = typeof DndData !== 'undefined' && DndData.optionalFeatures?.length > 0;
+    const racesLoaded = typeof DndData !== 'undefined' && DndData.races?.length > 0;
+    // Tiefling's spells used to share these two rows; they now have one each.
+    const replaced = name => /^Infernal Legacy \((3rd|5th) level\)$/.test(name);
     const resources = (data.resources || []).filter(r => targetNames.has(r.name)
-      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p)) && !(r.fromOption && optionsLoaded) && !r.fromFeat));
+      || (!tableNames.has(r.name) && !pickPrefixes.some(p => r.name.startsWith(p)) && !(r.fromOption && optionsLoaded) && !r.fromFeat
+        && !(r.fromRace && racesLoaded) && !replaced(r.name)));
     target.forEach(t => {
       const existing = resources.find(r => r.name === t.name);
       if (!existing) { resources.push(t); return; }
@@ -688,6 +713,11 @@ window.ClassResources = {
       if (t.surges) existing.surges = true;
       if (t.fromOption) existing.fromOption = true;
       if (t.fromFeat) existing.fromFeat = true;
+      if (t.fromRace) {
+        existing.fromRace = true;
+        existing.spells = t.spells;
+        if (t.castLevel) existing.castLevel = t.castLevel;
+      }
     });
     data.resources = resources;
     const barbarian = classes.find(c => c.className === 'Barbarian');

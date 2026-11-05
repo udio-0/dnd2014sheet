@@ -391,6 +391,72 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Champion' });
     check('a character with no magic has no Spell Slots box', await b.evaluate(`getComputedStyle(document.getElementById('char-spells-box')).display === 'none'`));
 
+    console.log('\n-- Rolls follow the level cast');
+    const rolls = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .spell-detail-dice-btn')].map(x => x.textContent.replace('Roll ', '')).join()`);
+    const openSpell = name => b.evaluate(`SpellPopup.open(DndData.spells.find(s => s.name === ${JSON.stringify(name)}))`);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '11', spellcastingAbility: 'int', int: 16, charSpells: [{ name: 'Fireball', level: 3, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }] });
+    await openSpell('Fireball'); await sleep(50);
+    check('before casting it shows its own dice', (await rolls()) === '8d6', await rolls());
+    await b.evaluate(way(5)); await sleep(50);
+    check('casting it higher raises the dice', (await rolls()) === '10d6', await rolls());
+    await b.evaluate(`document.querySelector('.spell-detail-dice-btn').click()`); await sleep(100);
+    check('and the roll uses them', await b.evaluate(`document.querySelector('.spell-detail-dice-btn').dataset.dice === '10d6'`));
+    await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(50);
+    check('Undo puts them back', (await rolls()) === '8d6', await rolls());
+    await b.evaluate(`SpellPopup.close()`);
+    await openSpell('Fire Bolt'); await sleep(50);
+    check('a cantrip offers one roll, for the character level', (await rolls()) === '3d10', await rolls());
+    await b.evaluate(`SpellPopup.close()`);
+    await openSpell('Magic Missile'); await sleep(50);
+    const missile = await rolls();
+    await b.evaluate(way(3)); await sleep(50);
+    check('a spell that adds darts, not dice, keeps its roll', (await rolls()) === missile, await rolls());
+    await b.evaluate(`SpellPopup.close()`);
+    await b.evaluate(`document.querySelector('.tab[data-tab="main"]')?.click(); SpellPopup.open(DndData.spells.find(s => s.name === 'Fire Bolt')); document.querySelector('.sp-add-attack').click(); SpellPopup.close();`); await sleep(100);
+    check('a cantrip added to attacks uses its current dice', await b.evaluate(`CharStore.lv('attacks').find(a => a.name === 'Fire Bolt').damageDice === '3d10'`));
+
+    console.log('\n-- Free spells are counted');
+    const uses = () => b.evaluate(`Object.fromEntries(CharStore.lv('resources').map(r => [r.name, (r.max - (r.used || 0)) + '/' + r.max + ' ' + r.refresh]))`);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charRace: 'Tiefling', charSubrace: 'Zariel', resources: [{ name: 'Infernal Legacy (3rd level)', max: 1, used: 1, refresh: 'lr' }], charSpells: [{ name: 'Thaumaturgy', level: 0, prepared: true, racial: true }, { name: 'Searing Smite', level: 1, prepared: true, alwaysPrepared: true, racial: true }, { name: 'Branding Smite', level: 2, prepared: true, alwaysPrepared: true, racial: true }] });
+    let rows = await uses();
+    check('each lineage spell has its own row, in place of the old shared ones', rows['Tiefling: Searing Smite'] === '1/1 lr' && rows['Tiefling: Branding Smite'] === '1/1 lr' && !rows['Infernal Legacy (3rd level)'], JSON.stringify(rows));
+    await openSpell('Searing Smite'); await sleep(50);
+    check('a racial spell offers no slots, only its use', (await ways()) === 'Without a slot1 left', await ways());
+    check('it says how often, and at what level', /as a 2nd-level spell once per long rest/.test(await b.evaluate(`document.querySelector('.sp-cast').textContent`)));
+    await b.evaluate(way('free')); await sleep(80);
+    check('casting uses it up', (await uses())['Tiefling: Searing Smite'] === '0/1 lr' && /0 left \(off\)/.test(await ways()), await ways());
+    check('its dice are for that level', (await rolls()) === '2d6', await rolls());
+    await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(80);
+    check('Undo returns the use', (await uses())['Tiefling: Searing Smite'] === '1/1 lr');
+    await b.evaluate(way('free')); await sleep(50);
+    await b.evaluate(`SpellPopup.close()`);
+    await b.evaluate(`Combat._doLongRest(null)`); await sleep(100);
+    check('a long rest brings it back', (await uses())['Tiefling: Searing Smite'] === '1/1 lr');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '2', charRace: 'Tiefling', charSubrace: 'Zariel', resources: [{ name: 'Tiefling: Searing Smite', max: 1, used: 0, refresh: 'lr', fromRace: true, spells: ['searing smite'] }] });
+    check('a row goes when its level is lost', !(await uses())['Tiefling: Searing Smite']);
+
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charRace: "Firbolg — Volo's (VGM)" });
+    rows = await uses();
+    check('spells that share uses share one row', Object.keys(rows).some(n => /^Firbolg: Detect Magic \/ Disguise Self$/.test(n) && rows[n] === '1/1 sr'), JSON.stringify(rows));
+
+    await openFixture(b, { charClass: 'Wizard', charLevel: '3', spellcastingAbility: 'int', feats: [{ name: 'Fey Touched', choices: { spells0: ['Bless'] } }], charSpells: [{ name: 'Misty Step', level: 2, prepared: true, featSource: 'Fey Touched' }] });
+    await openSpell('Misty Step'); await sleep(50);
+    w = await ways();
+    check('a feat spell offers its use and slots', /^Without a slot1 left \| 2nd level/.test(w), w);
+    await b.evaluate(way('free')); await sleep(80);
+    check('its use is counted', (await uses())['Fey Touched: Misty Step'] === '0/1 lr', JSON.stringify(await uses()));
+    check('slots are untouched', await b.evaluate(`Sheet._slotsLeft(2) === CharStore.lv('slotMax_2')`));
+    await b.evaluate(`SpellPopup.close()`);
+
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', resources: [{ name: 'Staff Charges', max: 5, used: 2, refresh: 'dawn' }], inventory: [{ itemId: 'x1', name: 'Staff', custom: true, linkedResourceName: 'Staff Charges', effects: { spells: [{ name: 'Fireball', cost: 2 }] } }], charSpells: [{ name: 'Fireball', level: 3, prepared: true, itemSource: 'Staff', itemSpellCost: 2 }] });
+    await openSpell('Fireball'); await sleep(50);
+    check('an item spell shows its charges', (await ways()) === 'Without a slot3 charges left', await ways());
+    await b.evaluate(way('free')); await sleep(80);
+    check('casting spends them', (await uses())['Staff Charges'] === '1/5 dawn' && /1 charges left \(off\)|1 charge left \(off\)/.test(await ways()), await ways());
+    await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(50);
+    check('Undo returns them', (await uses())['Staff Charges'] === '3/5 dawn');
+    await b.evaluate(`SpellPopup.close()`);
+
     console.log('\n-- Primal Awareness');
     const rangerAt = (level, extra = {}) => ({ charClass: 'Ranger', charLevel: String(level), spellcastingAbility: 'wis', wis: 14, hpMethod: 'fixed', hpMax: 30, hpCurrent: 30, charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Goodberry', level: 1, prepared: true }], ...extra });
     const hasSpell = name => b.evaluate(`CharStore.lv('charSpells').some(s => s.name === ${JSON.stringify(name)})`);

@@ -2799,9 +2799,16 @@ window.Sheet = {
     // Extract dice expressions from spell entries text
     if (!spell.entries) return [];
     const text = typeof entriesToText === 'function' ? entriesToText(spell.entries) : spell.entries.map(e => typeof e === 'string' ? e : '').join(' ');
-    const dicePattern = /(\d+d\d+(?:\s*\+\s*\d+)?)/gi;
+    // A "+ 3" belongs to the roll; the "+ 1" of "+ 1d6" doesn't.
+    const dicePattern = /(\d+d\d+(?:\s*\+\s*\d+(?![\dd]))?)/gi;
     const matches = [...new Set(text.match(dicePattern) || [])];
     return matches.slice(0, 3); // max 3 dice expressions
+  },
+
+  // A spell's dice when cast at this level. With no level given, at its own level.
+  _spellDice(spell, castLevel) {
+    const total = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel();
+    return scaleSpellDice(spell, this._extractDice(spell), castLevel, total);
   },
 
   // Classes where every known spell is always prepared (no separate preparation step).
@@ -3400,7 +3407,7 @@ window.Sheet = {
     const isConc = this._isConcentration(spell);
     const isRitual = this._isRitual(spell);
     const actionClass = this._actionColorClass(spell);
-    const diceExprs = this._extractDice(spell);
+    const diceExprs = this._spellDice(spell);
 
     let tagsHtml = `<span class="spell-detail-tag">${spell._levelStr || (spell.level === 0 ? 'Cantrip' : `Level ${spell.level}`)}</span>`;
     tagsHtml += `<span class="spell-detail-tag">${spell._schoolName || ''}</span>`;
@@ -6064,7 +6071,7 @@ window.Sheet = {
 
   _spellToAttackData(spell) {
     const DMG_NAMES = { S:'Slashing', P:'Piercing', B:'Bludgeoning', N:'Necrotic', R:'Radiant', F:'Fire', C:'Cold', L:'Lightning', T:'Thunder', O:'Force', A:'Acid', Y:'Psychic', I:'Poison' };
-    const dice = this._extractDice(spell);
+    const dice = this._spellDice(spell);
     const dmgArr = spell.damageInflict || [];
     const dmgType = dmgArr.length
       ? dmgArr.map(d => d.charAt(0).toUpperCase() + d.slice(1)).join(', ')

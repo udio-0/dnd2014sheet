@@ -22,12 +22,46 @@ const SpellPopup = {
     return Sheet._characterClasses().map(c => (c.className || '').toLowerCase());
   },
 
-  // What, other than the class's slots, lets this spell be cast. Null if nothing does.
+  _resource(name) {
+    return (CharStore.lv('resources', []) || []).find(r => r.name === name);
+  },
+
+  _per(res) {
+    return res.refresh === 'sr' ? 'short or long rest' : res.refresh === 'dawn' ? 'dawn' : 'long rest';
+  },
+
+  // What, other than the class's slots, lets this spell be cast, and what that uses up.
+  // Null if nothing does. No resource means there's nothing to count.
   _freeSource(saved) {
-    if (saved?.featureSource) return { name: saved.featureSource, resource: saved.featureSource, slots: true, note: `${saved.featureSource} lets you cast this once per long rest without a slot.` };
-    if (saved?.featSource) return { name: saved.featSource, slots: true, note: `${saved.featSource} says how often you can cast this without a slot.` };
-    if (saved?.racial) return { name: 'your race', slots: false, note: 'Your racial traits say how often you can cast this.' };
-    if (saved?.itemSource) return { name: saved.itemSource, slots: false, note: `Cast through ${saved.itemSource}. Track its charges in Limited Resources.` };
+    if (!saved) return null;
+    const list = CharStore.lv('resources', []) || [];
+    if (saved.featureSource) {
+      const resource = this._resource(saved.featureSource);
+      return { resource, cost: 1, slots: true, note: `${saved.featureSource} lets you cast this once per long rest without a slot.` };
+    }
+    if (saved.featSource) {
+      const name = `${saved.featSource}: ${saved.name}`.toLowerCase();
+      const resource = list.find(r => r.name.toLowerCase() === name);
+      return { resource, cost: 1, slots: true, note: resource
+        ? `${saved.featSource} lets you cast this ${resource.max > 1 ? `${resource.max} times` : 'once'} per ${this._per(resource)} without a slot.`
+        : `${saved.featSource} lets you cast this without a slot.` };
+    }
+    if (saved.racial) {
+      const resource = list.find(r => r.fromRace && r.spells?.includes(saved.name.toLowerCase()));
+      const asLevel = resource?.castLevel ? ` as a ${this.ORDINALS[resource.castLevel]}-level spell` : '';
+      return { resource, cost: 1, slots: false, castLevel: resource?.castLevel, note: resource
+        ? `Your race lets you cast this${asLevel} ${resource.max > 1 ? `${resource.max} times` : 'once'} per ${this._per(resource)}${resource.spells.length > 1 ? ', shared with its other spells' : ''}.`
+        : 'Your race lets you cast this without a slot.' };
+    }
+    if (saved.itemSource) {
+      const item = (CharStore.lv('inventory', []) || []).find(i => i.name === saved.itemSource);
+      const cost = saved.itemSpellCost || 0;
+      const resource = cost && item?.linkedResourceName ? this._resource(item.linkedResourceName) : null;
+      const charges = `${cost} charge${cost > 1 ? 's' : ''}`;
+      return { resource, cost: cost || 1, slots: false, charges: !!resource, note: resource
+        ? `Casting this through ${saved.itemSource} costs ${charges}.`
+        : cost ? `Casting this through ${saved.itemSource} costs ${charges}. Add charges to the item to count them.` : `Cast through ${saved.itemSource}.` };
+    }
     return null;
   },
 
@@ -49,10 +83,6 @@ const SpellPopup = {
     return byClass && !this._mustPrepare(spell, saved);
   },
 
-  _resource(name) {
-    return (CharStore.lv('resources', []) || []).find(r => r.name === name);
-  },
-
   _castHtml(spell) {
     const esc = v => this._esc(v);
     const saved = this._saved(spell);
@@ -69,9 +99,10 @@ const SpellPopup = {
       const free = this._freeSource(saved);
       const ways = [];
       if (free) {
-        const res = free.resource && this._resource(free.resource);
+        const res = free.resource;
         const left = res ? Math.max(0, res.max - (res.used || 0)) : null;
-        ways.push(`<button type="button" class="sp-way" data-cast="free" ${left === 0 ? 'disabled' : ''}>Without a slot${left === null ? '' : `<small>${left} left</small>`}</button>`);
+        const count = left === null ? '' : `<small>${left} ${free.charges ? `charge${left === 1 ? '' : 's'} ` : ''}left</small>`;
+        ways.push(`<button type="button" class="sp-way" data-cast="free" ${left !== null && left < free.cost ? 'disabled' : ''}>Without a slot${count}</button>`);
         parts.push(`<p class="sp-note">${esc(free.note)}</p>`);
       }
       if (!free || free.slots) {
@@ -102,6 +133,13 @@ const SpellPopup = {
     if (!overlay) return;
     const { spell } = this;
     overlay.querySelector('.sp-cast').innerHTML = this._castHtml(spell);
+    // The roll buttons follow the level it was cast at.
+    const dice = Sheet._spellDice(spell, this._castLevel);
+    overlay.querySelectorAll('.spell-detail-dice-btn').forEach((btn, i) => {
+      if (!dice[i]) return;
+      btn.dataset.dice = dice[i];
+      btn.textContent = `Roll ${dice[i]}`;
+    });
     const add = overlay.querySelector('.sp-add-attack');
     const inAttacks = this._inAttacks(spell);
     add.disabled = inAttacks;
@@ -129,36 +167,38 @@ const SpellPopup = {
     const conc = this._startConcentration(spell);
     let text;
     let undo;
+    let castLevel = spell.level;
     if (how === 'ritual') {
       text = 'Cast as a ritual, with no slot used.';
       undo = () => {};
     } else if (how === 'free') {
-      const name = this._freeSource(saved)?.resource;
-      const res = name && this._resource(name);
-      if (res) {
-        const list = CharStore.lv('resources', []);
-        list.find(r => r.name === name).used = (res.used || 0) + 1;
-        CharStore.sv('resources', list);
-        Sheet.renderResources();
-      }
-      text = spell.level ? 'Cast with no slot used.' : 'Cast.';
-      undo = () => {
-        if (!res) return;
+      const free = this._freeSource(saved);
+      const name = free?.resource?.name;
+      const spend = n => {
+        if (!name) return;
         const list = CharStore.lv('resources', []);
         const entry = list.find(r => r.name === name);
-        if (entry) entry.used = Math.max(0, (entry.used || 0) - 1);
+        if (entry) entry.used = Math.min(entry.max, Math.max(0, (entry.used || 0) + n));
         CharStore.sv('resources', list);
         Sheet.renderResources();
       };
+      spend(free?.cost || 0);
+      if (free?.castLevel) castLevel = free.castLevel;
+      const after = name ? this._resource(name) : null;
+      const left = after ? ` ${after.max - (after.used || 0)} ${free.charges ? 'charges' : 'uses'} left.` : '';
+      text = !spell.level ? 'Cast.' : `Cast with no slot used${castLevel > spell.level ? `, as a ${this.ORDINALS[castLevel]}-level spell` : ''}.${left}`;
+      undo = () => spend(-(free?.cost || 0));
     } else {
       const level = parseInt(how);
       if (!Sheet._useSlot(level)) return;
       const left = Sheet._slotsLeft(level);
+      castLevel = level;
       text = `Cast with a ${this.ORDINALS[level]}-level slot. ${left} left at that level.`;
       undo = () => Sheet._regainSlot(level);
     }
     this._status = text + conc.text;
-    this._undo = () => { undo(); conc.undo(); };
+    this._castLevel = castLevel;
+    this._undo = () => { undo(); conc.undo(); this._castLevel = null; };
     this._drawCast();
   },
 
@@ -184,6 +224,7 @@ const SpellPopup = {
     this.spell = spell;
     this._status = '';
     this._undo = null;
+    this._castLevel = null;
     const overlay = document.createElement('div');
     overlay.className = 'choice-overlay spell-popup-overlay';
     overlay.innerHTML = `

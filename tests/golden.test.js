@@ -66,7 +66,7 @@ test('Races', () => {
   assert.deepEqual(one('Dragonborn', 20), [{ name: 'Breath Weapon', max: 1, used: 0, refresh: 'sr' }]);
   assert.equal(one('Dragonborn (Chromatic)', 9)[0].max, 4);
   assert.deepEqual(one('Tiefling', 1), []);
-  assert.deepEqual(one('Tiefling', 5).map(r => r.name), ['Infernal Legacy (3rd level)', 'Infernal Legacy (5th level)']);
+  assert.deepEqual(one('Tiefling', 5).map(r => r.name), []); // its spells are read from the data
 });
 
 test('Metamagic costs and gains', () => {

@@ -1744,6 +1744,68 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
   return result;
 }
 
+// How often a race's spells can be cast, from its data. Spells listed together share their uses
+// unless the count ends in "e" (each). "#2" on a name means it's cast as a 2nd-level spell.
+// Returns [{ spells: [name], count, refresh, level, castLevel }].
+function getRacialSpellUses(additionalSpells, subraceName) {
+  if (!additionalSpells?.length) return [];
+  const block = additionalSpells.find(b => !b.name || b.name === subraceName) || additionalSpells[0];
+  const clean = s => stripTags(s.replace(/#.*$/, '').replace(/\|[^|]*/g, '').trim());
+  const uses = [];
+  const collect = (lists, refresh, level) => Object.entries(lists || {}).forEach(([count, names]) => {
+    const spells = names.filter(n => typeof n === 'string');
+    const entry = list => ({
+      spells: list.map(clean), count: parseInt(count) || 1, refresh, level,
+      castLevel: parseInt(list[0].match(/#(\d)/)?.[1]) || null,
+    });
+    if (!spells.length) return;
+    if (/e$/.test(count)) spells.forEach(s => uses.push(entry([s])));
+    else uses.push(entry(spells));
+  });
+  [block.innate, block.known].forEach(group => Object.entries(group || {}).forEach(([lvl, data]) => {
+    if (Array.isArray(data)) return;
+    const level = parseInt(lvl) || 1;
+    collect(data.daily, 'lr', level);
+    collect(data.rest, 'sr', level);
+  }));
+  return uses;
+}
+
+// A spell's dice at the level it's cast: from its data's scaling tags, or for a cantrip, the
+// character's level. A step that can't be added to the same dice (a new die type) is left out.
+function scaleSpellDice(spell, dice, castLevel, characterLevel) {
+  if (!dice?.length) return dice || [];
+  if (!spell.level) {
+    const rows = [spell.scalingLevelDice].flat().filter(Boolean);
+    // The text lists every tier; only the one reached is a roll to offer.
+    return [...new Set(dice.map(expr => {
+      const row = rows.find(r => Object.values(r.scaling || {}).includes(expr));
+      if (!row) return expr;
+      const reached = Object.keys(row.scaling).map(Number).filter(l => l <= characterLevel).sort((a, b) => b - a)[0];
+      return row.scaling[reached] || expr;
+    }))];
+  }
+  const level = castLevel || spell.level;
+  if (level <= spell.level) return dice;
+  const tags = [...JSON.stringify(spell.entriesHigherLevel || '').matchAll(/\{@scale(?:damage|dice) ([^|}]+)\|([^|}]+)\|([^|}]+)/g)]
+    .map(m => ({ bases: m[1].split(';'), levels: m[2], add: m[3] }));
+  const steps = levels => {
+    const range = levels.match(/^(\d+)-(\d+)$/);
+    if (range) return Math.max(0, Math.min(level, +range[2]) - +range[1]);
+    const list = levels.split(',').map(Number);
+    return list.filter(l => l <= level).length - 1;
+  };
+  return dice.map(expr => {
+    const found = tags.filter(t => t.bases.some(b => expr === b || expr.startsWith(`${b} `) || expr.startsWith(`${b}+`)));
+    // Two different steps for one set of dice aren't a simple sum (Elemental Weapon).
+    if (found.length !== 1) return expr;
+    const parts = expr.match(/^(\d+)d(\d+)(.*)$/);
+    const add = found[0].add.match(/^(\d+)d(\d+)$/);
+    if (!parts || !add || parts[2] !== add[2]) return expr;
+    return `${+parts[1] + steps(found[0].levels) * +add[1]}d${parts[2]}${parts[3]}`;
+  });
+}
+
 function formatAbilityBonus(race) {
   if (!race.ability || !race.ability.length) {
     if (race.lineage) return 'Lineage (choose your own)';
