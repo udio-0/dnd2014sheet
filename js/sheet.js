@@ -285,6 +285,7 @@ window.Sheet = {
       await FileSync.loadCharacterFromFile(charId);
     }
     CharStore.openCharacter(charId);
+    this._resetSheetDom();
 
     // Set topbar title
     const titleEl = this.$('topbar-title');
@@ -369,6 +370,36 @@ window.Sheet = {
     });
     this.attackId = 0;
     if (typeof NotesManager !== 'undefined') NotesManager.teardown();
+  },
+
+  // Each open wires up the sheet's controls. Starting from an untouched copy of the page means
+  // a control can't end up wired twice, which made one click count double on the second open.
+  _SHEET_ROOTS: ['view-sheet', 'dice-roller', 'mc-picker-backdrop', 'damage-type-modal', 'resist-editor-modal'],
+  // Wired once when the app starts, so these stay as they are.
+  _SHEET_KEEP: ['btn-undo', 'btn-redo'],
+
+  _resetSheetDom() {
+    if (!this._pristineSheet) {
+      this._pristineSheet = this._SHEET_ROOTS.map(id => this.$(id)?.cloneNode(true));
+      return;
+    }
+    this._SHEET_ROOTS.forEach((id, i) => {
+      const live = this.$(id);
+      const fresh = this._pristineSheet[i]?.cloneNode(true);
+      if (!live || !fresh) return;
+      this._SHEET_KEEP.forEach(keep => {
+        const old = live.querySelector(`#${keep}`);
+        if (!old) return;
+        old.style.display = '';
+        fresh.querySelector(`#${keep}`)?.replaceWith(old);
+      });
+      if (id === 'view-sheet') {
+        // The router has already shown this view.
+        fresh.className = live.className;
+        fresh.style.cssText = live.style.cssText;
+      }
+      live.replaceWith(fresh);
+    });
   },
 
   // ---- TABS ----
@@ -3610,7 +3641,7 @@ window.Sheet = {
       saveGrid.innerHTML = cells.map(c => `
         <div class="ci-ability-cell">
           <span class="ci-ab-label">${c.label}</span>
-          <input type="number" class="ci-save-bonus" data-save="${c.key}" placeholder="+0" title="Bonus to ${c.label === 'All' ? 'all saving throws' : c.label + ' saves'}">
+          <input type="number" class="ci-save-bonus" data-ci-save="${c.key}" placeholder="+0" title="Bonus to ${c.label === 'All' ? 'all saving throws' : c.label + ' saves'}">
         </div>`).join('');
     }
 
@@ -3874,7 +3905,7 @@ window.Sheet = {
       if (s) s.value = e.abilitiesSet?.[ab] != null ? e.abilitiesSet[ab] : '';
     });
     ['all', ...this.ABILITIES].forEach(k => {
-      const el = form.querySelector(`.ci-save-bonus[data-save="${k}"]`);
+      const el = form.querySelector(`.ci-save-bonus[data-ci-save="${k}"]`);
       if (el) el.value = e.saves?.[k] || '';
     });
     Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
@@ -3907,7 +3938,7 @@ window.Sheet = {
       effects.abilitiesSet[ab] = isNaN(sv) ? null : sv;
     });
     ['all', ...this.ABILITIES].forEach(k => {
-      effects.saves[k] = num(form.querySelector(`.ci-save-bonus[data-save="${k}"]`));
+      effects.saves[k] = num(form.querySelector(`.ci-save-bonus[data-ci-save="${k}"]`));
     });
     effects.skills = {};
     this.$('ci-skills-rows').querySelectorAll('.ci-dyn-row').forEach(row => {
@@ -6166,14 +6197,15 @@ window.Sheet = {
     });
 
     // Close panel on outside click
-    document.addEventListener('click', (e) => {
-      if (!roller.contains(e.target)) {
-        roller.classList.remove('open');
-        if (!toggle.classList.contains('idle-pulse')) {
-          toggle.classList.add('idle-pulse');
-        }
-      }
-    });
+    if (!this._diceOutsideWired) {
+      this._diceOutsideWired = true;
+      document.addEventListener('click', (e) => {
+        const box = this.$('dice-roller');
+        if (!box || box.contains(e.target)) return;
+        box.classList.remove('open');
+        this.$('dice-toggle')?.classList.add('idle-pulse');
+      });
+    }
 
     // Spinner +/- buttons for mod
     panel.querySelectorAll('.dice-opt-minus, .dice-opt-plus').forEach(btn => {

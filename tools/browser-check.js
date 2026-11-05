@@ -288,6 +288,44 @@ async function mainProfile() {
     check('Wizard 2 does not', !titles.some(t => /Expertise/.test(t)), titles.join(' | '));
     await closeLevelUp();
 
+    console.log('\n-- Opening a character again');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int' });
+    await b.evaluate(`(() => {
+      window.__wired = new Map();
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (type, fn, opts) {
+        if (this.isConnected && this.closest) {
+          const seen = window.__wired.get(this) || {};
+          seen[type] = (seen[type] || 0) + 1;
+          window.__wired.set(this, seen);
+        }
+        return add.call(this, type, fn, opts);
+      };
+      window.__wiredBefore = new Set(document.querySelectorAll('*'));
+    })()`);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int' });
+    const rewired = await b.evaluate(`[...window.__wiredBefore].filter(el => el.isConnected && window.__wired.has(el) && el.closest('#app, #dice-roller, .dmg-modal-backdrop, .mc-picker-backdrop')).map(el => el.id || el.className)`);
+    check('nothing already wired gets wired again', !rewired.length, JSON.stringify(rewired));
+    const clickDie = () => b.evaluate(`document.querySelector('.dice-btn[data-sides="6"]').click()`);
+    await b.evaluate(`document.getElementById('dice-toggle').click()`); await sleep(40);
+    check('the dice button opens the roller', await b.evaluate(`document.getElementById('dice-roller').classList.contains('open')`));
+    await clickDie(); await sleep(20);
+    check('a die adds one to the roll', await b.evaluate(`Sheet._diceExpression.length === 1 && Sheet._diceExpression[0].count === 1`), await b.evaluate(`JSON.stringify(Sheet._diceExpression)`));
+    await b.evaluate(`document.getElementById('dice-roll-btn').click()`); await sleep(20);
+    check('and rolling it shows a result', await b.evaluate(`document.getElementById('dice-result').classList.contains('has-roll') && !!document.querySelector('.roll-toast')`));
+    await b.evaluate(`document.body.click()`); await sleep(20);
+    check('a click elsewhere closes it', !(await b.evaluate(`document.getElementById('dice-roller').classList.contains('open')`)));
+    await b.evaluate(`Sheet._diceExpression = []`);
+    await b.evaluate(`document.getElementById('btn-add-attack').click()`); await sleep(30);
+    check('Add Attack adds one row', await b.evaluate(`document.querySelectorAll('#attacks-body tr').length === 1`));
+    const undoWorks = await b.evaluate(`(() => { const u = document.getElementById('btn-undo'); return !!u && u.isConnected; })()`);
+    check('the undo button survives', undoWorks);
+    await b.evaluate(`(() => { const el = document.querySelector('.ci-save-bonus[data-ci-save="str"]'); el.value = 3; el.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(20);
+    check("a custom item's save bonus leaves the ability score alone", await b.evaluate(`String(CharStore.lv('str')) === '12'`), await b.evaluate(`String(CharStore.lv('str'))`));
+    await b.evaluate(`document.querySelector('.tab[data-tab="spells"]').click()`); await sleep(30);
+    check('tabs still switch', await b.evaluate(`document.getElementById('tab-spells').classList.contains('active')`));
+    await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(30);
+
     console.log('\n-- Editing the spell list');
     const removable = () => b.evaluate(`Object.fromEntries([...document.querySelectorAll('.spell-card')].map(c => [c.dataset.spellName, c.dataset.removable === '1']))`);
     const card = name => `document.querySelector('.spell-card[data-spell-name="${name}"]')`;
