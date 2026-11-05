@@ -370,6 +370,14 @@
               </div>
             </div>
 
+            <div class="sheet-box" id="char-spells-box" style="display:none">
+              <div class="box-title">Spell Slots</div>
+              <div class="char-slots-row">
+                <div class="char-slots" id="char-slots"></div>
+                <button class="btn btn-sm" id="btn-cast-spell">Cast a Spell</button>
+              </div>
+            </div>
+
             <div class="sheet-box"><div class="box-title">Attacks</div>
               <table class="attack-table">
   <colgroup>
@@ -493,6 +501,7 @@
         <!-- Add Spell button + Concentration tracker + Scroll buttons + Filters -->
         <div class="spell-filter-bar" id="spell-filter-bar">
           <button class="btn btn-sm spell-add-btn" id="btn-add-spell">Add Spell</button>
+          <button class="btn btn-sm spell-edit-btn" id="btn-edit-spells" aria-pressed="false">Edit List</button>
           <div class="spell-conc-bar" id="spell-conc-bar">
             <label class="spell-conc-toggle" title="Toggle concentration">
               <input type="checkbox" id="spell-conc-active" aria-label="Toggle concentration">
@@ -513,6 +522,11 @@
             <button class="spell-filter-btn" data-filter="concentration" title="Show Concentration spells">Conc.</button>
             <button class="spell-filter-btn" data-filter="ritual" title="Show Ritual spells">Ritual</button>
           </div>
+        </div>
+
+        <div class="spell-edit-bar" id="spell-edit-bar" hidden>
+          <span class="spell-edit-msg" id="spell-edit-msg" role="status"></span>
+          <button class="btn btn-sm" id="spell-edit-remove" disabled>Remove</button>
         </div>
 
         <div class="spells-body">
@@ -769,6 +783,7 @@
   <script src="js/wizard.js"></script>
   <script src="js/feats.js"></script>
   <script src="js/detail-board.js"></script>
+  <script src="js/spell-popup.js"></script>
   <!-- REST MODAL -->
   <div id="rest-modal-backdrop" class="rest-modal-backdrop">
     <div class="rest-modal" id="rest-modal">

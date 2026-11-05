@@ -1,0 +1,273 @@
+/* =============================================
+   SPELL POPUP - a spell's details, and casting it
+   Opens from the spell list, the attack table and
+   the Cast a Spell list on the Character page.
+   ============================================= */
+'use strict';
+
+const SpellPopup = {
+  ORDINALS: ['Cantrip', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'],
+  // Classes with the Ritual Casting feature. A Wizard needn't have the spell prepared.
+  RITUAL_CLASSES: ['bard', 'cleric', 'druid', 'wizard', 'artificer'],
+
+  _esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  },
+
+  _saved(spell) {
+    return (CharStore.lv('charSpells', []) || []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+  },
+
+  _classNames() {
+    return Sheet._characterClasses().map(c => (c.className || '').toLowerCase());
+  },
+
+  // What, other than the class's slots, lets this spell be cast. Null if nothing does.
+  _freeSource(saved) {
+    if (saved?.featureSource) return { name: saved.featureSource, resource: saved.featureSource, slots: true, note: `${saved.featureSource} lets you cast this once per long rest without a slot.` };
+    if (saved?.featSource) return { name: saved.featSource, slots: true, note: `${saved.featSource} says how often you can cast this without a slot.` };
+    if (saved?.racial) return { name: 'your race', slots: false, note: 'Your racial traits say how often you can cast this.' };
+    if (saved?.itemSource) return { name: saved.itemSource, slots: false, note: `Cast through ${saved.itemSource}. Track its charges in Limited Resources.` };
+    return null;
+  },
+
+  // A preparing class can't cast a spell it hasn't prepared. Classes that simply know spells can.
+  _mustPrepare(spell, saved) {
+    if (!spell.level || this._freeSource(saved) || saved?.prepared || saved?.alwaysPrepared) return false;
+    const classes = Sheet._characterClasses();
+    return classes.length > 0 && !classes.some(c => Sheet._isKnownEqualsPrepared(c.className));
+  },
+
+  _canRitual(spell, saved) {
+    if (!Sheet._isRitual(spell)) return false;
+    const names = this._classNames();
+    if (names.includes('wizard')) return true;
+    const byClass = names.some(n => this.RITUAL_CLASSES.includes(n));
+    const feats = (CharStore.lv('feats', []) || []).map(f => (typeof f === 'string' ? f : f.name));
+    const picks = Object.values(CharStore.lv('optionalPicks', {}) || {}).flat();
+    if (feats.includes('Ritual Caster') || picks.includes('Book of Ancient Secrets')) return true;
+    return byClass && !this._mustPrepare(spell, saved);
+  },
+
+  _resource(name) {
+    return (CharStore.lv('resources', []) || []).find(r => r.name === name);
+  },
+
+  _castHtml(spell) {
+    const esc = v => this._esc(v);
+    const saved = this._saved(spell);
+    const isConc = Sheet._isConcentration(spell);
+    const parts = [];
+
+    if (!spell.level) {
+      parts.push('<p class="sp-note">Cantrips don\'t use a spell slot.</p>');
+      if (isConc) parts.push('<div class="sp-ways"><button type="button" class="sp-way" data-cast="free">Cast</button></div>');
+    } else if (this._mustPrepare(spell, saved)) {
+      parts.push(`<p class="sp-note">You need to prepare this spell before you can cast it.</p>
+        <div class="sp-ways"><button type="button" class="sp-way" data-prepare>Prepare it</button></div>`);
+    } else {
+      const free = this._freeSource(saved);
+      const ways = [];
+      if (free) {
+        const res = free.resource && this._resource(free.resource);
+        const left = res ? Math.max(0, res.max - (res.used || 0)) : null;
+        ways.push(`<button type="button" class="sp-way" data-cast="free" ${left === 0 ? 'disabled' : ''}>Without a slot${left === null ? '' : `<small>${left} left</small>`}</button>`);
+        parts.push(`<p class="sp-note">${esc(free.note)}</p>`);
+      }
+      if (!free || free.slots) {
+        for (let lvl = spell.level; lvl <= 9; lvl++) {
+          if (!CharStore.lv(`slotMax_${lvl}`, 0)) continue;
+          const left = Sheet._slotsLeft(lvl);
+          ways.push(`<button type="button" class="sp-way" data-cast="${lvl}" ${left ? '' : 'disabled'}>${this.ORDINALS[lvl]} level<small>${left} left</small></button>`);
+        }
+      }
+      if (ways.length) parts.push(`<div class="sp-way-label">Cast using</div><div class="sp-ways">${ways.join('')}</div>`);
+      else parts.push(`<p class="sp-note">You have no spell slots of ${this.ORDINALS[spell.level]} level or higher.</p>`);
+    }
+    if (spell.level && this._canRitual(spell, saved)) {
+      parts.push('<div class="sp-ways"><button type="button" class="sp-way sp-way-wide" data-cast="ritual">As a ritual<small>No slot, takes 10 minutes longer</small></button></div>');
+    }
+    if (this._status) {
+      parts.push(`<p class="sp-status" role="status">${esc(this._status)} <button type="button" class="sp-undo">Undo</button></p>`);
+    }
+    return parts.join('');
+  },
+
+  _inAttacks(spell) {
+    return (CharStore.lv('attacks', []) || []).some(a => (a.name || '').toLowerCase() === spell.name.toLowerCase());
+  },
+
+  _drawCast() {
+    const overlay = document.querySelector('.spell-popup-overlay');
+    if (!overlay) return;
+    const { spell } = this;
+    overlay.querySelector('.sp-cast').innerHTML = this._castHtml(spell);
+    const add = overlay.querySelector('.sp-add-attack');
+    const inAttacks = this._inAttacks(spell);
+    add.disabled = inAttacks;
+    add.textContent = inAttacks ? 'In Your Attacks' : 'Add to Attacks';
+  },
+
+  // Concentrating on a new spell ends the last one, and Undo puts it back.
+  _startConcentration(spell) {
+    const before = { on: !!CharStore.lv('combat_concentrating', false), name: CharStore.lv('combat_concSpell', '') };
+    if (!Sheet._isConcentration(spell)) return { undo() {}, text: '' };
+    Sheet._setConcentration(spell.name);
+    return {
+      text: before.on && before.name && before.name !== spell.name ? ` You stopped concentrating on ${before.name}.` : ' You are now concentrating on it.',
+      undo() {
+        if (before.on) { Sheet._setConcentration(before.name); return; }
+        const box = document.getElementById('char-conc-active');
+        if (box) { box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true })); }
+      },
+    };
+  },
+
+  _cast(how) {
+    const { spell } = this;
+    const saved = this._saved(spell);
+    const conc = this._startConcentration(spell);
+    let text;
+    let undo;
+    if (how === 'ritual') {
+      text = 'Cast as a ritual, with no slot used.';
+      undo = () => {};
+    } else if (how === 'free') {
+      const name = this._freeSource(saved)?.resource;
+      const res = name && this._resource(name);
+      if (res) {
+        const list = CharStore.lv('resources', []);
+        list.find(r => r.name === name).used = (res.used || 0) + 1;
+        CharStore.sv('resources', list);
+        Sheet.renderResources();
+      }
+      text = spell.level ? 'Cast with no slot used.' : 'Cast.';
+      undo = () => {
+        if (!res) return;
+        const list = CharStore.lv('resources', []);
+        const entry = list.find(r => r.name === name);
+        if (entry) entry.used = Math.max(0, (entry.used || 0) - 1);
+        CharStore.sv('resources', list);
+        Sheet.renderResources();
+      };
+    } else {
+      const level = parseInt(how);
+      if (!Sheet._useSlot(level)) return;
+      const left = Sheet._slotsLeft(level);
+      text = `Cast with a ${this.ORDINALS[level]}-level slot. ${left} left at that level.`;
+      undo = () => Sheet._regainSlot(level);
+    }
+    this._status = text + conc.text;
+    this._undo = () => { undo(); conc.undo(); };
+    this._drawCast();
+  },
+
+  _prepare() {
+    const { spell } = this;
+    const max = parseInt(CharStore.lv('spellPreparedMax', '')) || 0;
+    if (max > 0 && Sheet._preparedCount() >= max) {
+      const note = document.querySelector('.spell-popup-overlay .sp-cast .sp-note');
+      if (note) note.textContent = `You already have ${max} spells prepared, your limit. Unprepare one on the Spells tab first.`;
+      return;
+    }
+    const list = CharStore.lv('charSpells', []) || [];
+    const entry = list.find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    if (entry) entry.prepared = true;
+    else list.push({ name: spell.name, level: spell.level, prepared: true });
+    CharStore.sv('charSpells', list);
+    Sheet._redrawSpellList();
+    this._drawCast();
+  },
+
+  open(spell) {
+    this.close();
+    this.spell = spell;
+    this._status = '';
+    this._undo = null;
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay spell-popup-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal spell-popup" role="dialog" aria-modal="true" aria-label="${this._esc(spell.name)}" tabindex="-1">
+        <div class="sp-details">${Sheet._buildSpellDetailHTML(spell)}</div>
+        <div class="sp-cast"></div>
+        <div class="choice-actions">
+          <button type="button" class="feat-opts-btn cancel sp-add-attack">Add to Attacks</button>
+          <button type="button" class="feat-opts-btn confirm sp-close">Close</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    Sheet._wireSpellHoverButtons(overlay.querySelector('.sp-details'), spell);
+    this._drawCast();
+
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.sp-close')) { this.close(); return; }
+      const way = e.target.closest('[data-cast]');
+      if (way && !way.disabled) { this._cast(way.dataset.cast); return; }
+      if (e.target.closest('[data-prepare]')) { this._prepare(); return; }
+      if (e.target.closest('.sp-undo')) {
+        this._undo?.();
+        this._undo = null;
+        this._status = '';
+        this._drawCast();
+        return;
+      }
+      if (e.target.closest('.sp-add-attack') && !this._inAttacks(spell)) {
+        Sheet.addAttackRow(Sheet._spellToAttackData(spell));
+        Sheet.saveAttacks();
+        this._drawCast();
+      }
+    });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } });
+    overlay.querySelector('.spell-popup').focus();
+  },
+
+  close() {
+    document.querySelector('.spell-popup-overlay')?.remove();
+  },
+
+  // What the character could cast right now, for the Cast a Spell list.
+  _castable() {
+    return (CharStore.lv('charSpells', []) || [])
+      .map(saved => ({ saved, spell: DndData.spells.find(s => s.name.toLowerCase() === saved.name.toLowerCase()) || { name: saved.name, level: saved.level } }))
+      .filter(({ spell, saved }) => !this._mustPrepare(spell, saved))
+      .map(({ spell }) => spell)
+      .sort((a, b) => (a.level - b.level) || a.name.localeCompare(b.name));
+  },
+
+  openPicker() {
+    this.close();
+    const spells = this._castable();
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay spell-popup-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal spell-picker" role="dialog" aria-modal="true" aria-label="Cast a Spell" tabindex="-1">
+        <h3 class="choice-title">Cast a Spell</h3>
+        ${spells.length > 8 ? '<input type="text" class="sp-search" placeholder="Search your spells..." autocomplete="off" aria-label="Search your spells">' : ''}
+        <div class="sp-list"></div>
+        <div class="choice-actions"><button type="button" class="feat-opts-btn confirm sp-close">Close</button></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const list = overlay.querySelector('.sp-list');
+    const draw = q => {
+      const shown = spells.filter(s => s.name.toLowerCase().includes(q));
+      const levels = [...new Set(shown.map(s => s.level))];
+      list.innerHTML = levels.map(lvl => `
+        <div class="sp-list-level">${lvl ? `${this.ORDINALS[lvl]} Level` : 'Cantrips'}</div>
+        ${shown.filter(s => s.level === lvl).map(s => `
+          <button type="button" class="sp-list-row" data-name="${this._esc(s.name)}">
+            <span class="sp-list-name">${this._esc(s.name)}</span>
+            <span class="sp-list-time">${this._esc(s._castTime || '')}</span>
+          </button>`).join('')}`).join('')
+        || `<p class="sp-note">${spells.length ? 'No spells match that.' : 'You have no spells to cast yet. Add them on the Spells tab.'}</p>`;
+    };
+    draw('');
+    overlay.querySelector('.sp-search')?.addEventListener('input', e => draw(e.target.value.trim().toLowerCase()));
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.sp-close')) { this.close(); return; }
+      const row = e.target.closest('.sp-list-row');
+      if (row) this.open(spells.find(s => s.name === row.dataset.name));
+    });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } });
+    (overlay.querySelector('.sp-search') || overlay.querySelector('.spell-picker')).focus();
+  },
+};

@@ -3210,9 +3210,70 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-card-name { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: baseline; gap: 6px; }
 .spell-card-badges { display: flex; gap: 3px; align-items: center; justify-content: center; }
 .spell-card-meta { font-size: 0.72rem; color: var(--ink-faint); display: flex; gap: 4px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spell-card .del-btn { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.8rem; opacity: 0.8; transition: opacity 0.15s; width: 18px; text-align: center; padding: 0; }
-.spell-card .del-btn:focus-visible { opacity: 1; }
-.spell-card .del-btn:hover, .spell-card:hover .del-btn { opacity: 1; }
+.spell-card { cursor: pointer; }
+.spell-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.spell-card-select { width: 16px; height: 16px; border-radius: 4px; }
+.spell-editing .spell-card--list-only { display: none !important; }
+.spell-editing .spell-card input[type="checkbox"], .spell-editing .spell-card .spell-badge { pointer-events: none; }
+.spell-editing .spell-card input[type="checkbox"] { opacity: 0.35; }
+.spell-editing .spell-card[data-removable="1"] .spell-card-select { border: 2px solid var(--gold); }
+.spell-editing .spell-card:not([data-removable="1"]) { opacity: 0.55; cursor: not-allowed; }
+.spell-editing .spell-card.is-picked { border-color: var(--red-accent); background: var(--parchment); }
+.spell-editing .spell-card.is-picked .spell-card-select { background: var(--red-accent); border-color: var(--red-accent); box-shadow: inset 0 0 0 2px var(--parchment); }
+.spell-edit-btn[aria-pressed="true"] { background: var(--gold); color: #1A1208; }
+.spell-edit-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 16px; background: var(--parchment-dk); border-bottom: 1px solid var(--border); }
+.spell-edit-bar[hidden] { display: none; }
+.spell-edit-msg { min-width: 0; font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+#spell-edit-remove { flex: none; }
+#spell-edit-remove:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* The spell pop-up */
+.spell-popup { width: min(600px, 100%); }
+.spell-popup:focus, .spell-picker:focus { outline: none; }
+.sp-details { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px; line-height: 1.4; }
+.sp-details .spell-hover-conc-btn { display: none; }
+.sp-details .spell-hover-header { margin-bottom: 6px; font-size: 1.2rem; color: var(--red-accent); }
+.sp-details .spell-detail-tags, .sp-details .spell-detail-stats { margin-bottom: 6px; }
+.sp-details .spell-detail-body { margin-top: 6px; }
+.sp-details .spell-detail-body p { margin: 0 0 6px; }
+.sp-cast { flex: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sp-note { margin: 0 0 8px; font-size: 0.88rem; color: var(--ink-light); }
+.sp-way-label { margin-bottom: 5px; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-faint); }
+.sp-ways { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sp-way, .sp-list-row { font-family: inherit; }
+.sp-way { display: flex; flex-direction: column; align-items: center; min-width: 76px; padding: 6px 10px; border: 1px solid var(--gold); border-radius: var(--radius); background: var(--parchment); color: var(--ink); font-weight: 600; cursor: pointer; }
+.sp-way:hover:not(:disabled) { background: var(--gold); color: #1A1208; }
+.sp-way:disabled { opacity: 0.45; cursor: not-allowed; }
+.sp-way small { font-size: 0.75rem; font-weight: 400; }
+.sp-status { margin: 0 0 4px; padding: 6px 10px; border-left: 3px solid var(--gold); font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+.sp-undo { margin-left: 6px; padding: 0; border: none; background: none; color: var(--red-accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.spell-popup .sp-add-attack:disabled { opacity: 0.55; cursor: default; }
+.sp-search { flex: none; width: 100%; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); color: var(--ink); }
+.sp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.sp-list-level { margin: 8px 0 4px; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--red-accent); }
+.sp-list-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-bottom: 4px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); color: var(--ink); text-align: left; cursor: pointer; }
+.sp-list-row:hover { border-color: var(--gold); background: var(--parchment); }
+.sp-list-name { min-width: 0; font-weight: 600; }
+.sp-list-time { flex: none; font-size: 0.8rem; color: var(--ink-faint); }
+
+/* Spell slots on the Character page */
+.char-slots-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.char-slots { display: flex; flex-wrap: wrap; gap: 6px 16px; min-width: 0; }
+.char-slot-level { display: flex; align-items: center; gap: 6px; }
+.char-slot-name { font-size: 0.85rem; font-weight: 600; color: var(--ink); }
+.char-slot-pips { display: flex; flex-wrap: wrap; gap: 3px; }
+.char-slot-count { font-size: 0.8rem; color: var(--ink-faint); }
+.char-slot-level.is-empty .char-slot-name, .char-slot-level.is-empty .char-slot-count { opacity: 0.6; }
+.char-slot-none { font-size: 0.85rem; color: var(--ink-faint); }
+.slot-pip { width: 14px; height: 14px; padding: 0; border: 2px solid var(--gold); border-radius: 50%; background: transparent; cursor: pointer; }
+.slot-pip.is-full { background: var(--gold); }
+.slot-pip:hover { box-shadow: 0 0 0 2px var(--gold-dark); }
+
+/* The attack table's way into a spell */
+.atk-name-cell { position: relative; }
+.atk-name-cell .atk-name { padding-right: 24px; }
+.atk-spell-open { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; border: none; border-radius: 4px; background: none; color: var(--gold); cursor: pointer; }
+.atk-spell-open:hover { background: var(--gold); color: #1A1208; }
 
 /* Spell badges */
 .spell-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; font-size: 11px; font-weight: 700; line-height: 1; padding-top: 1px; padding-right: 0.5px;}
@@ -3424,24 +3485,6 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-atk-rollable:active { transform: scale(0.95); }
 
 /* ---- Spell hover tooltip ---- */
-.spell-hover-tooltip {
-  position: fixed;
-  z-index: 1100;
-  background: var(--parchment);
-  border: 2px solid var(--gold-dark);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 6px 30px rgba(0,0,0,0.35);
-  padding: 10px 14px;
-  max-width: 420px;
-  min-width: 280px;
-  max-height: 70vh;
-  overflow-y: auto;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  opacity: 0;
-  pointer-events: none;
-}
-.spell-hover-tooltip.show { opacity: 1; }
 
 .spell-hover-header {
   font-family: var(--font-display);
@@ -3449,15 +3492,7 @@ textarea::placeholder { color: var(--ink-faint); }
   color: var(--red);
   margin-bottom: 6px;
 }
-.spell-hover-tooltip .spell-detail-tags { margin-bottom: 6px; }
-.spell-hover-tooltip .spell-detail-stats { margin-bottom: 6px; }
-.spell-hover-tooltip .spell-detail-body { margin-top: 6px; }
-.spell-hover-tooltip .spell-detail-body p { margin: 0 0 4px; }
 
-[data-theme="dark"] .spell-hover-tooltip {
-  background: var(--parchment);
-  border-color: var(--gold-dark);
-}
 
 /* ---- Calc Tooltip (origin of calculated numbers) ---- */
 .calc-tip {
@@ -5021,7 +5056,6 @@ textarea::placeholder { color: var(--ink-faint); }
   .spell-table-header { display: none; }
   .spell-card { grid-template-columns: 24px 1fr auto auto; }
   .spell-card-range, .spell-card-comp, .spell-card-dur { display: none; }
-  .spell-card .del-btn { width: auto; }
   .spell-cards { grid-template-columns: 1fr; }
   .spell-filter-bar { flex-direction: column; gap: 6px; }
   .spell-conc-bar { flex-direction: column; align-items: flex-start; gap: 6px; }

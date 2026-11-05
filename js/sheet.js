@@ -1359,21 +1359,20 @@ window.Sheet = {
       }
       const typeInput = tr.querySelector('.atk-type');
       if (typeInput) typeInput.placeholder = '—';
-      // Hover tooltip showing spell details (matches spell list behavior)
-      const getSpell = () => {
+      // Opens the spell, to read it or cast it.
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'atk-spell-open';
+      openBtn.title = 'Open this spell';
+      openBtn.setAttribute('aria-label', 'Open this spell');
+      openBtn.textContent = '✦';
+      openBtn.addEventListener('click', () => {
         const nm = nameInput.value.trim().toLowerCase();
-        if (!nm || !(typeof DndData !== 'undefined' && DndData.spells)) return null;
-        return DndData.spells.find(sp => sp.name.toLowerCase() === nm) || null;
-      };
-      nameInput.addEventListener('mouseenter', e => {
-        const sp = getSpell();
-        if (sp) { this._cancelSpellHoverHide(); this._showSpellHover(sp, e); }
+        const sp = DndData.spells?.find(s => s.name.toLowerCase() === nm);
+        if (sp) SpellPopup.open(sp);
       });
-      nameInput.addEventListener('mousemove', e => {
-        if (document.getElementById('spell-hover-active')) this._moveSpellHover(e);
-      });
-      nameInput.addEventListener('mouseleave', () => this._scheduleSpellHoverHide());
-      nameInput.addEventListener('focus', () => this._hideSpellHover());
+      nameInput.parentElement.classList.add('atk-name-cell');
+      nameInput.parentElement.appendChild(openBtn);
     } else if (data.name) {
       variants = (DndData.allItems || []).filter(i =>
         i.name.toLowerCase() === data.name.toLowerCase() && i.weaponCategory
@@ -2981,8 +2980,12 @@ window.Sheet = {
     const isActiveConc = isConc && isConcentrating && concSpell.toLowerCase() === spell.name.toLowerCase();
 
     const card = document.createElement('div');
-    card.className = 'spell-card' + (isRacial ? ' spell-racial' : '') + (isActiveConc ? ' spell-concentrating' : '');
+    card.className = 'spell-card' + (isRacial ? ' spell-racial' : '') + (isActiveConc ? ' spell-concentrating' : '')
+      + (saved ? '' : ' spell-card--list-only') + (this._spellPicks?.has(spell.name.toLowerCase()) ? ' is-picked' : '');
+    card.tabIndex = 0;
     card.dataset.spellName = spell.name;
+    // Anything you added can be removed. What a race, feat or item gave stays with its source.
+    card.dataset.removable = saved && !isRacial ? '1' : '';
     card.dataset.actionType = actionType;
     card.dataset.isConcentration = isConc ? '1' : '';
     card.dataset.isRitual = isRitual ? '1' : '';
@@ -3045,7 +3048,7 @@ window.Sheet = {
       <span class="spell-card-range" title="${spell._rangeStr || ''}">${this._shortRange(spell)}</span>
       <span class="spell-card-comp" title="${spell._componentsStr || ''}">${this._shortComp(spell)}</span>
       <span class="spell-card-dur" title="${spell._durationStr || ''}">${this._shortDur(spell)}</span>
-      ${(saved && !isRacial) ? '<button class="del-btn" title="Remove spell" aria-label="Remove ${spell.name}">✕</button>' : '<span></span>'}`;
+      <span class="spell-card-select" aria-hidden="true"></span>`;
 
     // Concentration click — set this spell as concentration target
     if (isConc && !isRacial) {
@@ -3059,16 +3062,16 @@ window.Sheet = {
       }
     }
 
-    // Hover to show spell detail tooltip
-    const nameEl = card.querySelector('.spell-card-name-clickable');
-    nameEl.addEventListener('mouseenter', (e) => {
-      this._showSpellHover(spell, e);
+    // A click opens the spell, or while editing the list, selects it.
+    card.addEventListener('click', e => {
+      if (this._spellEditing) { this._toggleSpellPick(card); return; }
+      if (e.target.closest('input, button, .spell-badge-conc')) return;
+      SpellPopup.open(spell);
     });
-    nameEl.addEventListener('mousemove', (e) => {
-      this._moveSpellHover(e);
-    });
-    nameEl.addEventListener('mouseleave', () => {
-      this._scheduleSpellHoverHide();
+    card.addEventListener('keydown', e => {
+      if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      card.click();
     });
 
 
@@ -3108,15 +3111,6 @@ window.Sheet = {
         card.dataset.isPrepared = this.checked ? '1' : '';
         if (typeof Sheet !== 'undefined') Sheet._updatePreparedCount();
       });
-      card.querySelector('.del-btn')?.addEventListener('click', () => {
-        const name = spell.name.toLowerCase();
-        this.sv('charSpells', this.lv('charSpells', []).filter(s => s.name.toLowerCase() !== name));
-        card.remove();
-        this._syncFeatureSpells();
-        // A class that prepares from its whole list still offers the spell, unprepared.
-        if (this._isOnFullClassList(spell)) this.restoreSpells();
-        this._updatePreparedCount();
-      });
     }
 
     container.appendChild(card);
@@ -3145,6 +3139,81 @@ window.Sheet = {
     });
     this._updatePreparedCount();
     this._refreshConcentrationHighlight();
+    this.renderCharSlots();
+    this._updateSpellEditBar();
+  },
+
+  // Rebuilds the list, keeping the filter that's on.
+  _redrawSpellList() {
+    this.restoreSpells();
+    const active = this.qs('.spell-filter-btn.active');
+    if (active) this._applySpellFilter(active.dataset.filter);
+  },
+
+  _preparedCount() {
+    return (this.lv('charSpells', []) || []).filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial && !s.itemSource && !s.featureSource).length;
+  },
+
+  // ---- EDITING THE SPELL LIST ----
+  // Runs each time a character opens, so editing starts off and the buttons are wired once.
+  _initSpellEditor() {
+    const btn = this.$('btn-edit-spells');
+    if (btn && !btn._wired) {
+      btn._wired = true;
+      btn.addEventListener('click', () => this._setSpellEditing(!this._spellEditing));
+      this.$('spell-edit-remove')?.addEventListener('click', () => this._removePickedSpells());
+    }
+    this._setSpellEditing(false);
+  },
+
+  _setSpellEditing(on) {
+    this._spellEditing = on;
+    this._spellPicks = new Set();
+    this.qsa('.spell-card.is-picked').forEach(c => c.classList.remove('is-picked'));
+    this.$('tab-spells')?.classList.toggle('spell-editing', on);
+    const btn = this.$('btn-edit-spells');
+    if (btn) {
+      btn.textContent = on ? 'Done' : 'Edit List';
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    const bar = this.$('spell-edit-bar');
+    if (bar) bar.hidden = !on;
+    this._updateSpellEditBar();
+  },
+
+  _toggleSpellPick(card) {
+    if (card.dataset.removable !== '1') {
+      const saved = (this.lv('charSpells', []) || []).find(s => s.name === card.dataset.spellName);
+      const source = saved?.featureSource || saved?.featSource || saved?.itemSource || 'your race';
+      this._updateSpellEditBar(`${card.dataset.spellName} comes from ${source}, so it stays while you have that.`);
+      return;
+    }
+    const name = card.dataset.spellName.toLowerCase();
+    const picked = !this._spellPicks.has(name);
+    if (picked) this._spellPicks.add(name); else this._spellPicks.delete(name);
+    card.classList.toggle('is-picked', picked);
+    this._updateSpellEditBar();
+  },
+
+  _updateSpellEditBar(message) {
+    const count = this._spellPicks?.size || 0;
+    const msg = this.$('spell-edit-msg');
+    const remove = this.$('spell-edit-remove');
+    if (msg) msg.textContent = message || (count ? `${count} selected` : 'Select the spells you want to remove.');
+    if (remove) {
+      remove.disabled = !count;
+      remove.textContent = count ? `Remove ${count} Spell${count > 1 ? 's' : ''}` : 'Remove';
+    }
+  },
+
+  _removePickedSpells() {
+    const picks = this._spellPicks;
+    if (!picks?.size) return;
+    this.sv('charSpells', (this.lv('charSpells', []) || []).filter(s => !picks.has(s.name.toLowerCase())));
+    this._spellPicks = new Set();
+    // A spell a feature teaches comes back as the free copy once your own is gone.
+    this._syncFeatureSpells();
+    this._redrawSpellList();
   },
 
   // ---- CONCENTRATION ADVANTAGE DETECTION ----
@@ -3275,6 +3344,7 @@ window.Sheet = {
 
   // ---- SPELL FILTERS ----
   _initSpellFilters() {
+    this._initSpellEditor();
     const filterBtns = this.qsa('.spell-filter-btn');
     filterBtns.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -3379,65 +3449,9 @@ window.Sheet = {
       </div>
       ${diceSection}
       <div class="spell-detail-body">${this._highlightSpellText(bodyHtml)}</div>
-      ${spell.entriesHigherLevel ? `<div class="spell-detail-body spell-detail-higher"><p><strong>At Higher Levels.</strong> ${this._highlightSpellText(typeof entriesToHtml === 'function' ? entriesToHtml(spell.entriesHigherLevel) : '')}</p></div>` : ''}
+      ${spell.entriesHigherLevel ? `<div class="spell-detail-body spell-detail-higher">${this._highlightSpellText(typeof entriesToHtml === 'function' ? entriesToHtml(spell.entriesHigherLevel) : '')}</div>` : ''}
       ${racialAbNote}
       ${concBtn}`;
-  },
-
-  _showSpellHover(spell, event) {
-    this._hideSpellHover();
-    const tip = document.createElement('div');
-    tip.className = 'spell-hover-tooltip';
-    tip.id = 'spell-hover-active';
-    tip.innerHTML = this._buildSpellDetailHTML(spell);
-    tip._spell = spell;
-    document.body.appendChild(tip);
-
-    // Position near the cursor
-    const cx = event.clientX;
-    const cy = event.clientY;
-    requestAnimationFrame(() => {
-      const tr = tip.getBoundingClientRect();
-      let top = cy + 12;
-      let left = cx + 12;
-      // Flip above if below viewport
-      if (top + tr.height > window.innerHeight - 8) top = cy - tr.height - 8;
-      // Flip left if beyond right edge
-      if (left + tr.width > window.innerWidth - 8) left = cx - tr.width - 8;
-      if (left < 8) left = 8;
-      if (top < 8) top = 8;
-      tip.style.top = top + 'px';
-      tip.style.left = left + 'px';
-      tip.classList.add('show');
-    });
-    tip.style.top = (cy + 12) + 'px';
-    tip.style.left = (cx + 12) + 'px';
-
-    // Keep tooltip open while hovering over it
-    tip.addEventListener('mouseenter', () => this._cancelSpellHoverHide());
-    tip.addEventListener('mouseleave', () => this._scheduleSpellHoverHide());
-
-    // Wire up dice buttons
-    this._wireSpellHoverButtons(tip, spell);
-  },
-
-  _moveSpellHover(event) {
-    const tip = document.getElementById('spell-hover-active');
-    if (!tip) return;
-    // Don't move if the cursor is hovering over the tooltip itself
-    const tr = tip.getBoundingClientRect();
-    const mx = event.clientX, my = event.clientY;
-    const margin = 20;
-    if (mx >= tr.left - margin && mx <= tr.right + margin &&
-        my >= tr.top - margin && my <= tr.bottom + margin) return;
-    let top = my + 12;
-    let left = mx + 12;
-    if (top + tr.height > window.innerHeight - 8) top = my - tr.height - 8;
-    if (left + tr.width > window.innerWidth - 8) left = mx - tr.width - 8;
-    if (left < 8) left = 8;
-    if (top < 8) top = 8;
-    tip.style.top = top + 'px';
-    tip.style.left = left + 'px';
   },
 
   _wireSpellHoverButtons(tip, spell) {
@@ -3449,32 +3463,6 @@ window.Sheet = {
         Dice.showResult(`${spell.name} (${expr})`, result);
       });
     });
-    const concBtn = tip.querySelector('.spell-hover-conc-btn');
-    if (concBtn) {
-      concBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._setConcentration(spell.name);
-        this._hideSpellHover();
-      });
-    }
-  },
-
-  _hideSpellHover() {
-    const tip = document.getElementById('spell-hover-active');
-    if (tip) tip.remove();
-    this._cancelSpellHoverHide();
-  },
-
-  _scheduleSpellHoverHide() {
-    this._cancelSpellHoverHide();
-    this._spellHoverTimer = setTimeout(() => this._hideSpellHover(), 300);
-  },
-
-  _cancelSpellHoverHide() {
-    if (this._spellHoverTimer) {
-      clearTimeout(this._spellHoverTimer);
-      this._spellHoverTimer = null;
-    }
   },
 
   // ---- SPELL SLOTS ----
@@ -3503,6 +3491,71 @@ window.Sheet = {
       bar.appendChild(div);
       this.renderSlotCheckboxes(lvl, total);
     }
+    this.renderCharSlots();
+  },
+
+  _slotsLeft(level) {
+    const max = this.lv(`slotMax_${level}`, 0);
+    let left = 0;
+    for (let i = 0; i < max; i++) { if (!this.lv(`slotUsed_${level}_${i}`, false)) left++; }
+    return left;
+  },
+
+  // Spends a slot of this level. False if none are left.
+  _useSlot(level) {
+    const max = this.lv(`slotMax_${level}`, 0);
+    for (let i = 0; i < max; i++) {
+      if (this.lv(`slotUsed_${level}_${i}`, false)) continue;
+      this.sv(`slotUsed_${level}_${i}`, true);
+      this._refreshSlotViews(level);
+      return true;
+    }
+    return false;
+  },
+
+  _regainSlot(level) {
+    for (let i = this.lv(`slotMax_${level}`, 0) - 1; i >= 0; i--) {
+      if (!this.lv(`slotUsed_${level}_${i}`, false)) continue;
+      this.sv(`slotUsed_${level}_${i}`, false);
+      this._refreshSlotViews(level);
+      return true;
+    }
+    return false;
+  },
+
+  _refreshSlotViews(level) {
+    this.renderSlotCheckboxes(level, this.lv(`slotMax_${level}`, 0));
+    this.renderCharSlots();
+  },
+
+  // The slots left, on the Character page. A filled pip is a slot you still have.
+  renderCharSlots() {
+    const host = this.$('char-slots');
+    const box = this.$('char-spells-box');
+    if (!host || !box) return;
+    const rows = [];
+    for (let lvl = 1; lvl <= 9; lvl++) {
+      const max = this.lv(`slotMax_${lvl}`, 0);
+      if (!max) continue;
+      const left = this._slotsLeft(lvl);
+      const pips = Array.from({ length: max }, (_, i) => {
+        const full = i < left;
+        return `<button type="button" class="slot-pip${full ? ' is-full' : ''}" data-lvl="${lvl}" title="${full ? 'Spend this slot' : 'Get this slot back'}" aria-label="${full ? 'Spend' : 'Get back'} a level ${lvl} slot"></button>`;
+      }).join('');
+      rows.push(`<div class="char-slot-level${left ? '' : ' is-empty'}"><span class="char-slot-name">${SpellPopup.ORDINALS[lvl]}</span><span class="char-slot-pips">${pips}</span><span class="char-slot-count">${left}/${max}</span></div>`);
+    }
+    host.innerHTML = rows.join('') || '<span class="char-slot-none">No spell slots</span>';
+    box.style.display = rows.length || (this.lv('charSpells', []) || []).length ? '' : 'none';
+    if (!host._wired) {
+      host._wired = true;
+      host.addEventListener('click', e => {
+        const pip = e.target.closest('.slot-pip');
+        if (!pip) return;
+        const lvl = parseInt(pip.dataset.lvl);
+        if (pip.classList.contains('is-full')) this._useSlot(lvl); else this._regainSlot(lvl);
+      });
+      this.$('btn-cast-spell')?.addEventListener('click', () => SpellPopup.openPicker());
+    }
   },
 
   renderSlotCheckboxes(level, count) {
@@ -3515,7 +3568,7 @@ window.Sheet = {
       cb.className = 'slot-cb';
       const key = `slotUsed_${level}_${i}`;
       cb.checked = this.lv(key, false);
-      cb.addEventListener('change', () => this.sv(key, cb.checked));
+      cb.addEventListener('change', () => { this.sv(key, cb.checked); this.renderCharSlots(); });
       container.appendChild(cb);
     }
   },
