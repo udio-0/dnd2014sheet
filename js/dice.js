@@ -91,11 +91,21 @@ window.Dice = {
 
   // Parse a damage string like "1d8+3" or "2d6+5" and roll it
   rollDamageString(dmgStr) {
-    // Handle multiple dice groups: "1d8+2d6+3"
     const cleaned = dmgStr.replace(/\s/g, '').toLowerCase();
-    // Simple case: single dice expression
-    const result = this.rollExpression(cleaned);
-    return result;
+    // One set of dice, which may also keep the highest or lowest.
+    if (/^\d+d\d+(k[hl]\d+)?([+-]\d+)?$/.test(cleaned)) return this.rollExpression(cleaned);
+    // Several sets, such as "1d8+2d6+3".
+    const parts = cleaned.match(/[+-]?[^+-]+/g) || [];
+    if (!parts.length || !parts.every(p => /^[+-]?(\d+d\d+|\d+)$/.test(p))) return this.rollExpression(cleaned);
+    const rolls = [];
+    let modifier = 0;
+    parts.forEach(part => {
+      const dice = part.match(/^[+-]?(\d+)d(\d+)$/);
+      if (dice) rolls.push(...this.rollDice(parseInt(dice[1]), parseInt(dice[2])));
+      else modifier += parseInt(part);
+    });
+    const sum = rolls.reduce((a, b) => a + b, 0);
+    return { rolls, kept: rolls, dropped: [], modifier, total: sum + modifier, expr: cleaned };
   },
 
   // Roll a compound expression: array of dice groups + flat modifier
@@ -171,7 +181,9 @@ window.Dice = {
     // Expression roll (damage, etc.)
     if (result.kept && result.kept.length) {
       const diceStr = result.kept.join(' + ');
-      const modStr = this._fmtMod(mod);
+      // One die and nothing to add has nothing to break down.
+      if (!mod && result.kept.length === 1) return `<strong>${result.total}</strong>`;
+      const modStr = mod ? this._fmtMod(mod) : '';
       return `${diceStr}${modStr} = <strong>${result.total}</strong>`;
     }
     return `<strong>${result.total}</strong>`;

@@ -89,9 +89,21 @@ const SpellPopup = {
     const isConc = Sheet._isConcentration(spell);
     const parts = [];
 
+    if (this._pending !== null) {
+      const name = CharStore.lv('combat_concSpell', '') || 'another spell';
+      const same = name.toLowerCase() === spell.name.toLowerCase();
+      parts.push(`<div class="sp-warn" role="alert">
+        <p><strong>You're already concentrating on ${esc(name)}.</strong> ${same ? 'Casting it again ends the first casting.' : `You can only concentrate on one spell, so casting ${esc(spell.name)} ends it.`}</p>
+        <div class="sp-warn-actions">
+          <button type="button" class="btn btn-sm sp-conc-yes">Cast and end ${esc(name)}</button>
+          <button type="button" class="btn btn-sm sp-conc-no">Keep ${esc(name)}</button>
+        </div>
+      </div>`);
+      return parts.join('');
+    }
     if (!spell.level) {
       parts.push('<p class="sp-note">Cantrips don\'t use a spell slot.</p>');
-      if (isConc) parts.push('<div class="sp-ways"><button type="button" class="sp-way" data-cast="free">Cast</button></div>');
+      parts.push('<div class="sp-ways"><button type="button" class="sp-way" data-cast="free">Cast</button></div>');
     } else if (this._mustPrepare(spell, saved)) {
       parts.push(`<p class="sp-note">You need to prepare this spell before you can cast it.</p>
         <div class="sp-ways"><button type="button" class="sp-way" data-prepare>Prepare it</button></div>`);
@@ -118,8 +130,17 @@ const SpellPopup = {
     if (spell.level && this._canRitual(spell, saved)) {
       parts.push('<div class="sp-ways"><button type="button" class="sp-way sp-way-wide" data-cast="ritual">As a ritual<small>No slot, takes 10 minutes longer</small></button></div>');
     }
+    if (this._problem) parts.push(`<p class="sp-note sp-problem" role="alert">${esc(this._problem)}</p>`);
     if (this._status) {
       parts.push(`<p class="sp-status" role="status">${esc(this._status)} <button type="button" class="sp-undo">Undo</button></p>`);
+    }
+    const rolled = this._rolled;
+    if (rolled) {
+      parts.push(`<div class="sp-rolls">${CastRolls.rowsHtml(rolled.rows)}</div>`);
+      if (rolled.note) parts.push(`<p class="sp-note">${esc(rolled.note)}</p>`);
+      if (rolled.buttons.length) {
+        parts.push(`<div class="sp-roll-buttons">${rolled.buttons.map((b, i) => `<button type="button" class="btn btn-sm sp-roll-more" data-roll="${i}">${esc(b.label)}</button>`).join('')}</div>`);
+      }
     }
     return parts.join('');
   },
@@ -132,7 +153,9 @@ const SpellPopup = {
     const overlay = document.querySelector('.spell-popup-overlay');
     if (!overlay) return;
     const { spell } = this;
-    overlay.querySelector('.sp-cast').innerHTML = this._castHtml(spell);
+    const cast = overlay.querySelector('.sp-cast');
+    cast.innerHTML = this._castHtml(spell);
+    cast.querySelector('.sp-rolls')?.scrollIntoView({ block: 'nearest' });
     // The roll buttons follow the level it was cast at.
     const dice = Sheet._spellDice(spell, this._castLevel);
     overlay.querySelectorAll('.spell-detail-dice-btn').forEach((btn, i) => {
@@ -154,16 +177,35 @@ const SpellPopup = {
     return {
       text: before.on && before.name && before.name !== spell.name ? ` You stopped concentrating on ${before.name}.` : ' You are now concentrating on it.',
       undo() {
-        if (before.on) { Sheet._setConcentration(before.name); return; }
-        const box = document.getElementById('char-conc-active');
-        if (box) { box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (before.on) Sheet._setConcentration(before.name);
+        else Sheet._endConcentration();
       },
     };
   },
 
-  _cast(how) {
+  _cast(how, confirmed = false) {
     const { spell } = this;
     const saved = this._saved(spell);
+    this._problem = '';
+    // Ending a spell by accident is costly, so ask before it happens.
+    if (!confirmed && Sheet._isConcentration(spell) && CharStore.lv('combat_concentrating', false)) {
+      this._pending = how;
+      this._drawCast();
+      return;
+    }
+    // The weapon comes first: backing out of the choice shouldn't cost a slot.
+    if (isWeaponSpell(spell) && !this._weapon) {
+      CastRolls.chooseWeapon(CastRolls._fitsPlan({ melee: true }), 'a melee attack', weapon => {
+        this._weapon = weapon;
+        this._cast(how, true);
+      }, reason => {
+        this._problem = reason;
+        this._drawCast();
+      });
+      return;
+    }
+    const weapon = this._weapon;
+    this._weapon = null;
     const conc = this._startConcentration(spell);
     let text;
     let undo;
@@ -198,8 +240,29 @@ const SpellPopup = {
     }
     this._status = text + conc.text;
     this._castLevel = castLevel;
-    this._undo = () => { undo(); conc.undo(); this._castLevel = null; };
+    this._undo = () => { undo(); conc.undo(); this._castLevel = null; this._rolled = null; };
+    this._rolled = null;
     this._drawCast();
+    CastRolls.castRolls(spell, spell.level ? castLevel : null, saved, weapon, rolled => {
+      // A condition can ask about the roll first, and the pop-up may have been closed by then.
+      if (this.spell !== spell || !document.querySelector('.spell-popup-overlay')) return;
+      this._rolled = rolled;
+      this._drawCast();
+    });
+  },
+
+  _rollMore(index) {
+    const button = this._rolled?.buttons[index];
+    if (!button) return;
+    this._problem = '';
+    button.roll(rows => {
+      if (!this._rolled) return;
+      this._rolled.rows.push(...rows);
+      this._drawCast();
+    }, reason => {
+      this._problem = reason;
+      this._drawCast();
+    });
   },
 
   _prepare() {
@@ -225,6 +288,10 @@ const SpellPopup = {
     this._status = '';
     this._undo = null;
     this._castLevel = null;
+    this._rolled = null;
+    this._pending = null;
+    this._problem = '';
+    this._weapon = null;
     const overlay = document.createElement('div');
     overlay.className = 'choice-overlay spell-popup-overlay';
     overlay.innerHTML = `
@@ -244,6 +311,15 @@ const SpellPopup = {
       if (e.target === overlay || e.target.closest('.sp-close')) { this.close(); return; }
       const way = e.target.closest('[data-cast]');
       if (way && !way.disabled) { this._cast(way.dataset.cast); return; }
+      if (e.target.closest('.sp-conc-yes') || e.target.closest('.sp-conc-no')) {
+        const how = this._pending;
+        this._pending = null;
+        if (e.target.closest('.sp-conc-yes')) this._cast(how, true);
+        else this._drawCast();
+        return;
+      }
+      const more = e.target.closest('.sp-roll-more');
+      if (more) { this._rollMore(parseInt(more.dataset.roll)); return; }
       if (e.target.closest('[data-prepare]')) { this._prepare(); return; }
       if (e.target.closest('.sp-undo')) {
         this._undo?.();

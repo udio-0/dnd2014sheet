@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScripts, plain } = require('./helpers');
 
-const { scaleSpellDice, getRacialSpellUses } = loadScripts('js/rules-cache.js', 'js/data.js');
+const { scaleSpellDice, getRacialSpellUses, getSpellRollPlan } = loadScripts('js/rules-cache.js', 'js/data.js');
 
 const higher = (...tags) => [{ type: 'entries', name: 'At Higher Levels', entries: tags.map(t => `increases by {@scaledamage ${t}}`) }];
 const scaled = (...args) => plain(scaleSpellDice(...args));
@@ -48,6 +48,92 @@ test('a cantrip offers one roll, for the character level', () => {
   assert.deepEqual(scaled(bolt, tiers, null, 4), ['1d10']);
   assert.deepEqual(scaled(bolt, tiers, null, 5), ['2d10']);
   assert.deepEqual(scaled(bolt, tiers, null, 20), ['4d10']);
+});
+
+const plan = (spell, dice, castLevel, characterLevel = 5) => plain(getSpellRollPlan(spell, dice, castLevel, characterLevel));
+
+test('a spell attack rolls to hit, then its damage', () => {
+  const p = plan({ name: 'Fire Bolt', level: 0, spellAttack: ['R'], damageInflict: ['fire'], entries: ['You deal {@damage 1d10} fire damage.'] }, ['2d10']);
+  assert.equal(p.type, 'attack');
+  assert.deepEqual(p.dice, ['2d10']);
+  assert.equal(p.damageType, 'fire');
+});
+
+test('a saving throw spell names the save and rolls its damage', () => {
+  const p = plan({ name: 'Burning Hands', level: 1, savingThrow: ['dexterity'], damageInflict: ['fire'], duration: [{ type: 'instant' }], entries: ['Takes {@damage 3d6} fire damage on a failed save, or half as much damage on a successful one.'] }, ['3d6']);
+  assert.equal(p.type, 'save');
+  assert.equal(p.save, 'dexterity');
+  assert.equal(p.half, true);
+});
+
+test('damage that comes later is left until then', () => {
+  const p = plan({ name: 'Moonbeam', level: 2, savingThrow: ['constitution'], damageInflict: ['radiant'], duration: [{ type: 'timed', concentration: true }], entries: ['When a creature enters the area or starts its turn there, it takes {@damage 2d10} radiant damage.'] }, ['2d10']);
+  assert.equal(p.type, 'later');
+});
+
+test('healing adds the spellcasting modifier only where the spell says so', () => {
+  const cure = plan({ name: 'Cure Wounds', level: 1, entries: ['A creature regains a number of hit points equal to {@dice 1d8} + your spellcasting ability modifier.'] }, ['1d8']);
+  assert.equal(cure.type, 'heal');
+  assert.equal(cure.addMod, true);
+});
+
+test('dice added together roll together, and later dice do not', () => {
+  const bolt = plan({ name: 'Chaos Bolt', level: 1, spellAttack: ['R'], damageInflict: ['acid'], entries: ['On a hit, the target takes {@damage 2d8} + {@damage 1d6} damage.'] }, ['2d8', '1d6']);
+  assert.deepEqual(bolt.dice, ['2d8', '1d6']);
+  const knife = plan({ name: 'Ice Knife', level: 1, spellAttack: ['R'], damageInflict: ['cold'], entries: ['On a hit, {@damage 1d10} piercing damage.', 'It explodes for {@damage 2d6} cold damage.'] }, ['1d10', '2d6']);
+  assert.deepEqual(knife.dice, ['1d10']);
+});
+
+test('spells with several hits count them', () => {
+  const ray = { name: 'Scorching Ray', level: 2, spellAttack: ['R'], damageInflict: ['fire'], entries: ['Each ray deals {@damage 2d6} fire damage.'] };
+  assert.equal(plan(ray, ['2d6'], 2).hits, 3);
+  assert.equal(plan(ray, ['2d6'], 4).hits, 5);
+  const blast = { name: 'Eldritch Blast', level: 0, spellAttack: ['R'], damageInflict: ['force'], entries: ['{@damage 1d10} force damage.'] };
+  assert.deepEqual([1, 5, 11, 17].map(l => plan(blast, ['2d10'], null, l).hits), [1, 2, 3, 4]);
+  assert.deepEqual(plan(blast, ['2d10'], null, 5).dice, ['1d10']);
+});
+
+test('a weapon spell adds its on-hit dice from the tier reached', () => {
+  const blade = { name: 'Booming Blade', level: 0, spellAttack: ['M'], damageInflict: ['thunder'], entries: [], scalingLevelDice: [
+    { label: 'thunder damage on moving', scaling: { 1: '1d8', 5: '2d8', 11: '3d8', 17: '4d8' } },
+    { label: 'thunder damage on hit', scaling: { 5: '1d8', 11: '2d8', 17: '3d8' } },
+  ] };
+  const low = plan(blade, [], null, 1);
+  assert.equal(low.type, 'weapon');
+  assert.deepEqual(low.dice, []);
+  assert.equal(low.later.dice, '1d8');
+  const high = plan(blade, [], null, 11);
+  assert.deepEqual(high.dice, ['2d8']);
+  assert.equal(high.later.dice, '3d8');
+});
+
+test('a smite waits for the hit, and knows which attacks it can go on', () => {
+  const smite = plan({ name: 'Searing Smite', level: 1, damageInflict: ['fire'], entries: ['The next time you hit a creature with a melee weapon attack, it deals an extra {@damage 1d6} fire damage.'] }, ['1d6']);
+  assert.equal(smite.type, 'rider');
+  assert.equal(smite.melee, true);
+  assert.deepEqual(smite.dice, ['1d6']);
+  const thorns = plan({ name: 'Hail of Thorns', level: 1, damageInflict: ['piercing'], entries: ['The next time you hit a creature with a ranged weapon attack, thorns deal {@damage 1d10} piercing damage.'] }, ['1d10']);
+  assert.deepEqual(thorns.dice, []);
+  assert.equal(thorns.ranged, true);
+});
+
+test('spells whose dice come later wait, whatever the wording around them', () => {
+  const geas = plan({ name: 'Geas', level: 5, savingThrow: ['wisdom'], damageInflict: ['psychic'], entries: ['If it acts against your instructions it takes {@damage 5d10} psychic damage.'] }, ['5d10']);
+  assert.equal(geas.type, 'later');
+  const heat = plan({ name: 'Heat Metal', level: 2, savingThrow: ['constitution'], damageInflict: ['fire'], entries: ['Any creature touching it takes {@damage 2d8} fire damage when you cast the spell.'] }, ['2d8']);
+  assert.equal(heat.type, 'damage');
+  const regen = plan({ name: 'Regenerate', level: 7, duration: [{ type: 'timed' }], entries: ['The target regains {@dice 4d8 + 15} hit points. It regains 1 at the start of its turn.'] }, ['4d8 + 15']);
+  assert.equal(regen.type, 'heal');
+});
+
+test('a damage type stops at the word damage', () => {
+  const p = plan({ name: 'Burning Hands', level: 1, savingThrow: ['dexterity'], damageInflict: ['fire'], entries: ['It takes {@damage 3d6} fire damage on a failed save, or half as much damage on a successful one.'] }, ['3d6']);
+  assert.equal(p.damageType, 'fire');
+});
+
+test('a spell with dice that are not damage rolls nothing by itself', () => {
+  assert.equal(plan({ name: 'Bless', level: 1, entries: ['Add a {@dice d4} to the roll.'] }, ['1d4']).type, 'none');
+  assert.equal(plan({ name: 'Sleep', level: 1, entries: ['Roll {@dice 5d8}; the total is how many hit points of creatures this spell can affect.'] }, ['5d8']).type, 'pool');
 });
 
 test('racial spell uses come from the data', () => {

@@ -580,6 +580,7 @@ window.Sheet = {
 
   // ---- RECALCULATION ENGINE ----
   recalcAll() {
+    if (typeof CastRolls !== 'undefined') CastRolls.renderExtras();
     const level = this.getLevel();
     // Proficiency bonus is based on total character level (primary + multiclass levels).
     const totalLevel = (typeof Multiclass !== 'undefined') ? Multiclass.getTotalLevel() : level;
@@ -1052,14 +1053,14 @@ window.Sheet = {
     return { ac, parts, subtitle };
   },
 
-  // Toggle whether an armor/shield item is equipped. Only one body armor and one
+  // Toggle whether armor, a shield or a weapon is equipped. Only one body armor and one
   // shield can be equipped at a time; equipping a second unequips the first.
   toggleEquipArmor(itemId) {
     const inv = this.lv('inventory', []);
     const item = inv.find(i => i.itemId === itemId);
     if (!item) return;
     const willEquip = !item.equipped;
-    if (willEquip) {
+    if (willEquip && item.category === 'armor') {
       const asShield = this._isShield(item);
       inv.forEach(i => {
         if (i.itemId === itemId) return;
@@ -1142,6 +1143,7 @@ window.Sheet = {
     const saved = this.lv('attacks', []);
     saved.forEach(a => this.addAttackRow(a));
     this._initAttackDragDrop();
+    CastRolls.renderExtras();
   },
 
   _initAttackDragDrop() {
@@ -1273,6 +1275,15 @@ window.Sheet = {
           if (atk) { bonus += atk; tipParts.push({ label: i.name, value: atk, note: 'attuned item' }); }
         });
       }
+      // A spell that swings a weapon rolls that weapon, which the cast asks for.
+      const swings = isSpellRow && isWeaponSpell({ name: nameInput.value.trim() });
+      tr.classList.toggle('atk-weapon-spell', swings);
+      if (swings) {
+        bonusBtn.textContent = '—';
+        diceBtn.textContent = 'Wpn';
+        bonusBtn.title = diceBtn.title = 'Uses your weapon. Click to cast this spell.';
+        return;
+      }
       bonusBtn.textContent = this.fmtMod(bonus);
       this._setCalcTip(bonusBtn, {
         title: `${nameInput.value || (isSpellRow ? 'Spell' : 'Attack')} — To Hit`,
@@ -1298,13 +1309,21 @@ window.Sheet = {
     tr._refreshRow = refreshRow;
 
     // ---- bonus button: click to roll attack ----
+    const openSwingSpell = () => {
+      if (!tr.classList.contains('atk-weapon-spell')) return false;
+      const sp = DndData.spells?.find(s => s.name.toLowerCase() === nameInput.value.trim().toLowerCase());
+      if (sp) SpellPopup.open(sp);
+      return true;
+    };
     bonusBtn.addEventListener('click', () => {
+      if (openSwingSpell()) return;
       const bonusVal = parseInt(bonusBtn.textContent) || 0;
       this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, bonusVal, 'attack');
     });
 
     // ---- damage button: click to roll, double-click to edit ----
     diceBtn.addEventListener('click', () => {
+      if (openSwingSpell()) return;
       const baseDice = diceEdit.value.trim();
       if (!baseDice) return;
       const isSpell = tr.dataset.isSpell === '1';
@@ -1394,9 +1413,8 @@ window.Sheet = {
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.className = 'atk-spell-open';
-      openBtn.title = 'Open this spell';
-      openBtn.setAttribute('aria-label', 'Open this spell');
-      openBtn.textContent = '✦';
+      openBtn.title = 'Read this spell, choose a slot and cast it';
+      openBtn.textContent = 'Cast';
       openBtn.addEventListener('click', () => {
         const nm = nameInput.value.trim().toLowerCase();
         const sp = DndData.spells?.find(s => s.name.toLowerCase() === nm);
@@ -3010,7 +3028,7 @@ window.Sheet = {
     const isActiveConc = isConc && isConcentrating && concSpell.toLowerCase() === spell.name.toLowerCase();
 
     const card = document.createElement('div');
-    card.className = 'spell-card' + (isRacial ? ' spell-racial' : '') + (isActiveConc ? ' spell-concentrating' : '')
+    card.className = 'spell-card' + (spell.level ? '' : ' spell-card--cantrip') + (isRacial ? ' spell-racial' : '') + (isActiveConc ? ' spell-concentrating' : '')
       + (saved ? '' : ' spell-card--list-only') + (this._spellPicks?.has(spell.name.toLowerCase()) ? ' is-picked' : '');
     card.tabIndex = 0;
     card.dataset.spellName = spell.name;
@@ -3074,28 +3092,16 @@ window.Sheet = {
       <input type="checkbox" title="Prepared" ${isPrepared ? 'checked' : ''} ${isRacial ? 'disabled' : ''}>
       <span class="spell-card-name spell-card-name-clickable" title="${tooltipText}">${spell.name}<span class="spell-card-school">${spell._schoolName || ''}</span></span>
       <span class="spell-card-badges">${badges}</span>
-      <span class="spell-card-meta"><span class="spell-cast-time ${actionClass}" title="${spell._castTime || ''}">${this._shortCastTime(spell)}</span></span>
+      <span class="spell-card-meta"><span class="spell-cast-time ${actionClass}" title="${spell._castTime || ''}">${{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[actionType] || this._shortCastTime(spell)}</span></span>
       <span class="spell-card-range" title="${spell._rangeStr || ''}">${this._shortRange(spell)}</span>
       <span class="spell-card-comp" title="${spell._componentsStr || ''}">${this._shortComp(spell)}</span>
       <span class="spell-card-dur" title="${spell._durationStr || ''}">${this._shortDur(spell)}</span>
       <span class="spell-card-select" aria-hidden="true"></span>`;
 
-    // Concentration click — set this spell as concentration target
-    if (isConc && !isRacial) {
-      const concBadge = card.querySelector('.spell-badge-conc');
-      if (concBadge) {
-        concBadge.style.cursor = 'pointer';
-        concBadge.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this._setConcentration(spell.name);
-        });
-      }
-    }
-
     // A click opens the spell, or while editing the list, selects it.
     card.addEventListener('click', e => {
       if (this._spellEditing) { this._toggleSpellPick(card); return; }
-      if (e.target.closest('input, button, .spell-badge-conc')) return;
+      if (e.target.closest('input, button')) return;
       SpellPopup.open(spell);
     });
     card.addEventListener('keydown', e => {
@@ -3171,13 +3177,12 @@ window.Sheet = {
     this._refreshConcentrationHighlight();
     this.renderCharSlots();
     this._updateSpellEditBar();
+    // Keeps the filter that's on, and hides the levels with nothing in them.
+    this._applySpellFilter(this.qs('.spell-filter-btn.active')?.dataset.filter || 'all');
   },
 
-  // Rebuilds the list, keeping the filter that's on.
   _redrawSpellList() {
     this.restoreSpells();
-    const active = this.qs('.spell-filter-btn.active');
-    if (active) this._applySpellFilter(active.dataset.filter);
   },
 
   _preparedCount() {
@@ -3262,104 +3267,98 @@ window.Sheet = {
     return undefined;
   },
 
-  // ---- CONCENTRATION TRACKER (Spell Tab) ----
+  // ---- CONCENTRATION TRACKER (Character page and Spells tab) ----
+  _CONC_HOSTS: ['char-conc-bar', 'spell-conc-bar'],
+
   _initSpellConcentration() {
-    // Both concentration trackers: spell tab and character tab
-    const pairs = [
-      { cb: this.$('spell-conc-active'), input: this.$('spell-conc-spell'), drop: this.$('spell-conc-drop'), check: this.$('spell-conc-check'), checkDmg: this.$('spell-conc-check-dmg'), dmgInput: this.$('spell-conc-dmg'), bar: this.$('spell-conc-bar') },
-      { cb: this.$('char-conc-active'), input: this.$('char-conc-spell'), drop: this.$('char-conc-drop'), check: this.$('char-conc-check'), checkDmg: this.$('char-conc-check-dmg'), dmgInput: this.$('char-conc-dmg'), bar: this.$('char-conc-bar') },
-    ].filter(p => p.cb && p.input);
+    this._renderConcentration();
+  },
 
-    // Restore state
-    const isConc = this.lv('combat_concentrating', false);
-    const concSpell = this.lv('combat_concSpell', '');
-    pairs.forEach(p => {
-      p.cb.checked = isConc;
-      p.input.value = concSpell;
-      if (isConc) p.bar?.classList.add('active');
-    });
+  _concentrationHtml() {
+    const esc = v => SpellPopup._esc(v);
+    if (!this.lv('combat_concentrating', false)) {
+      return `
+        <p class="conc-idle">Not concentrating on anything.</p>
+        <p class="conc-hint">Casting a concentration spell starts this for you. For anything else, name it here.</p>
+        <div class="conc-start-row">
+          <input type="text" class="conc-name-input" placeholder="Spell name" maxlength="60" autocomplete="off" aria-label="Spell to concentrate on">
+          <button type="button" class="btn btn-sm conc-start">Start</button>
+        </div>`;
+    }
+    const name = this.lv('combat_concSpell', '') || 'a spell';
+    const advantage = this._concSaveMode() === 'advantage' ? ', with advantage' : '';
+    return `
+      <div class="conc-now">
+        <div class="conc-now-text">
+          <span class="conc-now-label">Concentrating on</span>
+          <strong class="conc-now-name">${esc(name)}</strong>
+        </div>
+        <button type="button" class="btn btn-sm conc-end">End</button>
+      </div>
+      <div class="conc-save">
+        <div class="conc-save-row">
+          <label class="conc-dmg-field">Damage taken
+            <input type="number" class="conc-dmg" min="0" placeholder="0" inputmode="numeric">
+          </label>
+          <button type="button" class="btn btn-sm conc-roll">Roll save, DC 10</button>
+        </div>
+        <p class="conc-hint">Taking damage can break it. The DC is half the damage, and at least 10. Your save is ${this.fmtMod(this._concentrationMod())}${advantage}.</p>
+      </div>`;
+  },
 
-    const syncAll = () => {
-      const checked = this.lv('combat_concentrating', false);
-      const spell = this.lv('combat_concSpell', '');
-      pairs.forEach(p => {
-        p.cb.checked = checked;
-        p.input.value = spell;
-        p.bar?.classList.toggle('active', checked);
-      });
-      this._refreshConcentrationHighlight();
-    };
+  _concDc(host) {
+    const damage = parseInt(host.querySelector('.conc-dmg')?.value) || 0;
+    return Math.max(10, Math.floor(damage / 2));
+  },
 
-    pairs.forEach(p => {
-      p.cb.addEventListener('change', () => {
-        this.sv('combat_concentrating', p.cb.checked);
-        if (!p.cb.checked) this.sv('combat_concSpell', '');
-        syncAll();
-      });
-
-      p.input.addEventListener('input', () => {
-        this.sv('combat_concSpell', p.input.value);
-        syncAll();
-      });
-
-      const doConcRoll = (dc) => {
-        const totalMod = this._concentrationMod();
-        const mode = this._concSaveMode();
-        const result = Dice.rollD20(totalMod, mode);
-        const passed = result.total >= dc;
-        const modeLabel = mode === 'advantage' ? ' — Adv: War Caster' : '';
-        const label = `Concentration (Con Save vs DC ${dc}${modeLabel}) — ${passed ? 'Maintained!' : 'Lost!'}`;
-        Dice.showResult(label, result);
-        if (!passed) {
-          this.sv('combat_concentrating', false);
-          this.sv('combat_concSpell', '');
-          syncAll();
-        }
+  _renderConcentration() {
+    const on = !!this.lv('combat_concentrating', false);
+    this._CONC_HOSTS.forEach(id => {
+      const host = this.$(id);
+      if (!host) return;
+      host.innerHTML = this._concentrationHtml();
+      host.classList.toggle('is-on', on);
+      if (host._wired) return;
+      host._wired = true;
+      const start = () => {
+        const name = host.querySelector('.conc-name-input')?.value.trim();
+        if (name) this._setConcentration(name);
       };
-
-      p.check?.addEventListener('click', () => doConcRoll(10));
-      if (p.check) attachInstantTooltip(p.check,
-        '<strong>Concentration Save — DC 10</strong><br>' +
-        'Use when the damage taken was 20 or less.<br>' +
-        'DC is always 10 in this case.');
-
-      p.checkDmg?.addEventListener('click', () => {
-        const dmg = parseInt(p.dmgInput?.value) || 0;
-        const dc = Math.max(10, Math.floor(dmg / 2));
-        doConcRoll(dc);
+      host.addEventListener('click', e => {
+        if (e.target.closest('.conc-end')) this._endConcentration();
+        else if (e.target.closest('.conc-start')) start();
+        else if (e.target.closest('.conc-roll')) this._rollConcentrationSave(this._concDc(host));
       });
-      if (p.checkDmg) attachInstantTooltip(p.checkDmg,
-        '<strong>Concentration Save — Custom DC</strong><br>' +
-        'Type the damage taken in the field, then click Roll.<br>' +
-        'DC = half the damage taken (minimum 10).<br>' +
-        'e.g. 30 damage → DC 15');
-      if (p.dmgInput) attachInstantTooltip(p.dmgInput,
-        '<strong>Damage taken</strong><br>' +
-        'Enter the total damage from the hit.<br>' +
-        'DC = half this value (minimum 10).');
-
-      p.drop?.addEventListener('click', () => {
-        this.sv('combat_concentrating', false);
-        this.sv('combat_concSpell', '');
-        syncAll();
+      host.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.closest('.conc-name-input')) start();
+      });
+      host.addEventListener('input', e => {
+        if (!e.target.closest('.conc-dmg')) return;
+        host.querySelector('.conc-roll').textContent = `Roll save, DC ${this._concDc(host)}`;
       });
     });
+    this._refreshConcentrationHighlight();
+  },
+
+  _rollConcentrationSave(dc) {
+    const mode = this._concSaveMode();
+    const result = Dice.rollD20(this._concentrationMod(), mode);
+    const passed = result.total >= dc;
+    const modeLabel = mode === 'advantage' ? ' — Adv: War Caster' : '';
+    Dice.showResult(`Concentration (Con Save vs DC ${dc}${modeLabel}) — ${passed ? 'Maintained!' : 'Lost!'}`, result);
+    if (!passed) this._endConcentration();
   },
 
   _setConcentration(spellName) {
     this.sv('combat_concentrating', true);
     this.sv('combat_concSpell', spellName);
-    // Sync all concentration UIs
-    [['spell-conc-active', 'spell-conc-spell', 'spell-conc-bar'],
-     ['char-conc-active', 'char-conc-spell', 'char-conc-bar']].forEach(([cbId, inputId, barId]) => {
-      const cb = this.$(cbId);
-      const input = this.$(inputId);
-      const bar = this.$(barId);
-      if (cb) cb.checked = true;
-      if (input) input.value = spellName;
-      if (bar) bar.classList.add('active');
-    });
-    this._refreshConcentrationHighlight();
+    this._renderConcentration();
+  },
+
+  _endConcentration() {
+    this.sv('combat_concentrating', false);
+    this.sv('combat_concSpell', '');
+    this._renderConcentration();
   },
 
   _refreshConcentrationHighlight() {
@@ -3400,8 +3399,10 @@ window.Sheet = {
     // Hide empty level sections
     this.qsa('.spell-level-section').forEach(section => {
       const visibleCards = section.querySelectorAll('.spell-card:not([style*="display: none"])');
-      section.style.display = (filter === 'all' || visibleCards.length > 0) ? '' : 'none';
+      section.style.display = visibleCards.length > 0 ? '' : 'none';
     });
+    const empty = this.$('spell-list-empty');
+    if (empty) empty.hidden = !!this.qs('.spell-card');
   },
 
   // ---- SPELL ATTACK ROLL ----
@@ -3511,16 +3512,7 @@ window.Sheet = {
       }
     }
 
-    for (let lvl = 1; lvl <= 9; lvl++) {
-      const total = this.lv(`slotMax_${lvl}`, 0);
-      const div = document.createElement('div');
-      div.className = 'slot-level';
-      div.innerHTML = `
-        <h4>Lvl ${lvl}</h4>
-        <div class="slot-checkboxes" id="slot-cbs-${lvl}"></div>`;
-      bar.appendChild(div);
-      this.renderSlotCheckboxes(lvl, total);
-    }
+    this._renderSlotTiles();
     this.renderCharSlots();
   },
 
@@ -3553,9 +3545,54 @@ window.Sheet = {
     return false;
   },
 
-  _refreshSlotViews(level) {
-    this.renderSlotCheckboxes(level, this.lv(`slotMax_${level}`, 0));
+  _refreshSlotViews() {
+    this._renderSlotTiles();
     this.renderCharSlots();
+  },
+
+  // A filled pip is a slot you still have. Click one to spend it, or an empty one to get it back.
+  _slotPipsHtml(lvl) {
+    const max = this.lv(`slotMax_${lvl}`, 0);
+    const left = this._slotsLeft(lvl);
+    return Array.from({ length: max }, (_, i) => {
+      const full = i < left;
+      return `<button type="button" class="slot-pip${full ? ' is-full' : ''}" data-lvl="${lvl}" title="${full ? 'Spend this slot' : 'Get this slot back'}" aria-label="${full ? 'Spend' : 'Get back'} a level ${lvl} slot"></button>`;
+    }).join('');
+  },
+
+  _wireSlotPips(host) {
+    if (host._wired) return;
+    host._wired = true;
+    host.addEventListener('click', e => {
+      const pip = e.target.closest('.slot-pip');
+      if (!pip) return;
+      const lvl = parseInt(pip.dataset.lvl);
+      if (pip.classList.contains('is-full')) this._useSlot(lvl); else this._regainSlot(lvl);
+    });
+  },
+
+  // The Spells tab's slots: only the levels this character has.
+  _renderSlotTiles() {
+    const host = this.$('spell-slots-bar');
+    const panel = this.$('spell-slots-panel');
+    if (!host) return;
+    const tiles = [];
+    for (let lvl = 1; lvl <= 9; lvl++) {
+      const max = this.lv(`slotMax_${lvl}`, 0);
+      if (!max) continue;
+      const left = this._slotsLeft(lvl);
+      tiles.push(`
+        <div class="slot-tile${left ? '' : ' is-empty'}">
+          <div class="slot-tile-head">
+            <span class="slot-tile-level">${SpellPopup.ORDINALS[lvl]} level</span>
+            <span class="slot-tile-count">${left} of ${max} left</span>
+          </div>
+          <div class="slot-tile-pips">${this._slotPipsHtml(lvl)}</div>
+        </div>`);
+    }
+    host.innerHTML = tiles.join('');
+    if (panel) panel.hidden = !tiles.length;
+    this._wireSlotPips(host);
   },
 
   // The slots left, on the Character page. A filled pip is a slot you still have.
@@ -3568,38 +3605,20 @@ window.Sheet = {
       const max = this.lv(`slotMax_${lvl}`, 0);
       if (!max) continue;
       const left = this._slotsLeft(lvl);
-      const pips = Array.from({ length: max }, (_, i) => {
-        const full = i < left;
-        return `<button type="button" class="slot-pip${full ? ' is-full' : ''}" data-lvl="${lvl}" title="${full ? 'Spend this slot' : 'Get this slot back'}" aria-label="${full ? 'Spend' : 'Get back'} a level ${lvl} slot"></button>`;
-      }).join('');
+      const pips = this._slotPipsHtml(lvl);
       rows.push(`<div class="char-slot-level${left ? '' : ' is-empty'}"><span class="char-slot-name">${SpellPopup.ORDINALS[lvl]}</span><span class="char-slot-pips">${pips}</span><span class="char-slot-count">${left}/${max}</span></div>`);
     }
     host.innerHTML = rows.join('') || '<span class="char-slot-none">No spell slots</span>';
-    box.style.display = rows.length || (this.lv('charSpells', []) || []).length ? '' : 'none';
-    if (!host._wired) {
-      host._wired = true;
-      host.addEventListener('click', e => {
-        const pip = e.target.closest('.slot-pip');
-        if (!pip) return;
-        const lvl = parseInt(pip.dataset.lvl);
-        if (pip.classList.contains('is-full')) this._useSlot(lvl); else this._regainSlot(lvl);
-      });
-      this.$('btn-cast-spell')?.addEventListener('click', () => SpellPopup.openPicker());
-    }
-  },
-
-  renderSlotCheckboxes(level, count) {
-    const container = this.$(`slot-cbs-${level}`);
-    if (!container) return;
-    container.innerHTML = '';
-    for (let i = 0; i < count; i++) {
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'slot-cb';
-      const key = `slotUsed_${level}_${i}`;
-      cb.checked = this.lv(key, false);
-      cb.addEventListener('change', () => { this.sv(key, cb.checked); this.renderCharSlots(); });
-      container.appendChild(cb);
+    const casts = rows.length || (this.lv('charSpells', []) || []).length;
+    box.style.display = casts ? '' : 'none';
+    // Characters with no magic don't need these on their main page.
+    const concBox = this.$('char-conc-box');
+    if (concBox) concBox.style.display = casts || this.lv('combat_concentrating', false) ? '' : 'none';
+    this._wireSlotPips(host);
+    const castBtn = this.$('btn-cast-spell');
+    if (castBtn && !castBtn._wired) {
+      castBtn._wired = true;
+      castBtn.addEventListener('click', () => SpellPopup.openPicker());
     }
   },
 
@@ -5132,16 +5151,22 @@ window.Sheet = {
       }
     }
 
-    // Equip toggle for armor & shields — drives the character's AC while equipped.
-    if (item.category === 'armor' && !item.isCoin) {
+    // Equip toggle. Armor and shields count towards AC, and weapons are what attacks offer.
+    if ((item.category === 'armor' || item.category === 'weapon') && !item.isCoin) {
       const on = !!item.equipped;
       if (on) card.classList.add('inv-card-equipped');
-      const kind = this._isShield(item) ? 'shield' : 'armor';
-      const footer = document.createElement('div');
-      footer.className = 'inv-card-equip-footer';
-      footer.innerHTML = `<button class="inv-equip-toggle ${on ? 'on' : ''}" title="${on ? `Equipped — this ${kind} is contributing to your AC` : `Equip this ${kind} to apply it to your AC`}">${on ? '✔ Equipped' : 'Equip'}</button>`;
-      card.appendChild(footer);
-      footer.querySelector('.inv-equip-toggle').addEventListener('click', e => { e.stopPropagation(); this.toggleEquipArmor(item.itemId); });
+      const isWeapon = item.category === 'weapon';
+      const kind = isWeapon ? 'weapon' : this._isShield(item) ? 'shield' : 'armor';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = `inv-equip-toggle${on ? ' on' : ''}`;
+      toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      toggle.title = isWeapon
+        ? (on ? 'Equipped. Spells and attacks that need a weapon offer this one.' : 'Equip this weapon so spells and attacks can use it.')
+        : (on ? `Equipped. This ${kind} counts towards your AC.` : `Equip this ${kind} to count it towards your AC.`);
+      toggle.textContent = on ? 'Equipped' : 'Equip';
+      toggle.addEventListener('click', e => { e.stopPropagation(); this.toggleEquipArmor(item.itemId); });
+      card.insertBefore(toggle, card.querySelector('.inv-card-qty'));
     }
 
     return card;
@@ -7837,8 +7862,7 @@ window.Sheet = {
     const exhaustion = this.lv('combat_exhaustion', 0);
     if (exhaustion > 0) this.sv('combat_exhaustion', exhaustion - 1);
 
-    this.sv('combat_concentrating', false);
-    this.sv('combat_concSpell', '');
+    this._endConcentration();
 
     // Apply pending attunement changes from the rest modal
     this._applyPendingAttune();

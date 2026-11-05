@@ -374,7 +374,11 @@
               <div class="box-title">Spell Slots</div>
               <div class="char-slots-row">
                 <div class="char-slots" id="char-slots"></div>
-                <button class="btn btn-sm" id="btn-cast-spell">Cast a Spell</button>
+                <div class="char-slot-actions">
+                  <button class="btn btn-sm" id="btn-cast-spell">Cast a Spell</button>
+                  <button class="btn btn-sm scroll-btn" id="btn-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
+                  <button class="btn btn-sm scroll-btn" id="btn-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
+                </div>
               </div>
             </div>
 
@@ -395,6 +399,7 @@
 </table>
               <button id="btn-add-attack" class="btn btn-sm">+ Add Attack</button>
               <button id="btn-add-spell-attack" class="btn btn-sm">+ Add Spell</button>
+              <button id="btn-sneak-attack" class="btn btn-sm" hidden></button>
             </div>
 
             <!-- INVENTORY (moved from its own tab) -->
@@ -425,17 +430,7 @@
             <!-- CONCENTRATION -->
             <div class="sheet-box" id="char-conc-box">
               <div class="box-title">Concentration</div>
-              <div class="char-conc-bar" id="char-conc-bar">
-                <label class="spell-conc-toggle" title="Toggle concentration">
-                  <input type="checkbox" id="char-conc-active" aria-label="Toggle concentration">
-                </label>
-                <input type="text" id="char-conc-spell" class="spell-conc-input" placeholder="Spell name..." autocomplete="off">
-                <button class="btn btn-sm spell-conc-save-btn" id="char-conc-check" title="Roll Constitution save — DC 10 (damage ≤ 20)">DC 10 🎲</button>
-                <input type="number" id="char-conc-dmg" class="conc-dmg-input" min="1" placeholder="dmg" title="Enter damage taken to calculate DC (half damage, min 10)">
-                <button class="btn btn-sm spell-conc-save-btn" id="char-conc-check-dmg" title="Roll Constitution save — DC = half damage taken (min 10)">Roll 🎲</button>
-                <button class="btn btn-sm scroll-btn" id="btn-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
-                <button class="btn btn-sm scroll-btn" id="btn-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
-              </div>
+              <div class="conc-tracker" id="char-conc-bar"></div>
             </div>
 
             <!-- CLASS FEATURES -->
@@ -495,22 +490,23 @@
             <div class="spell-prepared-display"><span id="spellPreparedCount">0</span><span class="spell-prepared-sep">/</span><input type="number" id="spellPreparedMax" class="spell-prepared-max" min="0" max="99" data-save="spellPreparedMax" placeholder="--"></div>
             <div class="field-label">Prepared</div>
           </div>
-          <div class="spell-slots-bar" id="spell-slots-bar"></div>
         </div>
 
-        <!-- Add Spell button + Concentration tracker + Scroll buttons + Filters -->
+        <div class="spell-panels">
+          <div class="sheet-box spell-panel" id="spell-slots-panel">
+            <div class="box-title">Spell Slots</div>
+            <div class="slot-tiles" id="spell-slots-bar"></div>
+          </div>
+          <div class="sheet-box spell-panel">
+            <div class="box-title">Concentration</div>
+            <div class="conc-tracker" id="spell-conc-bar"></div>
+          </div>
+        </div>
+
+        <!-- Add Spell button + Scroll buttons + Filters -->
         <div class="spell-filter-bar" id="spell-filter-bar">
           <button class="btn btn-sm spell-add-btn" id="btn-add-spell">Add Spell</button>
           <button class="btn btn-sm spell-edit-btn" id="btn-edit-spells" aria-pressed="false">Edit List</button>
-          <div class="spell-conc-bar" id="spell-conc-bar">
-            <label class="spell-conc-toggle" title="Toggle concentration">
-              <input type="checkbox" id="spell-conc-active" aria-label="Toggle concentration">
-            </label>
-            <input type="text" id="spell-conc-spell" class="spell-conc-input" placeholder="Spell name..." autocomplete="off">
-            <button class="btn btn-sm spell-conc-save-btn" id="spell-conc-check" title="Roll Constitution save — DC 10 (damage ≤ 20)">DC 10 🎲</button>
-            <input type="number" id="spell-conc-dmg" class="conc-dmg-input" min="1" placeholder="dmg" title="Enter damage taken to calculate DC (half damage, min 10)">
-            <button class="btn btn-sm spell-conc-save-btn" id="spell-conc-check-dmg" title="Roll Constitution save — DC = half damage taken (min 10)">Roll 🎲</button>
-          </div>
           <button class="btn btn-sm scroll-btn" id="spell-tab-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
           <button class="btn btn-sm scroll-btn" id="spell-tab-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
           <div class="spell-filters">
@@ -530,6 +526,7 @@
         </div>
 
         <div class="spells-body">
+          <p class="spell-list-empty" id="spell-list-empty" hidden>No spells yet. Use Add Spell to choose some.</p>
           <div class="spell-level-section" id="spell-section-0"><h3 class="spell-level-heading">Cantrips</h3><div class="spell-cards" id="spell-cards-0"></div></div>
           <div id="spell-levels-mount"></div>
         </div>
@@ -783,6 +780,7 @@
   <script src="js/wizard.js"></script>
   <script src="js/feats.js"></script>
   <script src="js/detail-board.js"></script>
+  <script src="js/cast-rolls.js"></script>
   <script src="js/spell-popup.js"></script>
   <!-- REST MODAL -->
   <div id="rest-modal-backdrop" class="rest-modal-backdrop">

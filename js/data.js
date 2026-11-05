@@ -1829,6 +1829,112 @@ function scaleSpellDice(spell, dice, castLevel, characterLevel) {
   });
 }
 
+// Spells that swing the weapon as part of casting them.
+const WEAPON_SPELLS = ['booming blade', 'green-flame blade'];
+// Spells cast first, that then change a weapon attack. The dice, where there are any, go on the hit.
+const HIT_RIDER_SPELLS = {
+  'searing smite': true, 'thunderous smite': true, 'wrathful smite': true, 'branding smite': true,
+  'blinding smite': true, 'staggering smite': true, 'banishing smite': true, 'zephyr strike': true,
+  "hunter's mark": true, hex: true, 'divine favor': true, 'elemental weapon': true, 'holy weapon': true,
+  'flame arrows': true,
+  // These change the attack another way, so they add no dice to the hit.
+  'ensnaring strike': false, 'hail of thorns': false, 'lightning arrow': false,
+};
+// Spells that make several separate hits, each rolled by itself.
+const MULTI_HIT_SPELLS = {
+  'scorching ray': { noun: 'Ray', base: 3, perLevel: 1, attack: true },
+  'eldritch blast': { noun: 'Beam', byLevel: { 1: 1, 5: 2, 11: 3, 17: 4 }, attack: true, dice: '1d10' },
+  'magic missile': { noun: 'Dart', base: 3, perLevel: 1, attack: false },
+  'steel wind strike': { noun: 'Target', base: 5, perLevel: 0, attack: true },
+};
+
+// The data can't tell when these spells' dice happen, because other wording gets in the way.
+// Their damage comes after the casting, on a later action, or only if something else happens.
+const LATER_DICE_SPELLS = [
+  'contact other plane', 'elemental bane', 'flame blade', 'geas', 'glyph of warding', 'investiture of ice',
+  'investiture of wind', "melf's minute meteors", 'phantasmal force', 'phantasmal killer', 'shadow blade',
+  'storm of vengeance', 'symbol', "tenser's transformation", 'magic stone', 'crown of stars', 'wrath of nature',
+  'storm sphere', 'wall of light', "bigby's hand",
+];
+// Damage with no attack or save to go with it.
+const PLAIN_DAMAGE_SPELLS = ['heat metal', 'life transference'];
+
+function isWeaponSpell(spell) {
+  return WEAPON_SPELLS.includes((spell?.name || '').toLowerCase());
+}
+
+function _reachedTier(scaling, characterLevel) {
+  const tier = Object.keys(scaling || {}).map(Number).filter(l => l <= characterLevel).sort((a, b) => b - a)[0];
+  return tier === undefined ? null : scaling[tier];
+}
+
+// How casting a spell rolls, from its data. dice is the spell's dice at this level.
+// type: 'attack' 'save' 'heal' 'pool' 'multi' 'weapon' 'rider' 'later' 'none'.
+function getSpellRollPlan(spell, dice, castLevel, characterLevel) {
+  const name = (spell.name || '').toLowerCase();
+  const raw = JSON.stringify(spell.entries || []);
+  const damageTypes = (spell.damageInflict || []).join(' or ');
+  const plan = { type: 'none', dice: [], damageType: damageTypes, addMod: false };
+
+  // The first dice in the text, any dice added straight onto them, and what they are.
+  const first = raw.match(/\{@(?:damage|dice) ([^}|]+)[^}]*\}((?: \+ \{@(?:damage|dice) [^}|]+[^}]*\})*)([^"]{0,80})/);
+  if (first && dice?.length) {
+    const joined = (first[2].match(/\{@/g) || []).length;
+    plan.dice = dice.slice(0, joined + 1);
+    plan.addMod = /^ \+ your spellcasting ability modifier/.test(first[3]);
+    plan.damageType = first[3].match(/^(?: \+ your spellcasting ability modifier)? ([a-z]+(?:,? (?:or )?[a-z]+)*?) damage/)?.[1] || damageTypes;
+  }
+
+  if (isWeaponSpell(spell)) {
+    const rows = [spell.scalingLevelDice].flat().filter(Boolean);
+    const onHit = rows.find(r => /on hit/.test(r.label));
+    const other = rows.find(r => r !== onHit);
+    const text = other ? _reachedTier(other.scaling, characterLevel) : null;
+    return {
+      type: 'weapon', melee: true, damageType: damageTypes, addMod: false,
+      dice: onHit ? [_reachedTier(onHit.scaling, characterLevel)].filter(Boolean) : [],
+      later: text ? {
+        label: other.label,
+        dice: (text.match(/\d+d\d+/) || [''])[0],
+        addMod: text.includes('spellcasting_mod'),
+      } : null,
+    };
+  }
+  const multi = MULTI_HIT_SPELLS[name];
+  if (multi) {
+    const level = castLevel || spell.level;
+    const hits = multi.byLevel
+      ? parseInt(_reachedTier(multi.byLevel, characterLevel))
+      : multi.base + Math.max(0, level - spell.level) * multi.perLevel;
+    return { ...plan, type: 'multi', attack: multi.attack, hits, noun: multi.noun, dice: [multi.dice || plan.dice[0]].filter(Boolean) };
+  }
+  if (name in HIT_RIDER_SPELLS) {
+    return {
+      ...plan, type: 'rider', dice: HIT_RIDER_SPELLS[name] ? plan.dice : [],
+      melee: /melee weapon attack/.test(raw) && !/ranged weapon attack/.test(raw),
+      ranged: /ranged weapon attack|ammunition/.test(raw),
+    };
+  }
+  if (!plan.dice.length || name === 'soul cage') return { ...plan, type: 'none' };
+  if (name === 'regenerate') return { ...plan, type: 'heal', damageType: '' };
+  if (LATER_DICE_SPELLS.includes(name)) return { ...plan, type: 'later', attack: !!spell.spellAttack?.length };
+  if (PLAIN_DAMAGE_SPELLS.includes(name)) return { ...plan, type: 'damage' };
+  const lasts = (spell.duration || []).some(d => d.type !== 'instant');
+  const happensLater = lasts && /enters|starts? (?:its|their) turn|start of each of|ends? (?:its|their) turn/.test(raw);
+  if (spell.spellAttack?.length && spell.damageInflict?.length) return { ...plan, type: 'attack' };
+  if (spell.damageInflict?.length && happensLater) return { ...plan, type: 'later' };
+  if (spell.damageInflict?.length && spell.savingThrow?.length) {
+    return { ...plan, type: 'save', save: spell.savingThrow[0], half: /half as much|half the/i.test(raw) };
+  }
+  if (spell.damageInflict?.length) return { ...plan, type: 'none' };
+  if (/Roll \{@dice [^}]+\}[^"]*hit points/.test(raw)) return { ...plan, type: 'pool' };
+  if (/regains? [^."]*hit points/i.test(raw)) return { ...plan, type: happensLater ? 'later' : 'heal', damageType: '' };
+  if (/\{@dice [^}]+\}[^."]*temporary hit points|temporary hit points[^."]*\{@dice/i.test(raw) && !/Bear's Endurance/.test(raw)) {
+    return { ...plan, type: 'heal', temp: true, damageType: '' };
+  }
+  return { ...plan, type: 'none' };
+}
+
 function formatAbilityBonus(race) {
   if (!race.ability || !race.ability.length) {
     if (race.lineage) return 'Lineage (choose your own)';

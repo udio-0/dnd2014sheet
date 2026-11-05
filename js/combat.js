@@ -1000,6 +1000,8 @@ window.Combat = {
     // Drop concentration
     CharStore.sv('combat_concentrating', false);
     CharStore.sv('combat_concSpell', '');
+    if (typeof Sheet !== 'undefined') Sheet._renderConcentration();
+    CharStore.sv('combat_concSpell', '');
 
     // Apply pending attunement changes from the rest modal
     this._applyPendingAttune();

@@ -1,0 +1,343 @@
+/* =============================================
+   CAST ROLLS - the dice a spell or attack rolls
+   Rolls what happens as the spell is cast, and
+   picks the weapon when an attack needs one.
+   ============================================= */
+'use strict';
+
+const CastRolls = {
+  DAMAGE_NAMES: { S: 'slashing', P: 'piercing', B: 'bludgeoning', N: 'necrotic', R: 'radiant', F: 'fire', C: 'cold', L: 'lightning', T: 'thunder', O: 'force', A: 'acid', Y: 'psychic', I: 'poison' },
+
+  _esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  },
+
+  _title(text) {
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+  },
+
+  _level() {
+    return typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();
+  },
+
+  // A race or feat can cast with its own ability, which changes the attack bonus and save DC.
+  spellStats(saved) {
+    const classAbility = (Sheet.lv('spellcastingAbility', '') || '').toLowerCase();
+    const own = saved?.featSpellAbility || (saved?.racial && Sheet.lv('racialSpellAbility', '')) || '';
+    const ability = (own || classAbility || 'int').toLowerCase();
+    const mod = Sheet.getEffectiveMod(ability);
+    const prof = Sheet._totalProfBonus();
+    const shown = id => parseInt(document.getElementById(id)?.textContent);
+    const classMod = classAbility ? Sheet.getEffectiveMod(classAbility) : 0;
+    const attack = classAbility && !isNaN(shown('spellAttackBonus')) ? shown('spellAttackBonus') - classMod + mod : prof + mod;
+    const dc = classAbility && !isNaN(shown('spellSaveDC')) ? shown('spellSaveDC') - classMod + mod : 8 + prof + mod;
+    return { ability, mod, attack, dc };
+  },
+
+  plan(spell, castLevel) {
+    return getSpellRollPlan(spell, Sheet._spellDice(spell, castLevel), castLevel, this._level());
+  },
+
+  // A critical hit rolls twice the dice, but adds the bonuses only once.
+  _doubled(dice) {
+    return dice.replace(/(\d+)d(\d+)/g, (_, count, sides) => `${count * 2}d${sides}`);
+  },
+
+  _signed(flat) {
+    return flat ? `${flat > 0 ? '+' : ''}${flat}` : '';
+  },
+
+  // One line of results. Logged like every other roll.
+  rollDice(label, dice, flat = 0, crit = false) {
+    const joined = dice.map(d => d.replace(/\s/g, '')).join('+');
+    const expr = (crit ? this._doubled(joined) : joined) + this._signed(flat);
+    const result = Dice.rollDamageString(expr);
+    Dice._logRoll(label, result);
+    return { label, total: result.total, detail: result.kept.length > 1 || result.modifier ? Dice._buildBreakdown(result) : '', tone: crit ? 'crit' : '' };
+  },
+
+  // Rolls to hit with whatever the character's conditions impose, which may first ask the player.
+  rollToHit(label, bonus, done) {
+    Sheet._conditionRollD20(label, bonus, 'attack', undefined, result => {
+      const crit = result.used === 20;
+      const miss = result.used === 1;
+      done({
+        label,
+        total: result.total,
+        detail: Dice._buildBreakdown(result),
+        note: crit ? 'Critical hit! Damage dice are doubled.' : miss ? 'A natural 1 always misses.' : '',
+        tone: crit ? 'crit' : miss ? 'miss' : '',
+      }, { crit, miss });
+    });
+  },
+
+  _weaponFrom(name, item, row) {
+    const data = Sheet._findDndItem(name) || {};
+    const typeCode = String(data.type || item?.typeCode || '');
+    const props = [...(data.property || []).map(p => (typeof p === 'string' ? p : p.uid || '').split('|')[0]), item?.properties || ''].join(' ');
+    const ranged = /^R/.test(typeCode);
+    const finesse = /\bF\b|finesse/i.test(props);
+    const best = ['str', 'dex'].sort((a, b) => Sheet.getEffectiveMod(b) - Sheet.getEffectiveMod(a))[0];
+    const ability = row?.ability || (finesse ? best : ranged ? 'dex' : 'str');
+    const known = [...(Sheet.lv('classWeaponProf', []) || []), ...(Sheet.lv('featWeaponProf', []) || []), Sheet.lv('profLanguages', '')].join(' ').toLowerCase();
+    const prof = row ? !!row.prof : !known.trim() || known.includes(name.toLowerCase()) || !!(data.weaponCategory && known.includes(data.weaponCategory.toLowerCase()));
+    const dice = (row?.damageDice || item?.damage || data.dmg1 || '').match(/\d+d\d+/)?.[0] || '';
+    const type = row?.damageType || (item?.damage || '').replace(/^\S+\s*/, '') || this.DAMAGE_NAMES[data.dmgType] || '';
+    const magic = Sheet._weaponMagicBonus(name);
+    const mod = Sheet.getEffectiveMod(ability);
+    return {
+      name, dice, ranged, finesse, ability, prof,
+      type: type.toLowerCase(),
+      toHit: mod + (prof ? Sheet._totalProfBonus() : 0) + magic,
+      flat: mod + magic + Sheet._bowDamageBonus(name),
+    };
+  },
+
+  // What the character could swing. Equipped weapons if there are any, otherwise everything they
+  // have, since older characters have nothing marked as equipped.
+  weapons(fits = () => true) {
+    const items = (Sheet.lv('inventory', []) || []).filter(i => i.category === 'weapon');
+    const rows = (Sheet.lv('attacks', []) || []).filter(a => !a.isSpell && a.name);
+    const equipped = items.filter(i => i.equipped);
+    const rowFor = name => rows.find(r => r.name.toLowerCase() === name.toLowerCase());
+    const source = equipped.length ? equipped : items;
+    const list = source.map(i => this._weaponFrom(i.name, i, rowFor(i.name)));
+    if (!equipped.length) {
+      rows.filter(r => !items.some(i => i.name.toLowerCase() === r.name.toLowerCase()) && !/^(unarmed strike|improvised weapon)$/i.test(r.name))
+        .forEach(r => list.push(this._weaponFrom(r.name, null, r)));
+    }
+    const seen = new Set();
+    return {
+      anyEquipped: equipped.length > 0,
+      list: list.filter(w => {
+        const key = w.name.toLowerCase();
+        if (seen.has(key) || !w.dice || !fits(w)) return false;
+        seen.add(key);
+        return true;
+      }),
+    };
+  },
+
+  closePicker() {
+    document.querySelector('.weapon-pick-overlay')?.remove();
+  },
+
+  // Calls onPick with the weapon, asking only if there's a choice. onNone gets the reason there isn't one.
+  chooseWeapon(fits, kindText, onPick, onNone) {
+    const { list, anyEquipped } = this.weapons(fits);
+    if (!list.length) {
+      onNone(anyEquipped ? `None of your equipped weapons can make ${kindText}.` : `You have no weapon that can make ${kindText}. Add one to your inventory first.`);
+      return;
+    }
+    if (list.length === 1) { onPick(list[0]); return; }
+    this.closePicker();
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay weapon-pick-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal weapon-pick" role="dialog" aria-modal="true" aria-label="Which weapon?" tabindex="-1">
+        <h3 class="choice-title">Which weapon?</h3>
+        ${anyEquipped ? '' : '<p class="sp-note">You have nothing equipped, so these are all your weapons.</p>'}
+        <div class="weapon-pick-list">
+          ${list.map((w, i) => `
+            <button type="button" class="sp-list-row" data-weapon="${i}">
+              <span class="sp-list-name">${this._esc(w.name)}</span>
+              <span class="sp-list-time">${Sheet.fmtMod(w.toHit)} to hit, ${w.dice}${this._signed(w.flat)} ${this._esc(w.type)}</span>
+            </button>`).join('')}
+        </div>
+        <div class="choice-actions"><button type="button" class="feat-opts-btn cancel weapon-pick-cancel">Cancel</button></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.weapon-pick-cancel')) { this.closePicker(); return; }
+      const row = e.target.closest('[data-weapon]');
+      if (!row) return;
+      this.closePicker();
+      onPick(list[parseInt(row.dataset.weapon)]);
+    });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.closePicker(); } });
+    overlay.querySelector('.weapon-pick').focus();
+  },
+
+  // A weapon attack, plus any dice that come along on the hit: [{ label, dice: [], flat }].
+  rollWeaponHit(weapon, extras, done) {
+    this.rollToHit(`${weapon.name} attack`, weapon.toHit, (hit, { crit, miss }) => {
+      const rows = [hit];
+      if (!miss) {
+        const typed = weapon.type ? ' (' + weapon.type + ')' : '';
+        rows.push(this.rollDice(`${weapon.name} damage${typed}`, [weapon.dice], weapon.flat, crit));
+        extras.forEach(e => rows.push(this.rollDice(e.label, e.dice, e.flat || 0, crit)));
+        const dealt = rows.slice(1);
+        if (dealt.length > 1) rows.push({ label: 'Total on a hit', total: dealt.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
+      }
+      done(rows);
+    });
+  },
+
+  _damageLabel(plan, word = 'Damage') {
+    return plan.damageType ? `${word} (${plan.damageType})` : word;
+  },
+
+  _fitsPlan(plan) {
+    if (plan.melee) return w => !w.ranged;
+    if (plan.ranged) return w => w.ranged;
+    return () => true;
+  },
+
+  _kindText(plan) {
+    return plan.melee ? 'a melee attack' : plan.ranged ? 'a ranged attack' : 'this attack';
+  },
+
+  // Rolls what the casting itself rolls. done gets { rows, buttons, note }.
+  // A button is { label, roll(add) }, for dice that wait until something happens.
+  castRolls(spell, castLevel, saved, weapon, done) {
+    const plan = this.plan(spell, castLevel);
+    const stats = this.spellStats(saved);
+    const flat = plan.addMod ? stats.mod : 0;
+    const out = { rows: [], buttons: [], note: '' };
+    const damage = (crit, word) => this.rollDice(this._damageLabel(plan, word), plan.dice, flat, crit);
+
+    if (plan.type === 'attack') {
+      this.rollToHit('Spell attack', stats.attack, (hit, { crit, miss }) => {
+        out.rows.push(hit);
+        if (!miss) out.rows.push(damage(crit));
+        done(out);
+      });
+      return;
+    }
+    if (plan.type === 'save') {
+      out.rows.push({ label: `${this._title(plan.save)} save`, total: `DC ${stats.dc}`, detail: plan.half ? 'Half damage on a success' : '', tone: 'info' });
+      out.rows.push(damage(false));
+    } else if (plan.type === 'damage') {
+      out.rows.push(damage(false));
+    } else if (plan.type === 'heal') {
+      out.rows.push(damage(false, plan.temp ? 'Temporary hit points' : 'Hit points regained'));
+    } else if (plan.type === 'pool') {
+      out.rows.push(damage(false, 'Hit points of creatures affected'));
+    } else if (plan.type === 'later') {
+      out.note = 'This spell\'s dice don\'t happen as you cast it. Roll them when they do.';
+      if (plan.attack) {
+        out.buttons.push({ label: `Spell attack ${Sheet.fmtMod(stats.attack)}`, roll: add => this.rollToHit('Spell attack', stats.attack, hit => add([hit])) });
+      }
+      out.buttons.push({ label: `Roll ${plan.dice.join(' + ')}${this._signed(flat)}`, roll: add => add([damage(false)]) });
+    } else if (plan.type === 'multi') {
+      this._rollHits(plan, stats, out, done);
+      return;
+    } else if (plan.type === 'weapon') {
+      this._rollWeaponSpell(spell, plan, stats, weapon, out, done);
+      return;
+    } else if (plan.type === 'rider') {
+      const adds = plan.dice.length ? `It adds ${plan.dice.join(' + ')}${plan.damageType ? ' ' + plan.damageType : ''} on a hit.` : 'It changes your next hit.';
+      out.note = `${adds} Attack whenever you're ready.`;
+      out.buttons.push({
+        label: 'Attack with a weapon',
+        roll: (add, fail) => this.chooseWeapon(this._fitsPlan(plan), this._kindText(plan), w => {
+          const extras = plan.dice.length ? [{ label: `${spell.name}${plan.damageType ? ' (' + plan.damageType + ')' : ''}`, dice: plan.dice }] : [];
+          this.rollWeaponHit(w, extras, add);
+        }, fail),
+      });
+    }
+    done(out);
+  },
+
+  _rollHits(plan, stats, out, done) {
+    let flat = plan.addMod ? stats.mod : 0;
+    if (plan.noun === 'Beam') {
+      // Agonizing Blast adds Charisma to each beam.
+      const picks = Object.values(Sheet.lv('optionalPicks', {}) || {}).flat();
+      if (picks.includes('Agonizing Blast')) flat += Sheet.getEffectiveMod('cha');
+    }
+    const typed = plan.damageType ? ` (${plan.damageType})` : '';
+    if (!plan.attack) {
+      for (let i = 1; i <= plan.hits; i++) out.rows.push(this.rollDice(`${plan.noun} ${i}${typed}`, plan.dice, flat));
+      out.rows.push({ label: 'Total if all hit one target', total: out.rows.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
+      done(out);
+      return;
+    }
+    const next = i => {
+      if (i > plan.hits) { done(out); return; }
+      this.rollToHit(`${plan.noun} ${i} attack`, stats.attack, (hit, { crit, miss }) => {
+        out.rows.push(hit);
+        if (!miss) out.rows.push(this.rollDice(`${plan.noun} ${i} damage${typed}`, plan.dice, flat, crit));
+        next(i + 1);
+      });
+    };
+    next(1);
+  },
+
+  _rollWeaponSpell(spell, plan, stats, weapon, out, done) {
+    const typed = plan.damageType ? ` (${plan.damageType})` : '';
+    const extras = plan.dice.length ? [{ label: `${spell.name}${typed}`, dice: plan.dice }] : [];
+    this.rollWeaponHit(weapon, extras, rows => {
+      out.rows.push(...rows);
+      const later = plan.later;
+      if (later) {
+        const text = this._title(later.label);
+        const flat = later.addMod ? stats.mod : 0;
+        if (later.dice) {
+          out.buttons.push({ label: `${text}: ${later.dice}${this._signed(flat)}`, roll: add => add([this.rollDice(text, [later.dice], flat)]) });
+        } else if (flat) {
+          out.note = `${text}: ${flat}, no roll needed.`;
+        }
+      }
+      done(out);
+    });
+  },
+
+  rowsHtml(rows) {
+    return rows.map(r => `
+      <div class="roll-row${r.tone ? ` is-${r.tone}` : ''}">
+        <div class="roll-row-text">
+          <span class="roll-row-label">${this._esc(r.label)}</span>
+          ${r.detail ? `<span class="roll-row-detail">${r.detail}</span>` : ''}
+          ${r.note ? `<span class="roll-row-note">${this._esc(r.note)}</span>` : ''}
+        </div>
+        <span class="roll-row-total">${this._esc(r.total)}</span>
+      </div>`).join('');
+  },
+
+  // ---- SNEAK ATTACK ----
+  _sneakDice() {
+    const rogue = Sheet._characterClasses().find(c => (c.className || '').toLowerCase() === 'rogue');
+    return rogue ? `${Math.ceil((parseInt(rogue.level) || 1) / 2)}d6` : '';
+  },
+
+  renderExtras() {
+    const button = document.getElementById('btn-sneak-attack');
+    if (!button) return;
+    const dice = this._sneakDice();
+    button.hidden = !dice;
+    button.textContent = `Sneak Attack (${dice})`;
+    if (button._wired) return;
+    button._wired = true;
+    button.addEventListener('click', () => this.sneakAttack());
+  },
+
+  sneakAttack() {
+    const dice = this._sneakDice();
+    if (!dice) return;
+    const fits = w => w.finesse || w.ranged;
+    this.chooseWeapon(fits, 'a Sneak Attack, which needs a finesse or ranged weapon,', weapon => {
+      this.rollWeaponHit(weapon, [{ label: `Sneak Attack (${dice})`, dice: [dice] }], rows => {
+        this._showResults('Sneak Attack', rows, 'Once per turn, with advantage on the attack or an ally next to the target.');
+      });
+    }, reason => this._showResults('Sneak Attack', [], reason));
+  },
+
+  _showResults(title, rows, note) {
+    document.querySelector('.roll-result-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay roll-result-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal roll-result" role="dialog" aria-modal="true" aria-label="${this._esc(title)}" tabindex="-1">
+        <h3 class="choice-title">${this._esc(title)}</h3>
+        ${note ? `<p class="sp-note">${this._esc(note)}</p>` : ''}
+        <div class="sp-rolls">${this.rowsHtml(rows)}</div>
+        <div class="choice-actions"><button type="button" class="feat-opts-btn confirm roll-result-close">Close</button></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('.roll-result-close')) close(); });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    overlay.querySelector('.roll-result').focus();
+  },
+};
