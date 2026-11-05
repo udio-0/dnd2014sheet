@@ -502,6 +502,20 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Fighter', charLevel: '3' });
     check('a character with no magic has no slots panel', await b.evaluate(`document.getElementById('spell-slots-panel').hidden && document.getElementById('char-conc-box').style.display === 'none'`));
 
+    console.log('\n-- Buttons on a light page');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', combat_concentrating: true, combat_concSpell: 'Bless' });
+    await b.evaluate(`document.querySelector('.theme-swatch[data-theme="parchment"]').click()`); await sleep(400);
+    const buttonContrast = await b.evaluate(`(() => {
+      const lum = c => { const [r, g, bl] = c.match(/[\\d.]+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+      const page = lum(getComputedStyle(document.documentElement).getPropertyValue('--parchment').trim().replace(/^#(..)(..)(..)$/, (_, r, g, bl) => 'rgb(' + parseInt(r, 16) + ',' + parseInt(g, 16) + ',' + parseInt(bl, 16) + ')'));
+      return ['#char-conc-bar .conc-end', '#char-conc-bar .conc-roll', '#btn-add-attack', '#btn-cast-spell', '#btn-edit-spells'].map(sel => {
+        const text = lum(getComputedStyle(document.querySelector(sel)).color);
+        return [sel, Math.round((Math.max(text, page) + 0.05) / (Math.min(text, page) + 0.05) * 10) / 10];
+      });
+    })()`);
+    check('plain buttons are readable', buttonContrast.every(([, ratio]) => ratio >= 4.5), JSON.stringify(buttonContrast));
+    await b.evaluate(`document.querySelector('.theme-swatch[data-theme="crimson"]').click()`); await sleep(40);
+
     console.log('\n-- Editing the spell list');
     const removable = () => b.evaluate(`Object.fromEntries([...document.querySelectorAll('.spell-card')].map(c => [c.dataset.spellName, c.dataset.removable === '1']))`);
     const card = name => `document.querySelector('.spell-card[data-spell-name="${name}"]')`;
