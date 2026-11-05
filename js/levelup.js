@@ -284,6 +284,7 @@ window.LevelUp = {
     const held = this._getClassCurrentLevel(className);
     const { lose, restore } = this._spellsLostGoingDown(className, held, 0);
     this._applySpellLoss(className, 0, lose.map(s => s.name), restore);
+    this._applyExpertiseLoss(className, 0, this._expertiseLostGoingDown(className, held, 0).recorded.map(e => e.key));
     Multiclass.removeMulticlass(className);
     Sheet._syncFeatureSpells();
     Sheet.restoreSpells();
@@ -703,6 +704,82 @@ window.LevelUp = {
       Object.keys(log[className]).forEach(lvl => { if (parseInt(lvl) > to) delete log[className][lvl]; });
       Sheet.sv('spellLog', log);
     }
+  },
+
+  // Which Expertise goes when a class drops levels. Recorded choices are ticked already. A level
+  // taken before the record existed asks the player, since the sheet can't tell which skills it gave.
+  _expertiseLostGoingDown(className, from, to) {
+    const log = (Sheet.lv('expertiseLog', {}) || {})[className] || {};
+    const held = key => !!Sheet.lv(`skillExpert_${key}`, false);
+    const recorded = [];
+    let need = 0;
+    for (let lvl = to + 1; lvl <= from; lvl++) {
+      if (!this._isExpertiseLevel(lvl, className)) continue;
+      if (log[lvl]) log[lvl].filter(held).forEach(key => recorded.push({ key, level: lvl, ticked: true }));
+      else need += this._expertiseCount(className);
+    }
+    if (!need) return { recorded, need: 0, options: [], picked: [] };
+    // Not recorded at a level being kept, and not from a feat: those stay whatever happens.
+    const kept = new Set(Object.values(log).flat());
+    (Sheet.lv('feats', []) || []).forEach(f => (f.granted?.expertise || []).forEach(key => kept.add(key)));
+    const options = Sheet.SKILLS.map(s => s.key).filter(key => held(key) && !kept.has(key));
+    const count = Math.min(need, options.length);
+    return { recorded, need: count, options, picked: count === options.length ? [...options] : [] };
+  },
+
+  _expertiseSectionHtml() {
+    const down = this._pending._downExpert;
+    if (!down.recorded.length && !down.need) return '';
+    const label = key => FeatRules.skillLabel(key);
+    const recorded = down.recorded.map(e => `
+      <label class="lu-down-spell">
+        <input type="checkbox" data-down-expert="${e.key}" ${e.ticked ? 'checked' : ''}>
+        <span class="lu-down-spell-name">${label(e.key)}</span>
+        <span class="lu-down-spell-why">Chosen at level ${e.level}</span>
+      </label>`).join('');
+    const choose = down.need ? `
+      <div class="lu-down-hint">The levels you're removing gave Expertise in ${down.need} skill${down.need > 1 ? 's' : ''}, and these were chosen before the app kept a record. Choose which ${down.need > 1 ? down.need + ' to give' : 'one to give'} up.</div>
+      ${down.options.map(key => `
+      <label class="lu-down-spell">
+        <input type="checkbox" data-down-expert-pick="${key}" ${down.picked.includes(key) ? 'checked' : ''}>
+        <span class="lu-down-spell-name">${label(key)}</span>
+      </label>`).join('')}` : '';
+    return `
+      <div class="lu-section" id="lu-down-expertise">
+        <div class="lu-section-title" style="color:var(--red)">Expertise</div>
+        ${recorded ? `<div class="lu-down-hint">Ticked skills go back to plain proficiency. Your other Expertise stays.</div>${recorded}` : ''}
+        ${choose}
+      </div>`;
+  },
+
+  _bindLevelDownExpertise(body) {
+    const down = this._pending._downExpert;
+    body.querySelectorAll('[data-down-expert]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const entry = down.recorded.find(e => e.key === cb.dataset.downExpert);
+        if (entry) entry.ticked = cb.checked;
+      });
+    });
+    body.querySelectorAll('[data-down-expert-pick]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const key = cb.dataset.downExpertPick;
+        if (cb.checked && down.picked.length >= down.need) { cb.checked = false; return; }
+        down.picked = cb.checked ? [...down.picked, key] : down.picked.filter(k => k !== key);
+      });
+    });
+  },
+
+  // Takes Expertise off skills, leaving them proficient, and forgets the levels being removed.
+  _applyExpertiseLoss(className, to, keys) {
+    keys.forEach(key => {
+      Sheet.sv(`skillExpert_${key}`, false);
+      const toggle = document.querySelector(`.skill-state-toggle[data-skill="${key}"]`);
+      if (toggle) toggle.dataset.state = Sheet.lv(`skillProf_${key}`, false) ? '1' : '0';
+    });
+    const log = Sheet.lv('expertiseLog', {}) || {};
+    if (!log[className]) return;
+    Object.keys(log[className]).forEach(lvl => { if (parseInt(lvl) > to) delete log[className][lvl]; });
+    Sheet.sv('expertiseLog', log);
   },
 
   // The spells section of lowering a level: ticked spells go, and any can be kept.
@@ -2872,23 +2949,23 @@ window.LevelUp = {
     }
     for (let lvl = nl + 1; lvl <= cl; lvl++) {
       if (this._isAsiLevel(lvl, className)) lostItems.push(`Level ${lvl}: Ability Score Improvement / Feat`);
-      if (this._isExpertiseLevel(lvl, className)) lostItems.push(`Level ${lvl}: Expertise`);
     }
     getFeatureSpellTables(className).forEach(table => {
       if (!this._optionalFeatureOn(table.feature)) return;
       table.spells.filter(s => s.level > nl && s.level <= cl).forEach(s => lostItems.push(`Level ${s.level}: ${s.name} (${table.feature})`));
     });
     this._pending._down = this._spellsLostGoingDown(className, cl, nl);
+    this._pending._downExpert = this._expertiseLostGoingDown(className, cl, nl);
 
     const lostHtml = lostItems.length
       ? `<div class="lu-section">
           <div class="lu-section-title" style="color:var(--red)">Features That Will Be Removed</div>
           <ul class="lu-features-list">${lostItems.map(i => `<li><div class="lu-feature-name">${i}</div></li>`).join('')}</ul>
-          <div style="font-size:0.8rem;color:var(--ink-faint);margin-top:0.4rem;">Expertise will be automatically removed. ASI / feat changes must be reverted manually.</div>
+          <div style="font-size:0.8rem;color:var(--ink-faint);margin-top:0.4rem;">ASI / feat changes must be reverted manually.</div>
         </div>`
       : '';
 
-    body.insertAdjacentHTML('beforeend', lostHtml + this._levelDownSpellsHtml(className, nl) + `
+    body.insertAdjacentHTML('beforeend', lostHtml + this._expertiseSectionHtml() + this._levelDownSpellsHtml(className, nl) + `
       <div class="lu-section">
         <div class="lu-section-title">Hit Points</div>
         <div class="lu-hp-method-options">
@@ -2911,6 +2988,7 @@ window.LevelUp = {
       </div>`);
 
     this._bindLevelDownSpells(body, className, nl);
+    this._bindLevelDownExpertise(body);
     body.querySelectorAll('input[name="lu-hp-method-down"]').forEach(radio => {
       radio.addEventListener('change', () => {
         body.querySelectorAll('.lu-hp-method-options .lu-asi-choice').forEach(el => el.classList.remove('selected'));
@@ -3233,6 +3311,11 @@ window.LevelUp = {
       const isLevelDown  = newLevel < currentLevel;
 
     if (isLevelDown) {
+      const downExpert = this._pending._downExpert;
+      if (downExpert && downExpert.picked.length < downExpert.need) {
+        alert(`Please choose ${downExpert.need} skill${downExpert.need > 1 ? 's' : ''} to give up Expertise in.`);
+        return;
+      }
       const down = this._pending._down;
       if (down) this._applySpellLoss(className, newLevel, down.lose.filter(s => s.ticked).map(s => s.name), down.restore);
       if (this._hp.choice !== 'none' && this._hp.manualValue) {
@@ -3254,17 +3337,9 @@ window.LevelUp = {
         Sheet._unarmoredACActive = false;
         if (typeof Sheet.updateSubclassAccess === 'function') Sheet.updateSubclassAccess();
       }
-      // Remove expertise gained at removed levels
-      for (let lvl = newLevel + 1; lvl <= currentLevel; lvl++) {
-        if (this._isExpertiseLevel(lvl, className)) {
-          Sheet.SKILLS.forEach(s => {
-            if (Sheet.lv(`skillExpert_${s.key}`, false)) {
-              Sheet.sv(`skillExpert_${s.key}`, false);
-              const el = document.getElementById(`skillExpert_${s.key}`);
-              if (el) el.checked = false;
-            }
-          });
-        }
+      // Remove only the Expertise gained at the removed levels
+      if (downExpert) {
+        this._applyExpertiseLoss(className, newLevel, [...downExpert.recorded.filter(e => e.ticked).map(e => e.key), ...downExpert.picked]);
       }
       // Ranger: pop Favored Enemy / Favored Terrain choices gained at removed levels
       if (className === 'Ranger') {
@@ -3498,6 +3573,9 @@ window.LevelUp = {
             const toggle = document.querySelector(`.skill-state-toggle[data-skill="${sk}"]`);
             if (toggle) toggle.dataset.state = '2';
           });
+          const expertiseLog = Sheet.lv('expertiseLog', {}) || {};
+          (expertiseLog[className] ??= {})[lvl] = [...p.expertise];
+          Sheet.sv('expertiseLog', expertiseLog);
         }
 
         // Apply new spellbook spells

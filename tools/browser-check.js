@@ -388,6 +388,65 @@ async function mainProfile() {
     check('removing the class removes its spells', noRanger === '', noRanger);
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
+    console.log('\n-- Lowering a level and Expertise');
+    const expertOn = () => b.evaluate(`Sheet.SKILLS.filter(s => CharStore.lv('skillExpert_' + s.key)).map(s => s.key).sort().join()`);
+    const lowerOnce = async () => { await b.evaluate('LevelUp.open()'); await sleep(800); await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500); };
+    const skillMod = key => b.evaluate(`document.getElementById('skill-${key}').textContent.trim()`);
+    const expertFields = keys => Object.fromEntries(keys.flatMap(k => [['skillProf_' + k, true], ['skillExpert_' + k, true]]));
+    const bard = (level, keys, extra = {}) => ({ charClass: 'Bard', charLevel: String(level), charSubclass: 'College of Lore', spellcastingAbility: 'cha', cha: 10, hpMethod: 'fixed', hpMax: 60, hpCurrent: 60, charSpells: [], ...expertFields(keys), ...extra });
+
+    await openFixture(b, bard(2, [], { skillProf_arcana: true, skillProf_history: true, skillProf_nature: true, skillExpert_nature: true }));
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
+    b.dialogs.length = 0;
+    await b.evaluate(`LevelUp._pending[3].subclass = 'College of Valor'; LevelUp._pending[3].expertise = ['arcana', 'history']; LevelUp._pending[3].newPreparedSpells = ['Sleep']; document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    await dismissPrompts(b);
+    check('Bard 3 records its Expertise choices', await b.evaluate(`CharStore.lv('expertiseLog')?.Bard?.[3]?.join() === 'arcana,history'`), b.dialogs.join(' | '));
+    const doubled = await skillMod('arcana');
+    await lowerOnce();
+    const shown = await b.evaluate(`[...document.querySelectorAll('[data-down-expert]')].filter(c => c.checked).map(c => c.dataset.downExpert).sort().join()`);
+    check('the level-down lists only the skills that level gave', shown === 'arcana,history', shown);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    check('lowering the level keeps your other Expertise', (await expertOn()) === 'nature', await expertOn());
+    check('the skills stay proficient', await b.evaluate(`CharStore.lv('skillProf_arcana') === true && document.querySelector('.skill-state-toggle[data-skill="arcana"]').dataset.state === '1'`));
+    check('the bonus on the sheet drops straight away', (await skillMod('arcana')) === '+3' && doubled === '+5', doubled + ' -> ' + (await skillMod('arcana')));
+    check('the kept Expertise still shows', await b.evaluate(`document.querySelector('.skill-state-toggle[data-skill="nature"]').dataset.state === '2'`));
+
+    // A skill can be kept by unticking it.
+    await openFixture(b, bard(10, ['arcana', 'history', 'nature', 'stealth'], { expertiseLog: { Bard: { 3: ['arcana', 'history'], 10: ['nature', 'stealth'] } } }));
+    await lowerOnce();
+    await b.evaluate(`document.querySelector('[data-down-expert="stealth"]').click()`); await sleep(50);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    check('an unticked skill keeps its Expertise', (await expertOn()) === 'arcana,history,stealth', await expertOn());
+
+    // Levelled before the record existed: the player says which, and feats stay out of it.
+    await openFixture(b, bard(10, ['arcana', 'history', 'nature', 'stealth', 'religion'], { feats: [{ name: 'Skill Expert', choices: {}, granted: { expertise: ['religion'] } }] }));
+    await lowerOnce();
+    const offered = await b.evaluate(`[...document.querySelectorAll('[data-down-expert-pick]')].map(c => c.dataset.downExpertPick).sort().join()`);
+    check('with no record, it offers the skills to give up, without feat ones', offered === 'arcana,history,nature,stealth', offered);
+    b.dialogs.length = 0;
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(400);
+    check('it asks for the choice first', b.dialogs.some(d => /choose 2 skills/.test(d)) && (await expertOn()).includes('stealth'), b.dialogs.join(' | '));
+    await b.evaluate(`['nature', 'stealth', 'arcana'].forEach(k => document.querySelector('[data-down-expert-pick="' + k + '"]').click())`); await sleep(50);
+    check('it stops at the number owed', await b.evaluate(`document.querySelectorAll('[data-down-expert-pick]:checked').length === 2`));
+    b.dialogs.length = 0;
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    check('only the chosen skills lose it', (await expertOn()) === 'arcana,history,religion' && b.dialogs.length === 0, await expertOn());
+
+    // A level with no Expertise leaves it all alone.
+    await openFixture(b, bard(5, ['arcana', 'history']));
+    await lowerOnce();
+    check('a level with no Expertise has no such section', await b.evaluate(`!document.getElementById('lu-down-expertise')`));
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    check('and changes none', (await expertOn()) === 'arcana,history', await expertOn());
+
+    // Removing a class only takes what it recorded.
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', multiclasses: [{ className: 'Bard', level: 3 }], lastLeveledClass: 'Bard', charSpells: [], ...expertFields(['arcana', 'history', 'nature']), expertiseLog: { Bard: { 3: ['arcana', 'history'] } } });
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`LevelUp._removeMulticlassTab('Bard')`); await sleep(400);
+    check('removing a class takes its Expertise only', (await expertOn()) === 'nature', await expertOn());
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
     console.log('\n-- Multiclass level up keeps the other class intact');
     await openFixture(b, {
       charClass: 'Fighter', charLevel: '9', charSubclass: 'Champion', str: 16, hpMethod: 'fixed', hpMax: 80, hpCurrent: 80,
