@@ -1751,27 +1751,43 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
   return result;
 }
 
-// How often a race's spells can be cast, from its data. Spells listed together share their uses
-// unless the count ends in "e" (each). "#2" on a name means it's cast as a 2nd-level spell.
-// Returns [{ spells: [name], count, refresh, level, castLevel }].
-function getRacialSpellUses(additionalSpells, subraceName) {
+// How often a race's spells can be cast. Each spell has its own uses: every trait that lists
+// two says "you can't cast that spell again", not either. "#2" on a name means it's cast as a
+// 2nd-level spell. The data leaves some spells as a plain list, so the trait naming the spell
+// settles those, and whether spell slots can cast it too.
+// Returns [{ spells: [name], count, refresh, level, castLevel, slots }].
+function getRacialSpellUses(additionalSpells, subraceName, traits = []) {
   if (!additionalSpells?.length) return [];
   const block = additionalSpells.find(b => !b.name || b.name === subraceName) || additionalSpells[0];
   const clean = s => stripTags(s.replace(/#.*$/, '').replace(/\|[^|]*/g, '').trim());
+  const traitText = name => traits
+    .map(t => JSON.stringify(t))
+    .filter(t => t.toLowerCase().includes(`{@spell ${name.toLowerCase()}`))
+    .join(' ');
   const uses = [];
-  const collect = (lists, refresh, level) => Object.entries(lists || {}).forEach(([count, names]) => {
-    const spells = names.filter(n => typeof n === 'string');
-    const entry = list => ({
-      spells: list.map(clean), count: parseInt(count) || 1, refresh, level,
-      castLevel: parseInt(list[0].match(/#(\d)/)?.[1]) || null,
+  const add = (spell, count, refresh, level) => {
+    const name = clean(spell);
+    uses.push({
+      spells: [name], count, refresh, level,
+      castLevel: parseInt(spell.match(/#(\d)/)?.[1]) || null,
+      slots: /using (any )?spell slots/i.test(traitText(name)),
     });
-    if (!spells.length) return;
-    if (/e$/.test(count)) spells.forEach(s => uses.push(entry([s])));
-    else uses.push(entry(spells));
+  };
+  const collect = (lists, refresh, level) => Object.entries(lists || {}).forEach(([count, names]) => {
+    names.filter(n => typeof n === 'string').forEach(s => add(s, parseInt(count) || 1, refresh, level));
   });
-  [block.innate, block.known].forEach(group => Object.entries(group || {}).forEach(([lvl, data]) => {
-    if (Array.isArray(data)) return;
+  [block.innate, block.known].forEach((group, g) => Object.entries(group || {}).forEach(([lvl, data]) => {
     const level = parseInt(lvl) || 1;
+    if (Array.isArray(data)) {
+      // Known cantrips are also a plain list, and need no counting.
+      if (g === 1) return;
+      data.filter(s => typeof s === 'string').forEach(s => {
+        const text = traitText(clean(s));
+        if (/unlimited number of times/i.test(text)) return;
+        add(s, 1, /short or long rest/i.test(text) ? 'sr' : 'lr', level);
+      });
+      return;
+    }
     collect(data.daily, 'lr', level);
     collect(data.rest, 'sr', level);
   }));

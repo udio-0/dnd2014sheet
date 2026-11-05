@@ -49,9 +49,9 @@ const SpellPopup = {
     if (saved.racial) {
       const resource = list.find(r => r.fromRace && r.spells?.includes(saved.name.toLowerCase()));
       const asLevel = resource?.castLevel ? ` as a ${this.ORDINALS[resource.castLevel]}-level spell` : '';
-      return { resource, cost: 1, slots: false, castLevel: resource?.castLevel, note: resource
-        ? `Your race lets you cast this${asLevel} ${resource.max > 1 ? `${resource.max} times` : 'once'} per ${this._per(resource)}${resource.spells.length > 1 ? ', shared with its other spells' : ''}.`
-        : 'Your race lets you cast this without a slot. Its traits say how often.' };
+      return { resource, cost: 1, slots: !!resource?.slots, castLevel: resource?.castLevel, note: resource
+        ? `Your race lets you cast this${asLevel} ${resource.max > 1 ? `${resource.max} times` : 'once'} per ${this._per(resource)} without a slot.${resource.slots ? ' You can also use a spell slot.' : ''}`
+        : 'Your race lets you cast this as often as you like.' };
     }
     if (saved.itemSource) {
       const item = (CharStore.lv('inventory', []) || []).find(i => i.name === saved.itemSource);

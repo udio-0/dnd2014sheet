@@ -582,13 +582,15 @@ window.ClassResources = {
     const subrace = info.subraces?.find(s => s.name === subraceName);
     const proper = name => DndData.spells?.find(s => s.name.toLowerCase() === name.toLowerCase())?.name
       || name.replace(/(^|[\s/])(\w)/g, (_, a, b) => a + b.toUpperCase());
-    return getRacialSpellUses(getLineageSpells(info, subrace), subraceName)
+    const traits = [...(subrace?.entries || []), ...(info.traitsRaw || [])];
+    return getRacialSpellUses(getLineageSpells(info, subrace), subraceName, traits)
       .filter(u => u.level <= level)
       .map(u => ({
         name: `${info.name}: ${u.spells.map(proper).join(' / ')}`,
         max: u.count, used: 0, refresh: u.refresh, fromRace: true,
         spells: u.spells.map(s => s.toLowerCase()),
         ...(u.castLevel && { castLevel: u.castLevel }),
+        ...(u.slots && { slots: true }),
       }));
   },
 
@@ -717,6 +719,7 @@ window.ClassResources = {
         existing.fromRace = true;
         existing.spells = t.spells;
         if (t.castLevel) existing.castLevel = t.castLevel;
+        if (t.slots) existing.slots = true;
       }
     });
     data.resources = resources;

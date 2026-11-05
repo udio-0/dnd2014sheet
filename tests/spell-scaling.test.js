@@ -53,18 +53,38 @@ test('a cantrip offers one roll, for the character level', () => {
 test('racial spell uses come from the data', () => {
   const tiefling = [{ innate: { 3: { daily: { 1: ['hellish rebuke#2'] } }, 5: { daily: { 1: ['darkness'] } } }, known: { 1: ['thaumaturgy#c'] } }];
   assert.deepEqual(plain(getRacialSpellUses(tiefling, '')), [
-    { spells: ['hellish rebuke'], count: 1, refresh: 'lr', level: 3, castLevel: 2 },
-    { spells: ['darkness'], count: 1, refresh: 'lr', level: 5, castLevel: null },
+    { spells: ['hellish rebuke'], count: 1, refresh: 'lr', level: 3, castLevel: 2, slots: false },
+    { spells: ['darkness'], count: 1, refresh: 'lr', level: 5, castLevel: null, slots: false },
   ]);
 });
 
-test('spells listed together share a use, unless marked each', () => {
-  const shared = [{ known: { 1: { rest: { 1: ['detect magic', 'disguise self'] } } } }];
-  assert.deepEqual(plain(getRacialSpellUses(shared, '')), [
-    { spells: ['detect magic', 'disguise self'], count: 1, refresh: 'sr', level: 1, castLevel: null },
+test('spells listed together each have their own use', () => {
+  const listed = [{ known: { 1: { rest: { 1: ['detect magic', 'disguise self'] } } } }];
+  assert.deepEqual(plain(getRacialSpellUses(listed, '')).map(u => [u.spells[0], u.count, u.refresh]), [
+    ['detect magic', 1, 'sr'],
+    ['disguise self', 1, 'sr'],
   ]);
   const each = [{ innate: { _: { daily: { '1e': ['blur', 'disguise self'] } } } }];
   assert.equal(getRacialSpellUses(each, '').length, 2);
+});
+
+test('a plain list follows the trait that names the spell', () => {
+  const trait = text => ({ type: 'entries', entries: [text] });
+  const uses = (spell, text) => plain(getRacialSpellUses([{ innate: { 1: [spell] } }], '', [trait(text)]));
+  const once = uses('cure wounds', "You can cast {@spell cure wounds}. You can't cast it again until you finish a long rest.");
+  assert.deepEqual(once.map(u => [u.count, u.refresh, u.slots]), [[1, 'lr', false]]);
+  const rest = uses('jump', "You can cast {@spell jump}. You can't cast it again until you finish a short or long rest.");
+  assert.equal(rest[0].refresh, 'sr');
+  assert.deepEqual(uses('animal friendship', 'You can cast {@spell animal friendship} an unlimited number of times.'), []);
+  const slots = uses('gust of wind', 'You can cast {@spell gust of wind}. You can also cast it using any spell slots you have.');
+  assert.equal(slots[0].slots, true);
+  const list = plain(getRacialSpellUses([{ known: { 1: ['thaumaturgy'] } }], '', []));
+  assert.deepEqual(list, []);
+});
+
+test('another trait about the same spell does not confuse it', () => {
+  const traits = [{ entries: ['{@spell shield} is on your class list. Slots are not mentioned here.'] }];
+  assert.equal(plain(getRacialSpellUses([{ innate: { 1: ['sleep'] } }], '', traits))[0].slots, false);
 });
 
 test('racial spells are sorted by the character level that gains them', () => {

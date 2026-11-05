@@ -437,7 +437,7 @@ async function mainProfile() {
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charRace: "Firbolg — Volo's (VGM)" });
     rows = await uses();
-    check('spells that share uses share one row', Object.keys(rows).some(n => /^Firbolg: Detect Magic \/ Disguise Self$/.test(n) && rows[n] === '1/1 sr'), JSON.stringify(rows));
+    check('spells listed together each get a row', rows['Firbolg: Detect Magic'] === '1/1 sr' && rows['Firbolg: Disguise Self'] === '1/1 sr', JSON.stringify(rows));
 
     await openFixture(b, { charClass: 'Wizard', charLevel: '3', spellcastingAbility: 'int', feats: [{ name: 'Fey Touched', choices: { spells0: ['Bless'] } }], charSpells: [{ name: 'Misty Step', level: 2, prepared: true, featSource: 'Fey Touched' }] });
     await openSpell('Misty Step'); await sleep(50);
@@ -481,15 +481,62 @@ async function mainProfile() {
       return { first: row.querySelector('[data-label="Level 1"]')?.textContent || '', cantrip: !!box.querySelector('[data-label="Cantrip"]') };
     })()`);
     check('the lineage table lists level 1 spells in one column', /Cure Wounds/i.test(lineageCell.first) && !lineageCell.cantrip, JSON.stringify(lineageCell));
+    const usesOf = async (race, sub) => {
+      await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', charRace: race, ...(sub && { charSubrace: sub }) });
+      return b.evaluate(`Object.fromEntries(CharStore.lv('resources').filter(r => r.fromRace).map(r => [r.name.split(': ')[1], r.max + ' ' + r.refresh + (r.slots ? ' slots' : '')]))`);
+    };
+    let raceUses = await usesOf('Halfling', 'Mark of Healing');
+    check('Mark of Healing counts each spell per long rest', raceUses['Cure Wounds'] === '1 lr' && raceUses['Lesser Restoration'] === '1 lr', JSON.stringify(raceUses));
+    raceUses = await usesOf('Half-Elf', 'Variant; Mark of Detection');
+    check('Mark of Detection counts its three', ['Detect Magic', 'Detect Poison and Disease', 'See Invisibility'].every(n => raceUses[n] === '1 lr'), JSON.stringify(raceUses));
+    raceUses = await usesOf('Human', 'Variant; Mark of Finding');
+    check('Mark of Finding counts its two', raceUses["Hunter's Mark"] === '1 lr' && raceUses['Locate Object'] === '1 lr', JSON.stringify(raceUses));
+    raceUses = await usesOf('Half-Orc', 'Variant; Mark of Finding');
+    check('and for a Half-Orc too', raceUses["Hunter's Mark"] === '1 lr', JSON.stringify(raceUses));
+    raceUses = await usesOf('Yuan-ti Pureblood — Volo\'s (VGM)');
+    check('unlimited Animal Friendship has no counter, while Suggestion does', !raceUses['Animal Friendship'] && raceUses['Suggestion'] === '1 lr', JSON.stringify(raceUses));
+    raceUses = await usesOf('Aarakocra — Multiverse');
+    check('Multiverse Aarakocra counts Gust of Wind, and can use slots', raceUses['Gust of Wind'] === '1 lr slots', JSON.stringify(raceUses));
+    await openSpell('Gust of Wind'); await sleep(50);
+    w = await ways();
+    check('so its pop-up offers both', /^Without a slot1 left \| 2nd level/.test(w), w);
+    await b.evaluate(`document.querySelector('[data-cast="2"]').click()`); await sleep(60);
+    check('and a slot leaves the free use', (await b.evaluate(`CharStore.lv('resources').find(r => r.name.endsWith('Gust of Wind')).used || 0`)) === 0 && /^Without a slot1 left/.test(await ways()), await ways());
+    await b.evaluate(`SpellPopup.close()`);
+    raceUses = await usesOf('Tiefling', 'Zariel');
+    check('a Tiefling cannot use slots for these', raceUses['Searing Smite'] === '1 lr', JSON.stringify(raceUses));
+
+    // Every spell a race grants is raceUses, or its trait says it is unlimited.
+    const uncounted = await b.evaluate(`(() => {
+      const out = [];
+      DndData.races.forEach(race => {
+        const info = getRaceInfo(race.name, race.source);
+        [null, ...(info?.subraces || [])].forEach(sub => {
+          const spells = getLineageSpells(info, sub);
+          if (!spells?.length) return;
+          const traits = [...(sub?.entries || []), ...(info.traitsRaw || [])];
+          const p = parseRacialSpells(spells, sub?.name || '', sub?.entries);
+          const rows = getRacialSpellUses(spells, sub?.name || '', traits).flatMap(u => u.spells).map(n => n.toLowerCase());
+          [...p.level1, ...p.level3, ...p.level5].forEach(n => {
+            if (rows.includes(n.toLowerCase())) return;
+            const said = traits.map(t => JSON.stringify(t)).join(' ');
+            const atWill = /unlimited number of times|at will/i.test(said) || JSON.stringify(spells).includes('"will"');
+            if (!atWill) out.push(race.name + ' ' + (sub?.name || '') + ': ' + n);
+          });
+        });
+      });
+      return out;
+    })()`);
+    check('every racial spell is counted, or unlimited by its trait', !uncounted.length, JSON.stringify(uncounted));
     const racial = () => b.evaluate(`CharStore.lv('charSpells').filter(s => s.racial).map(s => s.name + ':' + s.level).sort().join()`);
     await openFixture(b, { charClass: 'Fighter', charLevel: '1', charRace: "Firbolg — Volo's (VGM)" });
     check('spells usable once per rest appear', (await racial()) === 'Detect Magic:1,Disguise Self:1', await racial());
     await openSpell('Disguise Self'); await sleep(50);
-    check('and can be cast from their shared use', (await ways()) === 'Without a slot1 left', await ways());
+    check('and can be cast from their own use', (await ways()) === 'Without a slot1 left', await ways());
     await b.evaluate(`document.querySelector('[data-cast="free"]').click()`); await sleep(60);
     await b.evaluate(`SpellPopup.close()`);
     await openSpell('Detect Magic'); await sleep(50);
-    check('casting one spends it for the other', /0 left \(off\)/.test(await ways()), await ways());
+    check('casting one leaves the other', (await ways()) === 'Without a slot1 left', await ways());
     await b.evaluate(`SpellPopup.close()`);
     await openFixture(b, { charClass: 'Fighter', charLevel: '1', charRace: "Firbolg — Multiverse (MPMM)" });
     check('a plain list of spells appears too', /Detect Magic:1/.test(await racial()), await racial());
