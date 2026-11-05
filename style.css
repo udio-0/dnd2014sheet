@@ -3210,8 +3210,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-card-name { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: baseline; gap: 6px; }
 .spell-card-badges { display: flex; gap: 3px; align-items: center; justify-content: center; }
 .spell-card-meta { font-size: 0.72rem; color: var(--ink-faint); display: flex; gap: 4px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spell-card .del-btn { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.7rem; opacity: 0; transition: opacity 0.15s; width: 18px; text-align: center; padding: 0; }
-.spell-card:hover .del-btn { opacity: 1; }
+.spell-card .del-btn { background: none; border: none; color: #c0392b; cursor: pointer; font-size: 0.8rem; opacity: 0.8; transition: opacity 0.15s; width: 18px; text-align: center; padding: 0; }
+.spell-card .del-btn:focus-visible { opacity: 1; }
+.spell-card .del-btn:hover, .spell-card:hover .del-btn { opacity: 1; }
 
 /* Spell badges */
 .spell-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; font-size: 11px; font-weight: 700; line-height: 1; padding-top: 1px; padding-right: 0.5px;}
@@ -5552,6 +5553,16 @@ textarea::placeholder { color: var(--ink-faint); }
 
 /* Optional class-feature (variant) opt-in toggle, e.g. Steady Aim */
 .lu-optional-feature { }
+.lu-opt-note { font-size: 0.85rem; font-weight: 600; color: var(--red-accent); }
+.lu-opt-note:not(:empty) { margin: 3px 0 5px; }
+.lu-free-tag { flex: none; font-size: 0.8rem; font-weight: 600; color: var(--gold); }
+.lu-down-hint { font-size: 0.85rem; color: var(--ink-faint); margin-bottom: 0.4rem; }
+.lu-down-spell { display: flex; align-items: center; gap: 0.5rem; padding: 3px 0; cursor: pointer; }
+.lu-down-spell input { accent-color: var(--red); }
+.lu-down-spell-name { font-weight: 600; }
+.lu-down-spell-why { margin-left: auto; font-size: 0.8rem; color: var(--ink-faint); }
+.lu-down-note { font-size: 0.85rem; font-weight: 600; color: var(--red-accent); }
+.lu-down-note:not(:empty) { margin-top: 0.4rem; }
 .lu-opt-toggle { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
 .lu-opt-toggle input[type="checkbox"] { accent-color: var(--red); }
 .lu-opt-badge {

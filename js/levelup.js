@@ -281,7 +281,12 @@ window.LevelUp = {
   // Remove a multiclass and switch back to the primary class tab.
   _removeMulticlassTab(className) {
     if (typeof Multiclass === 'undefined') return;
+    const held = this._getClassCurrentLevel(className);
+    const { lose, restore } = this._spellsLostGoingDown(className, held, 0);
+    this._applySpellLoss(className, 0, lose.map(s => s.name), restore);
     Multiclass.removeMulticlass(className);
+    Sheet._syncFeatureSpells();
+    Sheet.restoreSpells();
     // If we were on this tab, fall back to the primary class
     if (this._activeClassTab === className) {
       this._activeClassTab = CharStore.lv('charClass', '');
@@ -578,11 +583,170 @@ window.LevelUp = {
    */
   _mergeOverlapMaps(subclassMap, racialMap) {
     const merged = new Map(subclassMap);
-    racialMap.forEach((entries, spellLower) => {
+    [racialMap, this._getFeatureOverlapMap()].forEach(map => map.forEach((entries, spellLower) => {
       if (!merged.has(spellLower)) merged.set(spellLower, []);
       merged.get(spellLower).push(...entries);
-    });
+    }));
     return merged;
+  },
+
+  // Is this optional feature held, or ticked anywhere in this level-up?
+  _optionalFeatureOn(name) {
+    return (Sheet.lv('optionalFeatures', []) || []).includes(name)
+      || Object.values(this._pending || {}).some(p => p?.optionalFeatures?.includes(name));
+  },
+
+  // Spells an optional feature will teach by the level being reached: spellName -> { feature, level }.
+  _freeFeatureSpells(className = this._getActiveClass()) {
+    const free = new Map();
+    getFeatureSpellTables(className).forEach(table => {
+      if (!this._optionalFeatureOn(table.feature)) return;
+      table.spells.filter(s => s.level <= this._newLevel).forEach(s => free.set(s.name.toLowerCase(), { feature: table.feature, level: s.level }));
+    });
+    return free;
+  },
+
+  // A heads-up on spells an optional feature teaches, while that option can still be taken.
+  _getFeatureOverlapMap() {
+    const result = new Map();
+    getFeatureSpellTables(this._getActiveClass()).forEach(table => {
+      const on = this._optionalFeatureOn(table.feature);
+      if (!on && table.spells[0].level <= this._startLevel) return;
+      table.spells.forEach(s => {
+        const note = on
+          ? `Free from ${table.feature} at level ${s.level}, so there's no need to pick it.`
+          : `Free at level ${s.level} if you take the optional ${table.feature} feature.`;
+        result.set(s.name.toLowerCase(), [{ subclass: table.feature, grantLevel: s.level, note }]);
+      });
+    });
+    return result;
+  },
+
+  // What an optional feature does for you, shown under its checkbox once it's ticked.
+  _optionalFeatureNote(name, dropped = []) {
+    const table = getFeatureSpellTables(this._getActiveClass()).find(t => t.feature === name);
+    if (!table || !this._optionalFeatureOn(name)) return '';
+    const spells = table.spells.filter(s => s.level <= this._newLevel);
+    if (!spells.length) return '';
+    const held = Sheet.lv('charSpells', []) || [];
+    const known = spells.filter(s => held.some(x => x.name.toLowerCase() === s.name.toLowerCase() && !x.featureSource)).map(s => s.name);
+    const fresh = spells.filter(s => !known.includes(s.name)).map(s => s.name);
+    return [
+      fresh.length ? `You'll learn ${fresh.join(', ')} for free.` : '',
+      known.length ? `You already know ${known.join(', ')}, so this adds nothing new. You can replace it in the spell swap below.` : '',
+      dropped.length ? `${dropped.join(', ')} came off your picks, so you can choose something else.` : '',
+    ].filter(Boolean).join(' ');
+  },
+
+  // ---- Spells and levels ----
+  _isAutoSpell(s) {
+    return !!(s.featSource || s.itemSource || s.optionSource || s.featureSource);
+  },
+
+  // Notes what a level changed on the spell list, so lowering the level can undo exactly that.
+  _logSpellChanges(className, level, before) {
+    const after = Sheet.lv('charSpells', []) || [];
+    const has = (list, s) => list.some(x => x.name.toLowerCase() === s.name.toLowerCase());
+    const added = after.filter(s => !has(before, s) && !this._isAutoSpell(s)).map(s => s.name);
+    const removed = before.filter(s => !has(after, s) && !this._isAutoSpell(s));
+    if (!added.length && !removed.length) return;
+    const log = Sheet.lv('spellLog', {}) || {};
+    log[className] ??= {};
+    const entry = log[className][level] ??= { added: [], removed: [] };
+    entry.added.push(...added);
+    entry.removed.push(...removed);
+    Sheet.sv('spellLog', log);
+  },
+
+  // Which spells go when a class drops from one level to another, and which come back.
+  // Levels taken before this log existed are covered by what the class can still cast.
+  _spellsLostGoingDown(className, from, to) {
+    const spells = Sheet.lv('charSpells', []) || [];
+    const log = (Sheet.lv('spellLog', {}) || {})[className] || {};
+    const lower = n => n.toLowerCase();
+    const has = name => spells.some(s => lower(s.name) === lower(name));
+    const lose = new Map();
+    const restore = [];
+    for (let lvl = from; lvl > to; lvl--) {
+      (log[lvl]?.added || []).forEach(name => {
+        const saved = spells.find(s => lower(s.name) === lower(name));
+        if (saved) lose.set(lower(name), { name: saved.name, why: `Learned at level ${lvl}`, ticked: true });
+      });
+      (log[lvl]?.removed || []).forEach(s => { if (!has(s.name)) restore.push(s); });
+    }
+    const subclass = _activeSubclassOf(className);
+    const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
+    const subclassGoes = to < subclassLevel && from >= subclassLevel;
+    const reaches = (cls, level, sub, s) => level > 0 && getMaxSpellLevel(cls, level, sub) >= s.level
+      && getSpellsForClass(cls, sub).some(x => lower(x.name) === lower(s.name));
+    const others = Sheet._characterClasses().filter(c => c.className !== className);
+    spells.forEach(s => {
+      if (this._isAutoSpell(s) || s.racial || s.level === 0 || lose.has(lower(s.name))) return;
+      if (s.subclass && subclassGoes) {
+        lose.set(lower(s.name), { name: s.name, why: 'From your subclass', ticked: true });
+        return;
+      }
+      if (!getSpellsForClass(className, subclass).some(x => lower(x.name) === lower(s.name))) return;
+      const stays = reaches(className, to, subclassGoes ? '' : subclass, s) || others.some(c => reaches(c.className, c.level, c.subclassName, s));
+      if (!stays) lose.set(lower(s.name), { name: s.name, why: `Too high for level ${to}`, ticked: true });
+    });
+    return { lose: [...lose.values()], restore };
+  },
+
+  _applySpellLoss(className, to, names, restore) {
+    const gone = new Set(names.map(n => n.toLowerCase()));
+    const list = (Sheet.lv('charSpells', []) || []).filter(s => !gone.has(s.name.toLowerCase()));
+    restore.forEach(s => { if (!list.some(x => x.name.toLowerCase() === s.name.toLowerCase())) list.push(s); });
+    Sheet.sv('charSpells', list);
+    const log = Sheet.lv('spellLog', {}) || {};
+    if (log[className]) {
+      Object.keys(log[className]).forEach(lvl => { if (parseInt(lvl) > to) delete log[className][lvl]; });
+      Sheet.sv('spellLog', log);
+    }
+  },
+
+  // The spells section of lowering a level: ticked spells go, and any can be kept.
+  _levelDownSpellsHtml(className, to) {
+    const down = this._pending._down;
+    if (!down.lose.length && !down.restore.length) return '';
+    const rows = down.lose.map(s => `
+      <label class="lu-down-spell">
+        <input type="checkbox" data-down-spell="${s.name}" ${s.ticked ? 'checked' : ''}>
+        <span class="lu-down-spell-name">${s.name}</span>
+        <span class="lu-down-spell-why">${s.why}</span>
+      </label>`).join('');
+    return `
+      <div class="lu-section" id="lu-down-spells">
+        <div class="lu-section-title" style="color:var(--red)">Spells</div>
+        ${rows ? `<div class="lu-down-hint">Ticked spells leave your sheet. Untick any you want to keep.</div>${rows}` : ''}
+        ${down.restore.length ? `<div class="lu-down-hint">Coming back, since you swapped them away at those levels: ${down.restore.map(s => s.name).join(', ')}.</div>` : ''}
+        <div class="lu-down-note" id="lu-down-spell-note">${this._levelDownSpellNote(className, to)}</div>
+      </div>`;
+  },
+
+  // Warns when a class with a fixed number of known spells would still be over it.
+  _levelDownSpellNote(className, to) {
+    const table = Sheet._PREPARED_TABLES[(className || '').toLowerCase()];
+    if (!table || Sheet._characterClasses().length > 1) return '';
+    const down = this._pending._down;
+    const going = new Set(down.lose.filter(s => s.ticked).map(s => s.name.toLowerCase()));
+    const counted = s => s.level > 0 && !s.alwaysPrepared && !s.subclass && !s.racial && !this._isAutoSpell(s);
+    const count = (Sheet.lv('charSpells', []) || []).filter(s => counted(s) && !going.has(s.name.toLowerCase())).length
+      + down.restore.filter(counted).length;
+    return count > table[to]
+      ? `You'd still know ${count} spells, and a level ${to} ${className} knows ${table[to]}. You can remove extras with the ✕ on the sheet.`
+      : '';
+  },
+
+  _bindLevelDownSpells(body, className, to) {
+    body.querySelectorAll('[data-down-spell]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const spell = this._pending._down.lose.find(s => s.name === cb.dataset.downSpell);
+        if (spell) spell.ticked = cb.checked;
+        const note = body.querySelector('#lu-down-spell-note');
+        if (note) note.textContent = this._levelDownSpellNote(className, to);
+      });
+    });
   },
 
   /**
@@ -597,13 +761,14 @@ window.LevelUp = {
     if (!all?.length) return '';
     const canonical = currentSubclass ? this._canonicalSubclass(currentSubclass) : null;
     const matches = canonical
-      ? all.filter(m => m.isRacial || m.subclass === canonical)
+      ? all.filter(m => m.isRacial || m.note || m.subclass === canonical)
       : all;
     if (!matches.length) return '';
     const sorted = [...matches].sort((a, b) => a.grantLevel - b.grantLevel);
-    const label = sorted.map(m => `${m.subclass} (lv. ${m.grantLevel})`).join(', ');
+    const named = sorted.filter(m => !m.note).map(m => `${m.subclass} (lv. ${m.grantLevel})`).join(', ');
+    const label = [named && `Always prepared for free from: ${named}`, ...sorted.filter(m => m.note).map(m => m.note)].filter(Boolean).join(' ');
     const cls = 'subclass-spell-warn' + (currentSubclass ? ' subclass-spell-warn--current' : '');
-    return `<span class="${cls}" data-warn-label="Always prepared for free from: ${label}">⚠</span>`;
+    return `<span class="${cls}" data-warn-label="${label}">⚠</span>`;
   },
 
   _getHpStats() {
@@ -947,6 +1112,7 @@ window.LevelUp = {
             <input type="checkbox" class="lu-opt-feat-check" data-feat="${f.name}" ${on ? 'checked' : ''}>
             <span class="lu-feature-name">${f.name} <span class="lu-opt-badge">optional</span></span>
           </label>
+          <div class="lu-opt-note" data-note-for="${f.name}">${on ? this._optionalFeatureNote(f.name) : ''}</div>
           ${body ? `<div class="lu-feature-desc lu-feature-desc--html">${body}</div>` : ''}
         </li>`;
         }
@@ -1483,21 +1649,25 @@ window.LevelUp = {
       const _curSc2 = this._getEffectiveSubclass(level);
       const otherPending = _otherPendingSpells();
       const currentSpells = getCurrentSpells();
+      const freeSpells = this._freeFeatureSpells(className);
+      const leftEl = document.getElementById(`lu-prep-left-${level}`);
+      if (leftEl) leftEl.textContent = prepGain - (this._pending[level].newPreparedSpells || []).length;
       const filtered = eligible.filter(s =>
         s.level === activeTabLevel && (!q || s.name.toLowerCase().includes(q))
       );
       filtered.forEach(spell => {
-        const alreadyKnown = currentSpells.has(spell.name.toLowerCase()) || otherPending.has(spell.name.toLowerCase());
+        const freeFrom = freeSpells.get(spell.name.toLowerCase());
+        const alreadyKnown = !!freeFrom || currentSpells.has(spell.name.toLowerCase()) || otherPending.has(spell.name.toLowerCase());
         const isSelected = (this._pending[level].newPreparedSpells || []).includes(spell.name);
         const atMax = (prepGain > 0 && !isSelected && (this._pending[level].newPreparedSpells || []).length >= prepGain)
           || (!isSelected && this._schoolPickBlocked(className, level, spell));
         const row = document.createElement('label');
         row.className = 'wiz-spell-row' + (isSelected ? ' selected' : '') + ((atMax || alreadyKnown) && !isSelected ? ' disabled' : '');
         if ((atMax || alreadyKnown) && !isSelected) row.style.opacity = '0.45';
-        const warnBadge2 = alreadyKnown ? '' : this._subclassWarnBadge(_scOverlapMap2, spell.name, _curSc2);
+        const warnBadge2 = freeFrom ? `<span class="lu-free-tag" title="Free from ${freeFrom.feature}">(free)</span>` : alreadyKnown ? '' : this._subclassWarnBadge(_scOverlapMap2, spell.name, _curSc2);
         row.innerHTML = `
           <span class="wiz-spell-col-check"><input type="checkbox" ${isSelected ? 'checked' : ''} ${(atMax || alreadyKnown) && !isSelected ? 'disabled' : ''}></span>
-          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? ' <span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${warnBadge2}${alreadyKnown ? ' <small>(known)</small>' : ''}</span>
+          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? ' <span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${warnBadge2}${alreadyKnown && !freeFrom ? ' <small>(known)</small>' : ''}</span>
           <span class="wiz-spell-col-school">${spell._schoolName || ''}</span>
           <span class="wiz-spell-col-cast">${spell._castTime || ''}</span>
           <span class="wiz-spell-col-range">${spell._rangeStr || ''}</span>
@@ -1589,15 +1759,16 @@ window.LevelUp = {
         eligible
           .filter(s => s.level === swapActiveTab && (!q || s.name.toLowerCase().includes(q)) && this._swapSchoolAllowed(className, level, outName, s))
           .forEach(spell => {
-            const alreadyKnown = knownSpells.has(spell.name.toLowerCase());
+            const freeFrom = this._freeFeatureSpells(className).get(spell.name.toLowerCase());
+            const alreadyKnown = !!freeFrom || knownSpells.has(spell.name.toLowerCase());
             const isSelected = this._pending[level].swapIn === spell.name;
             const row = document.createElement('label');
             row.className = 'wiz-spell-row' + (isSelected ? ' selected' : '') + (alreadyKnown ? ' disabled' : '');
             if (alreadyKnown) row.style.opacity = '0.45';
-            const wb = alreadyKnown ? '' : this._subclassWarnBadge(_scOverlapMap2, spell.name, _curScSwap);
+            const wb = freeFrom ? `<span class="lu-free-tag" title="Free from ${freeFrom.feature}">(free)</span>` : alreadyKnown ? '' : this._subclassWarnBadge(_scOverlapMap2, spell.name, _curScSwap);
             row.innerHTML = `
               <span class="wiz-spell-col-check"><input type="radio" name="lu-swap-in-radio-${level}" ${isSelected ? 'checked' : ''} ${alreadyKnown ? 'disabled' : ''}></span>
-              <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? ' <span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${wb}${alreadyKnown ? ' <small>(known)</small>' : ''}</span>
+              <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? ' <span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${wb}${alreadyKnown && !freeFrom ? ' <small>(known)</small>' : ''}</span>
               <span class="wiz-spell-col-school">${spell._schoolName || ''}</span>
               <span class="wiz-spell-col-cast">${spell._castTime || ''}</span>
               <span class="wiz-spell-col-range">${spell._rangeStr || ''}</span>
@@ -1649,6 +1820,7 @@ window.LevelUp = {
         renderSwapList('');
       };
 
+      this._preparedRenderers.push(() => renderSwapList(swapSearchEl?.value || ''));
       swapOutEl.addEventListener('change', showSwapInSection);
       swapSearchEl?.addEventListener('input', () => renderSwapList(swapSearchEl.value));
     }
@@ -2019,6 +2191,21 @@ window.LevelUp = {
         const idx = arr.indexOf(name);
         if (cb.checked) { if (idx === -1) arr.push(name); }
         else if (idx !== -1) arr.splice(idx, 1);
+        // A spell this makes free comes off your picks, so the pick isn't wasted.
+        const free = this._freeFeatureSpells();
+        const dropped = [];
+        Object.entries(this._pending).forEach(([lvl, p]) => {
+          if (!parseInt(lvl)) return;
+          (p.newPreparedSpells || []).filter(n => free.has(n.toLowerCase())).forEach(n => dropped.push(n));
+          if (p.newPreparedSpells) p.newPreparedSpells = p.newPreparedSpells.filter(n => !free.has(n.toLowerCase()));
+          if (p.swapIn && free.has(p.swapIn.toLowerCase())) {
+            dropped.push(p.swapIn);
+            document.getElementById(`lu-swap-out-${lvl}`)?.dispatchEvent(new Event('change'));
+          }
+        });
+        this._rerenderAllPrepared();
+        const note = sec.querySelector(`.lu-opt-note[data-note-for="${name}"]`);
+        if (note) note.textContent = this._optionalFeatureNote(name, dropped);
       });
     });
   },
@@ -2687,6 +2874,11 @@ window.LevelUp = {
       if (this._isAsiLevel(lvl, className)) lostItems.push(`Level ${lvl}: Ability Score Improvement / Feat`);
       if (this._isExpertiseLevel(lvl, className)) lostItems.push(`Level ${lvl}: Expertise`);
     }
+    getFeatureSpellTables(className).forEach(table => {
+      if (!this._optionalFeatureOn(table.feature)) return;
+      table.spells.filter(s => s.level > nl && s.level <= cl).forEach(s => lostItems.push(`Level ${s.level}: ${s.name} (${table.feature})`));
+    });
+    this._pending._down = this._spellsLostGoingDown(className, cl, nl);
 
     const lostHtml = lostItems.length
       ? `<div class="lu-section">
@@ -2696,7 +2888,7 @@ window.LevelUp = {
         </div>`
       : '';
 
-    body.insertAdjacentHTML('beforeend', lostHtml + `
+    body.insertAdjacentHTML('beforeend', lostHtml + this._levelDownSpellsHtml(className, nl) + `
       <div class="lu-section">
         <div class="lu-section-title">Hit Points</div>
         <div class="lu-hp-method-options">
@@ -2718,6 +2910,7 @@ window.LevelUp = {
         </div>
       </div>`);
 
+    this._bindLevelDownSpells(body, className, nl);
     body.querySelectorAll('input[name="lu-hp-method-down"]').forEach(radio => {
       radio.addEventListener('change', () => {
         body.querySelectorAll('.lu-hp-method-options .lu-asi-choice').forEach(el => el.classList.remove('selected'));
@@ -3040,6 +3233,8 @@ window.LevelUp = {
       const isLevelDown  = newLevel < currentLevel;
 
     if (isLevelDown) {
+      const down = this._pending._down;
+      if (down) this._applySpellLoss(className, newLevel, down.lose.filter(s => s.ticked).map(s => s.name), down.restore);
       if (this._hp.choice !== 'none' && this._hp.manualValue) {
         const currentMax = parseInt(Sheet.lv('hpMax', 0)) || 0;
         const newMax = Math.max(1, currentMax + this._hp.manualValue);
@@ -3233,6 +3428,7 @@ window.LevelUp = {
       // Apply per-level choices
       for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
         const p = this._pending[lvl] || {};
+        const spellsBefore = (Sheet.lv('charSpells', []) || []).map(s => ({ ...s }));
 
         // Apply subclass (update even if same, allows changing mind)
         if (p.subclass) {
@@ -3434,6 +3630,7 @@ window.LevelUp = {
             }
           }
         }
+        this._logSpellChanges(className, lvl, spellsBefore);
       }
 
       // Save HP method preference for future level-ups
@@ -3500,11 +3697,13 @@ window.LevelUp = {
             const _addSpells = getLineageSpells(raceInfo, _subraceObj);
             if (_addSpells?.length) {
               const racialSpells = parseRacialSpells(_addSpells, subraceName, _subraceObj?.entries);
+              const spellsBefore = (Sheet.lv('charSpells', []) || []).map(s => ({ ...s }));
               const existing = new Set((Sheet.lv('charSpells', []) || []).filter(s => s.racial).map(s => s.name));
               const toAdd = [];
               if (lvl === 3) racialSpells.level3.forEach(n => { if (n && !existing.has(n)) toAdd.push({ name: n, level: 1, prepared: true, racial: true }); });
               if (lvl === 5) racialSpells.level5.forEach(n => { if (n && !existing.has(n)) toAdd.push({ name: n, level: 2, prepared: true, racial: true }); });
               if (toAdd.length) Sheet.sv('charSpells', [...(Sheet.lv('charSpells', []) || []), ...toAdd]);
+              this._logSpellChanges(className, lvl, spellsBefore);
             }
           }
         }
@@ -3531,6 +3730,7 @@ window.LevelUp = {
     } // end for (const [cls, tabState] of tabs)
 
     Sheet.migrateSubclassGrants();
+    Sheet._syncFeatureSpells();
 
     // Final cleanup — runs once after all tabs are confirmed
     const totalLevel = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();

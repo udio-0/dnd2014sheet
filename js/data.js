@@ -1044,6 +1044,25 @@ function getClassFeaturesByLevel(className) {
   return byLevel;
 }
 
+// Optional class features that teach spells as the class levels up (Primal Awareness), read
+// from the feature's own table. Returns [{ feature, spells: [{ level, name, spellLevel }] }].
+function getFeatureSpellTables(className) {
+  const details = DndData.classDetails?.[className];
+  if (!details) return [];
+  const tables = [];
+  details.features.filter(f => f.isClassFeatureVariant && /\blearn\b/i.test(JSON.stringify(f.entries))).forEach(f => {
+    const table = (f.entries || []).find(e => e?.type === 'table' && /\{@spell /.test(JSON.stringify(e.rows)));
+    if (!table) return;
+    const spells = table.rows.flatMap(row => {
+      const named = JSON.stringify(row[1]).match(/\{@spell ([^}|]+)/);
+      const spell = named && DndData.spells.find(s => s.name.toLowerCase() === named[1].toLowerCase());
+      return spell ? [{ level: parseInt(row[0]), name: spell.name, spellLevel: spell.level }] : [];
+    });
+    if (spells.length) tables.push({ feature: f.name, spells });
+  });
+  return tables;
+}
+
 // Parse tool proficiency choices from a class's startingProficiencies.tools array.
 // Returns an array of choice groups, e.g.:
 //   [{ type: 'artisan', count: 1, label: "Artisan's Tools" }]

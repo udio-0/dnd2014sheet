@@ -346,6 +346,7 @@ window.Sheet = {
     this.restoreSpells();
     this.restoreInventory();
     this._syncItemSpells();
+    this._syncFeatureSpells();
     this.restoreFeats();
     this.restoreCharOptions();
     this.initPortrait();
@@ -2967,7 +2968,7 @@ window.Sheet = {
     const container = this.$(`spell-cards-${level}`);
     if (!container) return;
     const saved = this.lv('charSpells', []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
-    const isRacial = saved?.racial || !!saved?.featSource || !!saved?.itemSource;
+    const isRacial = saved?.racial || !!saved?.featSource || !!saved?.itemSource || !!saved?.featureSource;
     const isPrepared = isRacial || saved?.prepared;
     const isConc = this._isConcentration(spell);
     const isRitual = this._isRitual(spell);
@@ -2991,7 +2992,7 @@ window.Sheet = {
     let badges = '';
     if (isConc) badges += `<span class="spell-badge spell-badge-conc" title="Concentration">C</span>`;
     if (isRitual) badges += `<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>`;
-    if (isRacial && !saved?.featSource) {
+    if (isRacial && !saved?.featSource && !saved?.featureSource) {
       badges += `<span class="spell-badge spell-badge-racial" title="Racial spell — always prepared">✦</span>`;
       // Show which ability this racial spell uses
       const racialAb = (this.lv('racialSpellAbility', '') || '').toLowerCase();
@@ -3015,6 +3016,9 @@ window.Sheet = {
           badges += `<span class="spell-badge spell-badge-racial-ab" title="Casts with ${abNames[featAb] || featAb} (${saved.featSource}) instead of ${abNames[classAb] || classAb} (class)">${abNames[featAb] || featAb}</span>`;
         }
       }
+    }
+    if (saved?.featureSource) {
+      badges += `<span class="spell-badge spell-badge-feat" title="${saved.featureSource}: learned for free, and doesn't count against your known spells">✦</span>`;
     }
     if (saved?.itemSource) {
       const costTxt = saved.itemSpellCost ? ` — costs ${saved.itemSpellCost} charge${saved.itemSpellCost > 1 ? 's' : ''}` : '';
@@ -3041,7 +3045,7 @@ window.Sheet = {
       <span class="spell-card-range" title="${spell._rangeStr || ''}">${this._shortRange(spell)}</span>
       <span class="spell-card-comp" title="${spell._componentsStr || ''}">${this._shortComp(spell)}</span>
       <span class="spell-card-dur" title="${spell._durationStr || ''}">${this._shortDur(spell)}</span>
-      ${(isRacial || this._isOnFullClassList(spell)) ? '<span></span>' : '<button class="del-btn" title="Remove spell">✕</button>'}`;
+      ${(saved && !isRacial) ? '<button class="del-btn" title="Remove spell" aria-label="Remove ${spell.name}">✕</button>' : '<span></span>'}`;
 
     // Concentration click — set this spell as concentration target
     if (isConc && !isRacial) {
@@ -3105,9 +3109,12 @@ window.Sheet = {
         if (typeof Sheet !== 'undefined') Sheet._updatePreparedCount();
       });
       card.querySelector('.del-btn')?.addEventListener('click', () => {
-        const spells = this.lv('charSpells', []).filter(s => s.name !== spell.name);
-        this.sv('charSpells', spells);
+        const name = spell.name.toLowerCase();
+        this.sv('charSpells', this.lv('charSpells', []).filter(s => s.name.toLowerCase() !== name));
         card.remove();
+        this._syncFeatureSpells();
+        // A class that prepares from its whole list still offers the spell, unprepared.
+        if (this._isOnFullClassList(spell)) this.restoreSpells();
         this._updatePreparedCount();
       });
     }
@@ -6584,6 +6591,35 @@ window.Sheet = {
     const feats = (this.lv('feats', []) || []).map(f => this._featName(f));
     return DndData.optionalFeatures.filter(o => picks.includes(o.name)
       || (o.featureType?.some(t => t.startsWith('FS')) && feats.includes(o.name)));
+  },
+
+  // Spells an optional class feature teaches (Primal Awareness) arrive with the class levels
+  // that grant them, and leave with them. An option from levels no longer held goes too.
+  _syncFeatureSpells() {
+    const classes = this._characterClasses();
+    const details = DndData.classDetails || {};
+    if (!classes.length || !DndData.spells?.length || classes.some(c => !details[c.className])) return;
+    const isOption = (d, name) => d.features?.some(f => f.isClassFeatureVariant && f.name === name);
+    const held = (this.lv('optionalFeatures', []) || []).filter(name =>
+      classes.some(c => details[c.className].features.some(f => f.isClassFeatureVariant && f.name === name && (f.level || 1) <= c.level))
+      || !Object.values(details).some(d => isOption(d, name)));
+    if (held.length !== (this.lv('optionalFeatures', []) || []).length) this.sv('optionalFeatures', held);
+
+    const wanted = new Map();
+    classes.forEach(c => getFeatureSpellTables(c.className).forEach(table => {
+      if (!held.includes(table.feature)) return;
+      table.spells.filter(s => s.level <= c.level).forEach(s => wanted.set(s.name.toLowerCase(), { ...s, feature: table.feature }));
+    }));
+    const spells = this.lv('charSpells', []) || [];
+    const list = spells.filter(s => !s.featureSource || wanted.has(s.name.toLowerCase()));
+    wanted.forEach(s => {
+      if (list.some(x => x.name.toLowerCase() === s.name.toLowerCase())) return;
+      list.push({ name: s.name, level: s.spellLevel, prepared: true, alwaysPrepared: true, featureSource: s.feature });
+    });
+    const changed = list.length !== spells.length || list.some((s, i) => s !== spells[i]);
+    if (!changed) return;
+    this.sv('charSpells', list);
+    this.restoreSpells();
   },
 
   // Spells an option lets you cast go on the sheet, and leave again with the option.

@@ -288,6 +288,106 @@ async function mainProfile() {
     check('Wizard 2 does not', !titles.some(t => /Expertise/.test(t)), titles.join(' | '));
     await closeLevelUp();
 
+    console.log('\n-- Removing spells');
+    const delState = () => b.evaluate(`Object.fromEntries([...document.querySelectorAll('.spell-card')].map(c => [c.dataset.spellName, c.querySelector('.del-btn') ? parseFloat(getComputedStyle(c.querySelector('.del-btn')).opacity) : 0]))`);
+    const someSpells = [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Hail of Thorns', level: 1, prepared: true }, { name: 'Guidance', level: 0, prepared: true }];
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', spellcastingAbility: 'wis', charSpells: someSpells });
+    let del = await delState();
+    check('the remove button shows without hovering', del['Cure Wounds'] > 0.3 && del['Guidance'] > 0.3, JSON.stringify(del));
+    await b.evaluate(`document.querySelector('.spell-card[data-spell-name="Hail of Thorns"] .del-btn').click()`); await sleep(100);
+    check('removing a spell takes it off the sheet', await b.evaluate(`!CharStore.lv('charSpells').some(s => s.name === 'Hail of Thorns') && !document.querySelector('.spell-card[data-spell-name="Hail of Thorns"]')`));
+    await openFixture(b, { charClass: 'Druid', charLevel: '3', spellcastingAbility: 'wis', multiclasses: [{ className: 'Ranger', level: 2 }], charSpells: someSpells });
+    del = await delState();
+    check('a spell also on a Druid list can be removed', del['Cure Wounds'] > 0, JSON.stringify(del));
+    check('a list spell never added has nothing to remove', !del['Moonbeam']);
+    await b.evaluate(`document.querySelector('.spell-card[data-spell-name="Cure Wounds"] .del-btn').click()`); await sleep(150);
+    check('the Druid can still prepare it after that', await b.evaluate(`!CharStore.lv('charSpells').some(s => s.name === 'Cure Wounds') && !document.querySelector('.spell-card[data-spell-name="Cure Wounds"] input').checked`));
+
+    console.log('\n-- Primal Awareness');
+    const rangerAt = (level, extra = {}) => ({ charClass: 'Ranger', charLevel: String(level), spellcastingAbility: 'wis', wis: 14, hpMethod: 'fixed', hpMax: 30, hpCurrent: 30, charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Goodberry', level: 1, prepared: true }], ...extra });
+    const hasSpell = name => b.evaluate(`CharStore.lv('charSpells').some(s => s.name === ${JSON.stringify(name)})`);
+    const rowOf = name => `[...document.querySelectorAll('#lu-prep-list-3 .wiz-spell-row')].find(r => r.querySelector('.wiz-spell-col-name-text').textContent === ${JSON.stringify(name)})`;
+    await openFixture(b, rangerAt(2));
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
+    check('the list warns before the option is taken', await b.evaluate(`/Free at level 3 if you take the optional Primal Awareness/.test(${rowOf('Speak with Animals')}.innerHTML)`));
+    await b.evaluate(`${rowOf('Speak with Animals')}.querySelector('input').click()`); await sleep(100);
+    await b.evaluate(`document.querySelector('.lu-opt-feat-check[data-feat="Primal Awareness"]').click()`); await sleep(150);
+    const free = await b.evaluate(`(() => { const r = ${rowOf('Speak with Animals')}; return { tag: r.querySelector('.lu-free-tag')?.title, name: r.querySelector('.wiz-spell-col-name-text').getBoundingClientRect().width, off: r.querySelector('input').disabled, picks: LevelUp._pending[3].newPreparedSpells, left: document.getElementById('lu-prep-left-3').textContent, note: document.querySelector('.lu-opt-note').textContent }; })()`);
+    check('taking the option frees a pick already spent on its spell', free.tag === 'Free from Primal Awareness' && free.name > 80 && free.off && !free.picks.length && free.left === '1' && /came off your picks/.test(free.note), JSON.stringify(free));
+    await b.evaluate(`document.querySelector('.lu-opt-feat-check[data-feat="Primal Awareness"]').click()`); await sleep(100);
+    check('untaking it offers the spell again', await b.evaluate(`!${rowOf('Speak with Animals')}.querySelector('input').disabled`));
+    await b.evaluate(`document.querySelector('.lu-opt-feat-check[data-feat="Primal Awareness"]').click()`); await sleep(100);
+    await b.evaluate(`${rowOf('Hail of Thorns')}.querySelector('input').click()`); await sleep(100);
+    b.dialogs.length = 0;
+    await b.evaluate(`LevelUp._pending[3].subclass = 'Hunter'; document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    await dismissPrompts(b);
+    check('reaching level 3 with it completes', b.dialogs.length === 0, b.dialogs.join(' | '));
+    check('Primal Awareness teaches Speak with Animals', await hasSpell('Speak with Animals'));
+    const counted = await b.evaluate(`[document.getElementById('spellPreparedCount').textContent, document.getElementById('spellPreparedMax').value].join()`);
+    check('it does not count against known spells', counted === '3,3', counted);
+    check('its card is shown as free, with no remove button', await b.evaluate(`(() => { const c = document.querySelector('.spell-card[data-spell-name="Speak with Animals"]'); return !c.querySelector('.del-btn') && /Primal Awareness/.test(c.querySelector('.spell-badge-feat').title); })()`));
+    check('its free casts are tracked', (await resources(b))['Primal Awareness']?.max === 1);
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
+    const needs = await b.evaluate(`[...document.querySelectorAll('#levelup-body .lu-section-title')].map(e => e.textContent.trim()).join(' | ')`);
+    const toFive = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      LevelUp._pending[4].asi = { type: 'asi', deltas: { wis: 2 } };
+      LevelUp._pending[5] ??= {};
+      LevelUp._pending[5].newPreparedSpells = ['Absorb Elements'];
+      document.getElementById('levelup-confirm').click(); await wait(1200);
+      return CharStore.lv('charLevel');
+    })()`);
+    check('reaching level 5 completes', String(toFive) === '5', String(toFive) + ' ' + b.dialogs.join(' | ') + ' ' + needs);
+    check('Beast Sense arrives at level 5', await hasSpell('Beast Sense'));
+
+    console.log('\n-- Lowering a level');
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    for (let i = 0; i < 3; i++) { await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500); }
+    const lowering = await b.evaluate(`({ ticked: [...document.querySelectorAll('[data-down-spell]')].filter(c => c.checked).map(c => c.dataset.downSpell), lost: document.getElementById('levelup-body').textContent })`);
+    check('the level-down lists the spells that go', ['Hail of Thorns', 'Absorb Elements'].every(n => lowering.ticked.includes(n)) && !lowering.ticked.includes('Cure Wounds'), JSON.stringify(lowering.ticked));
+    check('it mentions the Primal Awareness spells too', /Speak with Animals \(Primal Awareness\)/.test(lowering.lost) && /Beast Sense \(Primal Awareness\)/.test(lowering.lost));
+    await b.evaluate(`document.querySelector('[data-down-spell="Absorb Elements"]').click()`); await sleep(50);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    const after = await b.evaluate(`CharStore.lv('charSpells').map(s => s.name).sort().join()`);
+    check('going back to level 2 takes those spells away, keeping what was unticked', after === 'Absorb Elements,Cure Wounds,Goodberry', after);
+    check('the option goes with its level', await b.evaluate(`!CharStore.lv('optionalFeatures').includes('Primal Awareness')`));
+    check('and its free casts', !(await resources(b))['Primal Awareness']);
+
+    // A swap comes back when its level goes.
+    await openFixture(b, rangerAt(5, { charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Lesser Restoration', level: 2, prepared: true }], spellLog: { Ranger: { 5: { added: ['Lesser Restoration', 'Jump'], removed: [{ name: 'Goodberry', level: 1, prepared: true }] } } } }));
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    const swapped = await b.evaluate(`CharStore.lv('charSpells').map(s => s.name).sort().join()`);
+    check('a spell swapped away at that level comes back', swapped === 'Cure Wounds,Goodberry', swapped);
+
+    // Characters levelled before the log existed: the spell can't be cast any more.
+    await openFixture(b, rangerAt(5, { charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Lesser Restoration', level: 2, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] }));
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
+    const legacy = await b.evaluate(`[...document.querySelectorAll('[data-down-spell]')].filter(c => c.checked).map(c => c.dataset.downSpell).join()`);
+    check('with no record, spells too high to cast still go, and hand-added ones stay', legacy === 'Lesser Restoration', legacy);
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
+    // Another class that can cast it keeps it.
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', spellcastingAbility: 'wis', multiclasses: [{ className: 'Druid', level: 3 }], lastLeveledClass: 'Ranger', charSpells: [{ name: 'Lesser Restoration', level: 2, prepared: true }] });
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
+    check('a spell another class can still cast is left alone', await b.evaluate(`!document.querySelector('[data-down-spell="Lesser Restoration"]')`));
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
+    // Removing a class takes its spells with it.
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', multiclasses: [{ className: 'Ranger', level: 3 }], lastLeveledClass: 'Ranger', optionalFeatures: ['Primal Awareness'], charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }] });
+    check('a multiclass Ranger gets the free spell too', await hasSpell('Speak with Animals'));
+    await b.evaluate(`LevelUp.open()`); await sleep(800);
+    await b.evaluate(`LevelUp._removeMulticlassTab('Ranger')`); await sleep(400);
+    const noRanger = await b.evaluate(`CharStore.lv('charSpells').map(s => s.name).join()`);
+    check('removing the class removes its spells', noRanger === '', noRanger);
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
     console.log('\n-- Multiclass level up keeps the other class intact');
     await openFixture(b, {
       charClass: 'Fighter', charLevel: '9', charSubclass: 'Champion', str: 16, hpMethod: 'fixed', hpMax: 80, hpCurrent: 80,

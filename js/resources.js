@@ -259,6 +259,9 @@ window.ClassResources = {
     Ranger: [
       { name: 'Favored Foe', optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 1 },
       { name: "Nature's Veil", optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 10 },
+      { name: 'Primal Awareness', optional: true, maxAt: [
+        { level: 3, max: 1 }, { level: 5, max: 2 }, { level: 9, max: 3 }, { level: 13, max: 4 }, { level: 17, max: 5 },
+      ], refresh: 'lr', startLevel: 3 },
     ],
     Rogue: [
       { name: 'Stroke of Luck', maxAt: [{ level: 20, max: 1 }], refresh: 'sr', startLevel: 20 },
