@@ -7390,6 +7390,21 @@ window.Sheet = {
     });
   },
 
+  // A scroll can only be read if its spell is on a spell list of one of your classes.
+  // Multiclassing gives you each class's list, and subclasses that cast use their own.
+  _spellOnClassLists(spell) {
+    const low = spell.name.toLowerCase();
+    const classes = this._characterClasses();
+    return classes.some(({ className, subclassName, level }) => {
+      // A high-level Thief can use any magic item (Use Magic Device).
+      if (className === 'Rogue' && subclassName === 'Thief' && level >= 13) return true;
+      const list = subclassName === 'Eldritch Knight' || subclassName === 'Arcane Trickster'
+        ? getSpellsForClass('Wizard', '')
+        : getSpellsForClass(className, subclassName);
+      return list.some(s => s.name.toLowerCase() === low);
+    });
+  },
+
   _openCastScrollModal() {
     const scrolls = this._getScrollsFromInventory();
     if (!scrolls.length) {
@@ -7410,7 +7425,7 @@ window.Sheet = {
         <div class="scroll-cast-row">
           <div class="scroll-cast-info">
             <span class="scroll-cast-name">${spell.name}</span>
-            <span class="scroll-cast-meta">${levelLabel} · ${school}${castTime ? ' · ' + castTime : ''}</span>
+            <span class="scroll-cast-meta">${levelLabel} · ${school}${castTime ? ' · ' + castTime : ''}${this._spellOnClassLists(spell) ? '' : ' · <span class="scroll-off-list">Not on your spell lists</span>'}</span>
             <span class="scroll-cast-qty">&times;${item.qty || 1}</span>
           </div>
           <div class="scroll-cast-actions">

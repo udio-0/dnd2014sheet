@@ -509,11 +509,11 @@ async function mainProfile() {
     check('a 1st-level Paladin has no smite yet', await b.evaluate(`document.getElementById('btn-divine-smite').hidden`));
 
     console.log('\n-- Scrolls');
-    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 16, combat_concentrating: true, combat_concSpell: 'Bless', inventory: [{ itemId: 'sc1', name: 'Spell Scroll (3rd Level)', category: 'gear', typeCode: 'SC', scrollSpell: 'Fireball', qty: 2 }, { itemId: 'sc2', name: 'Spell Scroll (1st Level)', category: 'gear', typeCode: 'SC', scrollSpell: 'Hex', qty: 1 }] });
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 16, combat_concentrating: true, combat_concSpell: 'Bless', inventory: [{ itemId: 'sc1', name: 'Spell Scroll (3rd Level)', category: 'gear', typeCode: 'SC', scrollSpell: 'Fireball', qty: 2 }, { itemId: 'sc2', name: 'Spell Scroll (1st Level)', category: 'gear', typeCode: 'SC', scrollSpell: 'Hold Person', qty: 1 }] });
     const scrollBtn = n => `document.querySelector('.scroll-cast-btn[data-spell="${n}"]')`;
     const scrollQty = id => b.evaluate(`(CharStore.lv('inventory').find(i => i.itemId === '${id}') || {}).qty || 0`);
     await b.evaluate(`document.getElementById('btn-cast-scroll').click()`); await sleep(40);
-    await b.evaluate(`${scrollBtn('Hex')}.click()`); await sleep(40);
+    await b.evaluate(`${scrollBtn('Hold Person')}.click()`); await sleep(40);
     check('a scroll opens the spell', await b.evaluate(`!!document.querySelector('.spell-popup [data-cast="scroll"]') && !document.getElementById('scroll-modal-backdrop')`));
     await b.evaluate(`document.querySelector('[data-cast="scroll"]').click()`); await sleep(40);
     check('a concentration scroll warns first', await b.evaluate(`/already concentrating on Bless/.test(document.querySelector('.sp-warn').textContent)`) && (await scrollQty('sc2')) === 1);
@@ -521,7 +521,7 @@ async function mainProfile() {
     check('and keeping your spell keeps the scroll', (await scrollQty('sc2')) === 1 && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Bless'`));
     await b.evaluate(`document.querySelector('[data-cast="scroll"]').click()`); await sleep(30);
     await b.evaluate(`document.querySelector('.sp-conc-yes').click()`); await sleep(40);
-    check('going ahead uses it up', (await scrollQty('sc2')) === 0 && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Hex'`));
+    check('going ahead uses it up', (await scrollQty('sc2')) === 0 && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Hold Person'`));
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(30);
     check('and Undo puts it back', (await scrollQty('sc2')) === 1 && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Bless'`));
     await b.evaluate(`SpellPopup.close()`);
@@ -531,6 +531,51 @@ async function mainProfile() {
     rr = await rollRows();
     check("a scroll uses its own DC, not the caster's", /^Dexterity save: DC 15$/.test(rr[0]) && /^Damage \(fire\): 32$/.test(rr[1]), JSON.stringify(rr));
     check('and leaves the rest of the stack', (await scrollQty('sc1')) === 1);
+    await b.evaluate(`SpellPopup.close()`);
+
+    console.log('\n-- Scrolls and spell lists');
+    const offScroll = { itemId: 'sc3', name: 'Spell Scroll (Cure Wounds)', category: 'gear', typeCode: 'SC', scrollSpell: 'Cure Wounds', qty: 1 };
+    const openScroll = async () => {
+      await b.evaluate(`document.getElementById('btn-cast-scroll').click()`); await sleep(40);
+      await b.evaluate(`document.querySelector('.scroll-cast-btn').click()`); await sleep(40);
+    };
+    const readBtnOff = () => b.evaluate(`document.querySelector('[data-cast="scroll"]').disabled`);
+    const hasListWarn = () => b.evaluate(`!!document.querySelector('.sp-scroll-override')`);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 16, inventory: [offScroll] });
+    await b.evaluate(`document.getElementById('btn-cast-scroll').click()`); await sleep(40);
+    check('the scroll list says when a spell is not on your lists', await b.evaluate(`/Not on your spell lists/.test(document.querySelector('.scroll-cast-meta').textContent)`));
+    await b.evaluate(`document.querySelector('.scroll-cast-btn').click()`); await sleep(40);
+    check('and the pop-up explains it, naming the class', await b.evaluate(`/isn't on the Wizard spell list/.test(document.querySelector('.sp-warn').textContent) && /DM/.test(document.querySelector('.sp-warn').textContent)`));
+    check('with reading off until the rule is ignored', await readBtnOff());
+    await b.evaluate(`document.querySelector('.sp-scroll-override').click()`); await sleep(30);
+    check('ticking the box allows it', !(await readBtnOff()) && await b.evaluate(`document.querySelector('.sp-scroll-override').checked`));
+    await b.evaluate(`document.querySelector('[data-cast="scroll"]').click()`); await sleep(50);
+    check('and the scroll can then be read', await b.evaluate(`!CharStore.lv('inventory').some(i => i.itemId === 'sc3') && !!document.querySelector('.sp-status')`));
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Cleric', charLevel: '5', spellcastingAbility: 'wis', charSubclass: 'Life Domain', inventory: [offScroll] });
+    await openScroll();
+    check('a spell on your class list has no warning', !(await hasListWarn()) && !(await readBtnOff()));
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '3', spellcastingAbility: 'int', multiclasses: [{ className: 'Cleric', level: 2 }], inventory: [offScroll] });
+    await openScroll();
+    check('a multiclass character can use any of their lists', !(await hasListWarn()) && !(await readBtnOff()));
+    await b.evaluate(`SpellPopup.close()`);
+    const fireScroll = { ...offScroll, itemId: 'sc4', name: 'Spell Scroll (Fireball)', scrollSpell: 'Fireball' };
+    await openFixture(b, { charClass: 'Barbarian', charLevel: '3', multiclasses: [{ className: 'Rogue', level: 2 }], inventory: [fireScroll] });
+    await openScroll();
+    check('and every class is named when none has it', await b.evaluate(`/the Barbarian or Rogue spell list/.test(document.querySelector('.sp-warn').textContent)`) && (await readBtnOff()));
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Eldritch Knight', spellcastingAbility: 'int', inventory: [fireScroll] });
+    await openScroll();
+    check('an Eldritch Knight reads from the Wizard list', !(await hasListWarn()) && !(await readBtnOff()));
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Rogue', charLevel: '13', charSubclass: 'Thief', inventory: [fireScroll] });
+    await openScroll();
+    check('a level 13 Thief can read anything', !(await hasListWarn()) && !(await readBtnOff()));
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Rogue', charLevel: '12', charSubclass: 'Thief', inventory: [fireScroll] });
+    await openScroll();
+    check('but not a level 12 one', await hasListWarn());
     await b.evaluate(`SpellPopup.close()`);
 
     console.log('\n-- Spells in the attack table');

@@ -105,8 +105,17 @@ const SpellPopup = {
     if (this._scrollId) {
       const { dc, attack } = scrollCastStats(spell.level);
       parts.push(`<p class="sp-note">Reading a scroll uses it up. It has its own save DC of ${dc} and attack bonus of +${attack}.</p>`);
+      const offList = !Sheet._spellOnClassLists(spell);
+      if (offList && scroll) {
+        const names = [...new Set(Sheet._characterClasses().map(c => c.className))];
+        const lists = names.length ? `the ${names.join(' or ')} spell list` : 'a spell list of one of your classes';
+        parts.push(`<div class="sp-warn" role="alert">
+          <p><strong>${esc(spell.name)} isn't on ${esc(lists)}.</strong> By the rules, you can only read a scroll of a spell on your class's list. Your DM can allow it anyway.</p>
+          <label class="sp-override"><input type="checkbox" class="sp-scroll-override" ${this._scrollOverride ? 'checked' : ''}> Ignore this rule (my DM allows it)</label>
+        </div>`);
+      }
       parts.push(scroll
-        ? `<div class="sp-ways"><button type="button" class="sp-way" data-cast="scroll">Read the scroll<small>${scroll.qty || 1} left</small></button></div>`
+        ? `<div class="sp-ways"><button type="button" class="sp-way" data-cast="scroll" ${offList && !this._scrollOverride ? 'disabled' : ''}>Read the scroll<small>${scroll.qty || 1} left</small></button></div>`
         : '<p class="sp-note">You have no more of these scrolls.</p>');
     } else if (!spell.level) {
       parts.push('<p class="sp-note">Cantrips don\'t use a spell slot.</p>');
@@ -315,6 +324,7 @@ const SpellPopup = {
     this.close();
     this.spell = spell;
     this._scrollId = scrollId;
+    this._scrollOverride = false;
     this._status = '';
     this._undo = null;
     this._castLevel = null;
@@ -363,6 +373,11 @@ const SpellPopup = {
         Sheet.saveAttacks();
         this._drawCast();
       }
+    });
+    overlay.addEventListener('change', e => {
+      if (!e.target.closest('.sp-scroll-override')) return;
+      this._scrollOverride = e.target.checked;
+      this._drawCast();
     });
     overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.close(); } });
     overlay.querySelector('.spell-popup').focus();
