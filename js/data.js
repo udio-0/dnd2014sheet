@@ -1664,7 +1664,7 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
   // "thaumaturgy|xphb#c"). The marker always sits at the very end of the string.
   const cleanSpellName = s => stripTags(s.replace(/#.*$/, '').replace(/\|[^|]*/g, '').trim());
 
-  const result = { cantrips: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
+  const result = { cantrips: [], level1: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
   if (!additionalSpells?.length) return result;
 
   // Detect multi-block cantrip choice: multiple unnamed blocks each with a single known.1 cantrip
@@ -1723,21 +1723,28 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
     });
   }
 
-  // Innate spells by level
-  const innate = block.innate || {};
-  Object.entries(innate).forEach(([lvl, data]) => {
-    // Collect all innate spells regardless of daily key (1, pb, 2, etc.) or at-will
-    const spells = [...Object.values(data.daily || {}).flat(), ...(data.will || [])];
-    spells.forEach(s => {
-      if (typeof s !== 'string') return;
-      const name = cleanSpellName(s);
-      if (parseInt(lvl) <= 3) result.level3.push(name);
-      else result.level5.push(name);
-    });
+  // Spells gained by character level, however the data says they're used: a plain list,
+  // per day, per rest or at will. Plain known cantrips were handled above.
+  const listed = data => (Array.isArray(data) ? data : [
+    ...Object.values(data?.daily || {}).flat(),
+    ...Object.values(data?.rest || {}).flat(),
+    ...(data?.will || []),
+    ...(data?._ || []),
+  ]);
+  const gain = (lvl, data) => listed(data).forEach(s => {
+    if (typeof s !== 'string') return;
+    const level = parseInt(lvl) || 1;
+    (level <= 1 ? result.level1 : level < 5 ? result.level3 : result.level5).push(cleanSpellName(s));
+  });
+  Object.entries(block.innate || {}).forEach(([lvl, data]) => gain(lvl, data));
+  Object.entries(block.known || {}).forEach(([lvl, data]) => {
+    const plain = lvl === '1' && (Array.isArray(data) || data?._);
+    if (!plain) gain(lvl, data);
   });
 
   // Deduplicate spell lists (some race data yields the same cantrip via multiple paths)
   result.cantrips = [...new Set(result.cantrips)];
+  result.level1  = [...new Set(result.level1)];
   result.level3  = [...new Set(result.level3)];
   result.level5  = [...new Set(result.level5)];
 

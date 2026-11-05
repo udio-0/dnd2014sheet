@@ -287,6 +287,7 @@ window.LevelUp = {
     this._applyExpertiseLoss(className, 0, this._expertiseLostGoingDown(className, held, 0).recorded.map(e => e.key));
     Multiclass.removeMulticlass(className);
     Sheet._syncFeatureSpells();
+    Sheet._syncRacialSpells();
     Sheet.restoreSpells();
     // If we were on this tab, fall back to the primary class
     if (this._activeClassTab === className) {
@@ -574,6 +575,7 @@ window.LevelUp = {
       result.get(lower).push({ subclass: label, grantLevel, isRacial: true });
     };
     (parsed.cantrips || []).forEach(n => addSpell(n, 1));
+    (parsed.level1  || []).forEach(n => addSpell(n, 1));
     (parsed.level3  || []).forEach(n => addSpell(n, 3));
     (parsed.level5  || []).forEach(n => addSpell(n, 5));
     return result;
@@ -671,7 +673,7 @@ window.LevelUp = {
     for (let lvl = from; lvl > to; lvl--) {
       (log[lvl]?.added || []).forEach(name => {
         const saved = spells.find(s => lower(s.name) === lower(name));
-        if (saved) lose.set(lower(name), { name: saved.name, why: `Learned at level ${lvl}`, ticked: true });
+        if (saved && !saved.racial) lose.set(lower(name), { name: saved.name, why: `Learned at level ${lvl}`, ticked: true });
       });
       (log[lvl]?.removed || []).forEach(s => { if (!has(s.name)) restore.push(s); });
     }
@@ -3761,33 +3763,6 @@ window.LevelUp = {
       ClassResources.updateResourcesOnLevelUp();
     }
 
-    // Racial spells
-    if (!isLevelDown) {
-      for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
-        if (lvl === 3 || lvl === 5) {
-          const raceName = Sheet.lv('charRace', '');
-          const subraceName = Sheet.lv('charSubrace', '');
-          if (raceName) {
-            const raceInfo = getRaceInfo(raceName);
-            // Prefer the chosen subrace/legacy's own spell list (e.g. Tiefling "Glasya")
-            // over the base race's default set, matching _applyRacialSpells / the wizard.
-            const _subraceObj = raceInfo?.subraces?.find(sr => sr.name === subraceName);
-            const _addSpells = getLineageSpells(raceInfo, _subraceObj);
-            if (_addSpells?.length) {
-              const racialSpells = parseRacialSpells(_addSpells, subraceName, _subraceObj?.entries);
-              const spellsBefore = (Sheet.lv('charSpells', []) || []).map(s => ({ ...s }));
-              const existing = new Set((Sheet.lv('charSpells', []) || []).filter(s => s.racial).map(s => s.name));
-              const toAdd = [];
-              if (lvl === 3) racialSpells.level3.forEach(n => { if (n && !existing.has(n)) toAdd.push({ name: n, level: 1, prepared: true, racial: true }); });
-              if (lvl === 5) racialSpells.level5.forEach(n => { if (n && !existing.has(n)) toAdd.push({ name: n, level: 2, prepared: true, racial: true }); });
-              if (toAdd.length) Sheet.sv('charSpells', [...(Sheet.lv('charSpells', []) || []), ...toAdd]);
-              this._logSpellChanges(className, lvl, spellsBefore);
-            }
-          }
-        }
-      }
-    }
-
     // Auto-set spell slots based on class progression
     if (className && typeof getCharacterSpellSlots === 'function') {
       const slots = getCharacterSpellSlots(Sheet._characterClasses().map(c =>
@@ -3809,6 +3784,7 @@ window.LevelUp = {
 
     Sheet.migrateSubclassGrants();
     Sheet._syncFeatureSpells();
+    Sheet._syncRacialSpells();
 
     // Final cleanup — runs once after all tabs are confirmed
     const totalLevel = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();

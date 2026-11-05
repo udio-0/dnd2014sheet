@@ -457,6 +457,66 @@ async function mainProfile() {
     check('Undo returns them', (await uses())['Staff Charges'] === '3/5 dawn');
     await b.evaluate(`SpellPopup.close()`);
 
+    console.log('\n-- Racial spells reach the list');
+    const raceSweep = await b.evaluate(`(() => {
+      const missing = new Set(); let total = 0;
+      DndData.races.forEach(race => {
+        const info = getRaceInfo(race.name, race.source);
+        [null, ...(info?.subraces || [])].forEach(sub => {
+          const p = parseRacialSpells(getLineageSpells(info, sub), sub?.name || '', sub?.entries);
+          [...p.cantrips, ...p.level1, ...p.level3, ...p.level5].filter(Boolean).forEach(n => {
+            total++;
+            if (!DndData.spells.some(s => s.name.toLowerCase() === n.toLowerCase())) missing.add(race.name + ': ' + n);
+          });
+        });
+      });
+      return { total, missing: [...missing] };
+    })()`);
+    check('every racial spell in the data is a real spell', raceSweep.total > 100 && !raceSweep.missing.length, JSON.stringify(raceSweep));
+    const lineageCell = await b.evaluate(`(() => {
+      const html = Wizard._lineageTableHtml(getRaceInfo('Halfling'), null);
+      const box = document.createElement('div');
+      box.innerHTML = html;
+      const row = [...box.querySelectorAll('.wiz-lineage-row')].find(r => r.dataset.lineage === 'Mark of Healing');
+      return { first: row.querySelector('[data-label="Level 1"]')?.textContent || '', cantrip: !!box.querySelector('[data-label="Cantrip"]') };
+    })()`);
+    check('the lineage table lists level 1 spells in one column', /Cure Wounds/i.test(lineageCell.first) && !lineageCell.cantrip, JSON.stringify(lineageCell));
+    const racial = () => b.evaluate(`CharStore.lv('charSpells').filter(s => s.racial).map(s => s.name + ':' + s.level).sort().join()`);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '1', charRace: "Firbolg — Volo's (VGM)" });
+    check('spells usable once per rest appear', (await racial()) === 'Detect Magic:1,Disguise Self:1', await racial());
+    await openSpell('Disguise Self'); await sleep(50);
+    check('and can be cast from their shared use', (await ways()) === 'Without a slot1 left', await ways());
+    await b.evaluate(`document.querySelector('[data-cast="free"]').click()`); await sleep(60);
+    await b.evaluate(`SpellPopup.close()`);
+    await openSpell('Detect Magic'); await sleep(50);
+    check('casting one spends it for the other', /0 left \(off\)/.test(await ways()), await ways());
+    await b.evaluate(`SpellPopup.close()`);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '1', charRace: "Firbolg — Multiverse (MPMM)" });
+    check('a plain list of spells appears too', /Detect Magic:1/.test(await racial()), await racial());
+    await openFixture(b, { charClass: 'Fighter', charLevel: '1', charRace: "Triton — Volo's (VGM)" });
+    check('a level 1 spell is there at level 1, and later ones wait', (await racial()) === 'Fog Cloud:1', await racial());
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charRace: "Triton — Volo's (VGM)", charSpells: [{ name: 'gust of wind', level: 1, prepared: true, racial: true }, { name: 'wall of water', level: 2, prepared: true, racial: true }] });
+    check('spells sit under their real level, including ones already saved', (await racial()) === 'Fog Cloud:1,Gust of Wind:2,Wall of Water:3', await racial());
+    check('and show under that level', await b.evaluate(`!!document.querySelector('#spell-cards-3 .spell-card[data-spell-name="Wall of Water"]')`));
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', multiclasses: [{ className: 'Rogue', level: 1 }], charRace: "Triton — Volo's (VGM)" });
+    check('the character level counts, not one class', /Wall of Water/.test(await racial()), await racial());
+
+    await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, charRace: 'Tiefling', charSubrace: 'Zariel' });
+    check('a Tiefling starts with only the cantrip', (await racial()) === 'Thaumaturgy:0', await racial());
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
+    await b.evaluate(`LevelUp._pending[3].subclass = 'Champion'; document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    await dismissPrompts(b);
+    check('reaching level 3 adds that spell', (await racial()) === 'Searing Smite:1,Thaumaturgy:0', await racial());
+    await b.evaluate('LevelUp.open()'); await sleep(800);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
+    check('lowering the level has no racial spell to tick', await b.evaluate(`!document.querySelector('[data-down-spell="Searing Smite"]')`));
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    check('and takes it away by itself', (await racial()) === 'Thaumaturgy:0', await racial());
+
+    await openFixture(b, { charClass: 'Cleric', charLevel: '1', spellcastingAbility: 'wis', charRace: 'Halfling', charSubrace: 'Mark of Healing', charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }] });
+    check('a spell already known stays yours, and is not added twice', await b.evaluate(`CharStore.lv('charSpells').filter(s => s.name === 'Cure Wounds').length === 1`));
+
     console.log('\n-- Primal Awareness');
     const rangerAt = (level, extra = {}) => ({ charClass: 'Ranger', charLevel: String(level), spellcastingAbility: 'wis', wis: 14, hpMethod: 'fixed', hpMax: 30, hpCurrent: 30, charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Goodberry', level: 1, prepared: true }], ...extra });
     const hasSpell = name => b.evaluate(`CharStore.lv('charSpells').some(s => s.name === ${JSON.stringify(name)})`);

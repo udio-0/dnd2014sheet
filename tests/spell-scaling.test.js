@@ -67,6 +67,27 @@ test('spells listed together share a use, unless marked each', () => {
   assert.equal(getRacialSpellUses(each, '').length, 2);
 });
 
+test('racial spells are sorted by the character level that gains them', () => {
+  const { parseRacialSpells } = loadScripts('js/rules-cache.js', 'js/data.js');
+  const parsed = parseRacialSpells([{
+    known: { 1: ['thaumaturgy#c'] },
+    innate: { _: { daily: { 1: ['sleep'] } }, 1: ['cure wounds'], 3: { daily: { 1: ['hellish rebuke#2'] } }, 5: { will: ['darkness'] } },
+  }], '');
+  assert.deepEqual(plain(parsed.cantrips), ['thaumaturgy']);
+  assert.deepEqual(plain(parsed.level1).sort(), ['cure wounds', 'sleep']);
+  assert.deepEqual(plain(parsed.level3), ['hellish rebuke']);
+  assert.deepEqual(plain(parsed.level5), ['darkness']);
+});
+
+test('spells usable per rest, known or innate, are gained too', () => {
+  const { parseRacialSpells } = loadScripts('js/rules-cache.js', 'js/data.js');
+  const known = parseRacialSpells([{ known: { 1: { rest: { 1: ['detect magic', 'disguise self'] } } } }], '');
+  assert.deepEqual(plain(known.level1), ['detect magic', 'disguise self']);
+  assert.deepEqual(plain(known.cantrips), []);
+  const innate = parseRacialSpells([{ innate: { 1: { rest: { 1: ['comprehend languages'] } } } }], '');
+  assert.deepEqual(plain(innate.level1), ['comprehend languages']);
+});
+
 test('the lineage named picks its own spells', () => {
   const blocks = [{ name: 'A', innate: { 3: { daily: { 1: ['sleep'] } } } }, { name: 'B', innate: { 3: { daily: { 1: ['shield'] } } } }];
   assert.deepEqual(plain(getRacialSpellUses(blocks, 'B'))[0].spells, ['shield']);

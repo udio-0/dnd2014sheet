@@ -1901,62 +1901,54 @@ window.Sheet = {
     const subraceEntries = subrace?.entries;
     const cantripChoice = this.lv('racialCantripChoice', null);
     const racialSpells = parseRacialSpells(addSpells, subraceName, subraceEntries, cantripChoice);
-    const level = this.getLevel();
+    const level = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel();
 
-    // The spell names this race/subrace legitimately grants (normalised to lowercase).
-    const validRacial = new Set(
-      [...racialSpells.cantrips, ...racialSpells.level3, ...racialSpells.level5]
-        .filter(Boolean).map(n => n.toLowerCase())
-    );
+    // What this race grants at this character level, with each spell's real name and level.
+    const wanted = new Map();
+    const want = (name, always) => {
+      if (!name) return;
+      const found = DndData.spells?.find(s => s.name.toLowerCase() === name.toLowerCase());
+      wanted.set(name.toLowerCase(), {
+        name: found?.name || name.replace(/(^|[\s/])(\w)/g, (_, a, b) => a + b.toUpperCase()),
+        level: found ? found.level : (always ? 1 : 0),
+        known: !!found,
+        always,
+      });
+    };
+    racialSpells.cantrips.forEach(name => want(name, false));
+    racialSpells.level1.forEach(name => want(name, true));
+    if (level >= 3) racialSpells.level3.forEach(name => want(name, true));
+    if (level >= 5) racialSpells.level5.forEach(name => want(name, true));
 
-    // Clean up saved racial spells: drop duplicates AND any no longer granted by the
-    // current race/subrace. The latter self-heals characters saved before this path was
-    // subrace-aware — e.g. a Glasya Tiefling carrying the base Asmodeus set
-    // ("Thaumaturgy"/"Hellish Rebuke#2"/"Darkness") gets those removed here.
+    // Saved racial spells come into line: no duplicates, nothing above this level or from another
+    // lineage, and each under its real name and spell level.
     const current = this.lv('charSpells', []) || [];
-    const seenRacial = new Set();
+    const seen = new Set();
     let changed = false;
-    const cleaned = current.filter(s => {
-      if (!s.racial) return true;
+    const list = [];
+    current.forEach(s => {
+      if (!s.racial) { list.push(s); return; }
       const key = s.name.toLowerCase();
-      if (seenRacial.has(key) || !validRacial.has(key)) { changed = true; return false; }
-      seenRacial.add(key);
-      return true;
+      const entry = wanted.get(key);
+      if (!entry || seen.has(key)) { changed = true; return; }
+      seen.add(key);
+      if (entry.known && (s.name !== entry.name || s.level !== entry.level)) changed = true;
+      list.push(entry.known ? { ...s, name: entry.name, level: entry.level } : s);
     });
-
-    // Get all existing spell names to avoid duplicates (normalised to lowercase)
-    const existingRacial = new Set(
-      cleaned.map(s => s.name.toLowerCase())
-    );
-
-    const capName = n => n ? n.replace(/\b\w/g, c => c.toUpperCase()) : n;
-    const toAdd = [];
-    racialSpells.cantrips.forEach(name => {
-      if (name && !existingRacial.has(name.toLowerCase()))
-        toAdd.push({ name: capName(name), level: 0, prepared: true, racial: true });
+    wanted.forEach((entry, key) => {
+      if (list.some(s => s.name.toLowerCase() === key)) return;
+      changed = true;
+      list.push({ name: entry.name, level: entry.level, prepared: true, ...(entry.always && { alwaysPrepared: true }), racial: true });
     });
-    if (level >= 3) {
-      racialSpells.level3.forEach(name => {
-        if (name && !existingRacial.has(name.toLowerCase()))
-          toAdd.push({ name: capName(name), level: 1, prepared: true, alwaysPrepared: true, racial: true });
-      });
-    }
-    if (level >= 5) {
-      racialSpells.level5.forEach(name => {
-        if (name && !existingRacial.has(name.toLowerCase()))
-          toAdd.push({ name: capName(name), level: 2, prepared: true, alwaysPrepared: true, racial: true });
-      });
-    }
-
-    if (!toAdd.length) {
-      // No new spells to add, but stale/duplicate racial spells may have been removed.
-      if (changed) { this.sv('charSpells', cleaned); this.restoreSpells(); }
-      return;
-    }
-    const updated = [...cleaned, ...toAdd];
-    this.sv('charSpells', updated);
-    // Rebuild the whole spell list so removed stale cards disappear and new ones appear.
+    if (!changed) return;
+    this.sv('charSpells', list);
     this.restoreSpells();
+  },
+
+  // Racial spells follow the character's level, up and down.
+  _syncRacialSpells() {
+    const info = typeof getRaceInfo === 'function' ? getRaceInfo(this.lv('charRace', '')) : null;
+    if (info) this._applyRacialSpells(info, this.lv('charSubrace', ''));
   },
 
   _showSubracePicker(info) {

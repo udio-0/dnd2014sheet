@@ -232,6 +232,7 @@ window.Wizard = {
     const names = list => (list || []).map(spellDisplayName);
     const rungs = [
       ...(spells?.cantrips?.length && !spells.cantripChoices ? [{ label: 'Level 1 (cantrip)', spells: names(spells.cantrips) }] : []),
+      ...(spells?.level1?.length ? [{ label: 'Level 1', spells: names(spells.level1) }] : []),
       ...(spells?.level3?.length ? [{ label: 'Level 3', spells: names(spells.level3) }] : []),
       ...(spells?.level5?.length ? [{ label: 'Level 5', spells: names(spells.level5) }] : []),
     ];
@@ -860,7 +861,11 @@ window.Wizard = {
       const racialEntries = [];
       const capName = n => n ? n.replace(/\b\w/g, c => c.toUpperCase()) : n;
       racialSpells.cantrips.forEach(name => { if (name) racialEntries.push({ name: capName(name), level: 0, prepared: true, racial: true }); });
-      // At level 1 only cantrips; level 3+ spells are gained later via level-up
+      racialSpells.level1.forEach(name => {
+        const spell = DndData.spells.find(s => s.name.toLowerCase() === name.toLowerCase());
+        if (spell && !(d.charSpells || []).some(s => s.name === spell.name)) racialEntries.push({ name: spell.name, level: spell.level, prepared: true, alwaysPrepared: true, racial: true });
+      });
+      // Level 3+ spells arrive with those levels
       d.charSpells = [...(d.charSpells || []), ...racialEntries];
       if (d._raceInfo.flySpeed) d.flySpeed = d._raceInfo.flySpeed;
       // Store chosen spellcasting ability for racial spells
@@ -1133,6 +1138,8 @@ window.Wizard = {
   _lineageTableHtml(info, chosen) {
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const names = list => list.map(spellDisplayName).join(', ');
+    // Cantrips and level 1 spells arrive together, so they share a column and the table stays narrow.
+    const firstColumn = info.subraces.some(sr => getLineageSummary(info, sr).spells.level1.length) ? 'Level 1' : 'Cantrip';
     const rows = info.subraces.map(sr => {
       const s = getLineageSummary(info, sr);
       const other = [
@@ -1148,7 +1155,10 @@ window.Wizard = {
         label: sr.name.replace(/^Variant; (.+)$/, '$1 (variant)'),
         columns: {
           'Ability Scores': esc(s.ability),
-          Cantrip: esc(s.spells.cantripChoices ? s.spells.cantripChoices.map(spellDisplayName).join(' or ') : names(s.spells.cantrips)),
+          [firstColumn]: [
+            esc(s.spells.cantripChoices ? s.spells.cantripChoices.map(spellDisplayName).join(' or ') : names(s.spells.cantrips)),
+            esc(names(s.spells.level1)),
+          ].filter(Boolean).join(', '),
           'Level 3': esc(names(s.spells.level3)),
           'Level 5': esc(names(s.spells.level5)),
           'Other Traits': other.join(', '),
@@ -1209,8 +1219,8 @@ window.Wizard = {
       const resist = (sr?.resist?.length ? sr.resist : info.resist) || [];
       const additionalSpells = getLineageSpells(info, subraceInfo);
       const racialSpells = typeof parseRacialSpells === 'function'
-        ? parseRacialSpells(additionalSpells, subraceName, subraceInfo?.entries, d._racialCantripChoice) : { cantrips: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
-      const hasSpells = racialSpells.cantrips.length || racialSpells.level3.length || racialSpells.level5.length;
+        ? parseRacialSpells(additionalSpells, subraceName, subraceInfo?.entries, d._racialCantripChoice) : { cantrips: [], level1: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
+      const hasSpells = racialSpells.cantrips.length || racialSpells.level1.length || racialSpells.level3.length || racialSpells.level5.length;
       const abilityNames = { int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma', str: 'Strength', dex: 'Dexterity', con: 'Constitution' };
       const lineageChosen = !info.subraces.length || !!subraceInfo;
       const handlers = {};
@@ -3600,6 +3610,7 @@ window.Wizard = {
                 const cap = n => n ? n.replace(/\b\w/g, c => c.toUpperCase()) : n;
                 const all = [
                   ...rs.cantrips.map(n => `<div>• ${cap(n)} <span style="color:var(--gold);font-size:0.75rem">(racial cantrip)</span></div>`),
+                  ...rs.level1.map(n => `<div>• ${cap(n)} <span style="color:var(--gold);font-size:0.75rem">(racial)</span></div>`),
                   ...rs.level3.map(n => `<div>• ${cap(n)} <span style="color:var(--gold);font-size:0.75rem">(racial, at level 3)</span></div>`),
                   ...rs.level5.map(n => `<div>• ${cap(n)} <span style="color:var(--gold);font-size:0.75rem">(racial, at level 5)</span></div>`),
                 ];
