@@ -1740,7 +1740,7 @@ async function wizardEveryClass() {
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
 
     // Reading explanations doesn't move the pop-up.
-    for (const width of [1400, 400]) {
+    for (const width of [1400, 1000, 600, 400, 320]) {
       await b.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
       await sleep(150);
       const steady = await b.evaluate(String.raw`(async () => {
@@ -1763,6 +1763,31 @@ async function wizardEveryClass() {
         race.value = 'Aarakocra — Multiverse'; race.dispatchEvent(new Event('change', { bubbles: true })); await wait(80);
         await __open('Abilities');
         out.abilities = await heights('.ab-card');
+        // Placing and taking back bonuses, on every ability, in both splits.
+        const modal = () => document.querySelector('.choice-modal');
+        const card = ab => document.querySelector('.ab-card[data-ab="' + ab + '"]');
+        const seen = new Set();
+        const note = () => seen.add(Math.round(modal().getBoundingClientRect().height));
+        const clipped = new Set();
+        const look = () => {
+          note();
+          document.querySelectorAll('.ab-name, .ab-prompt, .ab-given').forEach(el => { if (el.scrollWidth > el.clientWidth + 1 && !el.matches('.ab-given')) clipped.add(el.textContent); });
+          const names = [...document.querySelectorAll('.ab-card')];
+          names.forEach(c => { const n = c.querySelector('.ab-name').getBoundingClientRect(); const b = c.querySelector('.ab-badge')?.getBoundingClientRect(); if (b && b.left < n.right && b.bottom > n.top) clipped.add('badge over ' + c.textContent.trim()); });
+        };
+        const ALL = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+        for (const setIndex of [0, 1]) {
+          const set = document.querySelectorAll('.ab-set')[setIndex];
+          if (set?.matches('button')) { set.click(); await wait(10); }
+          look();
+          for (const start of [0, 1, 2, 3, 4, 5]) {
+            const order = [...ALL.slice(start), ...ALL.slice(0, start)];
+            const placed = document.querySelectorAll('[data-token]').length;
+            for (const ab of order.slice(0, placed)) { card(ab).click(); await wait(4); look(); }
+            for (const ab of order.slice(0, placed)) { card(ab).click(); await wait(4); look(); }
+          }
+        }
+        out.tapped = { heights: [...seen], clipped: [...clipped] };
         const box = document.querySelector('.cp-detail-box');
         out.unseen = [...box.querySelectorAll('.cp-detail-size')].every(x => getComputedStyle(x).visibility === 'hidden') && !box.querySelector('.cp-detail-size[aria-hidden="false"]');
         await __cancel();
@@ -1778,6 +1803,7 @@ async function wizardEveryClass() {
       })()`);
       const still = r => r.heights.length === 1 && r.texts > 3;
       check(`explanations don't move the pop-up at ${width}px`, still(steady.abilities) && still(steady.closed) && still(steady.skills) && steady.unseen, JSON.stringify(steady));
+      check(`placing bonuses doesn't move the pop-up, or hide text, at ${width}px`, steady.tapped.heights.length === 1 && !steady.tapped.clipped.length, JSON.stringify(steady.tapped));
       await dismissPrompts(b);
     }
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });

@@ -537,7 +537,7 @@ const AbilityPicker = {
       };
       const given = s.placed.map((ab, i) => (ab ? `${name(ab)} +${slots()[i].amount}` : null)).filter(Boolean);
       const prompt = open < 0
-        ? 'All placed. Tap an ability to take its bonus back.'
+        ? 'All placed. Tap one to take it back.'
         : `Choose where your +${slots()[s.placed[s.active] ? open : s.active].amount} goes.`;
       body.innerHTML = `
         <div class="ab-sets">${modes.map(setHtml).join('')}</div>
