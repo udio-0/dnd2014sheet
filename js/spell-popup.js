@@ -171,6 +171,7 @@ const SpellPopup = {
     }
     const rolled = this._rolled;
     if (rolled) {
+      if (Dice.manual && rolled.rows.length) parts.push('<p class="sp-note">Manual rolls are on, so here is what to roll.</p>');
       parts.push(`<div class="sp-rolls">${CastRolls.rowsHtml(rolled.rows)}</div>`);
       if (rolled.note) parts.push(`<p class="sp-note">${esc(rolled.note)}</p>`);
       if (rolled.buttons.length) {
@@ -290,7 +291,7 @@ const SpellPopup = {
     if (how === 'scroll' && !checked) {
       const check = Sheet._scrollCheckFor(spell);
       if (check) {
-        this._scrollCheck = check;
+        this._scrollCheck = { ...check, manual: Dice.manual };
         this._drawCast();
         return;
       }

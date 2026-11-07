@@ -676,6 +676,7 @@ document.addEventListener('change', e => {
     initTheme();
     initAutoFit();
     Dice.initLogPanel();
+    Dice.initModeToggle();
     CharStore.initUndo();
 
     // Init file sync (await so directory handle is restored before router starts)

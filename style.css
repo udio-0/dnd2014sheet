@@ -137,6 +137,17 @@ body {
 }
 
 .topbar-right { display: flex; gap: 6px; align-items: center; }
+.roll-mode { display: flex; align-items: center; height: 30px; box-sizing: border-box; border: 1px solid var(--gold-dark); border-radius: var(--radius); overflow: hidden; }
+.roll-mode-label { padding: 0 8px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold-light); opacity: 0.85; }
+.roll-mode button { height: 100%; padding: 0 9px; border: none; border-left: 1px solid var(--gold-dark); background: transparent; color: var(--gold-light); font-family: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.roll-mode button:hover { background: rgba(201,173,106,0.15); }
+.roll-mode button[aria-pressed="true"] { background: var(--gold); color: #1A1208; }
+@media (max-width: 520px) {
+  .roll-mode-label, .roll-mode button[aria-pressed="false"] { display: none; }
+  .roll-mode button { border-left: none; padding: 0 7px; }
+  .topbar-right { gap: 4px; }
+  .topbar-right > button, .topbar-right > .theme-menu > button, .topbar-right > .roll-log-menu > button { min-width: 30px; padding-left: 6px; padding-right: 6px; }
+}
 .topbar-right > button,
 .topbar-right > .theme-menu > button,
 .topbar-right > .roll-log-menu > button { min-width: 34px; height: 30px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
@@ -7661,6 +7672,17 @@ textarea::placeholder { color: var(--ink-faint); }
   text-align: center;
 }
 .roll-toast.show { transform: translateX(0); }
+.roll-toast.is-manual { width: 270px; text-align: left; cursor: pointer; }
+.roll-toast-formula { font-family: var(--font-title); font-size: 1.4rem; font-weight: 700; color: var(--gold-light); }
+.roll-toast-mode, .roll-toast-note { margin-top: 6px; font-size: 0.78rem; line-height: 1.35; color: var(--gold-light); }
+.roll-toast-parts { margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid rgba(201,173,106,0.35); list-style: none; }
+.roll-toast-parts li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8rem; color: var(--gold-light); }
+.dice-ask-overlay { z-index: 10002; }
+.dice-ask { width: min(420px, 100%); }
+.dice-ask:focus { outline: none; }
+.dice-ask-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; color: var(--ink-light); }
+.dice-ask-input { width: 120px; height: 32px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input-bg, var(--white)); color: var(--ink); font-family: inherit; font-size: 1rem; }
+.roll-row.is-manual .roll-row-total { font-size: 1.05rem; }
 
 .roll-toast-label {
   font-family: var(--font-title);

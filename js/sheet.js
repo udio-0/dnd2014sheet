@@ -3438,6 +3438,14 @@ window.Sheet = {
 
   _rollConcentrationSave(dc) {
     const mode = this._concSaveMode();
+    if (Dice.manual) {
+      Dice.askOutcome({
+        title: `Concentration save, DC ${dc}`,
+        text: `Roll d20${Dice._signedText(this._concentrationMod())}. ${Dice.modeText(mode)} Did you reach ${dc}?`,
+        yes: 'I kept it', no: 'I lost it',
+      }, kept => { if (!kept) this._endConcentration(); });
+      return;
+    }
     const result = Dice.rollD20(this._concentrationMod(), mode);
     const passed = result.total >= dc;
     const modeLabel = mode === 'advantage' ? ' — Adv: War Caster' : '';
@@ -6386,7 +6394,7 @@ window.Sheet = {
         // If expression is empty but there's a mod, just show the mod
         if (!this._diceExpression.length) {
           const result = { total: mod, modifier: mod, compound: true, groups: [], used: null };
-          Dice.showResult(`Modifier`, result);
+          Dice.showResult(`Modifier`, result, null, { always: true });
           this._updateDiceResult(result);
           return;
         }
@@ -6395,7 +6403,7 @@ window.Sheet = {
 
         // Build label from expression
         const label = this._buildExpressionLabel();
-        Dice.showResult(label, result);
+        Dice.showResult(label, result, null, { always: true });
         this._updateDiceResult(result);
       });
     }
@@ -6541,6 +6549,10 @@ window.Sheet = {
   },
 
   _rollDeathSave() {
+    if (Dice.manual) {
+      Dice.showManual('Death Save', 'd20', { note: '10 or higher is a success. A 1 counts as two failures, and a 20 brings you back with 1 hit point. Mark it on the hearts and skulls.' });
+      return;
+    }
     const result = Dice.rollD20(0);
     const roll = result.total;
     let label = 'Death Save';
@@ -7107,14 +7119,18 @@ window.Sheet = {
     el.innerHTML = `<div class="rest-hd-row${low}"><span class="rest-hd-rem">${rem}</span><span class="rest-hd-sep">/</span><span class="rest-hd-tot">${total}</span><span class="rest-hd-die">HD</span></div>`;
   },
 
-  _rollHitDie(index) {
+  _rollHitDie(index, rolled) {
     const dice = this.getHitDice();
     const hd = dice[index];
     if (!hd) return;
     if (hd.total - hd.used <= 0) return;
     const conScore = parseInt(this.$('con')?.value) || 10;
     const conMod = Math.floor((conScore - 10) / 2);
-    const roll = Dice.roll(hd.die);
+    if (rolled === undefined && Dice.manual) {
+      Dice.askNumber({ title: `Hit Die (d${hd.die})`, text: `Roll a d${hd.die}. Your Constitution modifier (${this.fmtMod(conMod)}) is added for you.`, max: hd.die }, n => this._rollHitDie(index, n));
+      return;
+    }
+    const roll = rolled ?? Dice.roll(hd.die);
     // Durable: the die counts as at least twice the Constitution modifier (minimum 2).
     const durable = typeof FeatRules !== 'undefined' && FeatRules.sheetEffects(this.lv('feats', [])).hitDieFloor;
     const healing = Math.max(1, (durable ? Math.max(roll, Math.max(2, 2 * conMod)) : roll) + conMod);
@@ -7127,7 +7143,7 @@ window.Sheet = {
     dice[index].used++;
     this.saveHitDice(dice);
     this.renderHitDice();
-    Dice.showResult(`Hit Die (d${hd.die})`, { r1: roll, r2: null, used: roll, total: healing, modifier: conMod });
+    Dice.showResult(`Hit Die (d${hd.die})`, { r1: roll, r2: null, used: roll, total: healing, modifier: conMod }, null, { always: true });
   },
 
   _initHitDice() {
@@ -7417,6 +7433,9 @@ window.Sheet = {
     if (!spell.level || this._usesAnyMagicItem()) return null;
     const classes = this._classesWithSpell(spell);
     if (!classes.length) return null;
+    const warlock = this._characterClasses().find(c => c.className === 'Warlock')?.level || 0;
+    const arcanum = warlock >= 17 ? 9 : warlock >= 15 ? 8 : warlock >= 13 ? 7 : warlock >= 11 ? 6 : 0;
+    if (spell.level <= arcanum) return null;
     for (let lvl = spell.level; lvl <= 9; lvl++) {
       if (this.lv(`slotMax_${lvl}`, 0)) return null;
     }
@@ -7656,9 +7675,8 @@ window.Sheet = {
             ).join('')}
           </span>
           <span class="sr-hd-count">${remaining}/${hd.total}</span>`;
-        wrap.querySelector('button').addEventListener('click', () => {
+        const spendDie = roll => {
           if (liveDice[idx].used >= liveDice[idx].total) return;
-          const roll = Dice.roll(hd.die);
           const healing = Math.max(1, roll + conMod);
           currentHP = Math.min(maxHP, currentHP + healing);
           liveDice[idx].used++;
@@ -7673,6 +7691,11 @@ window.Sheet = {
           entry.innerHTML = `<span class="rest-roll-die">d${hd.die}</span> rolled <strong>${roll}</strong> + ${conMod} CON = <strong class="rest-roll-heal">+${healing} HP</strong>`;
           rollLog.prepend(entry);
           renderHdButtons();
+        };
+        wrap.querySelector('button').addEventListener('click', () => {
+          if (liveDice[idx].used >= liveDice[idx].total) return;
+          if (!Dice.manual) { spendDie(Dice.roll(hd.die)); return; }
+          Dice.askNumber({ title: `Hit Die (d${hd.die})`, text: `Roll a d${hd.die}. Your Constitution modifier (${this.fmtMod(conMod)}) is added for you.`, max: hd.die }, spendDie);
         });
         hdList.appendChild(wrap);
       });
@@ -7899,6 +7922,7 @@ window.Sheet = {
     body.querySelectorAll('.rest-dawn-roll').forEach(btn => {
       btn.addEventListener('click', () => {
         const expr = btn.dataset.roll;
+        if (Dice.manual) { Dice.showManual(`${btn.dataset.name} Recharge`, Dice.prettyExpr(expr)); return; }
         const result = typeof Dice !== 'undefined' ? Dice.rollDamageString(expr) : null;
         if (result && result.total !== undefined) {
           btn.textContent = `Rolled: ${result.total}`;
@@ -8424,6 +8448,14 @@ window.Sheet = {
   _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey) {
     const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey);
     const adjMod = modifier; // penalty already applied to displayed modifier
+    if (Dice.manual) {
+      const why = mode === 'disadvantage' ? disSources : mode === 'advantage' ? advSources : [];
+      Dice.showManual(label, `d20${Dice._signedText(adjMod)}`, {
+        mode: mode && mode !== 'normal' ? `${Dice.modeText(mode)}${why.length ? ` (${why.join(', ')})` : ''}` : '',
+        note: penalty > 0 ? `Includes −${penalty} from exhaustion.` : '',
+      });
+      return;
+    }
 
     // Check if any condition has a rollPrompt (needs DM confirmation)
     const active = this.lv('conditions', []);

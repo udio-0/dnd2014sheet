@@ -2713,6 +2713,10 @@ window.Wizard = {
           renderBoxes(() => `<div class="wiz-ab-pb-score">—</div>`);
         }
         infoEl.querySelector('#wiz-roll-all')?.addEventListener('click', (e) => {
+          if (Dice.manual) {
+            Dice.showManual('Ability scores', '4d6 six times', { note: 'Drop the lowest die each time. Then choose Manual above and type in your six totals.' });
+            return;
+          }
           d._rolls = []; d._rollAssign = {};
           for (let i = 0; i < 6; i++) d._rolls.push(Dice.roll4d6DropLowest());
           this._playDiceAnimation(e.currentTarget, d._rolls, () => showState());

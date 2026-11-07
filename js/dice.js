@@ -7,6 +7,153 @@ window.Dice = {
   // Session roll log
   _rollLog: [],
 
+  // ---- MANUAL ROLLS ----
+  // With manual rolls on, roll buttons say what to roll and what's added, and the player rolls.
+  MODE_KEY: 'dnd14_rollMode',
+
+  get manual() {
+    try { return localStorage.getItem(this.MODE_KEY) === 'manual'; } catch { return false; }
+  },
+
+  setManual(on) {
+    try { localStorage.setItem(this.MODE_KEY, on ? 'manual' : 'auto'); } catch { /* the choice just won't be kept */ }
+    this._drawModeToggle();
+  },
+
+  _drawModeToggle() {
+    const manual = this.manual;
+    document.querySelectorAll('[data-roll-mode]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String((btn.dataset.rollMode === 'manual') === manual));
+    });
+  },
+
+  initModeToggle() {
+    const group = document.getElementById('roll-mode');
+    if (!group) return;
+    group.addEventListener('click', e => {
+      const btn = e.target.closest('[data-roll-mode]');
+      if (!btn) return;
+      // Phones show only the mode that's on, so clicking it switches to the other.
+      const picked = btn.dataset.rollMode === 'manual';
+      this.setManual(picked === this.manual ? !picked : picked);
+    });
+    this._drawModeToggle();
+    // Remembers which button was clicked, so its breakdown of modifiers can be shown.
+    document.addEventListener('click', e => {
+      const el = e.target.closest?.('[data-has-calc]');
+      this._lastCalc = el ? { el, at: Date.now() } : null;
+    }, true);
+  },
+
+  _clickedBreakdown() {
+    const last = this._lastCalc;
+    return last && Date.now() - last.at < 1500 ? last.el._calcBreakdown : null;
+  },
+
+  _signedText(n) {
+    return n ? ` ${n > 0 ? '+' : '−'} ${Math.abs(n)}` : '';
+  },
+
+  // "2d6+3" as "2d6 + 3".
+  prettyExpr(expr) {
+    return String(expr).replace(/\s/g, '').replace(/([+-])/g, m => (m === '+' ? ' + ' : ' − '));
+  },
+
+  // What a result would have been rolled with, without its numbers.
+  formulaOf(result) {
+    if (result.r1 !== undefined) return `d20${this._signedText(result.modifier || 0)}`;
+    if (result.compound) {
+      return (result.groups || []).map(g => g.groupLabel).join(' + ') + this._signedText(result.modifier || 0) || String(result.modifier || 0);
+    }
+    return this.prettyExpr(result.expr || '');
+  },
+
+  modeText(mode) {
+    if (mode === 'advantage') return 'With advantage: roll two d20s and keep the higher.';
+    if (mode === 'disadvantage') return 'With disadvantage: roll two d20s and keep the lower.';
+    return '';
+  },
+
+  // A toast that says what to roll. parts: [{ label, value }] from the button's breakdown.
+  showManual(label, formula, { mode = '', note = '', parts = this._clickedBreakdown()?.parts || [] } = {}) {
+    document.querySelectorAll('.roll-toast').forEach(t => t.remove());
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sign = v => (typeof v === 'number' ? (v >= 0 ? `+${v}` : `−${Math.abs(v)}`) : esc(v));
+    const toast = document.createElement('div');
+    toast.className = 'roll-toast is-manual';
+    toast.setAttribute('role', 'status');
+    toast.innerHTML = `
+      <div class="roll-toast-label">${esc(label)}</div>
+      <div class="roll-toast-formula">Roll ${esc(formula)}</div>
+      ${mode ? `<div class="roll-toast-mode">${esc(this.modeText(mode) || mode)}</div>` : ''}
+      ${parts.length ? `<ul class="roll-toast-parts">${parts.map(p => `<li><span>${esc(p.label)}</span><span>${sign(p.value)}</span></li>`).join('')}</ul>` : ''}
+      ${note ? `<div class="roll-toast-note">${esc(note)}</div>` : ''}`;
+    toast.addEventListener('click', () => toast.remove());
+    document.body.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('show'));
+    setTimeout(() => {
+      toast.classList.remove('show');
+      setTimeout(() => toast.remove(), 300);
+    }, 9000);
+  },
+
+  _ask(html, onClick) {
+    document.querySelector('.dice-ask-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay dice-ask-overlay';
+    overlay.innerHTML = `<div class="choice-modal dice-ask" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.dice-ask-cancel')) { close(); return; }
+      onClick(e, close, overlay);
+    });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    (overlay.querySelector('input') || overlay.querySelector('.dice-ask')).focus();
+    return overlay;
+  },
+
+  // Asks for the number the player rolled. cb gets it.
+  askNumber({ title, text, max }, cb) {
+    const overlay = this._ask(`
+      <h3 class="choice-title">${title}</h3>
+      <p class="sp-note">${text}</p>
+      <label class="dice-ask-field">You rolled
+        <input type="number" class="dice-ask-input" min="1" max="${max}" inputmode="numeric">
+      </label>
+      <p class="sp-note sp-problem dice-ask-error" hidden>Enter a number from 1 to ${max}.</p>
+      <div class="choice-actions">
+        <button type="button" class="feat-opts-btn cancel dice-ask-cancel">Cancel</button>
+        <button type="button" class="feat-opts-btn confirm dice-ask-ok">Use this roll</button>
+      </div>`, (e, close, el) => {
+      if (!e.target.closest('.dice-ask-ok')) return;
+      const n = parseInt(el.querySelector('.dice-ask-input').value);
+      if (!(n >= 1 && n <= max)) { el.querySelector('.dice-ask-error').hidden = false; return; }
+      close();
+      cb(n);
+    });
+    overlay.querySelector('.dice-ask-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') overlay.querySelector('.dice-ask-ok').click();
+    });
+  },
+
+  // Asks whether the roll worked. cb gets true or false.
+  askOutcome({ title, text, yes, no }, cb) {
+    this._ask(`
+      <h3 class="choice-title">${title}</h3>
+      <p class="sp-note">${text}</p>
+      <div class="choice-actions">
+        <button type="button" class="feat-opts-btn cancel dice-ask-cancel">Cancel</button>
+        <button type="button" class="feat-opts-btn cancel dice-ask-no">${no}</button>
+        <button type="button" class="feat-opts-btn confirm dice-ask-yes">${yes}</button>
+      </div>`, (e, close) => {
+      const yesBtn = e.target.closest('.dice-ask-yes');
+      if (!yesBtn && !e.target.closest('.dice-ask-no')) return;
+      close();
+      cb(!!yesBtn);
+    });
+  },
+
   // Roll a single die
   roll(sides) {
     return Math.floor(Math.random() * sides) + 1;
@@ -191,6 +338,7 @@ window.Dice = {
 
   // Add to roll log and update panel
   _logRoll(label, result) {
+    if (this.manual) return;
     const entry = {
       label,
       total: result.total,
@@ -246,7 +394,8 @@ window.Dice = {
   },
 
   // Show a roll result toast
-  showResult(label, result, element) {
+  showResult(label, result, element, { always = false } = {}) {
+    if (this.manual && !always) { this.showManual(label, this.formulaOf(result)); return; }
     // Remove any existing toast
     document.querySelectorAll('.roll-toast').forEach(t => t.remove());
 

@@ -51,6 +51,7 @@ const CastRolls = {
   rollDice(label, dice, flat = 0, crit = false) {
     const joined = dice.map(d => d.replace(/\s/g, '')).join('+');
     const expr = (crit ? this._doubled(joined) : joined) + this._signed(flat);
+    if (Dice.manual) return { label, total: Dice.prettyExpr(expr), detail: '', tone: 'manual' };
     const result = Dice.rollDamageString(expr);
     Dice._logRoll(label, result);
     return { label, total: result.total, detail: result.kept.length > 1 || result.modifier ? Dice._buildBreakdown(result) : '', tone: crit ? 'crit' : '' };
@@ -58,6 +59,15 @@ const CastRolls = {
 
   // Rolls to hit with whatever the character's conditions impose, which may first ask the player.
   rollToHit(label, bonus, done) {
+    if (Dice.manual) {
+      const { mode } = Sheet._getConditionRollMode('attack');
+      done({
+        label, total: `d20${Dice._signedText(bonus)}`, tone: 'manual',
+        detail: Dice.modeText(mode),
+        note: 'On a natural 20, roll the damage dice twice.',
+      }, { crit: false, miss: false });
+      return;
+    }
     Sheet._conditionRollD20(label, bonus, 'attack', undefined, result => {
       const crit = result.used === 20;
       const miss = result.used === 1;
@@ -172,7 +182,7 @@ const CastRolls = {
         rows.push(this.rollDice(`${weapon.name} damage${typed}`, [weapon.dice], weapon.flat, crit));
         extras.forEach(e => rows.push(this.rollDice(e.label, e.dice, e.flat || 0, crit)));
         const dealt = rows.slice(1);
-        if (dealt.length > 1) rows.push({ label: 'Total on a hit', total: dealt.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
+        if (dealt.length > 1 && !Dice.manual) rows.push({ label: 'Total on a hit', total: dealt.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
       }
       done(rows);
     });
@@ -254,7 +264,7 @@ const CastRolls = {
     const typed = plan.damageType ? ` (${plan.damageType})` : '';
     if (!plan.attack) {
       for (let i = 1; i <= plan.hits; i++) out.rows.push(this.rollDice(`${plan.noun} ${i}${typed}`, plan.dice, flat));
-      out.rows.push({ label: 'Total if all hit one target', total: out.rows.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
+      if (!Dice.manual) out.rows.push({ label: 'Total if all hit one target', total: out.rows.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
       done(out);
       return;
     }

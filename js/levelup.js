@@ -2858,12 +2858,15 @@ window.LevelUp = {
     wrapper.querySelector('#lu-roll-hp-btn')?.addEventListener('click', () => {
       const needed = this._numLevels();
       if (this._hp.rolls.length >= needed) return;
-      const roll = Math.floor(Math.random() * hitDieFaces) + 1;
-      const gain = Math.max(1, roll + conMod);
-      this._hp.rolls.push({ roll, gain, conMod });
-      this._refreshHpRollList(wrapper);
-      this._refreshHpProgress(wrapper, needed);
-      this._refreshHpTotal(wrapper, currentMax);
+      const addRoll = roll => {
+        const gain = Math.max(1, roll + conMod);
+        this._hp.rolls.push({ roll, gain, conMod });
+        this._refreshHpRollList(wrapper);
+        this._refreshHpProgress(wrapper, needed);
+        this._refreshHpTotal(wrapper, currentMax);
+      };
+      if (!Dice.manual) { addRoll(Math.floor(Math.random() * hitDieFaces) + 1); return; }
+      Dice.askNumber({ title: `Hit points (d${hitDieFaces})`, text: `Roll a d${hitDieFaces}. Your Constitution modifier (${conMod >= 0 ? '+' : ''}${conMod}) is added for you.`, max: hitDieFaces }, addRoll);
     });
 
     // Reset rolls
