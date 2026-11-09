@@ -164,6 +164,7 @@ window.CharStore = {
     if (typeof Sheet.restoreCharOptions === 'function') Sheet.restoreCharOptions();
     if (typeof Sheet.restoreResources === 'function') Sheet.restoreResources();
     if (typeof Sheet._renderConditions === 'function') Sheet._renderConditions();
+    Sheet._refreshHpBar?.();
 
 
     // Restore class/race/background selections
@@ -290,6 +291,7 @@ window.CharStore = {
     this._snapshot();
     this.activeData[key] = val;
     this.saveCharacter(this.activeId, this.activeData);
+    if (key === 'hpCurrent' || key === 'hpMax' || key === 'hpTemp') Sheet._refreshHpBar?.();
   },
 
   lv(key, def) {

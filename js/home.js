@@ -152,29 +152,35 @@ window.Home = {
       const card = document.createElement('div');
       const isDirty = typeof FileSync !== 'undefined' && FileSync.isDirty(c.id);
       card.className = 'char-card' + (isDirty ? ' char-card--dirty' : '');
-      const classIcon = this._classIcon(c.class);
       const timeAgo = this._timeAgo(c.updatedAt);
+      const data = CharStore.loadCharacter(c.id) || {};
+      const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      const name = c.name || 'Unnamed';
+      const portrait = data.portraitData
+        ? `<img src="${esc(data.portraitData)}" alt="">`
+        : `<span class="char-card-initial">${esc(name.trim()[0] || '?')}</span>`;
+      const hpMax = parseInt(data.hpMax) || 0;
+      const stats = [
+        hpMax ? `<span class="char-card-stat"><b>HP</b> ${parseInt(data.hpCurrent) || 0}/${hpMax}</span>` : '',
+        parseInt(data.armorClass) ? `<span class="char-card-stat"><b>AC</b> ${parseInt(data.armorClass)}</span>` : '',
+      ].join('');
 
+      card.setAttribute('role', 'link');
+      card.tabIndex = 0;
+      card.setAttribute('aria-label', `Open ${name}`);
       card.innerHTML = `
-        <div class="char-card-icon">${classIcon}</div>
+        <div class="char-card-portrait">${portrait}</div>
         <div class="char-card-info">
-          <div class="char-card-name">${c.name || 'Unnamed'}</div>
-          <div class="char-card-meta">
-            Level ${c.level || 1} ${c.race || ''} ${c.class || ''}
-          </div>
-          <div class="char-card-time">${timeAgo}</div>
-          ${isDirty ? '<div class="char-card-unsaved">Unsaved changes</div>' : ''}
+          <div class="char-card-name">${esc(name)}</div>
+          <div class="char-card-meta">Level ${c.level || 1} ${esc(c.race)} ${esc(c.class)}</div>
+          ${stats ? `<div class="char-card-stats">${stats}</div>` : ''}
+          <div class="char-card-time">${timeAgo}${isDirty ? ' · <span class="char-card-unsaved">Unsaved changes</span>' : ''}</div>
         </div>
         <div class="char-card-actions">
-          <button class="btn btn-primary btn-sm card-edit" title="Edit">Edit</button>
           <button class="btn btn-sm card-export" title="Export">Export</button>
           <button class="btn btn-danger btn-sm card-delete" title="Delete">Delete</button>
         </div>
       `;
-
-      card.querySelector('.card-edit').addEventListener('click', () => {
-        Router.navigate('#sheet/' + c.id);
-      });
 
       card.querySelector('.card-export').addEventListener('click', () => {
         const json = CharStore.exportCharacter(c.id);
@@ -198,23 +204,13 @@ window.Home = {
         }
       });
 
-      // Click card body to edit
-      card.querySelector('.char-card-info').addEventListener('click', () => {
-        Router.navigate('#sheet/' + c.id);
-      });
+      // The whole card opens the character; its buttons keep their own jobs.
+      const open = () => Router.navigate('#sheet/' + c.id);
+      card.addEventListener('click', e => { if (!e.target.closest('button')) open(); });
+      card.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === card) open(); });
 
       grid.appendChild(card);
     });
-  },
-
-  _classIcon(cls) {
-    const icons = {
-      Barbarian: '⚔', Bard: '🎵', Cleric: '✝', Druid: '🌿',
-      Fighter: '🗡', Monk: '👊', Paladin: '🛡', Ranger: '🏹',
-      Rogue: '🗝', Sorcerer: '✨', Warlock: '🔮', Wizard: '📖',
-      Artificer: '⚙',
-    };
-    return icons[cls] || '⚔';
   },
 
   _timeAgo(dateStr) {

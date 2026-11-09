@@ -296,14 +296,14 @@ window.Combat = {
             <select id="equip-main" class="equip-select">
               <option value="">-- Empty --</option>
             </select>
-            <button class="btn btn-sm equip-attack-btn" data-hand="main">Attack 🎲</button>
+            <button class="btn btn-sm equip-attack-btn" data-hand="main">Attack</button>
           </div>
           <div class="equip-slot">
             <span class="equip-slot-label">Off Hand</span>
             <select id="equip-off" class="equip-select">
               <option value="">-- Empty --</option>
             </select>
-            <button class="btn btn-sm equip-attack-btn" data-hand="off">Attack 🎲</button>
+            <button class="btn btn-sm equip-attack-btn" data-hand="off">Attack</button>
           </div>
         </div>
       </div>
@@ -317,9 +317,9 @@ window.Combat = {
             <span>Concentrating</span>
           </label>
           <input type="text" id="conc-spell" class="conc-spell-input" placeholder="Spell name..." value="${this.lv('combat_concSpell', '')}">
-          <button class="btn btn-sm" id="btn-conc-check" title="Roll Constitution save — DC 10 (damage ≤ 20)">DC 10 🎲</button>
+          <button class="btn btn-sm" id="btn-conc-check" title="Roll Constitution save — DC 10 (damage ≤ 20)">DC 10</button>
           <input type="number" id="conc-dmg" class="conc-dmg-input" min="1" placeholder="dmg" title="Enter damage taken to calculate DC (half damage, min 10)">
-          <button class="btn btn-sm" id="btn-conc-check-dmg" title="Roll Constitution save — DC = half damage taken (min 10)">Roll 🎲</button>
+          <button class="btn btn-sm" id="btn-conc-check-dmg" title="Roll Constitution save — DC = half damage taken (min 10)">Roll</button>
         </div>
       </div>
 

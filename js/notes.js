@@ -8,15 +8,15 @@ window.NotesManager = {
 
   // ---- TAG DEFINITIONS ----
   TAG_TYPES: {
-    player:   { label: 'Player',   icon: '🛡', color: '#16a085' },
-    npc:      { label: 'NPC',      icon: '👤', color: '#8e44ad' },
-    location: { label: 'Location', icon: '📍', color: '#27ae60' },
-    quest:    { label: 'Quest',    icon: '⚔',  color: '#c0392b' },
-    item:     { label: 'Item',     icon: '🎒', color: '#d4a017' },
-    event:    { label: 'Event',    icon: '📅', color: '#2980b9' },
-    lore:     { label: 'Lore',     icon: '📜', color: '#8B4513' },
-    faction:  { label: 'Faction',  icon: '🏛',  color: '#7f8c8d' },
-    session:  { label: 'Session',  icon: '📖', color: '#e67e22' },
+    player:   { label: 'Player',   icon: Icons.html('shield'), color: '#16a085' },
+    npc:      { label: 'NPC',      icon: Icons.html('user'), color: '#8e44ad' },
+    location: { label: 'Location', icon: Icons.html('pin'), color: '#27ae60' },
+    quest:    { label: 'Quest',    icon: Icons.html('swords'),  color: '#c0392b' },
+    item:     { label: 'Item',     icon: Icons.html('bag'), color: '#d4a017' },
+    event:    { label: 'Event',    icon: Icons.html('calendar'), color: '#2980b9' },
+    lore:     { label: 'Lore',     icon: Icons.html('scroll'), color: '#8B4513' },
+    faction:  { label: 'Faction',  icon: Icons.html('landmark'),  color: '#7f8c8d' },
+    session:  { label: 'Session',  icon: Icons.html('book'), color: '#e67e22' },
   },
 
   // Symbol shortcuts: type a symbol to start linking to notes with that tag
@@ -1485,7 +1485,7 @@ window.NotesManager = {
     const modified = new Date(note.modified).toLocaleDateString();
     const folder = note.folderId ? this.getFolderById(note.folderId) : null;
     el.innerHTML = `<span>Created: ${created}</span><span>Modified: ${modified}</span>` +
-      (folder ? `<span>📁 ${this._esc(folder.name)}</span>` : '');
+      (folder ? `<span>${Icons.html('folder')} ${this._esc(folder.name)}</span>` : '');
   },
 
   _openLastNote() {
@@ -1558,7 +1558,7 @@ window.NotesManager = {
     // "All Notes" — drop target for moving to root
     const allBtn = document.createElement('button');
     allBtn.className = 'notes-folder-item' + (this._activeFolder === null ? ' active' : '');
-    allBtn.innerHTML = `<span class="notes-folder-icon">📋</span><span class="notes-folder-name">All Notes</span><span class="notes-folder-count">${allNotes.length}</span>`;
+    allBtn.innerHTML = `<span class="notes-folder-icon">${Icons.html('list')}</span><span class="notes-folder-name">All Notes</span><span class="notes-folder-count">${allNotes.length}</span>`;
     allBtn.addEventListener('click', () => { this._activeFolder = null; this.renderSidebar(); });
     allBtn.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; allBtn.classList.add('drag-over'); });
     allBtn.addEventListener('dragleave', () => allBtn.classList.remove('drag-over'));
@@ -1606,7 +1606,7 @@ window.NotesManager = {
     btn.dataset.folderId = folder.id;
     btn.style.paddingLeft = (12 + depth * 16) + 'px';
     const chevron = hasChildren ? `<span class="notes-folder-chevron ${folder.collapsed ? '' : 'open'}">▶</span>` : '<span class="notes-folder-chevron-spacer"></span>';
-    btn.innerHTML = `${chevron}<span class="notes-folder-icon">${this.TAG_TYPES[folder.tag]?.icon || (folder.collapsed ? '📁' : '📂')}</span><span class="notes-folder-name">${this._esc(folder.name)}</span><span class="notes-folder-count">${notes.length}</span>`;
+    btn.innerHTML = `${chevron}<span class="notes-folder-icon">${this.TAG_TYPES[folder.tag]?.icon || Icons.html(folder.collapsed ? 'folder' : 'folderOpen')}</span><span class="notes-folder-name">${this._esc(folder.name)}</span><span class="notes-folder-count">${notes.length}</span>`;
     // Click chevron to toggle collapse; click name to select folder
     btn.addEventListener('click', (e) => {
       if (e.target.closest('.notes-folder-chevron')) {
@@ -1713,7 +1713,7 @@ window.NotesManager = {
       (this._selectedNoteIds.has(note.id) ? ' selected' : '');
     btn.dataset.noteId = note.id;
     btn.style.paddingLeft = (12 + depth * 16) + 'px';
-    btn.innerHTML = `<span class="notes-folder-chevron-spacer"></span><span class="notes-folder-icon">📄</span><span class="notes-folder-name">${this._esc(note.title)}</span>`;
+    btn.innerHTML = `<span class="notes-folder-chevron-spacer"></span><span class="notes-folder-icon">${Icons.html('note')}</span><span class="notes-folder-name">${this._esc(note.title)}</span>`;
 
     btn.addEventListener('click', (e) => {
       if (e.ctrlKey || e.metaKey) {

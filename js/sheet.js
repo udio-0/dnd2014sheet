@@ -325,6 +325,9 @@ window.Sheet = {
 
     this.recalcAll();
     this._renderConditions();
+    this._refreshHpBar();
+    Icons.mount(this.$('view-sheet'));
+    Icons.mount(this.$('dice-roller'));
     this.syncXPToLevel();
     this.refreshAttackList();
     this.updateSubclassAccess();
@@ -1859,7 +1862,105 @@ window.Sheet = {
           fullEl.appendChild(div);
         });
       }
+      this._enhanceFeatureList(level);
     }
+  },
+
+  _openFeatures: new Set(),
+  _showLaterFeatures: false,
+
+  _featureKey(entry) {
+    return entry.querySelector('.feature-entry-name')?.textContent + '|' + entry.querySelector('.feature-entry-level')?.textContent;
+  },
+
+  // Each feature folds to its name; features above your level wait behind a button.
+  _enhanceFeatureList(level) {
+    const list = this.$('full-class-features');
+    if (!list) return;
+    list.querySelectorAll('.feature-entry').forEach(entry => {
+      const entryLevel = parseInt(entry.querySelector('.feature-entry-level')?.textContent.replace(/\D/g, '')) || 0;
+      const dimmed = entry.style.opacity === '0.4';
+      entry.style.opacity = '';
+      if (entryLevel > level) entry.classList.add('feature-entry--later');
+      else if (dimmed) entry.classList.add('feature-entry--off');
+      const header = entry.querySelector('.feature-entry-header');
+      header.setAttribute('role', 'button');
+      header.tabIndex = 0;
+      const open = this._openFeatures.has(this._featureKey(entry));
+      entry.classList.toggle('is-open', open);
+      header.setAttribute('aria-expanded', String(open));
+    });
+    this._wireFeatureTools(list);
+    this._applyFeatureFilter();
+  },
+
+  _setFeatureOpen(entry, open) {
+    entry.classList.toggle('is-open', open);
+    entry.querySelector('.feature-entry-header').setAttribute('aria-expanded', String(open));
+    if (open) this._openFeatures.add(this._featureKey(entry));
+    else this._openFeatures.delete(this._featureKey(entry));
+  },
+
+  _wireFeatureTools(list) {
+    if (list._wired) return;
+    list._wired = true;
+    const toggle = header => {
+      const entry = header.closest('.feature-entry');
+      this._setFeatureOpen(entry, !entry.classList.contains('is-open'));
+      this._syncFeatureExpand();
+    };
+    list.addEventListener('click', e => {
+      const header = e.target.closest('.feature-entry-header');
+      if (header) toggle(header);
+    });
+    list.addEventListener('keydown', e => {
+      const header = e.target.closest('.feature-entry-header');
+      if (header && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(header); }
+    });
+    this.$('features-search')?.addEventListener('input', () => this._applyFeatureFilter());
+    this.$('features-later')?.addEventListener('click', () => {
+      this._showLaterFeatures = !this._showLaterFeatures;
+      this._applyFeatureFilter();
+    });
+    this.$('features-expand')?.addEventListener('click', () => {
+      const shown = this._shownFeatures();
+      const open = shown.some(e => !e.classList.contains('is-open'));
+      shown.forEach(e => this._setFeatureOpen(e, open));
+      this._syncFeatureExpand();
+    });
+  },
+
+  _shownFeatures() {
+    return [...(this.$('full-class-features')?.querySelectorAll('.feature-entry:not([hidden])') || [])];
+  },
+
+  _syncFeatureExpand() {
+    const btn = this.$('features-expand');
+    const shown = this._shownFeatures();
+    if (btn) btn.textContent = shown.length && shown.every(e => e.classList.contains('is-open')) ? 'Collapse all' : 'Expand all';
+  },
+
+  // A search looks at every level; otherwise later levels follow the button.
+  _applyFeatureFilter() {
+    const list = this.$('full-class-features');
+    if (!list) return;
+    const q = (this.$('features-search')?.value || '').trim().toLowerCase();
+    const entries = [...list.querySelectorAll('.feature-entry')];
+    entries.forEach(entry => {
+      const later = entry.classList.contains('feature-entry--later');
+      entry.hidden = q ? !entry.textContent.toLowerCase().includes(q) : later && !this._showLaterFeatures;
+    });
+    const none = this.$('features-none');
+    if (none) none.hidden = !q || entries.some(e => !e.hidden);
+    list.classList.toggle('is-searching', !!q);
+    const btn = this.$('features-later');
+    const count = entries.filter(e => e.classList.contains('feature-entry--later')).length;
+    if (btn) {
+      btn.hidden = !count;
+      btn.textContent = this._showLaterFeatures ? 'Hide later levels' : `Show later levels (${count})`;
+      btn.setAttribute('aria-pressed', String(this._showLaterFeatures));
+    }
+    this._syncFeatureExpand();
   },
 
   // Merge child subclass features into their parent based on LevelUp.SUBCLASS_FEATURE_MERGES.
@@ -8227,6 +8328,7 @@ window.Sheet = {
     document.querySelectorAll('.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow').forEach(el => {
       el.classList.remove('cond-fail-glow', 'cond-dis-glow', 'cond-pen-glow', 'cond-adv-glow');
       el.removeAttribute('data-cond-tip');
+      el.removeAttribute('data-cond-tag');
       el.removeAttribute('title');
       el._condEffect = null;
       // Remove old hover listeners by replacing with clone
@@ -8241,6 +8343,7 @@ window.Sheet = {
 
     // Advantage granted by active custom items (independent of conditions).
     this._applyItemAdvantageGlows();
+    this._renderConditionStatus();
 
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
@@ -8352,6 +8455,8 @@ window.Sheet = {
     const glowClasses = { fail: 'cond-fail-glow', dis: 'cond-dis-glow', pen: 'cond-pen-glow', adv: 'cond-adv-glow' };
     el.classList.add(glowClasses[type] || 'cond-dis-glow');
     el.dataset.condTip = tipText;
+    const tag = { fail: 'FAIL', dis: 'DIS', adv: 'ADV' }[type];
+    if (tag && el.tagName !== 'INPUT') el.dataset.condTag = tag;
     el._condEffect = { type, text: tipText };
     // If the element already has a calc tooltip, the effect is merged into it — skip the standalone tooltip.
     if (el.getAttribute('data-has-calc') === '1') return;
@@ -8526,6 +8631,89 @@ window.Sheet = {
     });
   },
 
+  // The bar under the hit points. Temporary hit points show as a thin line on top.
+  _refreshHpBar() {
+    const fill = this.$('hp-bar-fill');
+    if (!fill) return;
+    const cur = parseInt(this.lv('hpCurrent', 0)) || 0;
+    const max = parseInt(this.lv('hpMax', 0)) || 0;
+    const temp = parseInt(this.lv('hpTemp', 0)) || 0;
+    const share = max > 0 ? Math.min(1, cur / max) : 0;
+    fill.style.width = `${share * 100}%`;
+    fill.classList.toggle('is-low', share <= 0.25);
+    fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);
+    const tempBar = this.$('hp-bar-temp');
+    if (tempBar) tempBar.style.width = temp && max ? `${Math.min(100, temp / max * 100)}%` : '0';
+    this.$('hp-bar')?.setAttribute('aria-label', `${cur} of ${max} hit points${temp ? `, plus ${temp} temporary` : ''}`);
+  },
+
+  // What the active conditions do right now, one line per effect.
+  _conditionEffectLines(active, exhaustionLevel) {
+    const fx = ConditionRules.getStatEffects(active, exhaustionLevel);
+    const groups = new Map();
+    const add = (how, what, sources) => {
+      const key = how + '|' + sources.join(', ');
+      if (!groups.has(key)) groups.set(key, { how, what: [], sources });
+      groups.get(key).what.push(what);
+    };
+    const HOW = { disadvantage: 'Disadvantage on', advantage: 'Advantage on', 'auto-fail': 'Automatically fail' };
+    if (fx.attackRolls) add(HOW[fx.attackRolls.type], 'attack rolls', fx.attackRolls.sources);
+    if (fx.abilityChecks) add(HOW[fx.abilityChecks.type], 'ability checks', fx.abilityChecks.sources);
+    const NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+    Object.entries(fx.saves).forEach(([ab, s]) => add(HOW[s.type], `${NAMES[ab]} saves`, s.sources));
+    const lines = [...groups.values()].map(g => `${g.how} ${g.what.join(', ').replace(/, ([^,]*)$/, ' and $1')} (${g.sources.join(', ')}).`);
+    if (fx.attacksAgainst) lines.push(`Attacks against you have advantage (${fx.attacksAgainst.sources.join(', ')}).`);
+    if (fx.speed) lines.push(`Speed ${fx.speed.type === 'zero' ? 'is 0' : 'is halved'} (${fx.speed.sources.join(', ')}).`);
+    if (fx.hpMaxHalved) lines.push('Hit point maximum is halved (Exhaustion).');
+    return lines;
+  },
+
+  // The chips for what's active, and the line saying what it does.
+  _renderConditionStatus() {
+    const host = this.$('conditions-active');
+    if (!host) return;
+    const esc = v => SpellPopup._esc(v);
+    const active = this.lv('conditions', []);
+    const customs = this.lv('customConditions', []).filter(c => c.active);
+    const exhaustion = this.lv('combat_exhaustion', 0);
+    const chip = (name, data, cls = '') => `<span class="cond-chip${cls}" data-chip-name="${esc(name)}">${esc(name)}<button type="button" class="cond-chip-x" ${data} aria-label="Remove ${esc(name)}">&times;</button></span>`;
+    host.innerHTML = [
+      ...active.map(c => chip(c, `data-remove="${esc(c)}"`)),
+      ...customs.map(c => chip(c.name, `data-remove-custom="${esc(c.name)}"`)),
+      ...(exhaustion ? [chip(`Exhaustion ${exhaustion}`, 'data-remove-exhaustion="1"', ' cond-chip--exh')] : []),
+    ].join('') || '<span class="cond-none">None. You\'re good.</span>';
+
+    const lines = this.$('conditions-effects');
+    if (lines) {
+      const list = this._conditionEffectLines(active, exhaustion);
+      lines.textContent = list.join(' ');
+      lines.hidden = !list.length;
+    }
+    if (host._wired) return;
+    host._wired = true;
+    host.addEventListener('click', e => {
+      const x = e.target.closest('.cond-chip-x');
+      if (!x) return;
+      if (x.dataset.remove) this.sv('conditions', this.lv('conditions', []).filter(c => c !== x.dataset.remove));
+      else if (x.dataset.removeCustom) {
+        const list = this.lv('customConditions', []);
+        const found = list.find(c => c.name === x.dataset.removeCustom);
+        if (found) found.active = false;
+        this.sv('customConditions', list);
+      } else this.sv('combat_exhaustion', 0);
+      this._hideConditionTooltip();
+      this._renderConditions();
+      this.recalcAll();
+      this.applyConditionEffects();
+    });
+    host.addEventListener('mouseover', e => {
+      const name = e.target.closest('.cond-chip')?.dataset.chipName;
+      const rule = name && ConditionRules.CONDITIONS[name];
+      if (rule) this._showConditionTooltip(name, rule.description, e);
+    });
+    host.addEventListener('mouseout', () => this._hideConditionTooltip());
+  },
+
   _renderConditions() {
     const el = this.$('conditions-grid');
     if (!el) return;
@@ -8669,6 +8857,7 @@ window.Sheet = {
 
     exhDiv.appendChild(exhPips);
     el.appendChild(exhDiv);
+    this._renderConditionStatus();
   },
 
   _highlightSpellText(html) {
@@ -9147,7 +9336,7 @@ window.Sheet = {
       hpEl.dispatchEvent(new Event('change'));
       this._flashHpElement(hpEl, 'heal');
     }
-    this._showHpToast(`💚 Healed ${newHP - curHP} HP (${newHP}/${maxHP})`, 'heal');
+    this._showHpToast(`Healed ${newHP - curHP} HP (${newHP}/${maxHP})`, 'heal');
     if (this.$('hp-action-amount')) this.$('hp-action-amount').value = '';
   },
 
@@ -9161,8 +9350,8 @@ window.Sheet = {
       tempEl.dispatchEvent(new Event('change'));
     }
     const msg = newTemp === amount
-      ? `🛡️ Set Temp HP to ${newTemp}`
-      : `🛡️ Kept existing Temp HP (${curTemp} > ${amount})`;
+      ? `Set Temp HP to ${newTemp}`
+      : `Kept existing Temp HP (${curTemp} > ${amount})`;
     this._showHpToast(msg, 'heal');
     if (this.$('hp-action-amount')) this.$('hp-action-amount').value = '';
   },

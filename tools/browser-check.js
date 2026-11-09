@@ -61,7 +61,16 @@ const PAGE_HELPERS = String.raw`if (!window.__open) {
   };
 }`;
 
+// A browser left on a port would otherwise be reused, with someone else's storage.
+const portIsFree = port => new Promise(resolve => {
+  const probe = require('net').createServer();
+  probe.once('error', () => resolve(false));
+  probe.once('listening', () => probe.close(() => resolve(true)));
+  probe.listen(port, '127.0.0.1');
+});
+
 async function launch(port) {
+  while (!(await portIsFree(port))) port++;
   const exe = BROWSERS.find(p => fs.existsSync(p));
   if (!exe) throw new Error('No Edge or Chrome found');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'dnd-check-'));
@@ -747,7 +756,7 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('#spell-slots-bar .slot-pip:not(.is-full)[data-lvl="3"]').click()`); await sleep(30);
     check('an empty pip gets it back', /3rd level: 2 of 2 left/.test(await tiles()));
     check('levels with no spells are hidden', await b.evaluate(`getComputedStyle(document.getElementById('spell-section-2')).display === 'none' && getComputedStyle(document.getElementById('spell-section-1')).display !== 'none'`));
-    check('a cantrip has no prepared circle, and is not dimmed', await b.evaluate(`(() => { const c = [...document.querySelectorAll('.spell-card')].find(x => x.dataset.spellName === 'Fire Bolt'); return getComputedStyle(c.querySelector('input')).visibility === 'hidden' && getComputedStyle(c).opacity === '1'; })()`));
+    check('a cantrip has no prepared circle, and is not dimmed', await b.evaluate(`(() => { const c = [...document.querySelectorAll('.spell-card')].find(x => x.dataset.spellName === 'Fire Bolt'); return getComputedStyle(c.querySelector('input')).display === 'none' && getComputedStyle(c).opacity === '1'; })()`));
     check('casting time is in words', await b.evaluate(`[...document.querySelectorAll('.spell-card')].find(x => x.dataset.spellName === 'Bless').querySelector('.spell-cast-time').textContent === 'Action'`));
     const concText = id => b.evaluate(`document.getElementById('${id}').textContent.replace(/\\s+/g, ' ').trim()`);
     check('not concentrating says so on both pages', /Not concentrating/.test(await concText('spell-conc-bar')) && /Not concentrating/.test(await concText('char-conc-bar')));
@@ -779,6 +788,110 @@ async function mainProfile() {
     })()`);
     check('plain buttons are readable', buttonContrast.every(([, ratio]) => ratio >= 4.5), JSON.stringify(buttonContrast));
     await b.evaluate(`document.querySelector('.theme-swatch[data-theme="crimson"]').click()`); await sleep(40);
+
+    console.log('\n-- The redesigned sheet');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', charSubclass: 'School of Evocation', spellcastingAbility: 'int', hpMax: 32, hpCurrent: 16, armorClass: 15, conditions: ['Poisoned'], attacks: [{ name: 'Staff', ability: 'str', prof: true, dmg: '1d6', type: 'Bludgeoning' }] });
+    const qs = sel => `document.querySelector('${sel}')`;
+    check('the play strip comes before the columns', await b.evaluate(`${qs('.combat-grid')}.nextElementSibling === ${qs('.sheet-body')} && !!${qs('.combat-grid #conditions-box')} && !!${qs('.combat-grid #char-conc-box')}`));
+    check('attacks lead the centre column', await b.evaluate(`${qs('.col-center')}.firstElementChild.id === 'attacks-box'`));
+    check('the attack table needs no scrollbar at laptop width', await b.evaluate(`(() => { const box = document.getElementById('attacks-box'); return box.scrollWidth <= box.clientWidth + 1; })()`));
+    check('half hit points fill half the bar, in the warning colour', await b.evaluate(`(() => { const f = document.getElementById('hp-bar-fill'); return f.style.width === '50%' && f.classList.contains('is-hurt'); })()`));
+    await b.evaluate(`document.getElementById('hp-action-amount').value = 12; CharStore.sv('hpCurrent', 4)`); await sleep(20);
+    check('the bar follows hit points as they change', await b.evaluate(`(() => { const f = document.getElementById('hp-bar-fill'); return f.style.width === '12.5%' && f.classList.contains('is-low'); })()`));
+    check('the picker is closed until asked for', await b.evaluate(`document.getElementById('conditions-picker').hidden`));
+    check('an active condition shows as a chip, and says what it does', await b.evaluate(`${qs('.cond-chip')}.dataset.chipName === 'Poisoned' && /Disadvantage on attack rolls and ability checks \\(Poisoned\\)/.test(document.getElementById('conditions-effects').textContent)`));
+    check('a rolled stat under disadvantage is tagged DIS', await b.evaluate(`document.getElementById('initiative').dataset.condTag === 'DIS' && getComputedStyle(document.getElementById('initiative')).animationName === 'none'`));
+    await b.evaluate(`document.getElementById('btn-conditions-open').click()`); await sleep(20);
+    check('Add opens the picker', await b.evaluate(`!document.getElementById('conditions-picker').hidden && document.getElementById('btn-conditions-open').textContent === 'Done'`));
+    await b.evaluate(`document.querySelector('#conditions-grid [data-condition="Prone"]').click()`); await sleep(30);
+    check('the picker stays open while you choose, and adds a chip', await b.evaluate(`!document.getElementById('conditions-picker').hidden && document.querySelectorAll('.cond-chip').length === 2`));
+    await b.evaluate(`document.querySelector('.col-left').click()`); await sleep(20);
+    check('a click elsewhere closes the picker', await b.evaluate(`document.getElementById('conditions-picker').hidden`));
+    await b.evaluate(`document.querySelector('.cond-chip-x[data-remove="Poisoned"]').click()`); await sleep(30);
+    check('the x removes a condition and its effects', await b.evaluate(`CharStore.lv('conditions').join() === 'Prone' && !document.getElementById('initiative').dataset.condTag`));
+    await b.evaluate(`document.querySelector('.cond-chip-x[data-remove="Prone"]').click()`); await sleep(30);
+    check('with nothing active the status says so', await b.evaluate(`/None/.test(document.getElementById('conditions-active').textContent) && document.getElementById('conditions-effects').hidden`));
+
+    await b.evaluate(`document.getElementById('btn-more').click()`); await sleep(20);
+    check('the menu opens', await b.evaluate(`document.getElementById('more-menu').classList.contains('open') && !!${qs('#more-panel #btn-export-pdf')}`));
+    await b.evaluate(`document.getElementById('btn-theme').click()`); await sleep(20);
+    check('Appearance opens its panel and the menu stays', await b.evaluate(`document.getElementById('theme-panel').classList.contains('open') && document.getElementById('more-menu').classList.contains('open')`));
+    await b.evaluate(`document.querySelector('.col-left').click()`); await sleep(20);
+    check('a click elsewhere closes both', await b.evaluate(`!document.getElementById('theme-panel').classList.contains('open') && !document.getElementById('more-menu').classList.contains('open')`));
+    check('the dice sit in the top bar, not over the page', await b.evaluate(`!!${qs('.topbar #dice-roller')} && getComputedStyle(document.getElementById('dice-roller')).position !== 'fixed'`));
+    const unreadable = await b.evaluate(`(() => {
+      const lum = c => { const [r, g, bl] = c.match(/[\\d.]+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+      const hex = h => 'rgb(' + parseInt(h.slice(1, 3), 16) + ',' + parseInt(h.slice(3, 5), 16) + ',' + parseInt(h.slice(5, 7), 16) + ')';
+      const bad = [];
+      for (const s of document.querySelectorAll('.theme-swatch')) {
+        s.click();
+        const st = document.documentElement.style, v = n => hex(st.getPropertyValue(n).trim());
+        for (const fg of ['--text-accent', '--ink-faint']) for (const bg of ['--white', '--parchment']) {
+          const a = lum(v(fg)), z = lum(v(bg));
+          const ratio = (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05);
+          if (ratio < 4.5) bad.push(s.dataset.theme + ' ' + fg + ' on ' + bg + ' ' + ratio.toFixed(2));
+        }
+      }
+      document.querySelector('.theme-swatch[data-theme="crimson"]').click();
+      return bad;
+    })()`);
+    check('accent and faint text are readable in every theme', unreadable.length === 0, unreadable.join('; '));
+
+    await b.evaluate(`UI._printLayout(true)`);
+    check('printing puts HP and AC back in the centre column', await b.evaluate(`${qs('.combat-grid')}.parentElement === ${qs('.col-center')}`));
+    await b.evaluate(`UI._printLayout(false)`);
+    check('and they return after printing', await b.evaluate(`${qs('.combat-grid')}.nextElementSibling === ${qs('.sheet-body')}`));
+
+    await b.evaluate(`document.querySelector('.tab[data-tab="features"]').click()`); await sleep(50);
+    const featRow = n => `[...document.querySelectorAll('#full-class-features .feature-entry')].find(e => e.querySelector('.feature-entry-name').textContent === '${n}')`;
+    check('features start folded to their names', await b.evaluate(`getComputedStyle(${featRow('Spellcasting')}.querySelector('.feature-entry-text')).display === 'none'`));
+    check('racial traits are not folded', await b.evaluate(`getComputedStyle(document.querySelector('#full-race-traits .feature-entry-text, #full-race-traits p, #full-race-traits div')).display !== 'none'`));
+    await b.evaluate(`${featRow('Spellcasting')}.querySelector('.feature-entry-header').click()`); await sleep(20);
+    check('clicking a name opens it', await b.evaluate(`getComputedStyle(${featRow('Spellcasting')}.querySelector('.feature-entry-text')).display !== 'none'`));
+    check('features above your level wait behind a button', await b.evaluate(`${featRow('Spell Mastery')}.hidden && /Show later levels \\(\\d+\\)/.test(document.getElementById('features-later').textContent)`));
+    await b.evaluate(`document.getElementById('features-later').click()`); await sleep(20);
+    check('the button shows them', await b.evaluate(`!${featRow('Spell Mastery')}.hidden && document.getElementById('features-later').textContent === 'Hide later levels'`));
+    await b.evaluate(`document.getElementById('features-later').click(); { const s = document.getElementById('features-search'); s.value = 'mastery'; s.dispatchEvent(new Event('input')); }`); await sleep(20);
+    check('a search finds later levels too, and hides the rest', await b.evaluate(`!${featRow('Spell Mastery')}.hidden && ${featRow('Spellcasting')}.hidden`));
+    await b.evaluate(`{ const s = document.getElementById('features-search'); s.value = 'zzzz'; s.dispatchEvent(new Event('input')); }`); await sleep(20);
+    check('a search with no match says so', await b.evaluate(`!document.getElementById('features-none').hidden`));
+    await b.evaluate(`{ const s = document.getElementById('features-search'); s.value = ''; s.dispatchEvent(new Event('input')); } document.querySelector('.tab[data-tab="main"]').click();`); await sleep(20);
+
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(250);
+    const phoneView = await b.evaluate(`(async () => {
+      const out = {};
+      for (const t of ['main', 'spells', 'features', 'chronicle', 'notes']) {
+        document.querySelector('.tab[data-tab="' + t + '"]').click();
+        await new Promise(r => setTimeout(r, 120));
+        out[t] = document.documentElement.scrollWidth;
+      }
+      document.querySelector('.tab[data-tab="main"]').click();
+      await new Promise(r => setTimeout(r, 120));
+      const tabs = [...document.querySelectorAll('.tab')].map(e => e.getBoundingClientRect());
+      out.bar = getComputedStyle(document.getElementById('sheet-tabs')).position;
+      out.fits = tabs.every(r => r.left >= 0 && r.right <= innerWidth);
+      out.hpFirst = document.querySelector('.hp-box').getBoundingClientRect().bottom < innerHeight;
+      const atk = document.querySelector('.atk-name').getBoundingClientRect();
+      out.nameWide = atk.width > 100;
+      out.attacksAbove = document.getElementById('attacks-box').getBoundingClientRect().top < document.getElementById('ability-column').getBoundingClientRect().top;
+      out.narrow = [...document.querySelectorAll('.sheet-body .sheet-box')].filter(e => e.offsetParent && e.getBoundingClientRect().width < 360).map(e => e.id || e.className);
+      return out;
+    })()`, true);
+    check('nothing runs off the side of a phone', ['main', 'spells', 'features', 'chronicle', 'notes'].every(t => phoneView[t] <= 390), JSON.stringify(phoneView));
+    check('on a phone the tabs sit at the bottom, all five in view', phoneView.bar === 'fixed' && phoneView.fits, JSON.stringify(phoneView));
+    check('on a phone hit points are on the first screen', phoneView.hpFirst);
+    check('on a phone attacks come before abilities, with room for the name', phoneView.attacksAbove && phoneView.nameWide, JSON.stringify(phoneView));
+    check('on a phone every box uses the full width', phoneView.narrow.length === 0, phoneView.narrow.join());
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
+    await b.evaluate(`location.hash = '#home'`); await sleep(600);
+    const homeCard = `[...document.querySelectorAll('.char-card')].pop()`;
+    check('a character card shows hit points and armor class', await b.evaluate(`/HP\\s*4\\/32/.test(${homeCard}.textContent) && /AC\\s*15/.test(${homeCard}.textContent)`), await b.evaluate(`${homeCard}.textContent.replace(/\\s+/g, ' ')`));
+    check('the main home actions stay out, the rest are in a menu', await b.evaluate(`!!document.querySelector('#home-more-panel #btn-backup-all') && !!document.querySelector('.home-actions > #btn-new-char')`));
+    await b.evaluate(`window.__urlBefore = location.hash; window.URL.createObjectURL = () => 'blob:x'; HTMLAnchorElement.prototype.click = function () {}; ${homeCard}.querySelector('.card-export').click()`); await sleep(100);
+    check('a card button keeps its own job', await b.evaluate(`location.hash === window.__urlBefore`));
+    await b.evaluate(`${homeCard}.querySelector('.char-card-name').click()`); await sleep(1500);
+    check('clicking the card opens the character', await b.evaluate(`location.hash.startsWith('#sheet/')`));
 
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);

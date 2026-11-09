@@ -2815,7 +2815,7 @@ window.LevelUp = {
         <div id="lu-hp-roll-panel" style="display:${this._hp.choice === 'roll' ? 'block' : 'none'};margin-top:0.75rem;">
           <div id="lu-hp-rolls-list" class="lu-hp-rolls-list"></div>
           <div style="margin-top:0.5rem;display:flex;align-items:center;gap:10px;">
-            <button type="button" class="btn btn-sm" id="lu-roll-hp-btn">🎲 Roll</button>
+            <button type="button" class="btn btn-sm" id="lu-roll-hp-btn">Roll</button>
             <span id="lu-roll-progress" style="font-size:0.82rem;color:var(--ink-faint)"></span>
             <button type="button" class="btn btn-sm" id="lu-roll-reset-btn" style="margin-left:auto;font-size:0.78rem;opacity:0.7">↺ Reset</button>
           </div>
@@ -2901,7 +2901,7 @@ window.LevelUp = {
     const btn  = wrapper.querySelector('#lu-roll-hp-btn');
     const prog = wrapper.querySelector('#lu-roll-progress');
     if (btn)  btn.disabled = done >= needed;
-    if (btn)  btn.textContent = done >= needed ? '✓ Done' : `🎲 Roll (${done + 1}/${needed})`;
+    if (btn)  btn.textContent = done >= needed ? '✓ Done' : `Roll (${done + 1}/${needed})`;
     if (prog) prog.textContent = done >= needed
       ? `All ${needed} roll${needed !== 1 ? 's' : ''} complete`
       : `${needed - done} roll${needed - done !== 1 ? 's' : ''} remaining`;

@@ -159,6 +159,44 @@ document.addEventListener('change', e => {
     return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
   }
 
+  function _contrast(a, b) {
+    const la = _lum(a), lb = _lum(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  }
+  function _toHsl(hex) {
+    const { r, g, b } = _hexToRgb(hex);
+    const [R, G, B] = [r / 255, g / 255, b / 255];
+    const max = Math.max(R, G, B), min = Math.min(R, G, B), d = max - min;
+    const l = (max + min) / 2;
+    if (!d) return { h: 0, s: 0, l };
+    const s = d / (1 - Math.abs(2 * l - 1));
+    const h = max === R ? ((G - B) / d + 6) % 6 : max === G ? (B - R) / d + 2 : (R - G) / d + 4;
+    return { h: h * 60, s, l };
+  }
+  function _fromHsl({ h, s, l }) {
+    const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+    const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return _rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+  }
+  // The nearest shade of fg that can be read on every surface given.
+  function _readable(fg, surfaces, { saturate = 0 } = {}) {
+    const hsl = _toHsl(fg);
+    const dark = _lum(surfaces[0]) < 0.25;
+    if (dark) hsl.s = Math.max(hsl.s, saturate);
+    let out = _fromHsl(hsl);
+    for (let i = 0; i < 100 && surfaces.some(s => _contrast(out, s) < 4.5); i++) {
+      hsl.l = Math.min(1, Math.max(0, hsl.l + (dark ? 0.01 : -0.01)));
+      out = _fromHsl(hsl);
+    }
+    return out;
+  }
+  // Text colours are worked out from the theme, so custom themes stay readable too.
+  function _setTextColors(root, vars) {
+    const surfaces = [vars['--white'], vars['--parchment']];
+    root.style.setProperty('--text-accent', _readable(vars['--red'], surfaces, { saturate: 0.55 }));
+    root.style.setProperty('--ink-faint', _readable(vars['--ink-faint'], surfaces));
+  }
+
   // Derive a full theme from the 4 picked colors using smooth blends only.
   // Every output is a continuous function of the inputs, so dragging any picker
   // produces a smooth visual change with no threshold jumps.
@@ -216,6 +254,7 @@ document.addEventListener('change', e => {
     const root = document.documentElement;
     root.setAttribute('data-theme', t.dark ? 'dark' : 'light');
     Object.entries(t.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    _setTextColors(root, t.vars);
     localStorage.setItem('dnd14_theme_name', 'custom');
     document.querySelectorAll('.theme-swatch').forEach(el =>
       el.classList.toggle('active', el.dataset.theme === 'custom'));
@@ -280,6 +319,7 @@ document.addEventListener('change', e => {
     const root = document.documentElement;
     root.setAttribute('data-theme', t.dark ? 'dark' : 'light');
     Object.entries(t.vars).forEach(([k, v]) => root.style.setProperty(k, v));
+    _setTextColors(root, t.vars);
     localStorage.setItem('dnd14_theme_name', name);
     document.querySelectorAll('.theme-swatch').forEach(el =>
       el.classList.toggle('active', el.dataset.theme === name));
@@ -593,7 +633,7 @@ document.addEventListener('change', e => {
     Router.register('sheet/:id', async (params) => {
       Router.showView('view-sheet');
       const pdfBtn = document.getElementById('btn-export-pdf');
-      if (pdfBtn) pdfBtn.style.display = 'inline-block';
+      if (pdfBtn) pdfBtn.style.display = 'flex';
       const saveBtn = document.getElementById('btn-save-char');
       if (saveBtn) saveBtn.style.display = 'inline-flex';
       Sheet.teardown();

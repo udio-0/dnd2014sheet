@@ -39,10 +39,60 @@
           <button type="button" data-roll-mode="auto" aria-pressed="true">Auto</button>
           <button type="button" data-roll-mode="manual" aria-pressed="false">Manual</button>
         </div>
-        <div class="theme-menu" id="theme-menu">
-          <button id="btn-theme" class="theme-toggle" title="Appearance">
-            <span id="theme-icon">&#9680;</span>
-          </button>
+        
+        <button id="btn-save-char" class="save-btn" title="Save character to file">
+          <span class="save-btn-text">Save</span>
+          <span class="save-btn-dot"></span>
+        </button>
+        <div class="dice-roller" id="dice-roller">
+    <button class="dice-toggle" id="dice-toggle" aria-label="Open Dice Roller">
+      <svg class="dice-toggle-icon" viewBox="0 0 100 100" width="28" height="28" aria-hidden="true">
+        <polygon points="50,2 97,28 97,72 50,98 3,72 3,28" fill="var(--red)" stroke="var(--gold)" stroke-width="4" stroke-linejoin="round"/>
+        <line x1="50" y1="2" x2="50" y2="98" stroke="var(--gold-dark)" stroke-width="1.2" opacity="0.5"/>
+        <line x1="3" y1="28" x2="97" y2="72" stroke="var(--gold-dark)" stroke-width="1.2" opacity="0.5"/>
+        <line x1="97" y1="28" x2="3" y2="72" stroke="var(--gold-dark)" stroke-width="1.2" opacity="0.5"/>
+        <text x="50" y="58" text-anchor="middle" fill="var(--gold-light)" font-family="Cinzel, serif" font-size="28" font-weight="700">20</text>
+      </svg>
+      <span class="dice-toggle-result" id="dice-toggle-result"></span>
+    </button>
+    <div class="dice-panel" id="dice-panel">
+      <div class="dice-formula-bar" id="dice-formula-bar">
+        <div class="dice-formula-chips" id="dice-formula-chips"></div>
+      </div>
+      <div class="dice-grid">
+        <button class="dice-btn" data-sides="4">d4</button>
+        <button class="dice-btn" data-sides="6">d6</button>
+        <button class="dice-btn" data-sides="8">d8</button>
+        <button class="dice-btn" data-sides="10">d10</button>
+        <button class="dice-btn" data-sides="12">d12</button>
+        <button class="dice-btn" data-sides="20">d20</button>
+        <button class="dice-btn" data-sides="100">d%</button>
+        <div class="dice-mod-inline">
+          <label>Mod</label>
+          <div class="dice-opt-spin">
+            <button class="dice-opt-minus" data-target="diceMod">−</button>
+            <input type="number" id="diceMod" value="0" title="Modifier" aria-label="Modifier">
+            <button class="dice-opt-plus" data-target="diceMod">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="dice-mode-row">
+        <button class="dice-mode-btn" data-mode="normal" title="Normal roll">Normal</button>
+        <button class="dice-mode-btn" data-mode="advantage" title="Advantage (d20 only)">Adv</button>
+        <button class="dice-mode-btn" data-mode="disadvantage" title="Disadvantage (d20 only)">Dis</button>
+      </div>
+      <div class="dice-action-row">
+        <button class="dice-roll-btn" id="dice-roll-btn" disabled>Roll</button>
+        <button class="dice-clear-btn" id="dice-clear-btn">Clear</button>
+      </div>
+      <div class="dice-result" id="dice-result">Build an expression, then roll</div>
+    </div>
+  </div>
+        <div class="more-menu" id="more-menu">
+          <button id="btn-more" class="topbar-menu-btn" type="button" aria-haspopup="true" aria-expanded="false"><span class="ui-icon" data-icon="menu"></span><span class="topbar-menu-label">Menu</span></button>
+          <div class="more-panel" id="more-panel">
+            <div class="theme-menu" id="theme-menu">
+          <button id="btn-theme" class="more-item" type="button"><span class="ui-icon" data-icon="palette"></span><span>Appearance</span></button>
           <div class="theme-panel" id="theme-panel">
             <div class="theme-panel-section">
               <div class="theme-panel-label">Light Themes</div>
@@ -88,20 +138,9 @@
             </div>
           </div>
         </div>
-        <button id="btn-save-char" class="save-btn" title="Save character to file">
-          <span class="save-btn-text">Save</span>
-          <span class="save-btn-dot"></span>
-        </button>
-        <button id="btn-export-pdf" class="ua-toggle" title="Export character to PDF">
-          <span>PDF</span>
-        </button>
-        <button id="btn-report-bug" class="ua-toggle" title="Report a bug or issue">
-          <span>🐛</span>
-        </button>
-        <div class="roll-log-menu" id="roll-log-menu">
-          <button id="btn-roll-log" class="theme-toggle" title="Roll History">
-            <span>&#127922;</span>
-          </button>
+            <button id="btn-export-pdf" class="more-item" type="button"><span class="ui-icon" data-icon="note"></span><span>Export to PDF</span></button>
+            <div class="roll-log-menu" id="roll-log-menu">
+          <button id="btn-roll-log" class="more-item" type="button"><span class="ui-icon" data-icon="history"></span><span>Roll History</span></button>
           <div class="roll-log-panel" id="roll-log-panel">
             <div class="roll-log-header">
               <span>Roll History</span>
@@ -110,6 +149,9 @@
             <div class="roll-log-list" id="roll-log-list">
               <div class="roll-log-empty">No rolls yet this session.</div>
             </div>
+          </div>
+        </div>
+            <button id="btn-report-bug" class="more-item" type="button"><span class="ui-icon" data-icon="bug"></span><span>Report a Bug</span></button>
           </div>
         </div>
       </div>
@@ -128,9 +170,14 @@
             <button id="btn-import-home" class="btn btn-lg">Import Character</button>
             <input type="file" id="import-file-home" accept=".json" hidden>
             <button id="btn-save-all" class="btn btn-lg btn-save-all" title="Save all characters with unsaved changes">Save All</button>
-            <button id="btn-open-folder" class="btn btn-lg btn-folder" title="Open a local folder to load and save characters">Open Folder</button>
-            <button id="btn-backup-all" class="btn btn-lg" title="Download one file with every character, your notes and your settings. Import it to restore.">Back Up Everything</button>
-            <button id="btn-rules-data" class="btn btn-lg" title="See which rules data version is in use and check for updates">Rules Data</button>
+            <div class="more-menu home-more" id="home-more">
+              <button id="btn-home-more" class="btn btn-lg" type="button" aria-haspopup="true" aria-expanded="false">More</button>
+              <div class="more-panel" id="home-more-panel">
+                <button id="btn-open-folder" class="more-item" type="button" title="Open a local folder to load and save characters">Open Folder</button>
+                <button id="btn-backup-all" class="more-item" type="button" title="Download one file with every character, your notes and your settings. Import it to restore.">Back Up Everything</button>
+                <button id="btn-rules-data" class="more-item" type="button" title="See which rules data version is in use and check for updates">Rules Data</button>
+              </div>
+            </div>
           </div>
           <div id="folder-status" class="folder-status">
             <span class="folder-status-dot"></span>
@@ -140,7 +187,7 @@
         </div>
         <div id="character-cards" class="character-grid"></div>
         <div id="empty-state" class="empty-state">
-          <div class="empty-icon">🏰</div>
+          <div class="empty-icon ui-icon" data-icon="castle"></div>
           <p>No adventurers yet.</p>
           <p id="empty-text">Open a folder with character files or create your first character!</p>
         </div>
@@ -165,12 +212,12 @@
 
       <!-- SHEET TABS -->
       <nav class="tabs" id="sheet-tabs">
-        <button class="tab active" data-tab="main">Character</button>
+        <button class="tab active" data-tab="main"><span class="ui-icon tab-icon" data-icon="user"></span><span class="tab-label">Character</span></button>
 
-        <button class="tab" data-tab="spells">Spells</button>
-        <button class="tab" data-tab="features">Features</button>
-        <button class="tab" data-tab="chronicle">Chronicle</button>
-        <button class="tab" data-tab="notes">Notes</button>
+        <button class="tab" data-tab="spells"><span class="ui-icon tab-icon" data-icon="sparkles"></span><span class="tab-label">Spells</span></button>
+        <button class="tab" data-tab="features"><span class="ui-icon tab-icon" data-icon="star"></span><span class="tab-label">Features</span></button>
+        <button class="tab" data-tab="chronicle"><span class="ui-icon tab-icon" data-icon="book"></span><span class="tab-label">Chronicle</span></button>
+        <button class="tab" data-tab="notes"><span class="ui-icon tab-icon" data-icon="note"></span><span class="tab-label">Notes</span></button>
         <div class="tab-spacer"></div>
         <button class="tab-undo-btn tab-reset-btn" id="btn-reset-creation" title="Reset character to creation state" hidden>&#9198;</button>
         <button class="tab-undo-btn" id="btn-undo" title="Undo" disabled>&#8634;</button>
@@ -214,15 +261,16 @@
                 </div>
               </div>
             </div>
-            <div class="info-field">
+            <button type="button" class="char-details-toggle" aria-expanded="false">Details</button>
+            <div class="info-field info-field-more">
               <input type="text" id="charRace" list="race-list" placeholder="Race" data-save="charRace" autocomplete="off">
               <div class="field-label">Race</div>
             </div>
-            <div class="info-field info-field-background">
+            <div class="info-field info-field-more info-field-background">
               <input type="text" id="charBackground" list="bg-list" placeholder="Background" data-save="charBackground" autocomplete="off">
               <div class="field-label">Background</div>
             </div>
-            <div class="info-field info-field-sm">
+            <div class="info-field info-field-more info-field-sm">
               <input type="text" id="charAlignment" list="alignment-list" placeholder="Alignment" data-save="charAlignment" autocomplete="off">
               <datalist id="alignment-list">
                 <option value="Lawful Good">
@@ -237,36 +285,15 @@
               </datalist>
               <div class="field-label">Alignment</div>
             </div>
-            <div class="info-field info-field-sm">
+            <div class="info-field info-field-more info-field-sm">
               <input type="number" id="charXP" value="0" min="0" data-save="charXP" title="Experience Points">
               <div class="field-label">XP</div>
             </div>
           </div>
         </div>
 
-        <div class="sheet-body">
-          <!-- LEFT: Abilities, Saves, Skills -->
-          <div class="col col-left">
-            <div class="col-left-a">
-              <div class="ability-column" id="ability-column"></div>
-            </div>
-            <div class="col-left-b">
-              <div class="sheet-box insp-prof-box">
-                <div class="insp-row"><input type="checkbox" id="inspiration" data-save="inspiration"><label for="inspiration">Inspiration</label></div>
-                <div class="prof-row"><div class="badge" id="profBonus">+2</div><label>Proficiency Bonus</label></div>
-              </div>
-              <div class="sheet-box"><div class="box-title">Saving Throws</div><div id="save-list" class="stat-list"></div></div>
-              <div class="sheet-box"><div class="box-title">Skills</div><div id="skill-list" class="stat-list"></div></div>
-              <div class="sheet-box passive-box"><div class="badge" id="passivePerception">10</div><label>Passive Perception</label></div>
-            </div>
-            <div class="sheet-box col-left-full"><div class="box-title">Proficiencies &amp; Languages</div><textarea id="profLanguages" rows="4" data-save="profLanguages" title="Proficiencies and Languages"></textarea></div>
-            <div class="sheet-box col-left-full" id="race-info-box"><div class="box-title">Racial Traits</div><div class="auto-traits" id="race-traits-text"></div></div>
-          </div>
-
-          <!-- CENTER: Combat stats, HP, Attacks, Personality -->
-          <div class="col col-center">
-            <!-- Unified combat grid: AC/Init/Speed on top, HP/Rest/DeathSaves on bottom -->
-            <div class="combat-grid">
+        <!-- PLAY STRIP: what you need mid-fight. Moved back into the centre column for printing. -->
+        <div class="combat-grid">
               <!-- Row 1 -->
               <div class="combat-box ac-cover-box">
                 <div class="ac-cover-layout">
@@ -294,6 +321,7 @@
                   <input type="number" id="hpCurrent" min="0" max="9999" placeholder="0" data-save="hpCurrent">
                   <button class="hp-btn hp-btn-plus" aria-label="Increase HP">+</button>
                 </div>
+                <div class="hp-bar" id="hp-bar" role="img" aria-label="Hit points"><div class="hp-bar-fill" id="hp-bar-fill"></div><div class="hp-bar-temp" id="hp-bar-temp"></div></div>
                 <div class="hp-sub-row">
                   <div class="hp-sub-field"><label class="hp-inline-label">Max</label><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="hpMax" min="0" max="9999" class="hp-inline-input" placeholder="0" data-save="hpMax"><button class="spin-btn spin-plus">+</button></div></div>
                   <div class="hp-sub-divider"></div>
@@ -308,7 +336,7 @@
                 </div>
                 <div class="combat-box rest-box">
                   <button class="rest-btn" id="btn-short-rest-main" title="Short Rest — spend hit dice, refresh short-rest features">
-                    <span>S. Rest</span>
+                    <span>Short Rest</span>
                     <div class="rest-hd-display" id="ds-hd-section"></div>
                   </button>
                 </div>
@@ -337,25 +365,70 @@
 
               <!-- HP Controls & Resistances -->
               <div class="combat-box" id="hp-actions-box">
-                <div class="hp-actions-layout">
-                  <!-- Top: Heal / Damage controls -->
-                  <div class="hp-controls-col">
-                    <div class="hp-action-top-btns">
-                      <button id="btn-do-heal" class="hp-action-btn heal-btn" title="Heal HP">💚 Heal</button>
-                      <button id="btn-do-temp" class="hp-action-btn temp-btn" title="Add Temporary HP">🛡️ Temp HP</button>
-                    </div>
-                    <input type="number" id="hp-action-amount" class="hp-action-input" min="0" placeholder="Amount">
-                    <button id="btn-do-damage" class="hp-action-btn damage-btn" title="Apply damage (choose type)">🗡️ Damage</button>
-                  </div>
-                  <!-- Divider -->
-                  <div class="hp-actions-divider"></div>
-                  <!-- Bottom: Resistances / Vulnerabilities / Immunities edit button -->
-                  <div class="resist-summary-col">
-                    <button id="btn-edit-resistances" class="hp-action-btn resist-edit-btn" title="Edit resistances, vulnerabilities &amp; immunities">🛡️ Resistances…</button>
-                  </div>
+                <div class="hp-quick">
+                  <input type="number" id="hp-action-amount" class="hp-action-input" min="0" placeholder="Amount" aria-label="Amount of damage or healing">
+                  <button id="btn-do-damage" class="hp-action-btn damage-btn" title="Apply damage (choose type)"><span class="ui-icon" data-icon="sword"></span>Damage</button>
+                  <button id="btn-do-heal" class="hp-action-btn heal-btn" title="Heal HP"><span class="ui-icon" data-icon="heart"></span>Heal</button>
+                  <button id="btn-do-temp" class="hp-action-btn temp-btn" title="Add Temporary HP"><span class="ui-icon" data-icon="shield"></span>Temp HP</button>
+                  <button id="btn-edit-resistances" class="hp-action-btn resist-edit-btn" title="Edit resistances, vulnerabilities &amp; immunities">Resistances</button>
                 </div>
-                <div class="combat-label">Hurt - Heal</div>
               </div>
+          <div class="play-status">
+            <!-- CONDITIONS -->
+            <div class="sheet-box" id="conditions-box">
+              <div class="box-title cond-title">Conditions<button type="button" class="btn btn-sm" id="btn-conditions-open" aria-expanded="false">Add</button></div>
+              <div class="cond-chips" id="conditions-active"></div>
+              <p class="cond-effects" id="conditions-effects"></p>
+              <div class="cond-picker" id="conditions-picker" hidden><div id="conditions-grid" class="conditions-grid-2col"></div></div>
+            </div>
+            <!-- CONCENTRATION -->
+            <div class="sheet-box" id="char-conc-box">
+              <div class="box-title">Concentration</div>
+              <div class="conc-tracker" id="char-conc-bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sheet-body">
+          <!-- LEFT: Abilities, Saves, Skills -->
+          <div class="col col-left">
+            <div class="col-left-a">
+              <div class="ability-column" id="ability-column"></div>
+            </div>
+            <div class="col-left-b">
+              <div class="sheet-box insp-prof-box">
+                <div class="insp-row"><input type="checkbox" id="inspiration" data-save="inspiration"><label for="inspiration">Inspiration</label></div>
+                <div class="prof-row"><div class="badge" id="profBonus">+2</div><label>Proficiency Bonus</label></div>
+              </div>
+              <div class="sheet-box"><div class="box-title">Saving Throws</div><div id="save-list" class="stat-list"></div></div>
+              <div class="sheet-box"><div class="box-title">Skills</div><div id="skill-list" class="stat-list"></div></div>
+              <div class="sheet-box passive-box"><div class="badge" id="passivePerception">10</div><label>Passive Perception</label></div>
+            </div>
+            <div class="sheet-box col-left-full"><div class="box-title">Proficiencies &amp; Languages</div><textarea id="profLanguages" rows="4" data-save="profLanguages" title="Proficiencies and Languages"></textarea></div>
+            <div class="sheet-box col-left-full" id="race-info-box"><div class="box-title">Racial Traits</div><div class="auto-traits" id="race-traits-text"></div></div>
+          </div>
+
+          <!-- CENTER: Combat stats, HP, Attacks, Personality -->
+          <div class="col col-center">
+            <div class="sheet-box" id="attacks-box"><div class="box-title">Attacks</div>
+              <table class="attack-table">
+  <colgroup>
+    <col class="col-atk-drag">
+    <col class="col-atk-name">
+    <col class="col-atk-ability">
+    <col class="col-atk-prof">
+    <col class="col-atk-bonus">
+    <col class="col-atk-dice">
+    <col class="col-atk-type">
+    <col class="col-atk-actions">
+  </colgroup>
+  <thead><tr><th class="atk-drag-th"></th><th>Name</th><th>Ability</th><th title="Add proficiency bonus to attack roll">Prof</th><th>Bon</th><th>Dmg</th><th>Type</th><th aria-label="Actions"></th></tr></thead>
+  <tbody id="attacks-body"></tbody>
+</table>
+              <button id="btn-add-attack" class="btn btn-sm">+ Add Attack</button>
+              <button id="btn-add-spell-attack" class="btn btn-sm">+ Add Spell</button>
+              <button id="btn-sneak-attack" class="btn btn-sm" hidden></button>
+              <button id="btn-divine-smite" class="btn btn-sm" hidden>Divine Smite</button>
             </div>
 
             <!-- Limited Resources — full width -->
@@ -387,27 +460,6 @@
               </div>
             </div>
 
-            <div class="sheet-box"><div class="box-title">Attacks</div>
-              <table class="attack-table">
-  <colgroup>
-    <col class="col-atk-drag">
-    <col class="col-atk-name">
-    <col class="col-atk-ability">
-    <col class="col-atk-prof">
-    <col class="col-atk-bonus">
-    <col class="col-atk-dice">
-    <col class="col-atk-type">
-    <col class="col-atk-actions">
-  </colgroup>
-  <thead><tr><th class="atk-drag-th"></th><th>Name</th><th>Ability</th><th title="Add proficiency bonus to attack roll">Prof</th><th>Bon</th><th>Dmg</th><th>Type</th><th aria-label="Actions"></th></tr></thead>
-  <tbody id="attacks-body"></tbody>
-</table>
-              <button id="btn-add-attack" class="btn btn-sm">+ Add Attack</button>
-              <button id="btn-add-spell-attack" class="btn btn-sm">+ Add Spell</button>
-              <button id="btn-sneak-attack" class="btn btn-sm" hidden></button>
-              <button id="btn-divine-smite" class="btn btn-sm" hidden>Divine Smite</button>
-            </div>
-
             <!-- INVENTORY (moved from its own tab) -->
             <div class="sheet-box">
               <div class="box-title">Inventory</div>
@@ -426,21 +478,9 @@
 
           <!-- RIGHT: Race, Background, Class Features, Other Options, Feats, Magic Items, Proficiencies -->
           <div class="col col-right">
-
-            <!-- CONDITIONS -->
-            <div class="sheet-box" id="conditions-box">
-              <div class="box-title">Conditions</div>
-              <div id="conditions-grid" class="conditions-grid-2col"></div>
-            </div>
-
-            <!-- CONCENTRATION -->
-            <div class="sheet-box" id="char-conc-box">
-              <div class="box-title">Concentration</div>
-              <div class="conc-tracker" id="char-conc-bar"></div>
-            </div>
-
             <!-- CLASS FEATURES -->
-            <div class="sheet-box" id="class-features-box"><div class="box-title">Class Features <span class="box-subtitle" id="class-features-subtitle"></span></div><div class="auto-traits" id="class-features-text"></div></div>
+            <div class="sheet-box" id="class-features-box"><div class="box-title">Class Features <span class="box-subtitle" id="class-features-subtitle"></span></div><div class="auto-traits" id="class-features-text"></div>
+            </div>
 
             <div class="sheet-box">
               <div class="box-title">Other Character Options</div>
@@ -548,7 +588,7 @@
               <div class="chronicle-portrait" id="chronicle-portrait">
                 <img id="portrait-img" src="" alt="Character portrait">
                 <div class="portrait-placeholder" id="portrait-placeholder">
-                  <div class="portrait-icon">⚔</div>
+                  <div class="portrait-icon ui-icon" data-icon="user"></div>
                   <div class="portrait-hint">Click to upload</div>
                 </div>
               </div>
@@ -570,6 +610,12 @@
               </div>
             </div>
 
+                        <div class="sheet-box"><div class="box-title">Allies &amp; Organizations</div><textarea id="allies" rows="5" data-save="allies" title="Allies and Organizations"></textarea></div>
+          </div>
+
+          <div class="chronicle-right">
+            <div class="sheet-box" id="bg-flavor-box"><div class="box-title" id="bg-flavor-title">Background</div><div class="auto-traits" id="bg-flavor-text"></div></div>
+            <div class="sheet-box"><div class="box-title">Backstory</div><textarea id="backstory" rows="7" data-save="backstory" title="Backstory"></textarea></div>
             <!-- Personality -->
             <div class="sheet-box"><div class="box-title">Personality Traits</div><textarea id="personalityTraits" rows="3" data-save="personalityTraits" title="Personality Traits"></textarea></div>
             <div class="two-col-row">
@@ -578,12 +624,6 @@
             </div>
             <div class="sheet-box"><div class="box-title">Flaws</div><textarea id="flaws" rows="3" data-save="flaws" title="Flaws"></textarea></div>
           </div>
-
-          <div class="chronicle-right">
-            <div class="sheet-box" id="bg-flavor-box"><div class="box-title" id="bg-flavor-title">Background</div><div class="auto-traits" id="bg-flavor-text"></div></div>
-            <div class="sheet-box"><div class="box-title">Backstory</div><textarea id="backstory" rows="7" data-save="backstory" title="Backstory"></textarea></div>
-            <div class="sheet-box"><div class="box-title">Allies &amp; Organizations</div><textarea id="allies" rows="5" data-save="allies" title="Allies and Organizations"></textarea></div>
-          </div>
         </div>
       </div>
 
@@ -591,7 +631,7 @@
       <div id="tab-features" class="tab-panel">
         <div class="features-body">
           <div class="features-col features-col-left">
-            <div class="sheet-box" id="full-class-features-box"><div class="box-title">Class Features <span class="box-subtitle" id="full-class-subtitle"></span></div><div id="full-class-features" class="features-list"></div></div>
+            <div class="sheet-box" id="full-class-features-box"><div class="box-title">Class Features <span class="box-subtitle" id="full-class-subtitle"></span></div><div class="features-tools"><input type="search" id="features-search" class="features-search" placeholder="Search features..." aria-label="Search class features" autocomplete="off"><button type="button" class="btn btn-sm" id="features-expand">Expand all</button><button type="button" class="btn btn-sm" id="features-later" aria-pressed="false">Show later levels</button></div><p class="features-none" id="features-none" hidden>No features match your search.</p><div id="full-class-features" class="features-list"></div></div>
           </div>
           <div class="features-col features-col-right">
             <div class="sheet-box" id="full-feats-box"><div class="box-title">Feats</div><div id="full-feats-list" class="features-list"></div></div>
@@ -630,7 +670,7 @@
             <div class="notes-folder-tree" id="notes-folder-tree"></div>
 
             <!-- Trash drop zone -->
-            <div id="notes-trash" class="notes-trash">🗑️ Drop to delete</div>
+            <div id="notes-trash" class="notes-trash"><span class="ui-icon" data-icon="trash"></span> Drop to delete</div>
 
           </div>
 
@@ -698,50 +738,7 @@
   </div><!-- /app -->
 
   <!-- Floating dice roller -->
-  <div class="dice-roller" id="dice-roller">
-    <button class="dice-toggle" id="dice-toggle" aria-label="Open Dice Roller">
-      <svg class="dice-toggle-icon" viewBox="0 0 100 100" width="28" height="28" aria-hidden="true">
-        <polygon points="50,2 97,28 97,72 50,98 3,72 3,28" fill="var(--red)" stroke="var(--gold)" stroke-width="4" stroke-linejoin="round"/>
-        <line x1="50" y1="2" x2="50" y2="98" stroke="var(--gold-dark)" stroke-width="1.2" opacity="0.5"/>
-        <line x1="3" y1="28" x2="97" y2="72" stroke="var(--gold-dark)" stroke-width="1.2" opacity="0.5"/>
-        <line x1="97" y1="28" x2="3" y2="72" stroke="var(--gold-dark)" stroke-width="1.2" opacity="0.5"/>
-        <text x="50" y="58" text-anchor="middle" fill="var(--gold-light)" font-family="Cinzel, serif" font-size="28" font-weight="700">20</text>
-      </svg>
-      <span class="dice-toggle-result" id="dice-toggle-result"></span>
-    </button>
-    <div class="dice-panel" id="dice-panel">
-      <div class="dice-formula-bar" id="dice-formula-bar">
-        <div class="dice-formula-chips" id="dice-formula-chips"></div>
-      </div>
-      <div class="dice-grid">
-        <button class="dice-btn" data-sides="4">d4</button>
-        <button class="dice-btn" data-sides="6">d6</button>
-        <button class="dice-btn" data-sides="8">d8</button>
-        <button class="dice-btn" data-sides="10">d10</button>
-        <button class="dice-btn" data-sides="12">d12</button>
-        <button class="dice-btn" data-sides="20">d20</button>
-        <button class="dice-btn" data-sides="100">d%</button>
-        <div class="dice-mod-inline">
-          <label>Mod</label>
-          <div class="dice-opt-spin">
-            <button class="dice-opt-minus" data-target="diceMod">−</button>
-            <input type="number" id="diceMod" value="0" title="Modifier" aria-label="Modifier">
-            <button class="dice-opt-plus" data-target="diceMod">+</button>
-          </div>
-        </div>
-      </div>
-      <div class="dice-mode-row">
-        <button class="dice-mode-btn" data-mode="normal" title="Normal roll">Normal</button>
-        <button class="dice-mode-btn" data-mode="advantage" title="Advantage (d20 only)">Adv</button>
-        <button class="dice-mode-btn" data-mode="disadvantage" title="Disadvantage (d20 only)">Dis</button>
-      </div>
-      <div class="dice-action-row">
-        <button class="dice-roll-btn" id="dice-roll-btn" disabled>Roll</button>
-        <button class="dice-clear-btn" id="dice-clear-btn">Clear</button>
-      </div>
-      <div class="dice-result" id="dice-result">Build an expression, then roll</div>
-    </div>
-  </div>
+  
 
   <!-- LEVEL UP MODAL -->
   <div id="levelup-backdrop" class="levelup-backdrop">
@@ -773,6 +770,8 @@
   <datalist id="charopt-list"></datalist>
 
   <!-- SCRIPTS (dependency order) -->
+  <script src="js/icons.js"></script>
+  <script src="js/ui.js"></script>
   <script src="js/notice.js"></script>
   <script src="js/rules-cache.js"></script>
   <script src="js/data.js"></script>
@@ -822,7 +821,7 @@
   <div id="damage-type-modal" class="dmg-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="dmg-modal-title">
     <div class="dmg-modal">
       <div class="dmg-modal-header">
-        <span class="dmg-modal-title" id="dmg-modal-title">🗡️ Select Damage Type</span>
+        <span class="dmg-modal-title" id="dmg-modal-title">Select Damage Type</span>
         <button class="dmg-modal-close" id="dmg-modal-close" title="Cancel">✕</button>
       </div>
       <div class="dmg-modal-subtitle">Applying <strong id="dmg-modal-amount">0</strong> damage — choose the type:</div>
@@ -837,7 +836,7 @@
   <div id="resist-editor-modal" class="dmg-modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="resist-editor-title">
     <div class="dmg-modal resist-editor-modal">
       <div class="dmg-modal-header">
-        <span class="dmg-modal-title" id="resist-editor-title">🛡️ Damage Modifiers</span>
+        <span class="dmg-modal-title" id="resist-editor-title">Damage Modifiers</span>
         <button class="dmg-modal-close" id="resist-editor-close" title="Close">✕</button>
       </div>
       <div class="dmg-modal-subtitle resist-editor-subtitle">
@@ -857,7 +856,7 @@
   <div id="bug-report-modal" class="dmg-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="bug-report-title">
     <div class="dmg-modal bug-report-dialog">
       <div class="dmg-modal-header">
-        <span class="dmg-modal-title" id="bug-report-title">🐛 Report a Bug</span>
+        <span class="dmg-modal-title" id="bug-report-title">Report a Bug</span>
         <button class="dmg-modal-close" id="bug-report-close" title="Close">✕</button>
       </div>
       <div class="dmg-modal-subtitle">Found an issue? Send the details and they'll be emailed to the developer.</div>
