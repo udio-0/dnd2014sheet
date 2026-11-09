@@ -8,6 +8,7 @@ window.NotesManager = {
 
   // ---- TAG DEFINITIONS ----
   TAG_TYPES: {
+    player:   { label: 'Player',   icon: '🛡', color: '#16a085' },
     npc:      { label: 'NPC',      icon: '👤', color: '#8e44ad' },
     location: { label: 'Location', icon: '📍', color: '#27ae60' },
     quest:    { label: 'Quest',    icon: '⚔',  color: '#c0392b' },
@@ -21,7 +22,7 @@ window.NotesManager = {
   // Symbol shortcuts: type a symbol to start linking to notes with that tag
   // e.g. @Gandalf → links to an NPC note named "Gandalf"
   SYMBOL_MAP: {
-    '@': 'npc',       // @Gandalf        → mention an NPC
+    '@': 'npc',       // @Gandalf        → mention an NPC or a player (players share @)
     '#': 'location',  // #Neverwinter    → reference a place
     '!': 'quest',     // !Find the Sword → reference a quest
     '$': 'item',      // $Flame Tongue   → reference an item
@@ -33,6 +34,19 @@ window.NotesManager = {
 
   // Reverse lookup: tag → symbol (built in init)
   TAG_SYMBOL: {},
+
+  // Tags that a symbol links to. Players are people too, so @ finds both.
+  SYMBOL_TAGS: { '@': ['npc', 'player'] },
+
+  // Every category gets its own folder, and new notes of that category go in it.
+  CATEGORY_FOLDERS: [
+    ['player', 'Players'], ['npc', 'NPCs'], ['location', 'Locations'], ['quest', 'Quests'],
+    ['item', 'Items'], ['faction', 'Factions'], ['lore', 'Lore'], ['event', 'Events'], ['session', 'Sessions'],
+  ],
+
+  // Typing one of these straight after a link removes the space added after it ("@[Jon]'s").
+  NO_SPACE_BEFORE: "'’,.;:!?)",
+  _acSpacePos: -1,
 
   // ---- STATE ----
   _activeNoteId: null,
@@ -104,7 +118,9 @@ window.NotesManager = {
   init() {
     // Build reverse lookup: tag → symbol
     Object.entries(this.SYMBOL_MAP).forEach(([sym, tag]) => { this.TAG_SYMBOL[tag] = sym; });
+    this.TAG_SYMBOL.player = '@';
     this._migrateOldNotes();
+    this._ensureCategoryFolders();
     this._bindUI();
     this.renderSidebar();
     this._openLastNote();
@@ -112,7 +128,9 @@ window.NotesManager = {
     // Replace initial history entry so we have a baseline to return to
     history.replaceState({ notesBase: true }, '', '');
 
-    // Listen for browser back/forward
+    // Listen for browser back/forward (once, though init runs for every character)
+    if (this._popWired) return;
+    this._popWired = true;
     window.addEventListener('popstate', (e) => {
       if (e.state && e.state.noteId) {
         // Navigate to the note from browser history
@@ -198,7 +216,12 @@ window.NotesManager = {
 
   // ---- UI BINDING ----
   _bindUI() {
-    if (this._bound) return;
+    // Opening a character swaps in a fresh copy of the sheet, so the notes
+    // controls are wired once per copy, and page-wide listeners once ever.
+    const root = this.$('notes-tab-root');
+    if (!root || root._notesBound) return;
+    root._notesBound = true;
+    const firstTime = !this._bound;
     this._bound = true;
     // New note button
     this.$('notes-btn-new')?.addEventListener('click', () => this.createNote());
@@ -272,13 +295,14 @@ window.NotesManager = {
         helpTip.classList.toggle('visible', show);
         helpBtn.classList.toggle('active', show);
       });
-      document.addEventListener('click', (e) => {
-        if (!helpTip.contains(e.target) && e.target !== helpBtn) {
-          helpTip.classList.remove('visible');
-          helpBtn.classList.remove('active');
-        }
-      });
     }
+    if (firstTime) document.addEventListener('click', (e) => {
+      const tip = this.$('notes-help-tooltip'), btn = this.$('notes-help-btn');
+      if (tip && btn && !tip.contains(e.target) && e.target !== btn) {
+        tip.classList.remove('visible');
+        btn.classList.remove('active');
+      }
+    });
     // Export / Import
     this.$('notes-btn-export')?.addEventListener('click', () => this.exportNotes());
     this.$('notes-btn-import')?.addEventListener('click', () => this.$('notes-import-file')?.click());
@@ -291,7 +315,7 @@ window.NotesManager = {
     // Document-level Shift+↑/↓ for sidebar range selection.
     // Must be document-level because after any openNote() call, renderFolderTree() destroys
     // all buttons and focus falls to <body> — a tree-container handler never fires in that state.
-    document.addEventListener('keydown', (e) => {
+    if (firstTime) document.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       if (!this._lastClickedId) return;
       // Don't intercept when the user is typing
@@ -431,16 +455,71 @@ window.NotesManager = {
     });
   },
 
+  // ---- CATEGORY FOLDERS ----
+  // Adds a folder for each category once. A folder the user deletes stays gone
+  // until a note of that category needs it.
+  _ensureCategoryFolders() {
+    const store = this._loadStore();
+    const done = new Set(store.seededTags || []);
+    let changed = false;
+    this.CATEGORY_FOLDERS.forEach(([tag, name]) => {
+      if (done.has(tag)) return;
+      done.add(tag); changed = true;
+      let folder = store.folders.find(f => f.tag === tag)
+        || store.folders.find(f => !f.parentId && !f.tag && f.name.toLowerCase() === name.toLowerCase());
+      if (folder) folder.tag = tag;
+      else {
+        folder = { id: this._uid(), name, parentId: null, color: null, order: store.folders.length, collapsed: true, tag };
+        store.folders.push(folder);
+      }
+      // Loose notes of this category move into its folder.
+      store.notes.forEach(n => { if (!n.folderId && n.tags.includes(tag)) n.folderId = folder.id; });
+    });
+    if (changed) { store.seededTags = [...done]; this._saveStore(store); }
+  },
+
+  // The folder a new note of this category belongs in, made again if it was deleted.
+  _folderForTag(tag) {
+    const name = (this.CATEGORY_FOLDERS.find(([t]) => t === tag) || [])[1];
+    if (!name) return null;
+    const folders = this.getFolders();
+    let folder = folders.find(f => f.tag === tag);
+    if (!folder) {
+      folder = { id: this._uid(), name, parentId: null, color: null, order: folders.length, collapsed: false, tag };
+      folders.push(folder);
+    }
+    folder.collapsed = false;
+    this.saveFolders(folders);
+    return folder.id;
+  },
+
+  // Makes a note named after a link, filed in its category's folder.
+  _createLinkedNote(title, tagType) {
+    const now = new Date().toISOString();
+    const folderId = tagType ? this._folderForTag(tagType) : this._activeFolder;
+    const notes = this.getNotes();
+    const note = {
+      id: this._uid(), folderId,
+      title, content: '', tags: tagType ? [tagType] : [],
+      pinned: false, created: now, modified: now,
+    };
+    notes.unshift(note);
+    this.saveNotes(notes);
+    return note;
+  },
+
   // ---- NOTE CRUD ----
   createNote(folderId) {
     const now = new Date().toISOString();
     const notes = this.getNotes();
+    const inFolder = folderId !== undefined ? folderId : this._activeFolder;
+    const folderTag = inFolder ? this.getFolderById(inFolder)?.tag : null;
     const note = {
       id: this._uid(),
-      folderId: folderId !== undefined ? folderId : this._activeFolder,
+      folderId: inFolder,
       title: 'Untitled Note',
       content: '',
-      tags: [],
+      tags: folderTag && this.TAG_TYPES[folderTag] ? [folderTag] : [],
       pinned: false,
       created: now,
       modified: now,
@@ -545,6 +624,10 @@ window.NotesManager = {
     const notes = this.getNotes();
     const note = notes.find(n => n.id === noteId);
     if (!note || note.tags.includes(tag)) return;
+    if (!note.folderId) {
+      const folderId = this._folderForTag(tag);
+      if (folderId) note.folderId = folderId;
+    }
     note.tags.push(tag);
     note.modified = new Date().toISOString();
     this.saveNotes(notes);
@@ -821,7 +904,8 @@ window.NotesManager = {
             } else {
               const newId = this._uid();
               folderIdRemap[f.id] = newId;
-              newFolders.push({ ...f, id: newId, parentId: f.parentId ? (folderIdRemap[f.parentId] || null) : null });
+              const tagTaken = f.tag && newFolders.some(x => x.tag === f.tag);
+              newFolders.push({ ...f, id: newId, parentId: f.parentId ? (folderIdRemap[f.parentId] || null) : null, tag: tagTaken ? undefined : f.tag });
             }
           });
 
@@ -885,13 +969,25 @@ window.NotesManager = {
     const pos = editor.selectionStart;
     const text = editor.value;
 
+    // "@[Jon] " then "'" → "@[Jon]'"
+    if (this._acSpacePos >= 0) {
+      const sp = this._acSpacePos;
+      this._acSpacePos = -1;
+      if (pos === sp + 2 && text[sp] === ' ' && this.NO_SPACE_BEFORE.includes(text[sp + 1])) {
+        editor.value = text.slice(0, sp) + text.slice(sp + 1);
+        editor.selectionStart = editor.selectionEnd = pos - 1;
+        return;
+      }
+    }
+
     // If autocomplete is active, update the query
     if (this._acActive) {
       const typed = text.slice(this._acStartPos + 1, pos);
       // Dismiss if user backspaced past the symbol or typed a space immediately after
       // (e.g. "# " is a markdown heading, not a location link)
       // Also dismiss if user typed the same symbol again (e.g. ~~ for strikethrough)
-      if (pos <= this._acStartPos || (typed.length === 1 && typed === ' ') || (typed.length === 1 && typed === this._acSymbol)) {
+      // A digit straight after the symbol is a number like "$5" or "+2", not a link.
+      if (pos <= this._acStartPos || (typed.length === 1 && (typed === ' ' || typed === this._acSymbol || /\d/.test(typed)))) {
         this._acDismiss();
         return;
       }
@@ -950,8 +1046,9 @@ window.NotesManager = {
     const allNotes = this.getNotes();
     const q = this._acQuery.toLowerCase();
 
-    // Filter: only show notes with the matching tag for this symbol
-    let tagged = allNotes.filter(n => n.tags.includes(tagType));
+    // Filter: only show notes with a tag this symbol links to
+    const tagTypes = this.SYMBOL_TAGS[this._acSymbol] || [tagType];
+    let tagged = allNotes.filter(n => n.tags.some(t => tagTypes.includes(t)));
 
     if (q) {
       tagged = tagged.filter(n => n.title.toLowerCase().includes(q));
@@ -963,7 +1060,7 @@ window.NotesManager = {
     if (q.length > 0) {
       const exactMatch = allNotes.find(n => n.title.toLowerCase() === q);
       if (!exactMatch) {
-        this._acResults.push({ create: true, title: this._acQuery, tagType });
+        tagTypes.forEach(t => this._acResults.push({ create: true, title: this._acQuery, tagType: t }));
       }
     }
   },
@@ -990,7 +1087,8 @@ window.NotesManager = {
     // Header showing what type we're linking
     const header = document.createElement('div');
     header.className = 'notes-ac-header';
-    header.innerHTML = `${tagDef.icon} <span>Link ${tagDef.label}</span><kbd>${this._acSymbol}</kbd>`;
+    const linkWhat = (this.SYMBOL_TAGS[this._acSymbol] || [tagType]).map(t => this.TAG_TYPES[t].label).join(' or ');
+    header.innerHTML = `${tagDef.icon} <span>Link ${linkWhat}</span><kbd>${this._acSymbol}</kbd>`;
     dd.appendChild(header);
 
     this._acResults.forEach((item, i) => {
@@ -999,7 +1097,8 @@ window.NotesManager = {
       opt.dataset.index = i;
 
       if (item.create) {
-        opt.innerHTML = `<span class="notes-ac-create">+ Create "${this._esc(item.title)}"</span><span class="notes-ac-badge" style="--tag-color:${tagDef.color}">${tagDef.label}</span>`;
+        const def = this.TAG_TYPES[item.tagType] || tagDef;
+        opt.innerHTML = `<span class="notes-ac-create">+ Create "${this._esc(item.title)}"</span><span class="notes-ac-badge" style="--tag-color:${def.color}">${def.icon} ${def.label}</span>`;
       } else {
         const n = item.note;
         const tags = n.tags.map(t => {
@@ -1036,31 +1135,25 @@ window.NotesManager = {
   _acAccept(editor, item) {
     let insertTitle;
     if (item.create) {
-      // Create the new note with the appropriate tag
-      const now = new Date().toISOString();
-      const notes = this.getNotes();
-      const newNote = {
-        id: this._uid(), folderId: this._activeFolder,
-        title: item.title, content: '', tags: [item.tagType],
-        pinned: false, created: now, modified: now,
-      };
-      notes.unshift(newNote);
-      this.saveNotes(notes);
+      // Create the new note with the appropriate tag, in its category's folder
+      this._createLinkedNote(item.title, item.tagType);
       this.renderSidebar();
       insertTitle = item.title;
     } else {
       insertTitle = item.note.title;
     }
 
-    // Replace the symbol+query with symbol[Title]
+    // Replace the symbol+query with symbol[Title] and a space, ready for the next word
     const before = editor.value.slice(0, this._acStartPos);
     const after = editor.value.slice(editor.selectionStart);
     const link = `${this._acSymbol}[${insertTitle}]`;
-    editor.value = before + link + after;
+    const addSpace = !after.startsWith(' ');
+    editor.value = before + link + (addSpace ? ' ' : '') + after;
 
-    // Position cursor after the inserted link
-    const newPos = before.length + link.length;
+    // Position cursor after the link and its space
+    const newPos = before.length + link.length + 1;
     editor.selectionStart = editor.selectionEnd = newPos;
+    this._acSpacePos = addSpace ? newPos - 1 : -1;
     editor.focus();
 
     // Save content
@@ -1119,6 +1212,15 @@ window.NotesManager = {
   // All link patterns: [[Title]], @[Title], #[Title], ![Title], $[Title], etc.
   _SYMBOL_LINK_RE: /(?:(@|#|!|\$|&|~|\^|%)\[([^\]]+)\]|\[\[([^\]]+)\]\])/g,
 
+  // The tag a symbol link shows as. @ is NPC unless the note it points to is a player.
+  _linkTag(symbol, title, allNotes) {
+    const tagType = symbol ? this.SYMBOL_MAP[symbol] : null;
+    const options = this.SYMBOL_TAGS[symbol];
+    if (!options) return tagType;
+    const target = allNotes.find(n => n.title.toLowerCase() === title.toLowerCase());
+    return (target && options.find(t => target.tags.includes(t))) || tagType;
+  },
+
   _renderPreviewLinks() {
     const contentEl = this.$('notes-editor-content');
     const previewEl = this.$('notes-link-preview');
@@ -1153,7 +1255,7 @@ window.NotesManager = {
 
     unique.forEach(link => {
       const target = allNotes.find(n => n.title.toLowerCase() === link.title.toLowerCase());
-      const tagType = link.symbol ? this.SYMBOL_MAP[link.symbol] : null;
+      const tagType = this._linkTag(link.symbol, link.title, allNotes);
       const tagDef = tagType ? this.TAG_TYPES[tagType] : null;
 
       const a = document.createElement('a');
@@ -1163,17 +1265,8 @@ window.NotesManager = {
         if (target) {
           this.openNote(target.id);
         } else {
-          // Create new note, auto-tag if symbol link
-          const now = new Date().toISOString();
-          const notes = this.getNotes();
-          const newNote = {
-            id: this._uid(), folderId: this._activeFolder,
-            title: link.title, content: '',
-            tags: tagType ? [tagType] : [],
-            pinned: false, created: now, modified: now,
-          };
-          notes.unshift(newNote);
-          this.saveNotes(notes);
+          // Create new note, auto-tag and file it if symbol link
+          const newNote = this._createLinkedNote(link.title, tagType);
           this.openNote(newNote.id);
           this.renderSidebar();
         }
@@ -1317,7 +1410,7 @@ window.NotesManager = {
         const target = allNotes.find(n => n.title.toLowerCase() === p.title.toLowerCase());
         return `<span class="note-inline-link${target ? '' : ' broken'}" data-note-title="${this._esc(p.title)}">[[${this._esc(p.title)}]]</span>`;
       }
-      const tagType = this.SYMBOL_MAP[p.symbol];
+      const tagType = this._linkTag(p.symbol, p.title, allNotes);
       const tagDef = tagType ? this.TAG_TYPES[tagType] : null;
       const target = allNotes.find(n => n.title.toLowerCase() === p.title.toLowerCase());
       const color = tagDef ? tagDef.color : '';
@@ -1361,17 +1454,8 @@ window.NotesManager = {
         if (target) {
           this.openNote(target.id);
         } else {
-          const now = new Date().toISOString();
-          const notes = this.getNotes();
           const tagType = sym ? this.SYMBOL_MAP[sym] : null;
-          const newNote = {
-            id: this._uid(), folderId: this._activeFolder,
-            title: title, content: '',
-            tags: tagType ? [tagType] : [],
-            pinned: false, created: now, modified: now,
-          };
-          notes.unshift(newNote);
-          this.saveNotes(notes);
+          const newNote = this._createLinkedNote(title, tagType);
           this.openNote(newNote.id);
           this.renderSidebar();
         }
@@ -1522,7 +1606,7 @@ window.NotesManager = {
     btn.dataset.folderId = folder.id;
     btn.style.paddingLeft = (12 + depth * 16) + 'px';
     const chevron = hasChildren ? `<span class="notes-folder-chevron ${folder.collapsed ? '' : 'open'}">▶</span>` : '<span class="notes-folder-chevron-spacer"></span>';
-    btn.innerHTML = `${chevron}<span class="notes-folder-icon">${folder.collapsed ? '📁' : '📂'}</span><span class="notes-folder-name">${this._esc(folder.name)}</span><span class="notes-folder-count">${notes.length}</span>`;
+    btn.innerHTML = `${chevron}<span class="notes-folder-icon">${this.TAG_TYPES[folder.tag]?.icon || (folder.collapsed ? '📁' : '📂')}</span><span class="notes-folder-name">${this._esc(folder.name)}</span><span class="notes-folder-count">${notes.length}</span>`;
     // Click chevron to toggle collapse; click name to select folder
     btn.addEventListener('click', (e) => {
       if (e.target.closest('.notes-folder-chevron')) {
