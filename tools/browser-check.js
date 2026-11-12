@@ -893,6 +893,31 @@ async function mainProfile() {
     await b.evaluate(`${homeCard}.querySelector('.char-card-name').click()`); await sleep(1500);
     check('clicking the card opens the character', await b.evaluate(`location.hash.startsWith('#sheet/')`));
 
+    console.log('\n-- Save DC, Proficiency, Inspiration and passives');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, wis: 12, cha: 16, feats: ['Observant'],
+      charSpells: [{ name: 'Hold Person', level: 2, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Command', level: 1, prepared: true, featSource: 'Magic Initiate', featSpellAbility: 'cha' }] });
+    const dcTile = () => b.evaluate(`['dc-tile-value', 'dc-tile-sub', 'dc-tile-label'].map(id => document.getElementById(id).textContent).join(' | ')`);
+    check('the strip shows proficiency and the class spell DC with its attack', await b.evaluate(`document.querySelector('.combat-grid #profBonus').textContent === '+3'`) && await dcTile() === 'DC 15 | +7 to hit | Wizard spells ▾', await dcTile());
+    check('passives: Perception and Investigation get Observant, Insight does not', await b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent).join()`) === '16,19,11',
+      await b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent).join()`));
+    await b.evaluate(`document.querySelector('.insp-tile').click()`); await sleep(30);
+    check('the Inspiration tile toggles inspiration', await b.evaluate(`CharStore.lv('inspiration') === true && document.querySelector('.insp-tile input').checked`));
+    await b.evaluate(`document.getElementById('dc-tile-btn').click()`); await sleep(20);
+    check('with two DCs, the tile opens a list of both', await b.evaluate(`!document.getElementById('dc-tile-menu').hidden && [...document.querySelectorAll('.dc-opt')].map(o => o.textContent).join() === 'Wizard spellsDC 15,Magic Initiate spellsDC 14'`));
+    await b.evaluate(`document.querySelector('.dc-opt[data-key="spell:cha"]').click()`); await sleep(20);
+    check('picking one shows it, and it is remembered', await dcTile() === 'DC 14 | +6 to hit | Magic Initiate spells ▾' && await b.evaluate(`CharStore.lv('dcTileKey') === 'spell:cha' && document.getElementById('dc-tile-menu').hidden`));
+    const castFirst = async name => { await b.evaluate(`SpellPopup.open(DndData.spells.find(s => s.name === ${JSON.stringify(name)}))`); await sleep(40); await b.evaluate(`document.querySelector('.spell-popup [data-cast]').click()`); await sleep(60); await b.evaluate(`SpellPopup.close()`); await sleep(20); };
+    await castFirst('Hold Person');
+    check('casting a spell with a save switches to its DC and names it', await dcTile() === 'DC 15 | Hold Person | Wizard spells ▾', await dcTile());
+    await castFirst('Fire Bolt');
+    check('a spell with no save leaves it alone', await dcTile() === 'DC 15 | Hold Person | Wizard spells ▾', await dcTile());
+    await castFirst('Command');
+    check('a feat spell switches to the feat ability DC', await dcTile() === 'DC 14 | Command | Magic Initiate spells ▾', await dcTile());
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Battle Master', str: 16, dex: 12 });
+    check('a Battle Master gets the maneuver DC, with nothing to choose', await dcTile() === 'DC 13 |  | Maneuvers' && await b.evaluate(`document.getElementById('dc-tile-btn').disabled`), await dcTile());
+    await openFixture(b, { charClass: 'Barbarian', charLevel: '3', charRace: 'Human' });
+    check('with no DC to show, the tile goes and Inspiration takes the space', await b.evaluate(`document.getElementById('dc-tile').hidden && document.querySelector('.combat-grid').classList.contains('no-dc') && document.querySelector('.insp-tile').getBoundingClientRect().width > 200`));
+
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);
     await b.evaluate(`localStorage.setItem('dnd14_campaign_notes_v1', JSON.stringify({ folders: [{ id: 'f_loc', name: 'Locations', parentId: null, collapsed: false }], notes: [{ id: 'n_old', folderId: null, title: 'Old Friend', content: '', tags: ['npc'], pinned: false, created: '2026-01-01', modified: '2026-01-01' }, { id: 'n_loose', folderId: null, title: 'Loose', content: '', tags: [], pinned: false, created: '2026-01-01', modified: '2026-01-01' }], lastOpen: null }))`);

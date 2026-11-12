@@ -17,7 +17,7 @@ const FEAT_TABLE = {
   Mobile: { speed: 10 },
   'Squat Nimbleness': { speed: 5 },
   Tough: { hpPerLevel: 2 },
-  Observant: { passivePerception: 5 },
+  Observant: { passivePerception: 5, passiveInvestigation: 5 },
   Durable: { hitDieFloor: true },
   'Medium Armor Master': { mediumDexCap: 3 },
   'Dragon Hide': {
@@ -688,12 +688,13 @@ const FeatRules = {
 
   // Bonuses from feats held, for the sheet's totals.
   sheetEffects(feats) {
-    const fx = { speed: [], passivePerception: 0, mediumDexCap: 2, unarmoredBase: 0, hitDieFloor: false, darkvision: 0 };
+    const fx = { speed: [], passivePerception: 0, passiveInvestigation: 0, mediumDexCap: 2, unarmoredBase: 0, hitDieFloor: false, darkvision: 0 };
     (feats || []).forEach(entry => {
       const name = this.nameOf(entry);
       const rule = FEAT_TABLE[name];
       if (rule?.speed) fx.speed.push({ name, value: rule.speed });
       if (rule?.passivePerception) fx.passivePerception += rule.passivePerception;
+      if (rule?.passiveInvestigation) fx.passiveInvestigation += rule.passiveInvestigation;
       if (rule?.mediumDexCap) fx.mediumDexCap = Math.max(fx.mediumDexCap, rule.mediumDexCap);
       if (rule?.unarmoredBase) fx.unarmoredBase = Math.max(fx.unarmoredBase, rule.unarmoredBase);
       if (rule?.hitDieFloor) fx.hitDieFloor = true;

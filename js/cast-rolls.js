@@ -207,6 +207,8 @@ const CastRolls = {
   castRolls(spell, castLevel, saved, weapon, done, statsOverride) {
     const plan = this.plan(spell, castLevel);
     const stats = { ...this.spellStats(saved), ...statsOverride };
+    // The save DC on the Character page follows the spell just cast. A scroll has its own DC, so it doesn't.
+    if (!statsOverride && spell.savingThrow?.length) Sheet._noteCastDc?.(spell.name, stats.ability);
     const flat = plan.addMod ? stats.mod : 0;
     const out = { rows: [], buttons: [], note: '' };
     const damage = (crit, word) => this.rollDice(this._damageLabel(plan, word), plan.dice, flat, crit);

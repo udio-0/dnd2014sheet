@@ -323,6 +323,7 @@ window.Sheet = {
     this._initThemeTooltip();
     this._initResetCreation();
 
+    this._dcCastNote = null; // the last spell cast belongs to the character it was cast by
     this.recalcAll();
     this._renderConditions();
     this._refreshHpBar();
@@ -711,6 +712,7 @@ window.Sheet = {
     let percIsProf = false;
     let percIsExpert = false;
     let percIsJoat = false;
+    const skillTotals = {};
     this.SKILLS.forEach(s => {
       const toggle = this.qs(`.skill-state-toggle[data-skill="${s.key}"]`);
       const state = parseInt(toggle?.dataset.state || '0');
@@ -719,6 +721,7 @@ window.Sheet = {
       const bonus = isExpert ? prof * 2 : isProficient ? prof : (_jackOfAllTrades ? halfProf : 0);
       const skillItemBonus = itemFx.skills[s.key] || 0;
       const total = mods[s.ability] + bonus + skillItemBonus;
+      skillTotals[s.key] = total;
       const el = this.$(`skill-${s.key}`);
       if (el) {
         el.textContent = this.fmtMod(total);
@@ -792,6 +795,18 @@ window.Sheet = {
         signedTotal: false,
       });
     }
+
+    // Passive Investigation and Insight: 10 + the check bonus (Observant adds 5 to Investigation).
+    [['investigation', 'passiveInvestigation', 'Investigation'], ['insight', 'passiveInsight', 'Insight']].forEach(([skill, id, name]) => {
+      const el = this.$(id);
+      if (!el) return;
+      const featBonus = skill === 'investigation' && typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).passiveInvestigation : 0;
+      const value = 10 + (skillTotals[skill] || 0) + featBonus;
+      el.textContent = value;
+      const parts = [{ label: 'Base', value: 10, signed: false }, { label: `${name} check bonus`, value: skillTotals[skill] || 0 }];
+      if (featBonus) parts.push({ label: 'Observant', value: featBonus });
+      this._setCalcTip(el, { title: `Passive ${name}`, subtitle: `10 + ${name} check bonus`, parts, total: value, totalFormatted: String(value), signedTotal: false });
+    });
 
     // Spell stats
     const spellAb = this.$('spellcastingAbility')?.value;
@@ -867,6 +882,7 @@ window.Sheet = {
     this.qsa('#attacks-body tr').forEach(tr => tr._refreshRow?.());
     this.syncHitDice();
     this.applyConditionEffects();
+    this._renderDcTile();
 
     // Equipped armor/shield drives the base AC when present. When nothing is
     // equipped, fall back to subclass Unarmored Defense (or leave the manual value).
@@ -8628,6 +8644,86 @@ window.Sheet = {
     // Close on backdrop click
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) { backdrop.classList.remove('show'); setTimeout(() => backdrop.remove(), 200); }
+    });
+  },
+
+  // ---- SAVE DC TILE ----
+  // Every DC this character can ask for: one per spellcasting ability, then features with their own DC.
+  _dcOptions() {
+    const opts = [];
+    const add = (key, label, dc, attack = null) => { if (!opts.some(o => o.key === key)) opts.push({ key, label, dc, attack }); };
+    const spellOpt = (ability, label) => {
+      if (!ability) return;
+      const s = CastRolls.spellStats({ featSpellAbility: ability });
+      add('spell:' + ability, label, s.dc, s.attack);
+    };
+    const classes = this._characterClasses();
+    const classAb = (this.lv('spellcastingAbility', '') || '').toLowerCase();
+    const primaryCasts = classes[0] && getClassInfoFor(classes[0].className, classes[0].subclassName)?.spellcastingAbility;
+    if (classAb) spellOpt(classAb, primaryCasts ? `${classes[0].className} spells` : 'Spells');
+    classes.slice(1).forEach(c => spellOpt((getClassInfoFor(c.className, c.subclassName)?.spellcastingAbility || '').toLowerCase(), `${c.className} spells`));
+    const spells = this.lv('charSpells', []) || [];
+    if (spells.some(s => s.racial)) spellOpt((this.lv('racialSpellAbility', '') || '').toLowerCase(), 'Racial spells');
+    spells.filter(s => s.featSpellAbility).forEach(s => spellOpt(s.featSpellAbility.toLowerCase(), `${s.featSource || 'Feat'} spells`));
+
+    const prof = this._totalProfBonus();
+    const mod = ab => this.getEffectiveMod(ab);
+    const monk = classes.find(c => c.className === 'Monk');
+    if (monk && monk.level >= 2) add('ki', 'Ki', 8 + prof + mod('wis'));
+    if (classes.some(c => c.className === 'Fighter' && /battle master/i.test(c.subclassName || ''))) add('maneuvers', 'Maneuvers', 8 + prof + Math.max(mod('str'), mod('dex')));
+    if (/dragonborn/i.test(this.lv('charRace', ''))) add('breath', 'Breath Weapon', 8 + prof + mod('con'));
+    return opts;
+  },
+
+  // Kept with the character, but outside undo: it's a view choice, not an edit.
+  _setDcKey(key) {
+    if (!CharStore.activeData) return;
+    CharStore.activeData.dcTileKey = key;
+    CharStore.saveCharacter(CharStore.activeId, CharStore.activeData);
+  },
+
+  // Casting a spell with a save switches the tile to that spell's DC and names it.
+  _noteCastDc(spellName, ability) {
+    if (!this._dcOptions().some(o => o.key === 'spell:' + ability)) return;
+    this._setDcKey('spell:' + ability);
+    this._dcCastNote = spellName;
+    this._renderDcTile(true);
+  },
+
+  _renderDcTile(fresh = false) {
+    const tile = this.$('dc-tile');
+    if (!tile) return;
+    const opts = this._dcOptions();
+    tile.hidden = !opts.length;
+    tile.closest('.combat-grid')?.classList.toggle('no-dc', !opts.length);
+    if (!opts.length) return;
+    const pick = opts.find(o => o.key === this.lv('dcTileKey', '')) || opts[0];
+    const many = opts.length > 1;
+    this.$('dc-tile-value').textContent = `DC ${pick.dc}`;
+    const note = pick.key.startsWith('spell:') && this._dcCastNote;
+    this.$('dc-tile-sub').textContent = note || (pick.attack !== null ? `${this.fmtMod(pick.attack)} to hit` : '');
+    this.$('dc-tile-label').textContent = pick.label + (many ? ' ▾' : '');
+    tile.classList.toggle('has-menu', many);
+    const btn = this.$('dc-tile-btn');
+    btn.disabled = !many;
+    btn.title = many ? 'Choose which save DC to show' : `${pick.label} save DC`;
+    if (fresh) {
+      tile.classList.remove('is-fresh');
+      void tile.offsetWidth;
+      tile.classList.add('is-fresh');
+    }
+    const menu = this.$('dc-tile-menu');
+    menu.innerHTML = opts.map(o => `<button type="button" class="dc-opt${o === pick ? ' is-on' : ''}" role="option" aria-selected="${o === pick}" data-key="${o.key}"><span>${SpellPopup._esc(o.label)}</span><b>DC ${o.dc}</b></button>`).join('');
+    if (tile._wired) return;
+    tile._wired = true;
+    btn.addEventListener('click', () => { if (!btn.disabled) menu.hidden = !menu.hidden; });
+    menu.addEventListener('click', e => {
+      const opt = e.target.closest('.dc-opt');
+      if (!opt) return;
+      this._setDcKey(opt.dataset.key);
+      this._dcCastNote = null;
+      menu.hidden = true;
+      this._renderDcTile();
     });
   },
 

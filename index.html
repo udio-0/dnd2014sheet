@@ -313,6 +313,13 @@
               </div>
               <div class="combat-box"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><div class="combat-label">Initiative <button type="button" id="btn-init-misc" class="init-misc-btn" title="Add another initiative bonus">±</button></div></div>
               <div class="combat-box"><div class="combat-value-container"><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="speed" min="0" max="500" class="combat-value-input" placeholder="30" data-save="speed" min="0" max="999"><button class="spin-btn spin-plus">+</button></div></div><div class="combat-label">Speed</div></div>
+              <div class="combat-box prof-tile"><div class="combat-value-container"><div class="badge badge-lg" id="profBonus">+2</div></div><div class="combat-label">Proficiency</div></div>
+              <label class="combat-box insp-tile" for="inspiration" title="Inspiration: spend it for advantage on one roll"><input type="checkbox" id="inspiration" data-save="inspiration"><span class="insp-mark" aria-hidden="true">★</span><span class="insp-state"></span><span class="combat-label">Inspiration</span></label>
+              <div class="combat-box dc-tile" id="dc-tile" hidden>
+                <button type="button" class="dc-main" id="dc-tile-btn"><span class="dc-value" id="dc-tile-value">DC 10</span><span class="dc-sub" id="dc-tile-sub"></span></button>
+                <div class="dc-menu" id="dc-tile-menu" role="listbox" hidden></div>
+                <div class="combat-label" id="dc-tile-label">Save DC</div>
+              </div>
 
               <!-- Row 2 -->
               <div class="combat-box hp-box">
@@ -396,13 +403,14 @@
               <div class="ability-column" id="ability-column"></div>
             </div>
             <div class="col-left-b">
-              <div class="sheet-box insp-prof-box">
-                <div class="insp-row"><input type="checkbox" id="inspiration" data-save="inspiration"><label for="inspiration">Inspiration</label></div>
-                <div class="prof-row"><div class="badge" id="profBonus">+2</div><label>Proficiency Bonus</label></div>
+              <div class="sheet-box passives-box">
+                <div class="box-title">Passives</div>
+                <div class="passive-row"><div class="badge" id="passivePerception">10</div><label>Perception</label></div>
+                <div class="passive-row"><div class="badge" id="passiveInvestigation">10</div><label>Investigation</label></div>
+                <div class="passive-row"><div class="badge" id="passiveInsight">10</div><label>Insight</label></div>
               </div>
               <div class="sheet-box"><div class="box-title">Saving Throws</div><div id="save-list" class="stat-list"></div></div>
               <div class="sheet-box"><div class="box-title">Skills</div><div id="skill-list" class="stat-list"></div></div>
-              <div class="sheet-box passive-box"><div class="badge" id="passivePerception">10</div><label>Passive Perception</label></div>
             </div>
             <div class="sheet-box col-left-full"><div class="box-title">Proficiencies &amp; Languages</div><textarea id="profLanguages" rows="4" data-save="profLanguages" title="Proficiencies and Languages"></textarea></div>
             <div class="sheet-box col-left-full" id="race-info-box"><div class="box-title">Racial Traits</div><div class="auto-traits" id="race-traits-text"></div></div>

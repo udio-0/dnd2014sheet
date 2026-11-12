@@ -9782,11 +9782,11 @@ button.ab-token { cursor: pointer; }
   /* ---- The play strip ---- */
   .combat-grid {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr) minmax(0, 0.85fr) minmax(0, 0.85fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 2fr);
     grid-template-areas:
-      "hp    ac init speed status"
-      "hp    ac rest  rest  status"
-      "quick ds rest  rest  status";
+      "hp    ac init speed prof status"
+      "hp    ac dc   dc    insp status"
+      "quick ds rest rest  rest status";
     /* Initiative and Speed stay as short as their numbers; the rest buttons take up the slack. */
     grid-template-rows: min-content 1fr min-content;
     gap: 8px;
@@ -9797,10 +9797,20 @@ button.ab-token { cursor: pointer; }
     border-bottom: 1px solid var(--border);
   }
   .combat-grid .hp-box { grid-area: hp; }
+  .combat-grid > .prof-tile { grid-area: prof; justify-content: center; }
+  .combat-grid > .insp-tile { grid-area: insp; justify-content: center; }
+  .combat-grid > .dc-tile { grid-area: dc; justify-content: center; }
   .combat-grid > .ac-cover-box, .combat-grid > .combat-box:has(#initiative), .combat-grid > .combat-box:has(#speed), .combat-grid .ds-box { justify-content: center; }
   .tab { display: inline-flex; align-items: center; gap: 6px; }
   .combat-grid > #hp-actions-box { grid-area: quick; padding: 8px; margin: 0; display: block; min-height: 0; }
-  .combat-grid .rest-col { grid-area: rest; display: flex; flex-direction: column; gap: 5px; }
+  .combat-grid .rest-col { grid-area: rest; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 5px; }
+  .combat-grid .rest-col .rest-box:has(#btn-short-rest-main) { grid-column: 1 / -1; order: -1; }
+  .combat-grid.no-dc {
+    grid-template-areas:
+      "hp    ac init speed prof status"
+      "hp    ac insp insp  insp status"
+      "quick ds rest rest  rest status";
+  }
   .combat-grid .rest-col .rest-box { flex: 1 1 0; min-width: 0; margin: 0; padding: 0; height: auto; border-width: 1px; }
   .combat-grid .rest-col .rest-btn { width: 100%; height: 100%; min-height: 30px; }
   [data-theme] .hp-current-box input { color: var(--ink); }
@@ -9931,6 +9941,15 @@ button.ab-token { cursor: pointer; }
     grid-template-areas:
       "hp     hp     ac     ac"
       "quick  quick  init   speed"
+      "prof   insp   dc     dc"
+      "rest   rest   ds     ds"
+      "status status status status";
+  }
+  .combat-grid.no-dc {
+    grid-template-areas:
+      "hp     hp     ac     ac"
+      "quick  quick  init   speed"
+      "prof   prof   insp   insp"
       "rest   rest   ds     ds"
       "status status status status";
   }
@@ -9970,6 +9989,17 @@ button.ab-token { cursor: pointer; }
       "quick  quick  quick  quick"
       "ac     ac     init   init"
       "ac     ac     speed  speed"
+      "prof   insp   dc     dc"
+      "status status status status"
+      "rest   rest   ds     ds";
+  }
+  .combat-grid.no-dc {
+    grid-template-areas:
+      "hp     hp     hp     hp"
+      "quick  quick  quick  quick"
+      "ac     ac     init   init"
+      "ac     ac     speed  speed"
+      "prof   prof   insp   insp"
       "status status status status"
       "rest   rest   ds     ds";
   }
@@ -10013,4 +10043,40 @@ button.ab-token { cursor: pointer; }
   #tab-spells:not(.spell-editing) .spell-card--cantrip { grid-template-columns: 1fr auto auto; }
 
   .char-card-actions { flex-direction: column; }
+}
+
+
+/* ---- Proficiency, Inspiration and Save DC in the play strip ---- */
+.insp-tile { cursor: pointer; gap: 0; user-select: none; }
+.insp-tile input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.insp-mark { font-size: 1.5rem; line-height: 1.1; color: var(--ink-faint); transition: color 0.15s, transform 0.15s; }
+.insp-state::after { content: 'None'; font-family: var(--font-ui); font-size: 0.72rem; color: var(--ink-light); }
+.insp-tile:has(input:checked) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, var(--white)); }
+.insp-tile:has(input:checked) .insp-mark { color: var(--gold); transform: scale(1.12); }
+.insp-tile:has(input:checked) .insp-state::after { content: 'Inspired'; color: var(--gold-light); font-weight: 600; }
+.insp-tile:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
+.dc-main { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0; border: none; background: none; color: var(--ink); font: inherit; }
+.dc-main:disabled { cursor: default; opacity: 1; }
+.dc-tile.has-menu .dc-main { cursor: pointer; }
+.dc-value { font-family: var(--font-title); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
+.dc-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-ui); font-size: 0.74rem; color: var(--ink-light); }
+.dc-menu { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 950; min-width: 180px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--ac-bg); box-shadow: var(--shadow-lg); }
+.dc-opt { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 32px; padding: 4px 8px; border: none; border-radius: 6px; background: transparent; color: var(--ink); font-family: var(--font-ui); font-size: 0.82rem; text-align: left; cursor: pointer; }
+.dc-opt:hover, .dc-opt.is-on { background: var(--ac-hover); }
+.dc-tile.is-fresh { animation: dc-fresh 1.8s ease-out 1; }
+@keyframes dc-fresh { 0%, 30% { box-shadow: 0 0 0 3px var(--gold); } 100% { box-shadow: var(--shadow-md); } }
+
+@media screen and (max-width: 700px) {
+  .prof-tile .combat-label, .insp-tile .combat-label { font-size: 0.52rem; letter-spacing: 0.2px; padding: 0 5px 1px; }
+}
+
+/* ---- Passives ---- */
+.passives-box .passive-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.passives-box label { font-size: 0.8rem; color: var(--ink-light); }
+
+@media print {
+  .combat-grid > .prof-tile { grid-column: 1 !important; grid-row: 3 !important; }
+  .combat-grid > .insp-tile { grid-column: 2 !important; grid-row: 3 !important; }
+  .combat-grid > .dc-tile { grid-column: 3 !important; grid-row: 3 !important; }
+  .dc-menu, .insp-tile input { display: none !important; }
 }
