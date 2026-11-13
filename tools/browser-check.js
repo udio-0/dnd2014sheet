@@ -897,7 +897,7 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, wis: 12, cha: 16, feats: ['Observant'],
       charSpells: [{ name: 'Hold Person', level: 2, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Command', level: 1, prepared: true, featSource: 'Magic Initiate', featSpellAbility: 'cha' }] });
     const dcTile = () => b.evaluate(`['dc-tile-value', 'dc-tile-sub', 'dc-tile-label'].map(id => document.getElementById(id).textContent).join(' | ')`);
-    check('the strip shows proficiency and the class spell DC with its attack', await b.evaluate(`document.querySelector('.combat-grid #profBonus').textContent === '+3'`) && await dcTile() === 'DC 15 | +7 to hit | Wizard spells ▾', await dcTile());
+    check('the strip shows proficiency and the class spell DC with its attack', await b.evaluate(`document.querySelector('.combat-grid #profBonus').textContent === '+3'`) && await dcTile() === 'DC 15 | +7 to hit · Intelligence | Wizard spells ▾', await dcTile());
     check('passives: Perception and Investigation get Observant, Insight does not', await b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent).join()`) === '16,19,11',
       await b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent).join()`));
     const passives = () => b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent + (document.getElementById(id).dataset.condTag ? '!' : '')).join()`);
@@ -907,22 +907,23 @@ async function mainProfile() {
     check('exhaustion does the same', await passives() === '11!,14!,6!', await passives());
     await b.evaluate(`CharStore.sv('combat_exhaustion', 0); Sheet.recalcAll()`); await sleep(40);
     check('and they come back when it ends', await passives() === '16,19,11', await passives());
-    check('the Initiative label is plain, like the others', await b.evaluate(`(() => { const box = document.querySelector('.combat-box:has(#initiative)'); const label = box.querySelector('.combat-label'); return label.textContent === 'Initiative' && !label.querySelector('button') && !!box.querySelector(':scope > #btn-init-misc') && label.offsetHeight === document.querySelector('.combat-box:has(#speed) .combat-label').offsetHeight; })()`));
+    check('the Initiative label is its button, like Hit Points', await b.evaluate(`(() => { const label = document.querySelector('.combat-box:has(#initiative) .combat-label'); return label.id === 'btn-init-misc' && label.tagName === 'BUTTON' && label.textContent === 'Initiative' && label.classList.contains('hp-recalc-label'); })()`));
+    check('Armor Class sits beside its cover buttons, with no tall empty box', await b.evaluate(`(() => { const ac = document.querySelector('.ac-cover-box').getBoundingClientRect(); const init = document.querySelector('.combat-box:has(#initiative)').getBoundingClientRect(); const num = document.getElementById('armorClass').getBoundingClientRect(); const none = document.querySelector('.cover-btn[data-cover="0"]').getBoundingClientRect(); return Math.abs(ac.height - init.height) < 2 && none.left > num.right - 4; })()`));
     await b.evaluate(`document.querySelector('.insp-tile').click()`); await sleep(30);
     check('the Inspiration tile toggles inspiration', await b.evaluate(`CharStore.lv('inspiration') === true && document.querySelector('.insp-tile input').checked`));
     await b.evaluate(`document.getElementById('dc-tile-btn').click()`); await sleep(20);
-    check('with two DCs, the tile opens a list of both', await b.evaluate(`!document.getElementById('dc-tile-menu').hidden && [...document.querySelectorAll('.dc-opt')].map(o => o.textContent).join() === 'Wizard spellsDC 15,Magic Initiate spellsDC 14'`));
+    check('with two DCs, the tile opens a list of both', await b.evaluate(`!document.getElementById('dc-tile-menu').hidden && [...document.querySelectorAll('.dc-opt')].map(o => o.textContent).join() === 'Wizard spells (Int)DC 15,Magic Initiate spells (Cha)DC 14'`));
     await b.evaluate(`document.querySelector('.dc-opt[data-key="spell:cha"]').click()`); await sleep(20);
-    check('picking one shows it, and it is remembered', await dcTile() === 'DC 14 | +6 to hit | Magic Initiate spells ▾' && await b.evaluate(`CharStore.lv('dcTileKey') === 'spell:cha' && document.getElementById('dc-tile-menu').hidden`));
+    check('picking one shows it, and it is remembered', await dcTile() === 'DC 14 | +6 to hit · Charisma | Magic Initiate spells ▾' && await b.evaluate(`CharStore.lv('dcTileKey') === 'spell:cha' && document.getElementById('dc-tile-menu').hidden`));
     const castFirst = async name => { await b.evaluate(`SpellPopup.open(DndData.spells.find(s => s.name === ${JSON.stringify(name)}))`); await sleep(40); await b.evaluate(`document.querySelector('.spell-popup [data-cast]').click()`); await sleep(60); await b.evaluate(`SpellPopup.close()`); await sleep(20); };
     await castFirst('Hold Person');
-    check('casting a spell with a save switches to its DC and names it', await dcTile() === 'DC 15 | Hold Person | Wizard spells ▾', await dcTile());
+    check('casting a spell with a save switches to its DC and names it', await dcTile() === 'DC 15 | Hold Person · Intelligence | Wizard spells ▾', await dcTile());
     await castFirst('Fire Bolt');
-    check('a spell with no save leaves it alone', await dcTile() === 'DC 15 | Hold Person | Wizard spells ▾', await dcTile());
+    check('a spell with no save leaves it alone', await dcTile() === 'DC 15 | Hold Person · Intelligence | Wizard spells ▾', await dcTile());
     await castFirst('Command');
-    check('a feat spell switches to the feat ability DC', await dcTile() === 'DC 14 | Command | Magic Initiate spells ▾', await dcTile());
+    check('a feat spell switches to the feat ability DC', await dcTile() === 'DC 14 | Command · Charisma | Magic Initiate spells ▾', await dcTile());
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Battle Master', str: 16, dex: 12 });
-    check('a Battle Master gets the maneuver DC, with nothing to choose', await dcTile() === 'DC 13 |  | Maneuvers' && await b.evaluate(`document.getElementById('dc-tile-btn').disabled`), await dcTile());
+    check('a Battle Master gets the maneuver DC, with nothing to choose', await dcTile() === 'DC 13 | Strength | Maneuvers' && await b.evaluate(`document.getElementById('dc-tile-btn').disabled`), await dcTile());
     await openFixture(b, { charClass: 'Barbarian', charLevel: '3', charRace: 'Human' });
     check('with no DC to show, the tile goes and Inspiration takes the space', await b.evaluate(`document.getElementById('dc-tile').hidden && document.querySelector('.combat-grid').classList.contains('no-dc') && document.querySelector('.insp-tile').getBoundingClientRect().width > 200`));
 

@@ -8659,11 +8659,11 @@ window.Sheet = {
   // Every DC this character can ask for: one per spellcasting ability, then features with their own DC.
   _dcOptions() {
     const opts = [];
-    const add = (key, label, dc, attack = null) => { if (!opts.some(o => o.key === key)) opts.push({ key, label, dc, attack }); };
+    const add = (key, label, ability, dc, attack = null) => { if (!opts.some(o => o.key === key)) opts.push({ key, label, ability, dc, attack }); };
     const spellOpt = (ability, label) => {
       if (!ability) return;
       const s = CastRolls.spellStats({ featSpellAbility: ability });
-      add('spell:' + ability, label, s.dc, s.attack);
+      add('spell:' + ability, label, ability, s.dc, s.attack);
     };
     const classes = this._characterClasses();
     const classAb = (this.lv('spellcastingAbility', '') || '').toLowerCase();
@@ -8677,9 +8677,12 @@ window.Sheet = {
     const prof = this._totalProfBonus();
     const mod = ab => this.getEffectiveMod(ab);
     const monk = classes.find(c => c.className === 'Monk');
-    if (monk && monk.level >= 2) add('ki', 'Ki', 8 + prof + mod('wis'));
-    if (classes.some(c => c.className === 'Fighter' && /battle master/i.test(c.subclassName || ''))) add('maneuvers', 'Maneuvers', 8 + prof + Math.max(mod('str'), mod('dex')));
-    if (/dragonborn/i.test(this.lv('charRace', ''))) add('breath', 'Breath Weapon', 8 + prof + mod('con'));
+    if (monk && monk.level >= 2) add('ki', 'Ki', 'wis', 8 + prof + mod('wis'));
+    if (classes.some(c => c.className === 'Fighter' && /battle master/i.test(c.subclassName || ''))) {
+      const ab = mod('dex') > mod('str') ? 'dex' : 'str';
+      add('maneuvers', 'Maneuvers', ab, 8 + prof + mod(ab));
+    }
+    if (/dragonborn/i.test(this.lv('charRace', ''))) add('breath', 'Breath Weapon', 'con', 8 + prof + mod('con'));
     return opts;
   },
 
@@ -8708,8 +8711,11 @@ window.Sheet = {
     const pick = opts.find(o => o.key === this.lv('dcTileKey', '')) || opts[0];
     const many = opts.length > 1;
     this.$('dc-tile-value').textContent = `DC ${pick.dc}`;
+    // Which ability the DC uses, beside the attack bonus or the spell just cast.
     const note = pick.key.startsWith('spell:') && this._dcCastNote;
-    this.$('dc-tile-sub').textContent = note || (pick.attack !== null ? `${this.fmtMod(pick.attack)} to hit` : '');
+    const lead = note || (pick.attack !== null ? `${this.fmtMod(pick.attack)} to hit` : '');
+    const abilityName = this.ABILITY_NAMES[pick.ability] || '';
+    this.$('dc-tile-sub').textContent = [lead, abilityName].filter(Boolean).join(' · ');
     this.$('dc-tile-label').textContent = pick.label + (many ? ' ▾' : '');
     tile.classList.toggle('has-menu', many);
     const btn = this.$('dc-tile-btn');
@@ -8721,7 +8727,7 @@ window.Sheet = {
       tile.classList.add('is-fresh');
     }
     const menu = this.$('dc-tile-menu');
-    menu.innerHTML = opts.map(o => `<button type="button" class="dc-opt${o === pick ? ' is-on' : ''}" role="option" aria-selected="${o === pick}" data-key="${o.key}"><span>${SpellPopup._esc(o.label)}</span><b>DC ${o.dc}</b></button>`).join('');
+    menu.innerHTML = opts.map(o => `<button type="button" class="dc-opt${o === pick ? ' is-on' : ''}" role="option" aria-selected="${o === pick}" data-key="${o.key}"><span>${SpellPopup._esc(o.label)} (${(this.ABILITY_NAMES[o.ability] || '').slice(0, 3)})</span><b>DC ${o.dc}</b></button>`).join('');
     if (tile._wired) return;
     tile._wired = true;
     btn.addEventListener('click', () => { if (!btn.disabled) menu.hidden = !menu.hidden; });

@@ -10090,3 +10090,80 @@ button.ab-token { cursor: pointer; }
   .combat-grid > .dc-tile { grid-column: 3 !important; grid-row: 3 !important; }
   .dc-menu, .insp-tile input { display: none !important; }
 }
+
+
+/* ---- Strip layout: compact tiles in rows, Armor Class beside its cover buttons ---- */
+@media screen {
+  .combat-grid {
+    grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 0.8fr)) minmax(0, 2fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "hp    ac ac init speed status"
+      "hp    dc dc prof insp  status"
+      "quick ds ds rest rest  status";
+  }
+  .combat-grid.no-dc {
+    grid-template-areas:
+      "hp    ac   ac   init speed status"
+      "hp    prof prof insp insp  status"
+      "quick ds   ds   rest rest  status";
+  }
+  .ac-cover-layout {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "n . ." "n . .";
+    align-items: center;
+    column-gap: 6px;
+  }
+  .ac-cover-layout .ac-center { grid-area: n; }
+  .ac-cover-box .combat-value-input { font-size: 1.9rem; }
+}
+@media screen and (max-width: 1250px) {
+  .combat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-template-areas:
+      "hp     hp     ac     ac"
+      "hp     hp     init   speed"
+      "quick  quick  dc     dc"
+      "prof   insp   ds     ds"
+      "rest   rest   rest   rest"
+      "status status status status";
+  }
+  .combat-grid.no-dc {
+    grid-template-areas:
+      "hp     hp     ac     ac"
+      "hp     hp     init   speed"
+      "quick  quick  ds     ds"
+      "prof   prof   insp   insp"
+      "rest   rest   rest   rest"
+      "status status status status";
+  }
+  .combat-grid .rest-col { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: auto; }
+  .combat-grid .rest-col .rest-box:has(#btn-short-rest-main) { grid-column: auto; }
+}
+@media screen and (max-width: 700px) {
+  .combat-grid {
+    grid-template-areas:
+      "hp     hp     hp     hp"
+      "quick  quick  quick  quick"
+      "ac     ac     init   speed"
+      "prof   insp   dc     dc"
+      "status status status status"
+      "rest   rest   ds     ds";
+  }
+  .combat-grid.no-dc {
+    grid-template-areas:
+      "hp     hp     hp     hp"
+      "quick  quick  quick  quick"
+      "ac     ac     init   speed"
+      "prof   prof   insp   insp"
+      "status status status status"
+      "rest   rest   ds     ds";
+  }
+  .combat-grid .rest-col { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .combat-grid .rest-col .rest-box:has(#btn-short-rest-main) { grid-column: 1 / -1; }
+  .ac-cover-layout { column-gap: 3px; row-gap: 3px; }
+  .ac-cover-box .cover-btn { min-height: 30px; font-size: 0.68rem; }
+  .ac-cover-box .combat-value-input { font-size: 1.6rem; }
+  .combat-box > .combat-label.init-misc-label { font-size: 0.6rem; padding: 2px 6px; }
+}
