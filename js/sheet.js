@@ -952,13 +952,15 @@ window.Sheet = {
     const acEl = this.$('armorClass');
     if (!acEl) return;
     const fx = itemFx || this._itemEffectsCache || this._activeItemEffects();
-    const bonus = fx.ac || 0;
+    const cover = this._getCoverBonus();
+    const bonus = (fx.ac || 0) + cover;
     // When armor/shield is equipped, its computed value is the base and its
     // breakdown seeds the tooltip; otherwise the manual field value is the base.
     const armorBd = this._acArmorBreakdown;
     const stored = this.lv('armorClass', '');
     const hasBase = stored !== '' && stored != null;
-    const base = armorBd ? armorBd.ac : (hasBase ? (parseInt(stored) || 0) : 0);
+    // With no AC entered, a bonus starts from the unarmored 10 + Dex, not from 0.
+    const base = armorBd ? armorBd.ac : (hasBase ? (parseInt(stored) || 0) : 10 + this.getEffectiveMod('dex'));
     acEl.dataset.acItemBonus = bonus;
     // Don't stomp the field while the user is actively editing it.
     if (document.activeElement !== acEl) {
@@ -971,9 +973,10 @@ window.Sheet = {
         ? armorBd.parts.slice()
         : [{ label: 'Base AC', value: base, signed: false }];
       (fx.sources['ac'] || []).forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
+      if (cover) parts.push({ label: cover === 5 ? 'Three-quarters cover' : 'Half cover', value: cover, note: 'until you leave cover' });
       this._setCalcTip(acEl, {
         title: 'Armor Class',
-        subtitle: armorBd ? armorBd.subtitle : 'base AC + active item bonuses',
+        subtitle: armorBd ? armorBd.subtitle : (cover && !fx.ac ? 'base AC + cover' : 'base AC + active item bonuses'),
         parts,
         total: base + bonus,
         totalFormatted: String(base + bonus),
@@ -8716,10 +8719,12 @@ window.Sheet = {
     const lead = note || (pick.attack !== null ? `${this.fmtMod(pick.attack)} to hit` : '');
     const abilityName = this.ABILITY_NAMES[pick.ability] || '';
     this.$('dc-tile-sub').textContent = [lead, abilityName].filter(Boolean).join(' · ');
-    this.$('dc-tile-label').textContent = pick.label + (many ? ' ▾' : '');
+    this.$('dc-tile-label').textContent = pick.label;
     tile.classList.toggle('has-menu', many);
     const btn = this.$('dc-tile-btn');
     btn.disabled = !many;
+    btn.classList.toggle('hp-recalc-label', many);
+    btn.setAttribute('aria-haspopup', many ? 'listbox' : 'false');
     btn.title = many ? 'Choose which save DC to show' : `${pick.label} save DC`;
     if (fresh) {
       tile.classList.remove('is-fresh');

@@ -10055,9 +10055,11 @@ button.ab-token { cursor: pointer; }
 .insp-tile:has(input:checked) .insp-mark { color: var(--gold); transform: scale(1.12); }
 .insp-tile:has(input:checked) .insp-state::after { content: 'Inspired'; color: var(--gold-light); font-weight: 600; }
 .insp-tile:has(input:focus-visible) { outline: 2px solid var(--gold); outline-offset: 2px; }
-.dc-main { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0; border: none; background: none; color: var(--ink); font: inherit; }
-.dc-main:disabled { cursor: default; opacity: 1; }
-.dc-tile.has-menu .dc-main { cursor: pointer; }
+.dc-main { display: flex; flex-direction: column; align-items: center; gap: 1px; color: var(--ink); }
+/* With one DC the title is a plain label; with several it is the button. */
+.combat-box > .combat-label.dc-label-btn:disabled { cursor: default; opacity: 1; }
+/* The cover in use stands out. */
+.ac-cover-box .cover-btn.active { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold-light); font-weight: 700; }
 .dc-value { font-family: var(--font-title); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
 .dc-sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-ui); font-size: 0.74rem; color: var(--ink-light); }
 .dc-menu { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 950; min-width: 180px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--ac-bg); box-shadow: var(--shadow-lg); }
