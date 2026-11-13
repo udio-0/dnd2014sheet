@@ -776,7 +776,6 @@ window.Sheet = {
     if (passiveEl) {
       const featPassive = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).passivePerception : 0;
       const passiveVal = 10 + mods.wis + percBonus + percItemBonus + featPassive;
-      passiveEl.textContent = passiveVal;
       const parts = [
         { label: 'Base', value: 10, signed: false },
         { label: 'Wisdom modifier', value: mods.wis },
@@ -786,14 +785,7 @@ window.Sheet = {
       else if (percIsJoat) parts.push({ label: 'Jack of All Trades', value: percBonus, note: '½ proficiency (Bard)' });
       if (featPassive) parts.push({ label: 'Observant', value: featPassive });
       (itemFx.sources['skill_perception'] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
-      this._setCalcTip(passiveEl, {
-        title: 'Passive Perception',
-        subtitle: '10 + Perception check bonus',
-        parts,
-        total: passiveVal,
-        totalFormatted: String(passiveVal),
-        signedTotal: false,
-      });
+      this._passiveBase = { perception: { id: 'passivePerception', name: 'Perception', value: passiveVal, parts } };
     }
 
     // Passive Investigation and Insight: 10 + the check bonus (Observant adds 5 to Investigation).
@@ -802,10 +794,9 @@ window.Sheet = {
       if (!el) return;
       const featBonus = skill === 'investigation' && typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).passiveInvestigation : 0;
       const value = 10 + (skillTotals[skill] || 0) + featBonus;
-      el.textContent = value;
       const parts = [{ label: 'Base', value: 10, signed: false }, { label: `${name} check bonus`, value: skillTotals[skill] || 0 }];
       if (featBonus) parts.push({ label: 'Observant', value: featBonus });
-      this._setCalcTip(el, { title: `Passive ${name}`, subtitle: `10 + ${name} check bonus`, parts, total: value, totalFormatted: String(value), signedTotal: false });
+      (this._passiveBase ||= {})[skill] = { id, name, value, parts };
     });
 
     // Spell stats
@@ -8360,6 +8351,7 @@ window.Sheet = {
     // Advantage granted by active custom items (independent of conditions).
     this._applyItemAdvantageGlows();
     this._renderConditionStatus();
+    this._renderPassives();
 
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
@@ -8644,6 +8636,22 @@ window.Sheet = {
     // Close on backdrop click
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) { backdrop.classList.remove('show'); setTimeout(() => backdrop.remove(), 200); }
+    });
+  },
+
+  // A passive score is 10 + the check bonus. Disadvantage on the check takes 5 off (PHB, Passive Checks).
+  _renderPassives() {
+    const checks = ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).abilityChecks;
+    const dis = checks?.type === 'disadvantage';
+    Object.values(this._passiveBase || {}).forEach(p => {
+      const el = this.$(p.id);
+      if (!el) return;
+      const parts = [...p.parts];
+      const value = p.value - (dis ? 5 : 0);
+      if (dis) parts.push({ label: 'Disadvantage', value: -5, note: checks.sources.join(', ') });
+      el.textContent = value;
+      this._setCalcTip(el, { title: `Passive ${p.name}`, subtitle: `10 + ${p.name} check bonus`, parts, total: value, totalFormatted: String(value), signedTotal: false });
+      if (dis) this._applyCondGlow(el, 'dis', `Disadv: ${checks.sources.join(', ')} (−5 to passive scores)`);
     });
   },
 

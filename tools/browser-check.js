@@ -900,6 +900,14 @@ async function mainProfile() {
     check('the strip shows proficiency and the class spell DC with its attack', await b.evaluate(`document.querySelector('.combat-grid #profBonus').textContent === '+3'`) && await dcTile() === 'DC 15 | +7 to hit | Wizard spells ▾', await dcTile());
     check('passives: Perception and Investigation get Observant, Insight does not', await b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent).join()`) === '16,19,11',
       await b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent).join()`));
+    const passives = () => b.evaluate(`['passivePerception', 'passiveInvestigation', 'passiveInsight'].map(id => document.getElementById(id).textContent + (document.getElementById(id).dataset.condTag ? '!' : '')).join()`);
+    await b.evaluate(`document.getElementById('btn-conditions-open').click(); document.querySelector('#conditions-grid [data-condition="Poisoned"]').click()`); await sleep(40);
+    check('disadvantage on checks takes 5 off every passive, and tags it', await passives() === '11!,14!,6!', await passives());
+    await b.evaluate(`document.querySelector('.cond-chip-x[data-remove="Poisoned"]').click(); CharStore.sv('combat_exhaustion', 1); Sheet.recalcAll()`); await sleep(40);
+    check('exhaustion does the same', await passives() === '11!,14!,6!', await passives());
+    await b.evaluate(`CharStore.sv('combat_exhaustion', 0); Sheet.recalcAll()`); await sleep(40);
+    check('and they come back when it ends', await passives() === '16,19,11', await passives());
+    check('the Initiative label is plain, like the others', await b.evaluate(`(() => { const box = document.querySelector('.combat-box:has(#initiative)'); const label = box.querySelector('.combat-label'); return label.textContent === 'Initiative' && !label.querySelector('button') && !!box.querySelector(':scope > #btn-init-misc') && label.offsetHeight === document.querySelector('.combat-box:has(#speed) .combat-label').offsetHeight; })()`));
     await b.evaluate(`document.querySelector('.insp-tile').click()`); await sleep(30);
     check('the Inspiration tile toggles inspiration', await b.evaluate(`CharStore.lv('inspiration') === true && document.querySelector('.insp-tile input').checked`));
     await b.evaluate(`document.getElementById('dc-tile-btn').click()`); await sleep(20);

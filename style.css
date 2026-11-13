@@ -10070,6 +10070,16 @@ button.ab-token { cursor: pointer; }
   .prof-tile .combat-label, .insp-tile .combat-label { font-size: 0.52rem; letter-spacing: 0.2px; padding: 0 5px 1px; }
 }
 
+/* The initiative bonus button sits in the tile's corner, so the label matches the others. */
+.tile-corner-btn {
+  position: absolute; top: 5px; right: 5px; z-index: 2; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%; background: transparent; color: var(--ink-light);
+  font-family: var(--font-ui); font-size: 0.85rem; line-height: 1; cursor: pointer;
+}
+.tile-corner-btn:hover, .tile-corner-btn:focus-visible { border-color: var(--gold); color: var(--gold-light); outline: none; }
+@media screen and (max-width: 700px) { .tile-corner-btn { width: 28px; height: 28px; top: 4px; right: 4px; } }
+@media print { .tile-corner-btn { display: none !important; } }
+
 /* ---- Passives ---- */
 .passives-box .passive-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
 .passives-box label { font-size: 0.8rem; color: var(--ink-light); }
