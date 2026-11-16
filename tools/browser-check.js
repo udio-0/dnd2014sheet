@@ -980,6 +980,42 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
     check('with no AC entered, cover starts from 10 + Dex', await b.evaluate(`document.getElementById('armorClass').value`) === '14', await b.evaluate(`document.getElementById('armorClass').value`));
 
+    console.log('\n-- The Arcane look');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, hpMax: 30, hpCurrent: 30, charXP: 14000,
+      charSpells: [{ name: 'Fireball', level: 3, prepared: true }],
+      inventory: [{ itemId: 'r1', name: 'Staff of Power', category: 'gear', qty: 1, rarity: 'very rare' }, { itemId: 'r2', name: 'Potion of Healing', category: 'gear', qty: 1, rarity: 'common' }] });
+    const panelLook = () => b.evaluate(`getComputedStyle(document.querySelector('.sheet-box')).backgroundImage.includes('gradient')`);
+    check('the Arcane look is on by default, with framed panels', await b.evaluate(`document.documentElement.dataset.skin === 'arcane' && document.querySelector('.skin-btn[data-skin="arcane"]').classList.contains('active')`) && await panelLook());
+    check('opening a character floats nothing', await b.evaluate(`!document.querySelector('.fx-float') && !document.querySelector('.hp-box').classList.contains('fx-hit')`));
+    await b.evaluate(`CharStore.sv('hpCurrent', 18)`); await sleep(30);
+    check('a loss floats its number, shakes the box, and the ghost bar follows', await b.evaluate(`(() => { const f = [...document.querySelectorAll('.fx-float')].pop(); return f?.textContent === '−12' && f.classList.contains('is-loss') && document.querySelector('.hp-box').classList.contains('fx-hit') && document.getElementById('hp-bar-trail').style.width === '60%'; })()`));
+    await b.evaluate(`CharStore.sv('hpCurrent', 25)`); await sleep(30);
+    check('a heal floats a gain and glows', await b.evaluate(`[...document.querySelectorAll('.fx-float')].pop()?.textContent === '+7' && document.querySelector('.hp-box').classList.contains('fx-heal')`));
+    await b.evaluate(`CharStore.sv('hpCurrent', 5)`); await sleep(30);
+    check('low hit points beat like a heart, and 0 calls the death saves', await b.evaluate(`document.querySelector('.hp-box').classList.contains('is-critical')`) && await b.evaluate(`CharStore.sv('hpCurrent', 0); document.querySelector('.ds-box').classList.contains('is-dying')`));
+    await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await b.evaluate(`document.querySelectorAll('.fx-float').forEach(f => f.remove()); CharStore.sv('hpCurrent', 20)`); await sleep(30);
+    check('asking for less motion floats nothing', await b.evaluate(`!document.querySelector('.fx-float')`));
+    await b.send('Emulation.setEmulatedMedia', { features: [] });
+    check('each ability shows its score as a bar', await b.evaluate(`document.getElementById('int').closest('.ability-block').style.getPropertyValue('--fx-score') === '90.0'`));
+    check('spell cards carry their school, and items their rarity', await b.evaluate(`document.querySelector('.spell-card[data-spell-name="Fireball"]').dataset.school === 'evocation' && [...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').sort().join() === '-,very-rare'`),
+      await b.evaluate(`[...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').join()`));
+    check('enough XP for the next level makes the level badge call out', await b.evaluate(`document.getElementById('btn-level-up').classList.contains('is-ready')`));
+    await b.evaluate(`const xp = document.getElementById('charXP'); xp.value = 9000; xp.dispatchEvent(new Event('input', { bubbles: true }));`); await sleep(20);
+    check('and stops once it falls short', await b.evaluate(`!document.getElementById('btn-level-up').classList.contains('is-ready')`));
+    await b.evaluate(`(() => { const btn = document.getElementById('btn-add-attack'); const r = btn.getBoundingClientRect(); btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 })); })()`);
+    check('pressing a button sends out a ripple', await b.evaluate(`!!document.querySelector('#btn-add-attack .fx-ripple')`));
+    await b.evaluate(`Dice.showResult('Test roll', { used: 20, r1: 20, total: 25, modifier: 5 })`); await sleep(30);
+    check('a natural 20 gets the critical roll card', await b.evaluate(`document.querySelector('.roll-toast').classList.contains('is-crit')`));
+    await b.evaluate(`Dice.showResult('Test roll', { used: 1, r1: 1, total: 6, modifier: 5 })`); await sleep(30);
+    check('a natural 1 gets the fumble card', await b.evaluate(`document.querySelector('.roll-toast').classList.contains('is-fumble')`));
+    await b.evaluate(`document.querySelector('.roll-toast')?.remove(); document.querySelector('.skin-btn[data-skin="classic"]').click()`); await sleep(50);
+    check('Classic brings back the plain look, and is remembered', await b.evaluate(`document.documentElement.dataset.skin === 'classic' && localStorage.getItem('dnd14_skin') === 'classic'`) && !(await panelLook()));
+    await b.evaluate(`CharStore.sv('hpCurrent', 12)`); await sleep(30);
+    check('the Classic look has no floating numbers', await b.evaluate(`!document.querySelector('.fx-float')`));
+    await b.evaluate(`document.querySelector('.skin-btn[data-skin="arcane"]').click()`); await sleep(50);
+    check('and Arcane comes back', await b.evaluate(`document.documentElement.dataset.skin === 'arcane'`) && await panelLook());
+
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);
     await b.evaluate(`localStorage.setItem('dnd14_campaign_notes_v1', JSON.stringify({ folders: [{ id: 'f_loc', name: 'Locations', parentId: null, collapsed: false }], notes: [{ id: 'n_old', folderId: null, title: 'Old Friend', content: '', tags: ['npc'], pinned: false, created: '2026-01-01', modified: '2026-01-01' }, { id: 'n_loose', folderId: null, title: 'Loose', content: '', tags: [], pinned: false, created: '2026-01-01', modified: '2026-01-01' }], lastOpen: null }))`);

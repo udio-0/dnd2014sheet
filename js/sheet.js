@@ -427,6 +427,12 @@ window.Sheet = {
     });
   },
 
+  // The rarities that get a loot colour in the Arcane look. Common and unknown ones stay plain.
+  _rarityKey(rarity) {
+    const key = String(rarity || '').toLowerCase().trim().replace(/\s+/g, '-');
+    return ['uncommon', 'rare', 'very-rare', 'legendary', 'artifact'].includes(key) ? key : '';
+  },
+
   // ---- BUILD ABILITY COLUMN ----
   buildAbilityColumn() {
     const container = this.$('ability-column');
@@ -917,6 +923,7 @@ window.Sheet = {
 
     // Invalidate the per-pass effects cache so out-of-recalc callers recompute.
     this._itemEffectsCache = null;
+    window.FX?.refresh();
   },
 
   // Displays base AC + summed active-item AC bonus in the AC field, while the
@@ -3245,6 +3252,7 @@ window.Sheet = {
     card.dataset.isConcentration = isConc ? '1' : '';
     card.dataset.isRitual = isRitual ? '1' : '';
     card.dataset.isPrepared = isPrepared ? '1' : '';
+    card.dataset.school = (spell._schoolName || '').toLowerCase();
 
     // Build badges
     let badges = '';
@@ -5217,6 +5225,8 @@ window.Sheet = {
 
     const card = document.createElement('div');
     card.className = 'inv-card';
+    const rarity = this._rarityKey(item.rarity);
+    if (rarity) card.dataset.rarity = rarity;
     if (draggable) { card.draggable = true; card.dataset.item = item.name; }
 
     if (isLiquid) {
@@ -5796,6 +5806,8 @@ window.Sheet = {
     magic.forEach(item => {
       const card = document.createElement('div');
       card.className = 'feat-card' + (item.attuned ? ' magic-attuned' : '');
+      const rarityKey = this._rarityKey(item.rarity);
+      if (rarityKey) card.dataset.rarity = rarityKey;
 
       // Look up live data for description (works even for items saved before description was stored)
       const liveData = DndData?.allItems?.find(i => i.name.toLowerCase() === item.name.toLowerCase());
@@ -8755,6 +8767,10 @@ window.Sheet = {
     const temp = parseInt(this.lv('hpTemp', 0)) || 0;
     const share = max > 0 ? Math.min(1, cur / max) : 0;
     fill.style.width = `${share * 100}%`;
+    // The ghost behind the bar follows a moment later, so a loss drains away.
+    const trail = this.$('hp-bar-trail');
+    if (trail) trail.style.width = `${share * 100}%`;
+    window.FX?.hp(cur, max);
     fill.classList.toggle('is-low', share <= 0.25);
     fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);
     const tempBar = this.$('hp-bar-temp');

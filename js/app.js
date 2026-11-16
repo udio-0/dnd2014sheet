@@ -284,7 +284,22 @@ document.addEventListener('change', e => {
     if (btn) btn.classList.toggle('active', on);
   }
 
+  // The look: Arcane (framed, animated) or Classic. Set early in index.html; this keeps the buttons in step.
+  function applySkin(name) {
+    const skin = name === 'classic' ? 'classic' : 'arcane';
+    document.documentElement.dataset.skin = skin;
+    try { localStorage.setItem('dnd14_skin', skin); } catch (_) {}
+    document.querySelectorAll('.skin-btn').forEach(b => b.classList.toggle('active', b.dataset.skin === skin));
+  }
+
   function initTheme() {
+    let savedSkin = 'arcane';
+    try { savedSkin = localStorage.getItem('dnd14_skin') || 'arcane'; } catch (_) {}
+    applySkin(savedSkin);
+    document.getElementById('skin-options')?.addEventListener('click', e => {
+      const btn = e.target.closest('.skin-btn');
+      if (btn) applySkin(btn.dataset.skin);
+    });
     const savedTheme = localStorage.getItem('dnd14_theme_name') || 'crimson';
     const savedFont  = localStorage.getItem('dnd14_font')       || 'classic';
     const savedSize  = localStorage.getItem('dnd14_font_size')  || 'md';

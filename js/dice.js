@@ -404,6 +404,8 @@ window.Dice = {
 
     const nat20 = result.used === 20;
     const nat1  = result.used === 1;
+    if (nat20) toast.classList.add('is-crit');
+    else if (nat1) toast.classList.add('is-fumble');
     const totalClass = nat20 ? 'crit-success' : nat1 ? 'crit-fail' : '';
     const breakdown = this._buildBreakdown(result);
 

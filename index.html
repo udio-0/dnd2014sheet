@@ -6,7 +6,13 @@
   <title>D&D 5e Character Sheet</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Uncial+Antiqua&family=IM+Fell+English:ital@0;1&family=Raleway:wght@400;600;700&family=Nunito:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Lato:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    // The look is picked before anything draws, so the page doesn't flash the other one.
+    try { document.documentElement.dataset.skin = localStorage.getItem('dnd14_skin') || 'arcane'; }
+    catch (e) { document.documentElement.dataset.skin = 'arcane'; }
+  </script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="arcane.css">
 </head>
 <body>
 
@@ -94,6 +100,13 @@
             <div class="theme-menu" id="theme-menu">
           <button id="btn-theme" class="more-item" type="button"><span class="ui-icon" data-icon="palette"></span><span>Appearance</span></button>
           <div class="theme-panel" id="theme-panel">
+            <div class="theme-panel-section">
+              <div class="theme-panel-label">Look</div>
+              <div class="skin-options" id="skin-options">
+                <button type="button" class="skin-btn" data-skin="arcane" title="Framed panels, glowing stats and animated buttons">Arcane</button>
+                <button type="button" class="skin-btn" data-skin="classic" title="The plain look from before">Classic</button>
+              </div>
+            </div>
             <div class="theme-panel-section">
               <div class="theme-panel-label">Light Themes</div>
               <div class="theme-swatches" id="light-swatches"></div>
@@ -328,7 +341,7 @@
                   <input type="number" id="hpCurrent" min="0" max="9999" placeholder="0" data-save="hpCurrent">
                   <button class="hp-btn hp-btn-plus" aria-label="Increase HP">+</button>
                 </div>
-                <div class="hp-bar" id="hp-bar" role="img" aria-label="Hit points"><div class="hp-bar-fill" id="hp-bar-fill"></div><div class="hp-bar-temp" id="hp-bar-temp"></div></div>
+                <div class="hp-bar" id="hp-bar" role="img" aria-label="Hit points"><div class="hp-bar-trail" id="hp-bar-trail"></div><div class="hp-bar-fill" id="hp-bar-fill"></div><div class="hp-bar-temp" id="hp-bar-temp"></div></div>
                 <div class="hp-sub-row">
                   <div class="hp-sub-field"><label class="hp-inline-label">Max</label><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="hpMax" min="0" max="9999" class="hp-inline-input" placeholder="0" data-save="hpMax"><button class="spin-btn spin-plus">+</button></div></div>
                   <div class="hp-sub-divider"></div>
@@ -780,6 +793,7 @@
   <!-- SCRIPTS (dependency order) -->
   <script src="js/icons.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/notice.js"></script>
   <script src="js/rules-cache.js"></script>
   <script src="js/data.js"></script>
