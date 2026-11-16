@@ -10205,3 +10205,14 @@ button.ab-token { cursor: pointer; }
   .death-icon { opacity: 1 !important; color: #555 !important; border-color: #999 !important; }
   .death-icon.filled { background: #333 !important; border-color: #333 !important; color: #fff !important; }
 }
+
+
+/* ---- An attack rolled after casting can be taken back ---- */
+.roll-row.starts-group { position: relative; margin-top: 6px; }
+.roll-row-remove {
+  flex: none; order: -1; display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%; background: transparent; color: var(--ink-light);
+  font-size: 1rem; line-height: 1; cursor: pointer;
+}
+.roll-row-remove:hover, .roll-row-remove:focus-visible { border-color: #d9534f; color: #d9534f; outline: none; }
+.roll-row.starts-group .roll-row-text { margin-right: auto; }

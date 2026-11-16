@@ -1840,6 +1840,9 @@ const HIT_RIDER_SPELLS = {
   // These change the attack another way, so they add no dice to the hit.
   'ensnaring strike': false, 'hail of thorns': false, 'lightning arrow': false,
 };
+// Riders that work on the next hit only ("the next time you hit"). The rest add to every hit while they last.
+const ONCE_RIDER_SPELLS = ['searing smite', 'thunderous smite', 'wrathful smite', 'branding smite', 'blinding smite',
+  'staggering smite', 'banishing smite', 'zephyr strike', 'ensnaring strike', 'hail of thorns', 'lightning arrow'];
 // Spells that make several separate hits, each rolled by itself.
 const MULTI_HIT_SPELLS = {
   'scorching ray': { noun: 'Ray', base: 3, perLevel: 1, attack: true },

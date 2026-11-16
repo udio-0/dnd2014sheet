@@ -461,6 +461,46 @@ async function mainProfile() {
     check('with no weapon, it says so and casts nothing', await b.evaluate(`/no weapon/.test(document.querySelector('.sp-problem')?.textContent || '') && !document.querySelector('.sp-status')`));
     await b.evaluate(`SpellPopup.close()`);
 
+    console.log('\n-- Spells that add to your hits');
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', spellcastingAbility: 'wis', wis: 14, dex: 16, str: 12, slotMax_1: 4,
+      charSpells: [{ name: "Hunter's Mark", level: 1, prepared: true }, { name: 'Searing Smite', level: 1, prepared: true }],
+      inventory: [{ ...sword, equipped: true }, { ...dagger, equipped: true }] });
+    await fixDie(0.5);
+    const riderButtons = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .sp-roll-more')].map(x => x.textContent).join('|')`);
+    await popSpell("Hunter's Mark"); await sleep(30);
+    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
+    check("Hunter's Mark explains that every hit gets it", await b.evaluate(`/Every hit while the spell lasts gets it/.test(document.querySelector('.spell-popup .sp-cast').textContent)`) && await riderButtons() === 'Attack with a weapon', await riderButtons());
+    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(40);
+    check('the first attack asks which weapon', await b.evaluate(`document.querySelectorAll('.weapon-pick [data-weapon]').length >= 2`));
+    await b.evaluate(`document.querySelector('.weapon-pick [data-weapon="0"]').click()`); await sleep(50);
+    rr = await rollRows();
+    check('one pick makes one attack, with the mark added', rr.filter(r => /attack:/.test(r)).length === 1 && rr.some(r => /^Hunter's Mark: /.test(r)), JSON.stringify(rr));
+    check('the button now names the weapon, and a second one changes it', await riderButtons() === 'Attack with Longsword|Change weapon', await riderButtons());
+    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(50);
+    check('attacking again uses the same weapon without asking', !(await b.evaluate(`!!document.querySelector('.weapon-pick')`)) && (await rollRows()).filter(r => /^Longsword attack/.test(r)).length === 2);
+    await b.evaluate(`document.querySelectorAll('.sp-roll-more')[1].click()`); await sleep(40);
+    await b.evaluate(`[...document.querySelectorAll('.weapon-pick [data-weapon]')].find(x => /Dagger/.test(x.textContent)).click()`); await sleep(40);
+    check('changing the weapon rolls nothing by itself', (await rollRows()).filter(r => /attack:/.test(r)).length === 2 && await riderButtons() === 'Attack with Dagger|Change weapon', await riderButtons());
+    check('every attack can be taken back', await b.evaluate(`document.querySelectorAll('.spell-popup .roll-row-remove').length === 2`));
+    await b.evaluate(`document.querySelector('.spell-popup .roll-row-remove').click()`); await sleep(30);
+    rr = await rollRows();
+    check('the × removes that attack and its damage', rr.filter(r => /attack:/.test(r)).length === 1 && rr.filter(r => /^Hunter's Mark: /.test(r)).length === 1, JSON.stringify(rr));
+    await b.evaluate(`SpellPopup.close()`);
+
+    await popSpell('Searing Smite'); await sleep(30);
+    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
+    await b.evaluate(`document.querySelector('.sp-conc-yes')?.click()`); await sleep(40);
+    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(40);
+    await fixDie(0);
+    await b.evaluate(`document.querySelector('.weapon-pick [data-weapon="0"]').click()`); await sleep(50);
+    check('a smite that misses stays ready', (await rollRows()).length === 1 && await riderButtons() === 'Attack with Longsword|Change weapon', await riderButtons());
+    await fixDie(0.5);
+    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(50);
+    check('a smite that hits is used up', await riderButtons() === '' && await b.evaluate(`/Your hit used the spell/.test(document.querySelector('.spell-popup .sp-cast').textContent)`), await riderButtons());
+    await b.evaluate(`[...document.querySelectorAll('.spell-popup .roll-row-remove')].pop().click()`); await sleep(30);
+    check('taking that hit back makes it ready again', await riderButtons() === 'Attack with Longsword|Change weapon', await riderButtons());
+    await b.evaluate(`SpellPopup.close()`);
+
     console.log('\n-- Sneak Attack');
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10, inventory: [{ ...sword, equipped: true }, { itemId: 'w4', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true }] });
     check('a Rogue sees it, with dice for their level', await b.evaluate(`document.getElementById('btn-sneak-attack').textContent === 'Sneak Attack (3d6)' && !document.getElementById('btn-sneak-attack').hidden`));

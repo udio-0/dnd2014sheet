@@ -175,7 +175,7 @@ const SpellPopup = {
       parts.push(`<div class="sp-rolls">${CastRolls.rowsHtml(rolled.rows)}</div>`);
       if (rolled.note) parts.push(`<p class="sp-note">${esc(rolled.note)}</p>`);
       if (rolled.buttons.length) {
-        parts.push(`<div class="sp-roll-buttons">${rolled.buttons.map((b, i) => `<button type="button" class="btn btn-sm sp-roll-more" data-roll="${i}">${esc(b.label)}</button>`).join('')}</div>`);
+        parts.push(`<div class="sp-roll-buttons">${rolled.buttons.map((b, i) => (b.hidden?.() ? '' : `<button type="button" class="btn btn-sm sp-roll-more" data-roll="${i}">${esc(b.label)}</button>`)).join('')}</div>`);
       }
     }
     return parts.join('');
@@ -354,8 +354,14 @@ const SpellPopup = {
     const button = this._rolled?.buttons[index];
     if (!button) return;
     this._problem = '';
-    button.roll(rows => {
+    button.roll((rows, meta = {}) => {
       if (!this._rolled) return;
+      // Each roll is a group that can be taken back with its ×.
+      if (rows.length) {
+        const group = (this._groupSeq = (this._groupSeq || 0) + 1);
+        rows.forEach((r, i) => { r.group = group; r.groupStart = i === 0; });
+        if (meta.hit) this._rolled.hitGroups?.add(group);
+      }
       this._rolled.rows.push(...rows);
       this._drawCast();
     }, reason => {
@@ -427,6 +433,14 @@ const SpellPopup = {
       if (e.target.closest('.sp-check-cancel')) { this._scrollCheck = null; this._drawCast(); return; }
       if (e.target.closest('.sp-check-pass')) { this._answerScrollCheck(true); return; }
       if (e.target.closest('.sp-check-fail')) { this._answerScrollCheck(false); return; }
+      const remove = e.target.closest('.roll-row-remove');
+      if (remove && this._rolled) {
+        const group = parseInt(remove.dataset.group);
+        this._rolled.rows = this._rolled.rows.filter(r => r.group !== group);
+        this._rolled.hitGroups?.delete(group);
+        this._drawCast();
+        return;
+      }
       const more = e.target.closest('.sp-roll-more');
       if (more) { this._rollMore(parseInt(more.dataset.roll)); return; }
       if (e.target.closest('[data-prepare]')) { this._prepare(); return; }
