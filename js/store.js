@@ -291,7 +291,11 @@ window.CharStore = {
     this._snapshot();
     this.activeData[key] = val;
     this.saveCharacter(this.activeId, this.activeData);
-    if (key === 'hpCurrent' || key === 'hpMax' || key === 'hpTemp') Sheet._refreshHpBar?.();
+    // The sheet redraws what depends on these. Outside the page (tests) there is no sheet.
+    if (typeof Sheet !== 'undefined') {
+      if (key === 'hpCurrent' || key === 'hpMax' || key === 'hpTemp') Sheet._refreshHpBar?.();
+      if (key === 'portraitData' || key === 'charName') Sheet._renderHeroPortrait?.();
+    }
   },
 
   lv(key, def) {

@@ -83,6 +83,14 @@ window.FX = {
     const ready = total < 20 && next !== undefined && xp >= next;
     btn.classList.toggle('is-ready', ready);
     btn.title = ready ? 'You have enough XP to level up' : 'Level Up';
+    // The XP bar fills from this level's threshold to the next one.
+    const floor = Sheet.XP_THRESHOLDS[total - 1] || 0;
+    const fill = document.getElementById('hero-xp-fill');
+    const text = document.getElementById('hero-xp-text');
+    const maxed = total >= 20 || next === undefined;
+    if (fill) fill.style.width = maxed || ready ? '100%' : `${Math.max(0, Math.min(100, (xp - floor) / (next - floor) * 100)).toFixed(1)}%`;
+    document.getElementById('hero-xp')?.classList.toggle('is-ready', ready);
+    if (text) text.textContent = maxed ? 'Highest level' : ready ? `Level ${total + 1} is ready` : `${(next - xp).toLocaleString('en-US')} to level ${total + 1}`;
   },
 
   // Called after every recalculation.

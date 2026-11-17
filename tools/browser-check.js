@@ -957,7 +957,7 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="5"]').click()`); await sleep(30);
     const base = parseInt(acBefore.split('/')[0]);
     check('cover adds to the AC shown, but not to the AC saved', acHalf === `${base + 2}/${base}` && acThree === `${base + 5}/${base}` && await acShown() === acBefore, [acBefore, acHalf, acThree].join(' '));
-    check('Armor Class sits beside its cover buttons, with no tall empty box', await b.evaluate(`(() => { const ac = document.querySelector('.ac-cover-box').getBoundingClientRect(); const init = document.querySelector('.combat-box:has(#initiative)').getBoundingClientRect(); const num = document.getElementById('armorClass').getBoundingClientRect(); const none = document.querySelector('.cover-btn[data-cover="0"]').getBoundingClientRect(); return Math.abs(ac.height - init.height) < 2 && none.left > num.right - 4; })()`));
+    check('Armor Class sits on its shield, with the cover pies in a row under it', await b.evaluate(`(() => { const num = document.getElementById('armorClass').getBoundingClientRect(); const pies = [...document.querySelectorAll('.ac-cover-box .cover-btn')].map(b => b.getBoundingClientRect()); return pies.every(p => p.top > num.bottom - 4 && Math.abs(p.top - pies[0].top) < 2 && p.width < 30); })()`));
     await b.evaluate(`document.querySelector('.insp-tile').click()`); await sleep(30);
     check('the Inspiration tile toggles inspiration', await b.evaluate(`CharStore.lv('inspiration') === true && document.querySelector('.insp-tile input').checked`));
     check('with two DCs, the title is a button like Hit Points', await b.evaluate(`(() => { const t = document.getElementById('dc-tile-btn'); return t.classList.contains('combat-label') && t.classList.contains('hp-recalc-label') && !t.disabled; })()`));
@@ -984,9 +984,19 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, hpMax: 30, hpCurrent: 30, charXP: 14000,
       charSpells: [{ name: 'Fireball', level: 3, prepared: true }],
       inventory: [{ itemId: 'r1', name: 'Staff of Power', category: 'gear', qty: 1, rarity: 'very rare' }, { itemId: 'r2', name: 'Potion of Healing', category: 'gear', qty: 1, rarity: 'common' }] });
-    const panelLook = () => b.evaluate(`getComputedStyle(document.querySelector('.sheet-box')).backgroundImage.includes('gradient')`);
+    const panelLook = () => b.evaluate(`getComputedStyle(document.getElementById('attacks-box')).backgroundImage.includes('gradient')`);
     check('the Arcane look is on by default, with framed panels', await b.evaluate(`document.documentElement.dataset.skin === 'arcane' && document.querySelector('.skin-btn[data-skin="arcane"]').classList.contains('active')`) && await panelLook());
     check('opening a character floats nothing', await b.evaluate(`!document.querySelector('.fx-float') && !document.querySelector('.hp-box').classList.contains('fx-hit')`));
+    const rect = sel => `document.querySelector('${sel}').getBoundingClientRect()`;
+    check('the banner shows a portrait, here the first letter of the name', await b.evaluate(`document.getElementById('hero-portrait-initial').textContent === 'C' && document.getElementById('hero-portrait-img').hidden && ${rect('#hero-portrait')}.width > 60`));
+    check('the XP bar shows the way to the next level', await b.evaluate(`document.getElementById('hero-xp').classList.contains('is-ready') && document.getElementById('hero-xp-fill').style.width === '100%' && /Level 6 is ready/.test(document.getElementById('hero-xp-text').textContent)`),
+      await b.evaluate(`document.getElementById('hero-xp-text').textContent`));
+    check('the hit points sit inside the health bar, with the maximum beside them', await b.evaluate(`(() => { const bar = ${rect('#hp-bar')}, num = ${rect('#hpCurrent')}; return num.left >= bar.left && num.right <= bar.right && num.top >= bar.top - 2 && num.bottom <= bar.bottom + 2 && document.querySelector('.hp-current-box').dataset.max === '30'; })()`));
+    check('the stats are a list: one compact row each, in one column', await b.evaluate(`(() => { const rows = ['.init-tile', '.speed-tile', '.prof-tile', '.dc-tile', '.insp-tile'].map(s => document.querySelector(s).getBoundingClientRect()); return rows.every(r => r.height < 60 && Math.abs(r.left - rows[0].left) < 2) && rows.every((r, i) => !i || r.top > rows[i - 1].top); })()`));
+    check('the abilities form a grid of three across', await b.evaluate(`(() => { const tops = [...document.querySelectorAll('.ability-block')].map(b => Math.round(b.getBoundingClientRect().top)); return tops[0] === tops[1] && tops[1] === tops[2] && tops[3] > tops[0] && tops[3] === tops[5]; })()`));
+    await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
+    check('the armor class caption names the cover in use', await b.evaluate(`getComputedStyle(document.querySelector('.ac-cover-box > .combat-label'), '::after').content.includes('half cover')`));
+    await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
     await b.evaluate(`CharStore.sv('hpCurrent', 18)`); await sleep(30);
     check('a loss floats its number, shakes the box, and the ghost bar follows', await b.evaluate(`(() => { const f = [...document.querySelectorAll('.fx-float')].pop(); return f?.textContent === '−12' && f.classList.contains('is-loss') && document.querySelector('.hp-box').classList.contains('fx-hit') && document.getElementById('hp-bar-trail').style.width === '60%'; })()`));
     await b.evaluate(`CharStore.sv('hpCurrent', 25)`); await sleep(30);

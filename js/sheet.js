@@ -324,6 +324,8 @@ window.Sheet = {
     this._initResetCreation();
 
     this._dcCastNote = null; // the last spell cast belongs to the character it was cast by
+    this._renderHeroPortrait();
+    this.$('hero-portrait')?.addEventListener('click', () => this.$('portrait-file')?.click());
     this.recalcAll();
     this._renderConditions();
     this._refreshHpBar();
@@ -8670,6 +8672,17 @@ window.Sheet = {
     });
   },
 
+  // The portrait in the hero banner: the Chronicle picture, or the name's first letter.
+  _renderHeroPortrait() {
+    const img = this.$('hero-portrait-img');
+    const initial = this.$('hero-portrait-initial');
+    if (!img || !initial) return;
+    const data = this.lv('portraitData', '');
+    img.hidden = !data;
+    if (data) img.src = data; else img.removeAttribute('src');
+    initial.textContent = data ? '' : ((this.lv('charName', '') || '').trim()[0] || '?').toUpperCase();
+  },
+
   // ---- SAVE DC TILE ----
   // Every DC this character can ask for: one per spellcasting ability, then features with their own DC.
   _dcOptions() {
@@ -8770,6 +8783,9 @@ window.Sheet = {
     // The ghost behind the bar follows a moment later, so a loss drains away.
     const trail = this.$('hp-bar-trail');
     if (trail) trail.style.width = `${share * 100}%`;
+    // The maximum shows beside the number inside the bar.
+    const curBox = fill.closest('.hp-box')?.querySelector('.hp-current-box');
+    if (curBox) { if (max > 0) curBox.dataset.max = max; else delete curBox.dataset.max; }
     window.FX?.hp(cur, max);
     fill.classList.toggle('is-low', share <= 0.25);
     fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);

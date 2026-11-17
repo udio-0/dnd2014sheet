@@ -240,6 +240,10 @@
       <!-- TAB: CHARACTER MAIN -->
       <div id="tab-main" class="tab-panel active">
         <div class="char-header">
+          <button type="button" class="hero-portrait" id="hero-portrait" title="Portrait: click to change it" aria-label="Change portrait">
+            <img id="hero-portrait-img" alt="" hidden>
+            <span class="hero-portrait-initial" id="hero-portrait-initial" aria-hidden="true"></span>
+          </button>
           <div class="char-info-row">
             <div class="info-field info-field-name">
               <input type="text" id="charName" class="char-name-input" placeholder="Character Name" data-save="charName">
@@ -301,6 +305,8 @@
             <div class="info-field info-field-more info-field-sm">
               <input type="number" id="charXP" value="0" min="0" data-save="charXP" title="Experience Points">
               <div class="field-label">XP</div>
+              <div class="hero-xp-text" id="hero-xp-text"></div>
+              <div class="hero-xp" id="hero-xp" role="img" aria-label="Experience toward the next level"><div class="hero-xp-fill" id="hero-xp-fill"></div></div>
             </div>
           </div>
         </div>
@@ -324,8 +330,8 @@
                 </div>
                 <div class="combat-label">Armor Class</div>
               </div>
-              <div class="combat-box"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><button type="button" id="btn-init-misc" class="combat-label hp-recalc-label init-misc-label" title="Add another initiative bonus">Initiative</button></div>
-              <div class="combat-box"><div class="combat-value-container"><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="speed" min="0" max="500" class="combat-value-input" placeholder="30" data-save="speed" min="0" max="999"><button class="spin-btn spin-plus">+</button></div></div><div class="combat-label">Speed</div></div>
+              <div class="combat-box init-tile"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><button type="button" id="btn-init-misc" class="combat-label hp-recalc-label init-misc-label" title="Add another initiative bonus">Initiative</button></div>
+              <div class="combat-box speed-tile"><div class="combat-value-container"><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="speed" min="0" max="500" class="combat-value-input" placeholder="30" data-save="speed" min="0" max="999"><button class="spin-btn spin-plus">+</button></div></div><div class="combat-label">Speed</div></div>
               <div class="combat-box prof-tile"><div class="combat-value-container"><div class="badge badge-lg" id="profBonus">+2</div></div><div class="combat-label">Proficiency</div></div>
               <label class="combat-box insp-tile" for="inspiration" title="Inspiration: spend it for advantage on one roll"><input type="checkbox" id="inspiration" data-save="inspiration"><span class="insp-mark" aria-hidden="true">★</span><span class="insp-state"></span><span class="combat-label">Inspiration</span></label>
               <div class="combat-box dc-tile" id="dc-tile" hidden>
