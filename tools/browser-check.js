@@ -1086,8 +1086,8 @@ async function mainProfile() {
       const { result: { root } } = await b.send('DOM.getDocument');
       const { result: { nodeId } } = await b.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#btn-level-up' });
       await b.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
-      await sleep(350);
-      const ok = await b.evaluate(`(() => { const a = getComputedStyle(document.getElementById('btn-level-up'), '::before'); return a.content === '""' && a.maskImage.includes('svg') && parseFloat(a.opacity) > 0.9; })()`);
+      // The arrow fades in; wait for it rather than reading it mid-fade.
+      const ok = await b.waitFor(`(() => { const a = getComputedStyle(document.getElementById('btn-level-up'), '::before'); return a.content === '""' && a.maskImage.includes('svg') && parseFloat(a.opacity) > 0.9; })()`, 3000);
       await b.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
       return ok;
     })());
@@ -1231,7 +1231,8 @@ async function mainProfile() {
     const mira = await b.evaluate(`(() => { const n = NotesManager.getNotes().find(x => x.title === 'Mira'); return { text: document.getElementById('notes-editor-content').value, tags: n && n.tags.join(), inPlayers: n && n.folderId === NotesManager.getFolders().find(f => f.tag === 'player').id }; })()`);
     check('@ also offers to make a player, filed in Players', mira.tags === 'player' && mira.inPlayers, JSON.stringify(mira));
     check('any other letter keeps the space', mira.text.endsWith('and @[Mira] x'), JSON.stringify(mira.text));
-    await b.evaluate(`__type(' @')`); await sleep(20);
+    await b.evaluate(`__type(' @')`);
+    await b.waitFor(`document.querySelectorAll('#notes-ac-dropdown .notes-ac-title').length >= 3`, 3000);
     const people = await b.evaluate(`[...document.querySelectorAll('#notes-ac-dropdown .notes-ac-title')].map(e => e.textContent).sort().join()`);
     check('@ lists players and NPCs together', people === 'Jon,Mira,Old Friend', people);
     await b.evaluate(`__key('Escape'); __type(' $5 gold')`); await sleep(20);
