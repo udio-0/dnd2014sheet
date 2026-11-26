@@ -1220,6 +1220,7 @@ async function mainProfile() {
     const rowNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').textContent)(${atkRowOf(n)})`);
     check('each feat offers its switch only on the weapons it fits', (await chips('Longbow')) === 'ss' && (await chips('Greatsword')) === 'gwm,savage' && (await chips('Shortsword')) === 'savage',
       [await chips('Longbow'), await chips('Greatsword'), await chips('Shortsword')].join(' | '));
+    check('a switch sits beside the name, like the Cast button', await b.evaluate(`(r => { const mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(mid(r.querySelector('.atk-feat')) - mid(r.querySelector('.atk-name'))) <= 3; })(${atkRowOf('Longbow')})`));
     const bowBefore = await rowNums('Longbow');
     await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').click()`); await sleep(30);
     check('Sharpshooter switched on takes 5 off the hit and adds 10 to the damage', bowBefore === '+6 1d8+3' && (await rowNums('Longbow')) === '+1 1d8+13', `${bowBefore} → ${await rowNums('Longbow')}`);
@@ -1233,6 +1234,13 @@ async function mainProfile() {
       await b.evaluate(`(document.querySelector('.roll-toast')?.textContent || '').replace(/\\s+/g, ' ').slice(0, 90)`));
     await b.evaluate(`document.querySelector('.roll-toast')?.remove()`);
     check('the XP number uses lining figures, centred in its box', await b.evaluate(`(() => { const cs = getComputedStyle(document.getElementById('charXP')); return /lining-nums/.test(cs.fontVariantNumeric) && cs.textAlign === 'center' && parseFloat(cs.height) >= 24; })()`));
+    // Adding or removing a feat redraws the attacks; it used to draw them again under the old ones.
+    const atkCount = () => b.evaluate(`document.querySelectorAll('#attacks-body tr').length + '/' + CharStore.lv('attacks').length`);
+    await b.evaluate(`Sheet.addFeat('Charger')`); await sleep(50);
+    const afterAdd = await atkCount();
+    await b.evaluate(`Sheet.removeFeat('Charger'); Sheet.saveAttacks()`); await sleep(50);
+    check('adding or removing a feat keeps one row per attack', afterAdd === '3/3' && (await atkCount()) === '3/3', `${afterAdd}, then ${await atkCount()}`);
+    check('and a redrawn attack keeps its switch on', await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').getAttribute('aria-pressed') === 'true'`));
 
     console.log('\n-- Portrait editor');
     const testPicture = await b.evaluate(`(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#3a6'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#fd5'; x.fillRect(250, 100, 100, 100); return c.toDataURL(); })()`);
@@ -1247,8 +1255,12 @@ async function mainProfile() {
 
     console.log('\n-- Spell pop-up');
     await openFixture(b, { charClass: 'Ranger', charLevel: '5', spellcastingAbility: 'wis', wis: 16, charSpells: [{ name: 'Ensnaring Strike', level: 1, prepared: true }],
-      attacks: [{ name: 'Ensnaring Strike', ability: 'wis', prof: true, damageDice: '1d6', damageType: 'Piercing', isSpell: true }] });
+      attacks: [{ name: 'Ensnaring Strike', ability: 'wis', prof: true, damageDice: '1d6', damageType: 'Piercing', isSpell: true }, { name: 'Rapier', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] });
     check('a save spell in the attacks shows its whole DC', await b.evaluate(`(btn => /^DC \\d+$/.test(btn.textContent) && btn.scrollWidth <= btn.clientWidth + 1)(document.querySelector('#attacks-body .atk-bonus-btn'))`));
+    // A taller DC pill left the name cell short of the row, and its bottom edge showed as a line.
+    const dcRow = await b.evaluate(`(() => { const [spell, sword] = document.querySelectorAll('#attacks-body tr'); const r = spell.getBoundingClientRect(), n = spell.querySelector('.atk-name-cell').getBoundingClientRect();
+      return { spell: Math.round(r.height), sword: Math.round(sword.getBoundingClientRect().height), gap: Math.round(r.bottom - n.bottom) }; })()`);
+    check('its row is as tall as a weapon\'s, and the name cell fills it', dcRow.spell === dcRow.sword && dcRow.gap <= 1, dcRow);
     await b.evaluate(`document.querySelector('#attacks-body .atk-bonus-btn').click()`); await sleep(100);
     check('on a wide screen, casting sits beside the spell, not under it', await b.evaluate(`(() => { const d = document.querySelector('.spell-popup .sp-details').getBoundingClientRect(), c = document.querySelector('.spell-popup .sp-cast').getBoundingClientRect(); return c.left >= d.right && c.top < d.top + 20; })()`));
     check('each slot level shows its slots as crystals, the ones left lit', await b.evaluate(`(() => { const w = document.querySelector('.spell-popup .sp-way[data-cast="1"]'); return w.querySelectorAll('.sp-way-pips i').length === CharStore.lv('slotMax_1') && w.querySelectorAll('.sp-way-pips i.on').length === Sheet._slotsLeft(1); })()`));

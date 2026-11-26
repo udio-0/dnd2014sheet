@@ -10360,12 +10360,15 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .sp-way-pips i.on { background: currentColor; opacity: 1; }
 
 /* ---- Feats that give an attack a choice ---- */
-.atk-name-cell:has(.atk-feats) { display: flex; align-items: center; gap: 4px; }
-.atk-name-cell:has(.atk-feats) .atk-name { flex: 1; min-width: 0; }
+.atk-name-cell:has(.atk-feats) { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; }
+.atk-name-cell:has(.atk-feats) .atk-name { flex: 1 1 0; min-width: 4.5em; }
+.atk-name-cell .atk-feats { margin-left: auto; }
 .atk-name-cell:has(.atk-feats) .atk-hands { position: static; transform: none; }
 .atk-feats { display: inline-flex; flex: none; gap: 3px; }
-.atk-feat { height: 22px; padding: 0 6px; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink-light); font-family: var(--font-ui); font-size: 0.64rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
-.atk-feat[aria-pressed="true"] { border-color: var(--red); background: var(--red); color: var(--gold-light); }
+/* Framed like the Cast button, and filled when on, like the one- or two-hands switch. */
+.atk-feat { height: 22px; padding: 0 8px; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink); font-family: inherit; font-size: 0.75rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.atk-feat:hover { border-color: var(--gold); }
+.atk-feat[aria-pressed="true"] { border-color: var(--gold); background: var(--gold); color: #1A1208; }
 
 /* ---- Portrait editor ---- */
 .portrait-stage { display: grid; place-items: center; margin: 4px auto 8px; }

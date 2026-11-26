@@ -1402,6 +1402,9 @@ window.Sheet = {
 
   // ---- ATTACKS ----
   buildAttacks() {
+    // A rebuild (after a feat changes, say) replaces the rows. Adding to them doubled the table,
+    // and the next save kept the copies.
+    this.$('attacks-body')?.replaceChildren();
     const saved = this.lv('attacks', []);
     saved.forEach(a => this.addAttackRow(a));
     this._initAttackDragDrop();

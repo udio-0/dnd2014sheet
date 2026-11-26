@@ -131,3 +131,19 @@ test('a failed create leaves no orphan index entry', () => {
   app.localStorage.failWrites = false;
   assert.equal(app.CharStore.listCharacters().length, 0);
 });
+
+test('an attacks list a feat change doubled goes back to one of each', () => {
+  const { CharStore } = newStore();
+  const bow = { name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing', _src: '', isSpell: false };
+  const spell = { name: 'Ensnaring Strike', ability: 'wis', prof: true, damageDice: '1d6', damageType: 'Piercing', _src: '', isSpell: true };
+  const sword = { ...bow, name: 'Rapier', ability: 'dex' };
+  const run = [spell, bow, sword];
+  const fix = attacks => { const data = { charName: 'R', attacks: plain(attacks), _meta: { schemaVersion: 3 } }; CharStore.migrateCharacter(data); return plain(data.attacks); };
+
+  assert.deepEqual(fix([...run, ...run]), run);
+  assert.deepEqual(fix([...run, ...run, ...run]), run);
+  // Lists a player could have made stay as they are.
+  assert.deepEqual(fix([bow, bow]), [bow, bow]);
+  assert.deepEqual(fix([...run, spell, bow, { ...sword, featToggles: ['savage'] }]).length, 6);
+  assert.deepEqual(fix(run), run);
+});

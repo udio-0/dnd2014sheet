@@ -417,6 +417,20 @@ window.CharStore = {
     (data) => {
       if (typeof ClassResources !== 'undefined') ClassResources.reconcileResources(data);
     },
+    // 4: an attacks list a feat change doubled. Adding or removing a feat drew the saved attacks again
+    // under the ones showing, and the next save kept every copy. Such a list is one run of attacks
+    // repeated exactly, which a player would not type, so it goes back to one run.
+    (data) => {
+      const list = data.attacks;
+      if (!Array.isArray(list)) return;
+      const keys = list.map(a => JSON.stringify(a));
+      for (let size = 2; size <= list.length / 2; size++) {
+        if (list.length % size === 0 && keys.every((k, i) => k === keys[i % size])) {
+          data.attacks = list.slice(0, size);
+          return;
+        }
+      }
+    },
   ],
 
   // Upgrades data in place. Returns true if anything ran, so the caller can save it.
