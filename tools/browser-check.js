@@ -1036,6 +1036,8 @@ async function mainProfile() {
     const dsCount = p => b.evaluate(`[0, 1, 2].filter(i => CharStore.lv('${p}' + i)).length`);
     await b.evaluate(`document.querySelector('[data-save="ds2"]').click()`);
     check('clicking the third success fills all three, like spell slots', (await dsCount('ds')) === 3 && await b.evaluate(`[0, 1, 2].every(i => document.querySelector('[data-save="ds' + i + '"]').classList.contains('filled'))`));
+    check('and the third success says the character is stable', await b.evaluate(`/Three successes/.test(document.getElementById('stable-modal')?.textContent || '')`));
+    await b.evaluate(`document.querySelector('#stable-modal [data-act="close"]').click()`);
     await b.evaluate(`document.querySelector('[data-save="ds2"]').click()`);
     check('clicking the last one marked takes back just that one', (await dsCount('ds')) === 2);
     await b.evaluate(`document.querySelector('[data-save="ds0"]').click(); document.querySelector('[data-save="df1"]').click()`);
@@ -1118,7 +1120,7 @@ async function mainProfile() {
       return tag.textContent.trim() === 'STR' && getComputedStyle(tag).display !== 'none' && getComputedStyle(row).backgroundImage !== getComputedStyle(plain).backgroundImage;
     })()`));
     check('each passive has its own sigil', await b.evaluate(`[...document.querySelectorAll('.passives-box .passive-row')].map(r => getComputedStyle(r, '::before').maskImage).filter(m => m.includes('svg')).length === 3`));
-    check('each attack carries its damage type, for its mark', await b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].map(r => r.dataset.dmg).join() === 'slashing,fire' && getComputedStyle(document.querySelector('#attacks-body .atk-drag-cell'), '::before').maskImage.includes('svg')`));
+    check('each attack carries its damage type, for its mark', await b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].map(r => r.dataset.dmg).join() === 'slashing,fire' && getComputedStyle(document.querySelector('#attacks-body .atk-icon-btn'), '::before').maskImage.includes('svg')`));
     const resRow = name => `[...document.querySelectorAll('.resource-row')].find(r => r.querySelector('.resource-name').textContent === '${name}')`;
     check('a resource counts what is left', await b.evaluate(`${resRow('Second Wind')}?.querySelector('.resource-count').textContent.startsWith('1/1')`));
     await b.evaluate(`${resRow('Second Wind')}.querySelector('.resource-pip').click()`); await sleep(30);
@@ -1135,6 +1137,58 @@ async function mainProfile() {
       const lore = document.querySelector('#race-traits-text .trait-lore');
       return names.includes('Stonecunning') && names.includes('Dwarven Resilience') && !names.includes('Age') && !!lore && !lore.open && /Age/.test(lore.querySelector('summary').textContent);
     })()`));
+    check('class features show a level gem and a name', await b.evaluate(`(() => { const f = [...document.querySelectorAll('#class-features-text .cf-item')].find(i => /Second Wind/.test(i.textContent)); return f?.querySelector('.cf-level')?.textContent === '1' && f.querySelector('.cf-name').textContent === 'Second Wind'; })()`));
+    check('the add-resource button keeps readable text on hover', await (async () => {
+      await b.send('DOM.enable');
+      const { result: { root } } = await b.send('DOM.getDocument');
+      const { result: { nodeId } } = await b.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#btn-res-add-open' });
+      await b.send('CSS.enable');
+      await b.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+      const color = await b.evaluate(`getComputedStyle(document.getElementById('btn-res-add-open')).color`);
+      await b.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+      return color !== 'rgb(26, 18, 8)';
+    })());
+
+    console.log('\n-- Attack marks');
+    await b.evaluate(`document.querySelector('#attacks-body tr .atk-icon-btn').click()`); await sleep(50);
+    check('an attack mark opens a picker of icons, with Auto first', await b.evaluate(`(() => { const opts = [...document.querySelectorAll('.atk-icon-picker .atk-icon-opt')]; return opts.length === Sheet.ATTACK_ICONS.length + 1 && opts[0].classList.contains('is-auto') && opts[0].classList.contains('is-on'); })()`));
+    await b.evaluate(`document.querySelector('.atk-icon-opt[data-icon="axe"]').click()`); await sleep(50);
+    check('picking one keeps it with the attack', await b.evaluate(`!document.querySelector('.atk-icon-picker') && CharStore.lv('attacks')[0].icon === 'axe' && document.querySelector('#attacks-body tr').dataset.icon === 'axe' && getComputedStyle(document.querySelector('#attacks-body tr .atk-icon-btn'), '::before').maskImage.includes('svg')`));
+    await b.evaluate(`document.querySelector('#attacks-body tr .atk-icon-btn').click()`); await sleep(50);
+    await b.evaluate(`document.querySelector('.atk-icon-opt.is-auto').click()`); await sleep(50);
+    check('and Auto goes back to the damage type', await b.evaluate(`!CharStore.lv('attacks')[0].icon && !document.querySelector('#attacks-body tr').dataset.icon`));
+
+    console.log('\n-- Dying, stable and back');
+    const hpTo = n => b.evaluate(`(() => { const i = document.getElementById('hpCurrent'); i.value = ${n}; CharStore.sv('hpCurrent', ${n}); })()`);
+    const marks = () => b.evaluate(`[0, 1, 2].filter(i => CharStore.lv('ds' + i)).length + '/' + [0, 1, 2].filter(i => CharStore.lv('df' + i)).length`);
+    await hpTo(0);
+    await b.evaluate(`document.querySelector('[data-save="ds1"]').click(); document.querySelector('[data-save="df0"]').click()`);
+    await b.evaluate(`Sheet._applyHeal(4)`); await sleep(30);
+    check('healing from 0 clears the death saves', (await marks()) === '0/0' && (await b.evaluate(`CharStore.lv('hpCurrent')`)) == 4);
+    await hpTo(0);
+    await b.evaluate(`document.querySelector('[data-save="df1"]').click()`);
+    await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.999; Sheet._rollDeathSave(); Math.random = r; document.querySelector('.roll-toast')?.remove(); })()`); await sleep(30);
+    check('a natural 20 brings you back with 1 hit point and clears the saves', (await marks()) === '0/0' && (await b.evaluate(`CharStore.lv('hpCurrent')`)) == 1);
+    await hpTo(0);
+    await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.6; for (let i = 0; i < 3; i++) Sheet._rollDeathSave(); Math.random = r; document.querySelectorAll('.roll-toast').forEach(t => t.remove()); })()`); await sleep(50);
+    check('three rolled successes say the character is stable', (await marks()) === '3/0' && await b.evaluate(`!!document.getElementById('stable-modal')`));
+    await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.3; document.querySelector('#stable-modal [data-act="roll"]').click(); Math.random = r; document.querySelector('.roll-toast')?.remove(); })()`); await sleep(30);
+    check('the stable pop-up rolls the hours until waking', await b.evaluate(`/You wake up in 2 hours, with 1 hit point/.test(document.getElementById('stable-result').textContent)`),
+      await b.evaluate(`document.getElementById('stable-result')?.textContent`));
+    await b.evaluate(`document.querySelector('#stable-modal [data-act="wake"]').click()`); await sleep(30);
+    check('and waking up gives 1 hit point and clears the saves', (await marks()) === '0/0' && (await b.evaluate(`CharStore.lv('hpCurrent')`)) == 1 && await b.evaluate(`!document.getElementById('stable-modal')`));
+
+    console.log('\n-- Damage modifiers');
+    await b.evaluate(`document.getElementById('btn-edit-resistances').click()`); await sleep(50);
+    check('each damage type has its own row of choices', await b.evaluate(`(() => { const rows = [...document.querySelectorAll('#resist-editor-grid .resist-row')]; const n = t => document.querySelectorAll('.resist-row[data-type="' + t + '"] .resist-opt').length; return rows.length === 13 && n('slashing') === 5 && n('fire') === 4 && !document.querySelector('.resist-nonmagical-toggle'); })()`));
+    await b.evaluate(`document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state="res-nm"]').click(); document.querySelector('.resist-row[data-type="cold"] .resist-opt[data-state="imm"]').click()`); await sleep(30);
+    check('picking one marks it and saves it', await b.evaluate(`(() => { const r = CharStore.lv('resistances'), i = CharStore.lv('immunities'); return r.includes('piercing-nonmagical') && i.includes('cold') && document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state="res-nm"]').getAttribute('aria-checked') === 'true' && /nonmagical/.test(document.querySelector('.resist-row[data-type="piercing"] .resist-now').textContent); })()`));
+    check('a magic weapon gets through resistance to nonmagical piercing; an ordinary one does not', await b.evaluate(`/→ 10$/.test(Sheet._calcDamageResult(10, 'piercing-magical')) && /→ 5/.test(Sheet._calcDamageResult(10, 'piercing')) && /→ 0/.test(Sheet._calcDamageResult(10, 'cold'))`));
+    await b.evaluate(`document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state=""]').click(); document.querySelector('.resist-row[data-type="cold"] .resist-opt[data-state=""]').click(); document.getElementById('resist-editor-done').click()`);
+    check('and "Normal" clears it', await b.evaluate(`!CharStore.lv('resistances').some(k => /piercing/.test(k)) && !CharStore.lv('immunities').includes('cold')`));
+    await b.evaluate(`Sheet.sv('resistances', ['slashing', 'fire']); Sheet.sv('bpsNonmagicalOnly', true); Sheet._updateResistSummary()`);
+    check('an older character with the nonmagical checkbox keeps the same protection', await b.evaluate(`JSON.stringify(CharStore.lv('resistances').sort()) === JSON.stringify(['fire', 'slashing-nonmagical']) && !CharStore.lv('bpsNonmagicalOnly')`));
+    await b.evaluate(`Sheet.sv('resistances', []); Sheet._updateResistSummary()`);
 
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);
@@ -2727,10 +2781,10 @@ async function wizardEveryClass() {
       out.init = document.getElementById('initiative').textContent.trim();
       document.getElementById('btn-edit-resistances').click();
       await wait(100);
-      const box = document.querySelector('.resist-nonmagical-toggle input');
-      out.boxShown = !!box;
-      box.click();
-      out.flag = CharStore.lv('bpsNonmagicalOnly');
+      const nm = document.querySelector('.resist-row[data-type="slashing"] .resist-opt[data-state="res-nm"]');
+      out.boxShown = !!nm;
+      nm.click();
+      out.flag = CharStore.lv('resistances').includes('slashing-nonmagical');
       document.getElementById('resist-editor-close').click();
       location.hash = '#home'; await wait(200);
       document.getElementById('btn-new-char').click(); await wait(250);
@@ -2743,7 +2797,7 @@ async function wizardEveryClass() {
       return out;
     })()`);
     check('the ± button adds to initiative', clicks.init === '+5', clicks.init);
-    check('the nonmagical checkbox saves', clicks.boxShown && clicks.flag === true, JSON.stringify(clicks));
+    check('slashing can be resisted only from nonmagical attacks', clicks.boxShown && clicks.flag === true, JSON.stringify(clicks));
     check('the magic item checkbox opens the search', clicks.before === 0 && clicks.after >= 1, JSON.stringify(clicks));
 
     console.log('\n-- Magic items');
@@ -2848,15 +2902,15 @@ async function wizardEveryClass() {
       CharStore.sv('feats', ['Alert']);
       Sheet.sv('resistances', ['slashing']);
       out.magicalResist = Sheet._calcDamageResult(10, 'slashing-magical');
-      Sheet.sv('bpsNonmagicalOnly', true);
+      Sheet.sv('resistances', ['slashing-nonmagical']);
       out.magicalNonmagicalOnly = Sheet._calcDamageResult(10, 'slashing-magical');
       out.plain = Sheet._calcDamageResult(10, 'slashing');
       return out;
     })()`);
     check('speed stops at 500', misc.speed === '500', misc.speed);
     check('current HP stops at max HP', misc.hp === '40', misc.hp);
-    check('resistance covers magical slashing by default', /5/.test(misc.magicalResist), misc.magicalResist);
-    check('"nonmagical only" makes magical slashing hit in full', /10/.test(misc.magicalNonmagicalOnly) && /5/.test(misc.plain), misc.magicalNonmagicalOnly + ' / ' + misc.plain);
+    check('plain resistance covers magical slashing too', /5/.test(misc.magicalResist), misc.magicalResist);
+    check('resistance to nonmagical slashing lets magical slashing hit in full', /10/.test(misc.magicalNonmagicalOnly) && /5/.test(misc.plain), misc.magicalNonmagicalOnly + ' / ' + misc.plain);
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '7', str: 14, feats: ['Alert'] });
     await b.evaluate('LevelUp.open()'); await sleep(500);

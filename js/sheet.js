@@ -1736,6 +1736,15 @@ window.Sheet = {
       nameInput.parentElement.classList.add('atk-name-cell');
       nameInput.parentElement.appendChild(hands);
     }
+    // The mark beside the name: picked from a set, or drawn from the damage type.
+    if (data.icon) tr.dataset.icon = data.icon;
+    const iconBtn = document.createElement('button');
+    iconBtn.type = 'button';
+    iconBtn.className = 'atk-icon-btn';
+    iconBtn.title = 'Choose this attack\'s mark';
+    iconBtn.setAttribute('aria-label', 'Choose an icon for this attack');
+    iconBtn.addEventListener('click', e => { e.stopPropagation(); this._openAttackIconPicker(tr, iconBtn); });
+    nameInput.parentElement.insertBefore(iconBtn, nameInput);
     if (!data.isSpell && data.name) {
       variants = (DndData.allItems || []).filter(i =>
         i.name.toLowerCase() === data.name.toLowerCase() && i.weaponCategory
@@ -1804,11 +1813,44 @@ window.Sheet = {
         damageType: tr.querySelector('.atk-type')?.value || '',
         _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
         ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
+        ...(tr.dataset.icon && { icon: tr.dataset.icon }),
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
     this.sv('attacks', rows);
     this.refreshAttackList();
+  },
+
+  // Marks a player can give an attack, so their own table is easy to read at a glance.
+  ATTACK_ICONS: ['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'arrow', 'staff', 'fist', 'claw', 'shield',
+    'flame', 'snow', 'bolt', 'thunder', 'drop', 'vial', 'skull', 'sun', 'moon', 'burst', 'eye', 'leaf', 'note'],
+
+  _openAttackIconPicker(tr, anchor) {
+    document.querySelector('.atk-icon-picker')?.remove();
+    const picker = document.createElement('div');
+    picker.className = 'atk-icon-picker';
+    picker.setAttribute('role', 'listbox');
+    picker.setAttribute('aria-label', 'Attack icons');
+    const current = tr.dataset.icon || '';
+    picker.innerHTML = `<button type="button" class="atk-icon-opt is-auto${current ? '' : ' is-on'}" data-icon="" role="option" aria-selected="${!current}" title="Match the damage type">Auto</button>`
+      + this.ATTACK_ICONS.map(k => `<button type="button" class="atk-icon-opt${current === k ? ' is-on' : ''}" data-icon="${k}" role="option" aria-selected="${current === k}" title="${k.charAt(0).toUpperCase() + k.slice(1)}" aria-label="${k}"></button>`).join('');
+    document.body.appendChild(picker);
+    const r = anchor.getBoundingClientRect();
+    const w = picker.offsetWidth, h = picker.offsetHeight;
+    picker.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
+    picker.style.top = `${r.bottom + 6 + h > window.innerHeight ? r.top - h - 6 : r.bottom + 6}px`;
+    const close = () => { picker.remove(); document.removeEventListener('click', outside, true); };
+    const outside = e => { if (!picker.contains(e.target) && e.target !== anchor) close(); };
+    setTimeout(() => document.addEventListener('click', outside, true));
+    picker.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); anchor.focus(); } });
+    picker.addEventListener('click', e => {
+      const opt = e.target.closest('.atk-icon-opt');
+      if (!opt) return;
+      if (opt.dataset.icon) tr.dataset.icon = opt.dataset.icon; else delete tr.dataset.icon;
+      close();
+      this.saveAttacks();
+    });
+    (picker.querySelector('.is-on') || picker.querySelector('.atk-icon-opt')).focus();
   },
 
   // ---- CLASS SELECTION ----
@@ -1952,7 +1994,7 @@ window.Sheet = {
                 const _mergedFeatures = this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName);
                 _mergedFeatures.forEach(sf => {
                   const sfHtml = typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : (sf._mergedHtml || '');
-                  items.push({ label: `Lv.${l}: ${sf.name}`, html: sf._mergedHtml || sfHtml, subclass: true });
+                  items.push({ label: `Lv.${l}: ${sf.name}`, level: l, name: sf.name, html: sf._mergedHtml || sfHtml, subclass: true });
                 });
                 return;
               }
@@ -1960,7 +2002,7 @@ window.Sheet = {
               const uaFeatures = this._getUASubclassFeatures(subclassName, className, l);
               if (uaFeatures.length) {
                 uaFeatures.forEach(sf => {
-                  items.push({ label: `Lv.${l}: ${sf.name}`, html: sf.html, subclass: true });
+                  items.push({ label: `Lv.${l}: ${sf.name}`, level: l, name: sf.name, html: sf.html, subclass: true });
                 });
                 return;
               }
@@ -1982,7 +2024,7 @@ window.Sheet = {
               html += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
               labelSuffix = ` — ${favoredTerrains.join(', ')}`;
             }
-            items.push({ label: `Lv.${l}: ${f.name}${labelSuffix}`, html });
+            items.push({ label: `Lv.${l}: ${f.name}${labelSuffix}`, level: l, name: f.name + labelSuffix, html });
           });
         }
       }
@@ -1990,7 +2032,7 @@ window.Sheet = {
         textEl.innerHTML = '<div>No features found.</div>';
       } else {
         textEl.innerHTML = `<div class="cf-two-col">${items.map((it, i) =>
-          `<div class="cf-item" data-cf-idx="${i}">${it.label}</div>`
+          `<div class="cf-item${it.subclass ? ' is-subclass' : ''}" data-cf-idx="${i}" data-level="${it.level}"><span class="cf-level" title="Level ${it.level}">${it.level}</span><span class="cf-name">${it.name}</span></div>`
         ).join('')}</div>`;
         // JS-driven tooltips with keyword highlighting
         let tip = null;
@@ -6947,16 +6989,95 @@ window.Sheet = {
     }
   },
 
+  _deathSaveCount(prefix) {
+    return [0, 1, 2].filter(n => this.lv(`${prefix}${n}`, false)).length;
+  },
+
   // Sets how many successes ('ds') or failures ('df') are marked, always from the first.
   _setDeathSaves(prefix, count) {
+    const before = this._deathSaveCount(prefix);
     for (let n = 0; n < 3; n++) {
       const on = n < count;
       this.sv(`${prefix}${n}`, on);
       document.querySelector(`.death-icon[data-save="${prefix}${n}"]`)?.classList.toggle('filled', on);
     }
+    // The third success: the character is stable. Say what happens next.
+    if (prefix === 'ds' && count === 3 && before < 3) this._openStableModal();
+  },
+
+  // Regaining any hit points (or a long rest) sets both counts back to zero.
+  _clearDeathSaves() {
+    if (!this._deathSaveCount('ds') && !this._deathSaveCount('df')) return;
+    this._setDeathSaves('ds', 0);
+    this._setDeathSaves('df', 0);
+    document.getElementById('stable-modal')?.remove();
+  },
+
+  _setCurrentHp(n) {
+    this.sv('hpCurrent', n);
+    const el = this.$('hpCurrent');
+    if (el) { el.value = n; el.dispatchEvent(new Event('change')); }
+  },
+
+  // Three successes: stable, but unconscious at 0 hit points until 1d4 hours pass.
+  _openStableModal() {
+    document.getElementById('stable-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'stable-modal';
+    modal.className = 'levelup-backdrop stable-backdrop';
+    modal.style.display = 'flex';
+    modal.innerHTML = `
+      <div class="levelup-modal stable-modal" role="dialog" aria-modal="true" aria-labelledby="stable-title" style="max-width:440px;height:auto">
+        <div class="levelup-header">
+          <h2 class="levelup-title" id="stable-title">Stable</h2>
+          <button class="levelup-close" data-act="close" aria-label="Close">&times;</button>
+        </div>
+        <div class="levelup-body">
+          <div class="stable-emblem" aria-hidden="true"></div>
+          <p class="stable-lead">Three successes: you stop dying.</p>
+          <p class="stable-text">You're stable, but still unconscious at 0 hit points. Unless someone heals you first, you regain 1 hit point and wake up after <strong>1d4 hours</strong>.</p>
+          <p class="stable-result" id="stable-result" hidden></p>
+        </div>
+        <div class="levelup-footer">
+          <button class="btn levelup-btn-cancel" data-act="close">Later</button>
+          <button class="btn levelup-btn-confirm" data-act="roll">Roll 1d4 hours</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    const showHours = hours => {
+      const out = modal.querySelector('#stable-result');
+      out.hidden = false;
+      out.innerHTML = `You wake up in <strong>${hours} hour${hours === 1 ? '' : 's'}</strong>, with 1 hit point.`;
+      const btn = modal.querySelector('[data-act="roll"]');
+      btn.dataset.act = 'wake';
+      btn.textContent = 'Wake up now (1 HP)';
+      modal.querySelector('.levelup-btn-cancel').textContent = 'Close';
+    };
+    modal.addEventListener('click', e => {
+      if (e.target === modal) { close(); return; }
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'close') close();
+      else if (act === 'roll') {
+        if (Dice.manual) Dice.askNumber({ title: 'Hours until you wake', text: 'Roll 1d4: that many hours pass before you regain 1 hit point.', max: 4 }, showHours);
+        else {
+          const result = Dice.rollExpression('1d4');
+          Dice.showResult('Hours until you wake', result);
+          showHours(result.total);
+        }
+      } else if (act === 'wake') {
+        close();
+        this._setCurrentHp(1);
+        this._showHpToast('You wake up with 1 hit point', 'heal');
+      }
+    });
+    modal.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    modal.querySelector('[data-act="roll"]').focus();
   },
 
   _rollDeathSave() {
+    // Already stable: there's nothing to roll, but the way back is a roll of its own.
+    if (this._deathSaveCount('ds') >= 3) { this._openStableModal(); return; }
     if (Dice.manual) {
       Dice.showManual('Death Save', 'd20', { note: '10 or higher is a success. A 1 counts as two failures, and a 20 brings you back with 1 hit point. Mark it on the death saves.' });
       return;
@@ -6965,8 +7086,10 @@ window.Sheet = {
     const roll = result.total;
     let label = 'Death Save';
     if (roll === 20) {
-      label = 'Death Save — NAT 20! Regain 1 HP';
-      this._markNextDeathSave('success');
+      // A natural 20: you regain 1 hit point, which also clears the death saves.
+      Dice.showResult('Death Save — NAT 20! You regain 1 hit point', result);
+      this._setCurrentHp(1);
+      return;
     } else if (roll === 1) {
       label = 'Death Save — NAT 1! Two Failures';
       this._markNextDeathSave('fail');
@@ -6983,15 +7106,7 @@ window.Sheet = {
 
   _markNextDeathSave(type) {
     const prefix = type === 'success' ? 'ds' : 'df';
-    for (let i = 0; i < 3; i++) {
-      const key = `${prefix}${i}`;
-      if (!this.lv(key, false)) {
-        this.sv(key, true);
-        const icon = document.querySelector(`.death-icon[data-save="${key}"]`);
-        if (icon) icon.classList.add('filled');
-        return;
-      }
-    }
+    this._setDeathSaves(prefix, Math.min(3, this._deathSaveCount(prefix) + 1));
   },
 
   /* ---- HP RECALCULATION ---- */
@@ -9069,6 +9184,8 @@ window.Sheet = {
     // The maximum shows beside the number inside the bar.
     const curBox = fill.closest('.hp-box')?.querySelector('.hp-current-box');
     if (curBox) { if (max > 0) curBox.dataset.max = max; else delete curBox.dataset.max; }
+    // Back above 0, by any healing: the death saves go back to zero.
+    if (cur > 0) this._clearDeathSaves?.();
     window.FX?.hp(cur, max);
     fill.classList.toggle('is-low', share <= 0.25);
     fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);
@@ -9525,91 +9642,101 @@ window.Sheet = {
     this._updateResistSummary();
   },
 
-  // Cycle order for the 4-state toggle on each damage type.
-  _RESIST_CYCLE: [null, 'resistances', 'vulnerabilities', 'immunities'],
-  _RESIST_BADGE: { resistances: '½', vulnerabilities: '×2', immunities: '×0' },
+  // ---- How each kind of damage lands ----
+  // One setting per damage type. Slashing, piercing and bludgeoning can also be resisted only
+  // when the hit isn't magical (Stoneskin, many monsters). Plain resistance (a barbarian's Rage)
+  // covers magic weapons too, as the 2014 rules have it.
+  _RESIST_STATES: [
+    { key: '', short: '—', label: 'Normal', desc: 'takes full damage.' },
+    { key: 'res', short: '½', label: 'Resistant', desc: 'takes half damage, from magic weapons too.' },
+    { key: 'res-nm', short: '½', sub: 'nonmagic', label: 'Resistant to nonmagical attacks', desc: 'takes half damage from ordinary weapons; magic weapons deal full damage.', physical: true },
+    { key: 'vul', short: '×2', label: 'Vulnerable', desc: 'takes double damage.' },
+    { key: 'imm', short: '×0', label: 'Immune', desc: 'takes no damage.' },
+  ],
+  _PHYSICAL: ['slashing', 'piercing', 'bludgeoning'],
 
   _getResistState(key) {
-    const cats = ['resistances', 'vulnerabilities', 'immunities'];
-    return cats.find(c => this.lv(c, []).includes(key)) || null;
+    if (this.lv('immunities', []).includes(key)) return 'imm';
+    if (this.lv('vulnerabilities', []).includes(key)) return 'vul';
+    const res = this.lv('resistances', []);
+    if (res.includes(key)) return 'res';
+    if (res.includes(`${key}-nonmagical`)) return 'res-nm';
+    return '';
   },
 
-  // Set `key` to `state` (null = clear) and ensure it appears in only that one list.
+  // Set `key` to one state ('' clears it), so it sits in only one list.
   _setResistState(key, state) {
-    ['resistances', 'vulnerabilities', 'immunities'].forEach(c => {
-      const list = new Set(this.lv(c, []));
-      if (state === c) list.add(key); else list.delete(key);
-      this.sv(c, [...list]);
-    });
+    const lists = Object.fromEntries(['resistances', 'vulnerabilities', 'immunities'].map(c => [c, new Set(this.lv(c, []))]));
+    Object.values(lists).forEach(l => { l.delete(key); l.delete(`${key}-nonmagical`); });
+    if (state === 'res') lists.resistances.add(key);
+    else if (state === 'res-nm') lists.resistances.add(`${key}-nonmagical`);
+    else if (state === 'vul') lists.vulnerabilities.add(key);
+    else if (state === 'imm') lists.immunities.add(key);
+    Object.entries(lists).forEach(([c, l]) => this.sv(c, [...l]));
+  },
+
+  // How damage of a type lands: 'immune', 'resistant', 'vulnerable', or '' for in full.
+  // "slashing-magical" is slashing from a magic weapon: plain resistance still halves it,
+  // resistance to nonmagical slashing doesn't.
+  _damageDefense(typeKey) {
+    const magical = /-magical$/.test(typeKey || '');
+    const base = String(typeKey || '').replace(/-magical$/, '');
+    const has = (list, k) => this.lv(list, []).includes(k);
+    if (has('immunities', base)) return 'immune';
+    if (has('resistances', base) || (!magical && has('resistances', `${base}-nonmagical`))) return 'resistant';
+    if (has('vulnerabilities', base)) return 'vulnerable';
+    return '';
+  },
+
+  // Older characters had one checkbox that made every physical resistance nonmagical-only.
+  _migrateNonmagicalFlag() {
+    if (!this.lv('bpsNonmagicalOnly', false)) return;
+    this.sv('resistances', [...new Set(this.lv('resistances', []).map(k => this._PHYSICAL.includes(k) ? `${k}-nonmagical` : k))]);
+    this.sv('bpsNonmagicalOnly', false);
   },
 
   _buildResistEditorGrid() {
     const grid = this.$('resist-editor-grid');
     if (!grid) return;
-    grid.innerHTML = '';
-
-    // Magical BPS resistance/vulnerability/immunity isn't offered as a defensive keyword —
-    // the "magical" variants only exist as damage types, not as defensive keywords.
-    const MAGICAL_BPS = new Set(['slashing-magical', 'piercing-magical', 'bludgeoning-magical']);
-    const PHYSICAL_BPS = new Set(['slashing', 'piercing', 'bludgeoning']);
-
-    // Group the three physical-BPS buttons into a merged container that occupies
-    // the visual width of two normal buttons (grid-column: span 2).
-    const bpsGroup = document.createElement('div');
-    bpsGroup.className = 'dmg-bps-group';
-    grid.appendChild(bpsGroup);
-
-    const STATE_CODE = { resistances: 'r', vulnerabilities: 'v', immunities: 'i' };
-
-    this.DAMAGE_TYPES.filter(dt => !MAGICAL_BPS.has(dt.key)).forEach(dt => {
-      const btn = document.createElement('button');
-      const state = this._getResistState(dt.key);
-      btn.className = 'dmg-type-btn' + (state ? ` selected resist-state-${STATE_CODE[state]}` : '');
-      btn.style.background = dt.gradient || dt.color;
-      btn.style.borderColor = dt.color;
-
-      const badge = state
-        ? `<span class="resist-state-badge resist-state-${STATE_CODE[state]}">${this._RESIST_BADGE[state]}</span>`
-        : '';
-      btn.innerHTML = `
-        ${badge}
-        ${this._giIconHtml(dt)}
-        <span class="dmg-label">${dt.label}${dt.magical ? '<span class="dmg-magical-tag">✦ Magical</span>' : ''}</span>
-      `;
-      const stateLabel = { resistances: '½ Resistance', vulnerabilities: '×2 Vulnerability', immunities: '×0 Immunity' };
-      btn.title = `${dt.label}${dt.magical ? ' (Magical)' : ''} — ${state ? stateLabel[state] : 'None'} (click to cycle)`;
-
-      btn.addEventListener('click', () => {
-        const cur = this._getResistState(dt.key);
-        const idx = this._RESIST_CYCLE.indexOf(cur);
-        const next = this._RESIST_CYCLE[(idx + 1) % this._RESIST_CYCLE.length];
-        this._setResistState(dt.key, next);
-        this._buildResistEditorGrid();
-        this._buildDamageTypeGrid();
-      });
-
-      (PHYSICAL_BPS.has(dt.key) ? bpsGroup : grid).appendChild(btn);
-    });
-
-    const nonmagical = document.createElement('label');
-    nonmagical.className = 'resist-nonmagical-toggle';
-    nonmagical.innerHTML = `<input type="checkbox"${this.lv('bpsNonmagicalOnly', false) ? ' checked' : ''}> Slashing, piercing and bludgeoning entries only cover nonmagical attacks`;
-    nonmagical.querySelector('input').addEventListener('change', e => {
-      this.sv('bpsNonmagicalOnly', e.target.checked);
+    const groups = [
+      ['Physical', this._PHYSICAL],
+      ['Elemental', ['acid', 'cold', 'fire', 'lightning', 'thunder']],
+      ['Magical and other', ['force', 'necrotic', 'poison', 'psychic', 'radiant']],
+    ];
+    const row = key => {
+      const dt = this.DAMAGE_TYPES.find(d => d.key === key);
+      if (!dt) return '';
+      const state = this._getResistState(key);
+      const options = this._RESIST_STATES.filter(o => !o.physical || this._PHYSICAL.includes(key));
+      const now = options.find(o => o.key === state) || options[0];
+      return `<div class="resist-row${state ? ' is-set' : ''}" data-type="${key}" data-state="${state}" style="--dt-c:${dt.color}">
+          <span class="resist-icon">${this._giIconHtml(dt)}</span>
+          <span class="resist-name">${dt.label}<span class="resist-now">${now.label}</span></span>
+          <span class="resist-seg" role="radiogroup" aria-label="${dt.label} damage">${options.map(o =>
+            `<button type="button" role="radio" class="resist-opt${o.sub ? ' has-sub' : ''}" data-state="${o.key}" aria-checked="${o.key === state}" title="${o.label}: ${o.desc}">${o.short}${o.sub ? `<small>${o.sub}</small>` : ''}</button>`).join('')}</span>
+        </div>`;
+    };
+    grid.innerHTML = groups.map(([title, keys]) => `
+      <section class="resist-group">
+        <h4 class="resist-group-title">${title}</h4>
+        ${keys.map(row).join('')}
+        ${title === 'Physical' ? '<p class="resist-note"><b>½ nonmagic</b> halves hits from ordinary weapons only, so magic weapons hit in full (Stoneskin, many monsters). Plain <b>½</b> halves magic weapons too (a barbarian\'s Rage).</p>' : ''}
+      </section>`).join('');
+    if (grid._wired) return;
+    grid._wired = true;
+    grid.addEventListener('click', e => {
+      const opt = e.target.closest('.resist-opt');
+      if (!opt) return;
+      this._setResistState(opt.closest('.resist-row').dataset.type, opt.dataset.state);
+      this._buildResistEditorGrid();
       this._buildDamageTypeGrid();
+      this.$('resist-editor-grid')?.querySelector(`.resist-row[data-type="${opt.closest('.resist-row')?.dataset.type}"] .resist-opt[aria-checked="true"]`)?.focus();
     });
-    grid.appendChild(nonmagical);
-  },
-
-  // Which resistance entry covers a damage type. Magical slashing counts as slashing,
-  // unless the character's protection is only against nonmagical attacks.
-  _resistLookupKey(typeKey) {
-    if (!typeKey?.endsWith('-magical')) return typeKey;
-    return this.lv('bpsNonmagicalOnly', false) ? null : typeKey.replace(/-magical$/, '');
   },
 
   // Show compact summary pills below the edit button
   _updateResistSummary() {
+    this._migrateNonmagicalFlag();
     const container = this.$('resist-summary');
     if (!container) return;
     container.innerHTML = '';
@@ -9621,14 +9748,14 @@ window.Sheet = {
     ];
 
     cats.forEach(({ key, cls, label }) => {
-      const types = this.lv(key, []);
-      types.forEach(typeKey => {
-        const dt = this.DAMAGE_TYPES.find(d => d.key === typeKey);
+      this.lv(key, []).forEach(typeKey => {
+        const nonmagical = /-nonmagical$/.test(typeKey);
+        const dt = this.DAMAGE_TYPES.find(d => d.key === typeKey.replace(/-nonmagical$/, ''));
         if (!dt) return;
         const pill = document.createElement('span');
-        pill.className = `resist-summary-pill ${cls}`;
+        pill.className = `resist-summary-pill ${cls}${nonmagical ? ' is-nonmagical' : ''}`;
         pill.style.background = dt.color;
-        pill.title = `${label}: ${dt.label}${dt.magical ? ' (Magical)' : ''}`;
+        pill.title = `${label}: ${dt.label}${nonmagical ? ' (nonmagical attacks only)' : ''}`;
         pill.innerHTML = this._giIconHtml(dt, true);
         container.appendChild(pill);
       });
@@ -9669,14 +9796,10 @@ window.Sheet = {
   },
 
   _calcDamageResult(amount, typeKey) {
-    const resistances    = new Set(this.lv('resistances', []));
-    const vulnerabilities = new Set(this.lv('vulnerabilities', []));
-    const immunities     = new Set(this.lv('immunities', []));
-    typeKey = this._resistLookupKey(typeKey);
-
-    if (immunities.has(typeKey))      return `→ 0 (immune)`;
-    if (resistances.has(typeKey))     return `→ ${Math.floor(amount / 2)} (resist)`;
-    if (vulnerabilities.has(typeKey)) return `→ ${amount * 2} (vuln!)`;
+    const defense = this._damageDefense(typeKey);
+    if (defense === 'immune') return `→ 0 (immune)`;
+    if (defense === 'resistant') return `→ ${Math.floor(amount / 2)} (resist)`;
+    if (defense === 'vulnerable') return `→ ${amount * 2} (vuln!)`;
     return `→ ${amount}`;
   },
 
@@ -9702,21 +9825,12 @@ window.Sheet = {
   // ---- Apply HP changes ----
 
   _applyDamage(rawAmount, typeKey) {
-    const resistances    = new Set(this.lv('resistances', []));
-    const vulnerabilities = new Set(this.lv('vulnerabilities', []));
-    const immunities     = new Set(this.lv('immunities', []));
-    typeKey = this._resistLookupKey(typeKey);
-
+    const defense = this._damageDefense(typeKey);
     let finalAmount = rawAmount;
     let note = '';
-
-    if (immunities.has(typeKey)) {
-      finalAmount = 0; note = 'immune';
-    } else if (resistances.has(typeKey)) {
-      finalAmount = Math.floor(rawAmount / 2); note = 'resistant';
-    } else if (vulnerabilities.has(typeKey)) {
-      finalAmount = rawAmount * 2; note = 'vulnerable';
-    }
+    if (defense === 'immune') { finalAmount = 0; note = 'immune'; }
+    else if (defense === 'resistant') { finalAmount = Math.floor(rawAmount / 2); note = 'resistant'; }
+    else if (defense === 'vulnerable') { finalAmount = rawAmount * 2; note = 'vulnerable'; }
 
     if (finalAmount <= 0) {
       this._showHpToast(`Immune — 0 damage taken!`, 'heal');

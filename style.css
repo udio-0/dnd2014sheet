@@ -10305,3 +10305,45 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
   :is(.trait-more, .trait-lore)::details-content { content-visibility: visible; display: block; }
 }
 
+/* ---- Damage modifiers: one choice per damage type ---- */
+#resist-editor-grid { display: block; }
+.resist-editor-modal { max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.resist-editor-modal #resist-editor-grid { overflow-y: auto; padding-right: 4px; }
+.resist-group { margin: 0 0 12px; }
+.resist-group-title { margin: 0 0 6px; font-family: var(--font-ui); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-light); }
+.resist-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 10px; margin-bottom: 6px; padding: 6px 8px; border: 1px solid var(--border); border-left: 3px solid var(--dt-c, var(--border)); border-radius: 8px; }
+.resist-icon { display: grid; place-items: center; }
+.resist-icon .dmg-gi-icon { width: 26px; height: 26px; }
+.resist-name { font-weight: 700; font-size: 0.9rem; color: var(--ink); min-width: 0; }
+.resist-now { display: block; font-family: var(--font-ui); font-size: 0.68rem; font-weight: 400; color: var(--ink-faint); }
+.resist-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.resist-opt { min-width: 36px; height: 30px; padding: 0 9px; border: none; border-left: 1px solid var(--border); background: transparent; color: var(--ink-light); font-family: var(--font-ui); font-size: 0.82rem; font-weight: 700; line-height: 1; cursor: pointer; }
+.resist-opt:first-child { border-left: none; }
+.resist-opt small { display: block; margin-top: 1px; font-size: 0.5rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.resist-opt:hover { background: var(--parchment-dk); color: var(--ink); }
+.resist-opt[aria-checked="true"] { background: #6b6b6b; color: #fff; }
+.resist-opt[data-state="res"][aria-checked="true"] { background: #2e7d4f; }
+.resist-opt[data-state="res-nm"][aria-checked="true"] { background: #2f7f88; }
+.resist-opt[data-state="vul"][aria-checked="true"] { background: #b33a3a; }
+.resist-opt[data-state="imm"][aria-checked="true"] { background: #6a3fb0; }
+.resist-note { margin: 4px 2px 0; font-size: 0.74rem; line-height: 1.45; color: var(--ink-light); }
+.resist-summary-pill.is-nonmagical { outline: 1px dashed rgba(255, 255, 255, 0.7); outline-offset: -3px; }
+@media (max-width: 520px) {
+  .resist-row { grid-template-columns: 30px minmax(0, 1fr); }
+  .resist-seg { grid-column: 1 / -1; justify-self: stretch; }
+  .resist-opt { flex: 1; }
+}
+
+/* ---- Stable: three death save successes ---- */
+.stable-emblem { width: 64px; height: 64px; margin: 2px auto 8px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%274.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%231f6d42%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%274.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%231f6d42%27%2F%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%237ee0a6%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%237ee0a6%27%2F%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%271%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23fff%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%271.1%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23fff%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; filter: drop-shadow(0 0 10px rgba(63, 174, 114, 0.7)); }
+.stable-lead { margin: 0 0 6px; text-align: center; font-family: var(--font-title); font-size: 1.05rem; font-weight: 700; color: var(--text-accent); }
+.stable-text { margin: 0; text-align: center; line-height: 1.5; color: var(--ink-light); }
+.stable-result { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 8px; text-align: center; color: var(--ink); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+
+/* ---- Attack marks are part of the Arcane look ---- */
+.atk-icon-btn { display: none; }
+
+/* ---- Class features: a level and a name ---- */
+.cf-level::before { content: 'Lv.'; }
+.cf-level::after { content: ': '; }
+
