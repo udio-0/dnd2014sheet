@@ -1,7 +1,7 @@
 /* =============================================
    FX - the Arcane look's motion
    Ripples on presses, hit point hits and heals with floating numbers,
-   a bump when a stat changes, and the score bars under each ability.
+   and a bump when a stat changes.
    Nothing here changes what the sheet stores or shows as text, and it
    all stays still in the Classic look or for anyone asking for less motion.
    ============================================= */
@@ -96,10 +96,6 @@ window.FX = {
   // Called after every recalculation.
   refresh() {
     this._levelReady();
-    document.querySelectorAll('.ability-block').forEach(block => {
-      const score = parseInt(block.querySelector('.ability-score-input')?.value) || 0;
-      block.style.setProperty('--fx-score', Math.max(0, Math.min(100, score / 20 * 100)).toFixed(1));
-    });
     const id = typeof CharStore !== 'undefined' ? CharStore.activeId : null;
     const now = {};
     Object.entries(this.WATCH).forEach(([key, [sel]]) => {

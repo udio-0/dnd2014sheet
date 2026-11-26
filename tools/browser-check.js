@@ -1021,7 +1021,8 @@ async function mainProfile() {
     await b.evaluate(`CharStore.sv('hpCurrent', 25)`); await sleep(30);
     check('a heal floats a gain and glows', await b.evaluate(`[...document.querySelectorAll('.fx-float')].pop()?.textContent === '+7' && document.querySelector('.hp-box').classList.contains('fx-heal')`));
     await b.evaluate(`CharStore.sv('hpCurrent', 5)`); await sleep(30);
-    check('low hit points beat like a heart, and 0 calls the death saves', await b.evaluate(`document.querySelector('.hp-box').classList.contains('is-critical')`) && await b.evaluate(`CharStore.sv('hpCurrent', 0); document.querySelector('.ds-box').classList.contains('is-dying')`));
+    check('low hit points beat inside the health bar, without spilling past it', await b.evaluate(`(() => { const box = document.querySelector('.hp-box'); return box.classList.contains('is-critical') && !/heartbeat/.test(getComputedStyle(box).animationName) && getComputedStyle(box.querySelector('.hp-bar'), '::before').animationName === 'fx-bar-beat'; })()`));
+    check('and at 0 the bar says Down, and the death saves call from inside their own row', await b.evaluate(`(() => { CharStore.sv('hpCurrent', 0); const box = document.querySelector('.hp-box'), ds = document.querySelector('.ds-box'); return ds.classList.contains('is-dying') && !/dying/.test(getComputedStyle(ds).animationName) && getComputedStyle(box.querySelector('.hp-bar'), '::before').content.includes('Down') && getComputedStyle(ds.querySelector('.ds-roll-label')).animationName === 'fx-plaque-call'; })()`));
     const dsLeft = `k => document.querySelector('[data-save="' + k + '"]').getBoundingClientRect().left`;
     check('death saves are a track: successes run toward the ankh, failures toward the gravestone', await b.evaluate(`(x => x('ds2') < x('ds1') && x('ds1') < x('ds0') && x('ds0') < x('df0') && x('df0') < x('df1') && x('df1') < x('df2'))(${dsLeft})`));
     const dsAt = `(k, fx, fy) => { const r = document.querySelector('[data-save="' + k + '"]').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)?.dataset.save; }`;
@@ -1032,6 +1033,13 @@ async function mainProfile() {
     for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: tip.x, y: tip.y, button: 'left', clickCount: 1 });
     await sleep(50);
     check('clicking the tip of the first success marks that one', await b.evaluate(`CharStore.lv('ds0') === true && !CharStore.lv('ds1') && document.querySelector('[data-save="ds0"]').classList.contains('filled')`));
+    const dsCount = p => b.evaluate(`[0, 1, 2].filter(i => CharStore.lv('${p}' + i)).length`);
+    await b.evaluate(`document.querySelector('[data-save="ds2"]').click()`);
+    check('clicking the third success fills all three, like spell slots', (await dsCount('ds')) === 3 && await b.evaluate(`[0, 1, 2].every(i => document.querySelector('[data-save="ds' + i + '"]').classList.contains('filled'))`));
+    await b.evaluate(`document.querySelector('[data-save="ds2"]').click()`);
+    check('clicking the last one marked takes back just that one', (await dsCount('ds')) === 2);
+    await b.evaluate(`document.querySelector('[data-save="ds0"]').click(); document.querySelector('[data-save="df1"]').click()`);
+    check('clicking the first brings it down to one, and failures fill the same way', (await dsCount('ds')) === 1 && (await dsCount('df')) === 2);
     const dsMark = (s, f) => b.evaluate(`[0, 1, 2].forEach(i => { for (const [p, n] of [['ds', ${s}], ['df', ${f}]]) { CharStore.sv(p + i, i < n); document.querySelector('[data-save="' + p + i + '"]').classList.toggle('filled', i < n); } })`);
     const dsEnd = side => b.evaluate(`getComputedStyle(document.querySelector('.ds-box .death-saves-grid'), '${side}').filter.includes('drop-shadow')`);
     await dsMark(3, 1); await sleep(600);
@@ -1043,7 +1051,7 @@ async function mainProfile() {
     await b.evaluate(`document.querySelectorAll('.fx-float').forEach(f => f.remove()); CharStore.sv('hpCurrent', 20)`); await sleep(30);
     check('asking for less motion floats nothing', await b.evaluate(`!document.querySelector('.fx-float')`));
     await b.send('Emulation.setEmulatedMedia', { features: [] });
-    check('each ability shows its score as a bar', await b.evaluate(`document.getElementById('int').closest('.ability-block').style.getPropertyValue('--fx-score') === '90.0'`));
+    check('the abilities have no score bar under them', await b.evaluate(`getComputedStyle(document.getElementById('int').closest('.ability-block'), '::after').content === 'none'`));
     check('spell cards carry their school, and items their rarity', await b.evaluate(`document.querySelector('.spell-card[data-spell-name="Fireball"]').dataset.school === 'evocation' && [...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').sort().join() === '-,very-rare'`),
       await b.evaluate(`[...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').join()`));
     check('enough XP for the next level makes the level badge call out', await b.evaluate(`document.getElementById('btn-level-up').classList.contains('is-ready')`));
@@ -1095,6 +1103,38 @@ async function mainProfile() {
     check("Thieves' Cant is marked as a secret language", await b.evaluate(`document.querySelector('.prof-chip[data-group="languages"][data-kind="secret"]')?.textContent.includes("Thieves' Cant")`));
     await openFixture(b, { charClass: 'Druid', charLevel: '1' });
     check("a druid's armor carries the class's metal rule", await b.evaluate(`/will not wear armor or use shields made of metal/i.test(document.querySelector('.prof-group[data-group="armor"] .prof-note')?.textContent || '')`) && (await kinds()) === 'light,medium,shields', await kinds());
+
+    console.log("\n-- The sheet's sections");
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', charRace: 'Dwarf', charSubrace: 'Mountain', str: 16, con: 16, skillProf_athletics: true,
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }, { name: 'Fire Bolt', ability: 'int', prof: true, damageDice: '1d10', damageType: 'Fire', isSpell: true }] });
+    check('saving throws are six tiles, three across, the proficient ones gilded', await b.evaluate(`(() => {
+      const rows = [...document.querySelectorAll('#save-list .stat-row')], tops = rows.map(r => Math.round(r.getBoundingClientRect().top));
+      const style = ab => getComputedStyle(document.querySelector('.save-prof[data-save-ab="' + ab + '"]').closest('.stat-row')).borderTopStyle;
+      return rows.length === 6 && tops[0] === tops[2] && tops[3] > tops[0] && style('str') === 'solid' && style('con') === 'solid' && style('dex') === 'dashed';
+    })()`));
+    check('each skill shows its ability, and a proficient one stands out', await b.evaluate(`(() => {
+      const row = document.getElementById('skill-athletics').closest('.stat-row'), tag = row.querySelector('.stat-tag');
+      const plain = document.getElementById('skill-arcana').closest('.stat-row');
+      return tag.textContent.trim() === 'STR' && getComputedStyle(tag).display !== 'none' && getComputedStyle(row).backgroundImage !== getComputedStyle(plain).backgroundImage;
+    })()`));
+    check('each passive has its own sigil', await b.evaluate(`[...document.querySelectorAll('.passives-box .passive-row')].map(r => getComputedStyle(r, '::before').maskImage).filter(m => m.includes('svg')).length === 3`));
+    check('each attack carries its damage type, for its mark', await b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].map(r => r.dataset.dmg).join() === 'slashing,fire' && getComputedStyle(document.querySelector('#attacks-body .atk-drag-cell'), '::before').maskImage.includes('svg')`));
+    const resRow = name => `[...document.querySelectorAll('.resource-row')].find(r => r.querySelector('.resource-name').textContent === '${name}')`;
+    check('a resource counts what is left', await b.evaluate(`${resRow('Second Wind')}?.querySelector('.resource-count').textContent.startsWith('1/1')`));
+    await b.evaluate(`${resRow('Second Wind')}.querySelector('.resource-pip').click()`); await sleep(30);
+    check('and spending it leaves none, marked as spent', await b.evaluate(`(() => { const r = ${resRow('Second Wind')}; return r.querySelector('.resource-count').textContent.startsWith('0/1') && r.classList.contains('is-spent'); })()`));
+    check('the form to add one stays folded until asked for', await b.evaluate(`document.getElementById('resource-add-row').hidden && !document.getElementById('btn-res-add-open').hidden`));
+    await b.evaluate(`document.getElementById('btn-res-add-open').click()`); await sleep(30);
+    check('and opens ready to type', await b.evaluate(`!document.getElementById('resource-add-row').hidden && document.activeElement === document.getElementById('res-name')`));
+    await b.evaluate(`document.getElementById('res-name').value = 'Lucky'; document.getElementById('res-max').value = 3; document.getElementById('btn-add-resource').click()`); await sleep(30);
+    check('adding one closes it again', await b.evaluate(`!!${resRow('Lucky')} && document.getElementById('resource-add-row').hidden`));
+    check('racial traits lead with the numbers as chips', await b.evaluate(`[...document.querySelectorAll('#race-traits-text .trait-stat')].map(s => s.dataset.kind).join() === 'size,darkvision,resist,lineage' && document.querySelector('#race-info-box .box-title').textContent === 'Racial Traits · Dwarf'`),
+      await b.evaluate(`[...document.querySelectorAll('#race-traits-text .trait-stat')].map(s => s.dataset.kind).join()`));
+    check('then a card for each trait, with age and languages folded away', await b.evaluate(`(() => {
+      const names = [...document.querySelectorAll('#race-traits-text > .trait-list .trait-name')].map(n => n.textContent);
+      const lore = document.querySelector('#race-traits-text .trait-lore');
+      return names.includes('Stonecunning') && names.includes('Dwarven Resilience') && !names.includes('Age') && !!lore && !lore.open && /Age/.test(lore.querySelector('summary').textContent);
+    })()`));
 
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);

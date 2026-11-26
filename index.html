@@ -424,9 +424,9 @@
             <div class="col-left-b">
               <div class="sheet-box passives-box">
                 <div class="box-title">Passives</div>
-                <div class="passive-row"><div class="badge" id="passivePerception">10</div><label>Perception</label></div>
-                <div class="passive-row"><div class="badge" id="passiveInvestigation">10</div><label>Investigation</label></div>
-                <div class="passive-row"><div class="badge" id="passiveInsight">10</div><label>Insight</label></div>
+                <div class="passive-row" data-passive="perception"><div class="badge" id="passivePerception">10</div><label>Perception</label></div>
+                <div class="passive-row" data-passive="investigation"><div class="badge" id="passiveInvestigation">10</div><label>Investigation</label></div>
+                <div class="passive-row" data-passive="insight"><div class="badge" id="passiveInsight">10</div><label>Insight</label></div>
               </div>
               <div class="sheet-box"><div class="box-title">Saving Throws</div><div id="save-list" class="stat-list"></div></div>
               <div class="sheet-box"><div class="box-title">Skills</div><div id="skill-list" class="stat-list"></div></div>
@@ -462,7 +462,8 @@
             <div class="sheet-box" id="resources-box">
               <div class="box-title">Limited Resources</div>
               <div id="resources-list"></div>
-              <div class="resource-add-row">
+              <button type="button" id="btn-res-add-open" class="btn btn-sm res-add-open">+ Add a resource</button>
+              <div class="resource-add-row" id="resource-add-row" hidden>
                 <input type="text" id="res-name" maxlength="60" class="res-name-input" placeholder="e.g. Second Wind" autocomplete="off">
                 <input type="number" id="res-max" class="res-max-input" min="1" max="20" value="1" title="Max uses">
                 <select id="res-refresh" class="res-refresh-select" title="When does this resource refresh?">
@@ -471,7 +472,8 @@
                   <option value="dawn">At Dawn</option>
                   <option value="manual">Manual Refresh</option>
                 </select>
-                <button id="btn-add-resource" class="btn btn-sm">+ Add</button>
+                <button id="btn-add-resource" class="btn btn-sm">Add</button>
+                <button type="button" id="btn-res-add-cancel" class="btn btn-sm res-add-cancel" title="Close" aria-label="Close">✕</button>
               </div>
             </div>
 

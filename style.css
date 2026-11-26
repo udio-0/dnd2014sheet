@@ -10285,3 +10285,23 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
   .prof-kind, .prof-chip { padding: 1px 7px !important; min-height: 0; border: 1px solid #999 !important; background: none !important; color: #000 !important; }
 }
 
+/* ---- Racial traits: the numbers as chips, each trait a card ---- */
+.trait-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.trait-stat { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-family: var(--font-ui); font-size: 0.8rem; color: var(--ink); }
+.trait-stat-label { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-light); }
+.trait-list { display: flex; flex-direction: column; gap: 6px; }
+.trait-card { padding: 4px 0 4px 10px; border-left: 2px solid var(--gold); }
+.trait-name { font-family: var(--font-title); font-size: 0.82rem; font-weight: 700; color: var(--text-accent); }
+.auto-traits .trait-sum { margin: 2px 0 0; }
+.trait-more { margin-top: 3px; }
+.trait-more > summary, .trait-lore > summary { cursor: pointer; width: fit-content; font-family: var(--font-ui); font-size: 0.72rem; color: var(--ink-light); }
+.trait-more p { margin: 4px 0 0; }
+.trait-lore { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.trait-lore > .trait-list { margin-top: 8px; }
+.resource-row.is-spent .resource-name { opacity: 0.6; }
+.res-add-open { margin-top: 6px; }
+@media print {
+  .res-add-open, .resource-add-row, .trait-more > summary { display: none !important; }
+  :is(.trait-more, .trait-lore)::details-content { content-visibility: visible; display: block; }
+}
+

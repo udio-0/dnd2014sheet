@@ -1589,6 +1589,9 @@ window.Sheet = {
       });
       }
 
+      // The damage type names the row's icon.
+      tr.dataset.dmg = (tr.querySelector('.atk-type')?.value || '').trim().toLowerCase().split(/\s+/)[0] || '';
+
       // A versatile weapon can be held in two hands, unless a shield is in the way.
       const handsBtn = tr.querySelector('.atk-hands');
       if (handsBtn) {
@@ -1649,6 +1652,7 @@ window.Sheet = {
     abilitySelect.addEventListener('change', () => { refreshRow(); this.saveAttacks(); });
     profCb.addEventListener('click', () => { profCb.dataset.state = profCb.dataset.state === '1' ? '0' : '1'; refreshRow(); this.saveAttacks(); });
     tr.querySelectorAll('.atk-name, .atk-type').forEach(i => i.addEventListener('input', () => this.saveAttacks()));
+    tr.querySelector('.atk-type').addEventListener('input', e => { tr.dataset.dmg = e.target.value.trim().toLowerCase().split(/\s+/)[0] || ''; });
 
     // ---- fill row from a DndData weapon item ----
     const fillFromItem = (item) => {
@@ -2523,16 +2527,18 @@ window.Sheet = {
     if (box && textEl) {
       box.style.display = 'block';
       const titleEl = box.querySelector('.box-title');
-      if (titleEl) titleEl.textContent = `Specie Traits - ${info.name}`;
-      let parts = [];
+      if (titleEl) titleEl.textContent = `Racial Traits · ${info.name}`;
+      const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      // The numbers first, as chips; then each trait as a card.
       const chosenSize = this.lv('charSize', '');
-      let statLine = `<strong class="trait-keyword">Size:</strong> ${chosenSize || info.size}`;
-      if (flySpeed) statLine += ` | <strong class="trait-keyword">Fly:</strong> ${flySpeed} ft.`;
-      if (swimSpeed) statLine += ` | <strong class="trait-keyword">Swim:</strong> ${swimSpeed} ft.`;
-      if (darkvision) statLine += ` | <strong class="trait-keyword">Darkvision:</strong> ${darkvision} ft.`;
-      parts.push(`<p>${statLine}</p>`);
-      if (resist.length) parts.push(`<p><strong class="trait-keyword">Resistances:</strong> ${resist.join(', ')}</p>`);
-      if (subraceInfo) parts.push(`<p><strong class="trait-keyword">Lineage:</strong> ${subraceInfo.name}</p>`);
+      const stat = (kind, label, value, title = '') => `<span class="trait-stat" data-kind="${kind}"${title ? ` title="${esc(title)}"` : ''}><span class="trait-stat-label">${label}</span><span class="trait-stat-value">${esc(value)}</span></span>`;
+      const stats = [stat('size', 'Size', chosenSize || info.size)];
+      if (flySpeed) stats.push(stat('fly', 'Fly', `${flySpeed} ft.`));
+      if (swimSpeed) stats.push(stat('swim', 'Swim', `${swimSpeed} ft.`));
+      if (darkvision) stats.push(stat('darkvision', 'Darkvision', `${darkvision} ft.`, `You see in dim light within ${darkvision} feet as if it were bright, and in darkness as if it were dim light (shades of gray only).`));
+      if (resist.length) stats.push(stat('resist', 'Resists', resist.join(', '), `Resistance: you take half damage of ${resist.length > 1 ? 'these types' : 'this type'}.`));
+      if (subraceInfo && subraceInfo.name !== STANDARD_SUBRACE) stats.push(stat('lineage', 'Lineage', subraceInfo.name));
+      const parts = [`<div class="trait-stats">${stats.join('')}</div>`];
       // Extract trait names from race entries for the compact box
       const traitEntries = [
         ...(Array.isArray(info.traitsRaw) ? info.traitsRaw : (info._rawEntries || [])),
@@ -2554,15 +2560,24 @@ window.Sheet = {
       // Skip traits that are already represented by stats above
       const skipNames = /^(creature type|size|darkvision|speed)$/i;
       const shownTraits = traitEntries.filter(e => e.name && !skipNames.test(e.name));
-      if (shownTraits.length) {
-        shownTraits.forEach(e => {
-          // Show trait name + first sentence as summary
-          const entryText = (e.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
-          const firstSentence = entryText.match(/^[^.]+\./)?.[0] || entryText.slice(0, 80);
-          if (firstSentence) parts.push(`<p><strong class="trait-keyword">${e.name}.</strong> ${firstSentence}</p>`);
-          else parts.push(`<p><strong class="trait-keyword">${e.name}.</strong></p>`);
-        });
-      }
+      const textOf = e => (e.entries || []).map(x => {
+        if (typeof x === 'string') return stripTags(x);
+        if (Array.isArray(x?.items)) return x.items.map(i => stripTags(typeof i === 'string' ? i : i?.entry || i?.name || '')).join('; ');
+        return '';
+      }).join(' ').trim();
+      // A card per trait: its first sentence, and the rest folded away.
+      const card = e => {
+        const text = textOf(e);
+        const first = text.match(/^.*?[.!?](?=\s+[A-Z(]|$)/)?.[0] || text;
+        const rest = text.slice(first.length).trim();
+        return `<div class="trait-card"><div class="trait-name">${esc(e.name)}</div>${first ? `<p class="trait-sum">${esc(first)}</p>` : ''}${rest ? `<details class="trait-more"><summary>More</summary><p>${esc(rest)}</p></details>` : ''}</div>`;
+      };
+      // Age, alignment and languages are background; they fold together at the end.
+      const lore = /^(age|alignment|languages?)$/i;
+      const core = shownTraits.filter(e => !lore.test(e.name));
+      const about = shownTraits.filter(e => lore.test(e.name));
+      if (core.length) parts.push(`<div class="trait-list">${core.map(card).join('')}</div>`);
+      if (about.length) parts.push(`<details class="trait-lore"><summary>${about.map(e => esc(e.name)).join(' · ')}</summary><div class="trait-list">${about.map(card).join('')}</div></details>`);
       textEl.innerHTML = parts.join('');
     }
 
@@ -6197,11 +6212,25 @@ window.Sheet = {
       this.sv('resources', resources);
       this.$('res-name').value = '';
       this.renderResources();
+      this._showResourceForm(false);
     });
     this.$('res-name')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') this.$('btn-add-resource')?.click();
+      if (e.key === 'Escape') this._showResourceForm(false);
     });
+    // The form to add one stays folded away until it's wanted.
+    this.$('btn-res-add-open')?.addEventListener('click', () => this._showResourceForm(true));
+    this.$('btn-res-add-cancel')?.addEventListener('click', () => this._showResourceForm(false));
     this.renderResources();
+  },
+
+  _showResourceForm(open) {
+    const row = this.$('resource-add-row');
+    const opener = this.$('btn-res-add-open');
+    if (!row || !opener) return;
+    row.hidden = !open;
+    opener.hidden = open;
+    if (open) this.$('res-name')?.focus();
   },
 
   // Look up a feature description by name from class features, race entries, subclass features
@@ -6346,11 +6375,14 @@ window.Sheet = {
       const manualRefreshBtn = res.refresh === 'manual'
         ? `<button class="resource-reset resource-manual-refresh" title="Manually refresh this resource">↺</button>`
         : '';
+      // The count is what's left to use, the way the filled pips read.
+      const left = Math.max(0, res.max - res.used);
+      row.classList.toggle('is-spent', left === 0);
       row.innerHTML = `
         <span class="resource-name">${res.name}</span>
         <div class="resource-pips">${pipsHtml}</div>
-        <span class="resource-count">${res.used}/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
-        <span class="resource-refresh-badge ${res.refresh}" title="Refreshes on: ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : res.refresh === 'dawn' ? 'Dawn' : 'Manual Refresh'}">${LABELS[res.refresh] || res.refresh}</span>
+        <span class="resource-count" title="${left} of ${res.max} left"><b>${left}</b>/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
+        <span class="resource-refresh-badge ${res.refresh}" title="Comes back on a ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : res.refresh === 'dawn' ? 'new dawn' : 'manual refresh'}">${LABELS[res.refresh] || res.refresh}</span>
         ${manualRefreshBtn}
         <button class="resource-del" title="Remove">✕</button>`;
       row.querySelectorAll('.resource-pip').forEach((pip, i) => {
@@ -6894,15 +6926,17 @@ window.Sheet = {
 
   /* ---- COMBAT ECONOMY (Action / Bonus Action / Reaction / Movement) ---- */
   _initDeathSaves() {
-    // Restore saved state for heart/skull icons
+    // Restore saved state for the success and failure marks
     document.querySelectorAll('.death-icon').forEach(icon => {
       const key = icon.dataset.save;
       if (!key) return;
       icon.classList.toggle('filled', this.lv(key, false));
       icon.addEventListener('click', () => {
-        const next = !this.lv(key, false);
-        this.sv(key, next);
-        icon.classList.toggle('filled', next);
+        // Marks fill from the first, like spell slots: clicking the third fills all three.
+        // Clicking the last one marked takes just that one away.
+        const prefix = key.slice(0, 2), i = parseInt(key.slice(2));
+        const count = [0, 1, 2].filter(n => this.lv(`${prefix}${n}`, false)).length;
+        this._setDeathSaves(prefix, count === i + 1 ? i : i + 1);
       });
     });
 
@@ -6913,9 +6947,18 @@ window.Sheet = {
     }
   },
 
+  // Sets how many successes ('ds') or failures ('df') are marked, always from the first.
+  _setDeathSaves(prefix, count) {
+    for (let n = 0; n < 3; n++) {
+      const on = n < count;
+      this.sv(`${prefix}${n}`, on);
+      document.querySelector(`.death-icon[data-save="${prefix}${n}"]`)?.classList.toggle('filled', on);
+    }
+  },
+
   _rollDeathSave() {
     if (Dice.manual) {
-      Dice.showManual('Death Save', 'd20', { note: '10 or higher is a success. A 1 counts as two failures, and a 20 brings you back with 1 hit point. Mark it on the hearts and skulls.' });
+      Dice.showManual('Death Save', 'd20', { note: '10 or higher is a success. A 1 counts as two failures, and a 20 brings you back with 1 hit point. Mark it on the death saves.' });
       return;
     }
     const result = Dice.rollD20(0);
