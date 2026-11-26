@@ -486,7 +486,7 @@ window.Sheet = {
     if (!container) return;
     // Remove any existing tool rows
     container.querySelectorAll('.tool-prof-row').forEach(r => r.remove());
-    const tools = CharStore.lv('toolProficiencies', []);
+    const tools = this._allToolNames();
     if (!tools.length) return;
     const prof = this._totalProfBonus();
     tools.forEach((toolName, idx) => {
@@ -521,39 +521,278 @@ window.Sheet = {
     });
   },
 
-  // ---- REFRESH PROFICIENCIES & LANGUAGES TEXTAREA ----
+  // ---- PROFICIENCIES & LANGUAGES ----
+  // The languages in the rules: what kind, who speaks them, and the script they're written in.
+  LANGUAGES: Object.fromEntries([
+    ['Common', 'standard', 'Humans', 'Common'], ['Dwarvish', 'standard', 'Dwarves', 'Dwarvish'],
+    ['Elvish', 'standard', 'Elves', 'Elvish'], ['Giant', 'standard', 'Ogres and giants', 'Dwarvish'],
+    ['Gnomish', 'standard', 'Gnomes', 'Dwarvish'], ['Goblin', 'standard', 'Goblinoids', 'Dwarvish'],
+    ['Halfling', 'standard', 'Halflings', 'Common'], ['Orc', 'standard', 'Orcs', 'Dwarvish'],
+    ['Abyssal', 'exotic', 'Demons', 'Infernal'], ['Celestial', 'exotic', 'Celestials', 'Celestial'],
+    ['Draconic', 'exotic', 'Dragons and dragonborn', 'Draconic'], ['Deep Speech', 'exotic', 'Aboleths and cloakers', ''],
+    ['Infernal', 'exotic', 'Devils', 'Infernal'], ['Primordial', 'exotic', 'Elementals', 'Dwarvish'],
+    ['Aquan', 'exotic', 'Water elementals (a dialect of Primordial)', 'Dwarvish'], ['Auran', 'exotic', 'Air elementals (a dialect of Primordial)', 'Dwarvish'],
+    ['Ignan', 'exotic', 'Fire elementals (a dialect of Primordial)', 'Dwarvish'], ['Terran', 'exotic', 'Earth elementals (a dialect of Primordial)', 'Dwarvish'],
+    ['Sylvan', 'exotic', 'Fey creatures', 'Elvish'], ['Undercommon', 'exotic', 'Underworld traders', 'Elvish'],
+    ["Thieves' Cant", 'secret', 'Rogues', '', 'A secret mix of dialect, jargon and code that hides messages in ordinary talk.'],
+    ['Druidic', 'secret', 'Druids', '', 'The secret language of druids. You can leave hidden messages that only druids notice.'],
+  ].map(([name, kind, speakers, script, note]) => [name.toLowerCase(), { name, kind, speakers, script, note }])),
+  PROF_ARMOR: ['light', 'medium', 'heavy', 'shields'],
+  PROF_WEAPONS: ['simple', 'martial'],
+
+  // Tool proficiencies the sheet knows, plus the ones the player added.
+  _allToolNames() {
+    const known = CharStore.lv('toolProficiencies', []) || [];
+    const added = this._profExtras().tools.filter(t => !known.some(k => k.toLowerCase() === t.toLowerCase()));
+    return [...known, ...added];
+  },
+
+  _profExtras() {
+    const x = this.lv('profExtras', null) || {};
+    return { armor: x.armor || [], weapons: x.weapons || [], tools: x.tools || [], languages: x.languages || [] };
+  },
+
+  // Everything the character is proficient with, and where it comes from:
+  // class, race (racial training lives in the race data), feats, and what the player added.
+  getProficiencies() {
+    // "{@item hand crossbow|phb|hand crossbows}" reads as what it shows: "hand crossbows".
+    const clean = v => {
+      const text = String(typeof v === 'string' ? v : v?.full || v?.proficiency || '').replace(/\{@\w+ [^|}]+\|[^|}]*\|([^}]+)\}/g, '$1');
+      return (typeof stripTags === 'function' ? stripTags(text) : text).trim();
+    };
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const extras = this._profExtras();
+    const raceName = this.lv('charRace', ''), subName = this.lv('charSubrace', '');
+    const race = raceName && typeof _rawRace === 'function' ? _rawRace(raceName) : null;
+    const sub = race && subName ? getRaceInfo(raceName)?.subraces?.find(s => s.name === subName) : null;
+    const raceLabel = race ? (sub && sub.name !== STANDARD_SUBRACE ? `${sub.name} ${race.name}` : race.name) : '';
+    const raceWeapons = [], raceArmor = [], weaponHints = [];
+    [race, sub].forEach(src => {
+      (src?.weaponProficiencies || []).forEach(entry => Object.entries(entry).forEach(([k, v]) => {
+        if (k === 'choose') {
+          const n = v?.count || 1;
+          weaponHints.push(`${n} ${/martial/i.test(v?.fromFilter || '') ? 'martial ' : ''}weapon${n > 1 ? 's' : ''} of your choice, from your race`);
+        } else if (v === true) raceWeapons.push(k.split('|')[0].replace(/([^s])$/, '$1s')); // named like the class lists: "longbows"
+      }));
+      (src?.armorProficiencies || []).forEach(entry => Object.entries(entry).forEach(([k, v]) => { if (v === true) raceArmor.push(k); }));
+    });
+
+    // Armor: four kinds. A class can add a note, like the druid's metal rule.
+    const armor = {}, armorNotes = [];
+    const addArmor = (list, from) => (list || []).forEach(a => {
+      const text = clean(a);
+      const kind = /shield/i.test(text) ? 'shields' : (text.match(/\b(light|medium|heavy)\b/i)?.[1] || '').toLowerCase();
+      if (kind && !armor[kind]) armor[kind] = from;
+      const note = text.match(/\(([^)]+)\)/)?.[1];
+      if (note && !armorNotes.includes(cap(note))) armorNotes.push(cap(note));
+    });
+    addArmor(this.lv('classArmorProf', []), 'class'); addArmor(raceArmor, 'race');
+    addArmor(this.lv('featArmorProf', []), 'feat'); addArmor(extras.armor, 'custom');
+
+    // Weapons: simple and martial as a whole, then single weapons. "Longswords" and "longsword" are one.
+    const weaponKinds = {}, weapons = [];
+    const addWeapons = (list, from) => (list || []).forEach(w => {
+      if (w && typeof w === 'object' && w.optional) return;
+      const name = clean(w);
+      if (!name) return;
+      const kind = name.match(/^(simple|martial)(\s+weapons?)?$/i)?.[1]?.toLowerCase();
+      if (kind) { weaponKinds[kind] ??= from; return; }
+      const key = name.toLowerCase().replace(/s$/, '');
+      if (!weapons.some(x => x.key === key)) weapons.push({ key, name: cap(name), from });
+    });
+    addWeapons(this.lv('classWeaponProf', []), 'class'); addWeapons(raceWeapons, 'race');
+    addWeapons(this.lv('featWeaponProf', []), 'feat'); addWeapons(extras.weapons, 'custom');
+    // A single weapon that "simple" or "martial" already covers adds nothing, so it isn't listed
+    // (a fighter dwarf's axes and hammers), unless the player added it.
+    const covered = w => {
+      if (w.from === 'custom' || typeof DndData === 'undefined') return false;
+      const category = this._findDndItem(w.key)?.weaponCategory;
+      return !!(category && weaponKinds[category.toLowerCase()]);
+    };
+    for (let i = weapons.length - 1; i >= 0; i--) if (covered(weapons[i])) weapons.splice(i, 1);
+
+    // Tools, with the bonus their checks get.
+    const pb = this._totalProfBonus();
+    const titled = s => String(s).replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase());
+    const tools = [];
+    const addTools = (list, from) => (list || []).forEach(t => {
+      const name = clean(t);
+      if (!name || tools.some(x => x.name.toLowerCase() === name.toLowerCase())) return;
+      const key = 'tool_' + name.replace(/\W+/g, '_').toLowerCase();
+      const expert = this.lv(`toolExpert_${key}`, false), prof = this.lv(`toolProf_${key}`, true);
+      tools.push({ name: titled(name), raw: name, from, bonus: expert ? pb * 2 : prof ? pb : 0, expert });
+    });
+    addTools(this.lv('toolProficiencies', []), 'known'); addTools(extras.tools, 'custom');
+
+    // Languages, named the way the rules write them.
+    const langs = [];
+    const addLangs = (list, from) => (list || []).forEach(l => {
+      const text = clean(l);
+      if (!text) return;
+      const info = this.LANGUAGES[text.toLowerCase()] || null;
+      const name = info?.name || titled(text);
+      if (!langs.some(x => x.name.toLowerCase() === name.toLowerCase())) langs.push({ name, from, info });
+    });
+    const chosen = this.lv('languages', []) || [];
+    const bgLang = this.lv('bgLanguages', { fixed: [], chooseCount: 0 }) || {};
+    addLangs(chosen.length ? chosen : bgLang.fixed, 'known'); addLangs(this.lv('classLanguages', []), 'class');
+    addLangs(this.lv('featLanguages', []), 'feat'); addLangs(extras.languages, 'custom');
+    const langHint = !chosen.length && bgLang.chooseCount ? `${bgLang.chooseCount} more of your choice` : '';
+
+    return { armor, armorNotes, weaponKinds, weapons, weaponHints, tools, langs, langHint, raceLabel, pb };
+  },
+
+  // Keeps the proficiency text (which attack rolls read) in step, and draws the box.
   refreshProfLanguages() {
     const el = this.$('profLanguages');
     if (!el) return;
+    const p = this.getProficiencies();
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
     const parts = [];
-    const toSentenceCase = s => s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
-    // Merge background-chosen languages and class languages (e.g. Thieves' Cant) into one line
-    const classLangs = CharStore.lv('classLanguages', []);
-    const chosenLangs = CharStore.lv('languages', []);
-    const allLangs = [
-      ...(chosenLangs.length ? chosenLangs : (() => {
-        const bgLang = CharStore.lv('bgLanguages', { fixed: [], chooseCount: 0 });
-        return bgLang.fixed;
-      })()),
-      ...classLangs.filter(l => !chosenLangs.some(c => c.toLowerCase() === l.toLowerCase())),
-      ...CharStore.lv('featLanguages', []),
-    ];
-    if (allLangs.length) parts.push(`Languages: ${allLangs.map(toSentenceCase).join(', ')}`);
-    else {
-      const bgLang = CharStore.lv('bgLanguages', { fixed: [], chooseCount: 0 });
-      if (bgLang.chooseCount) parts.push(`Languages: +${bgLang.chooseCount} of your choice`);
-    }
-    // Tool proficiencies from background
-    const tools = CharStore.lv('toolProficiencies', []);
-    if (tools.length) parts.push(`Tools: ${tools.map(toSentenceCase).join(', ')}`);
-    // Weapon proficiencies from class
-    const wpn = [...CharStore.lv('classWeaponProf', []), ...CharStore.lv('featWeaponProf', [])];
-    if (wpn.length) parts.push(`Weapons: ${wpn.map(w => toSentenceCase(stripTags(w))).join(', ')}`);
-    // Armor proficiencies from class
-    const arm = [...CharStore.lv('classArmorProf', []), ...CharStore.lv('featArmorProf', [])];
-    if (arm.length) parts.push(`Armor: ${arm.map(a => toSentenceCase(stripTags(a))).join(', ')}`);
-    el.value = parts.join('\n');
-    CharStore.sv('profLanguages', el.value);
+    if (p.langs.length) parts.push(`Languages: ${p.langs.map(l => l.name).join(', ')}`);
+    else if (p.langHint) parts.push(`Languages: +${p.langHint}`);
+    if (p.tools.length) parts.push(`Tools: ${p.tools.map(t => t.name).join(', ')}`);
+    const wpn = [...this.PROF_WEAPONS.filter(k => p.weaponKinds[k]).map(cap), ...p.weapons.map(w => w.name)];
+    if (wpn.length) parts.push(`Weapons: ${wpn.join(', ')}`);
+    const arm = this.PROF_ARMOR.filter(k => p.armor[k]).map(cap);
+    if (arm.length) parts.push(`Armor: ${arm.join(', ')}`);
+    const text = parts.join('\n');
+    if (el.value !== text) el.value = text;
+    if (this.lv('profLanguages', '') !== text) CharStore.sv('profLanguages', text);
+    this.renderProfView(p);
+  },
+
+  renderProfView(p = this.getProficiencies()) {
+    const view = this.$('prof-view');
+    if (!view) return;
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const pb = this.fmtMod(p.pb);
+    const from = f => ({ class: 'from your class', race: `from your race${p.raceLabel ? ` (${p.raceLabel})` : ''}`, feat: 'from a feat', custom: 'added by you' }[f] || '');
+    const kindTile = (group, key) => {
+      const f = (group === 'armor' ? p.armor : p.weaponKinds)[key];
+      const label = key === 'shields' ? 'Shields' : cap(key);
+      const what = group === 'armor' ? (key === 'shields' ? 'shields' : `${key} armor`) : `${key} weapons`;
+      const title = f
+        ? `${cap(what)}: proficient, ${from(f)}. ${group === 'armor' ? 'You can use it with no penalty.' : `You add your proficiency bonus (${pb}) to attacks with them.`}${f === 'custom' ? ' Click to take it away.' : ''}`
+        : `Not proficient with ${what}. ${group === 'armor' ? "Using it gives disadvantage on any ability check, saving throw or attack roll that uses Strength or Dexterity, and you can't cast spells." : 'Attacks with them get no proficiency bonus.'} Click if your DM grants it.`;
+      return `<button type="button" class="prof-kind${f ? ' is-on' : ''}${f === 'custom' ? ' is-custom' : ''}" data-group="${group}" data-kind="${key}" aria-pressed="${!!f}" ${f && f !== 'custom' ? 'aria-disabled="true" ' : ''}title="${esc(title)}"><span class="prof-kind-name">${label}</span></button>`;
+    };
+    const chip = (group, item, label, title, extra = '') => {
+      const custom = item.from === 'custom';
+      const tag = group === 'tools' ? 'button type="button"' : 'span';
+      const close = group === 'tools' ? 'button' : 'span';
+      return `<${tag} class="prof-chip${custom ? ' is-custom' : ''}"${extra} data-group="${group}" data-name="${esc(item.raw || item.name)}" title="${esc(title)}">${esc(label)}${custom ? `<span class="prof-chip-x" role="button" tabindex="0" aria-label="Remove ${esc(item.name)}" title="Remove">×</span>` : ''}</${close}>`;
+    };
+    const add = (group, what) => `<button type="button" class="prof-add" data-group="${group}" title="Add ${what} you're proficient with">+ Add</button>`;
+    const hint = text => `<span class="prof-hint">${esc(text)}</span>`;
+
+    const weaponChips = p.weapons.map(w => chip('weapons', w, w.name, `${w.name}: proficient, ${from(w.from)}. You add your proficiency bonus (${pb}) to attacks with them.`)).join('');
+    const toolChips = p.tools.map(t => chip('tools', t, t.name,
+      `${t.name}: ${t.expert ? 'expertise' : 'proficient'}${t.from === 'custom' ? ', added by you' : ''}. Add ${this.fmtMod(t.bonus)} to ability checks you make with them. Click to roll.`,
+      ` data-bonus="${this.fmtMod(t.bonus)}"`)).join('');
+    const langChips = p.langs.map(l => {
+      const i = l.info;
+      const about = !i ? 'A language you know.' : i.note || `${cap(i.kind)} language, spoken by ${i.speakers.charAt(0).toLowerCase() + i.speakers.slice(1)}. Script: ${i.script || 'none'}.`;
+      return chip('languages', l, l.name, `${l.name}: ${about}${l.from === 'custom' ? ' Added by you.' : ''}`, i ? ` data-kind="${i.kind}"` : '');
+    }).join('');
+
+    const html = `
+      <section class="prof-group" data-group="armor">
+        <h4 class="prof-head">Armor</h4>
+        <div class="prof-kinds">${this.PROF_ARMOR.map(k => kindTile('armor', k)).join('')}</div>
+        ${p.armorNotes.map(n => `<p class="prof-note">${esc(n)}.</p>`).join('')}
+      </section>
+      <section class="prof-group" data-group="weapons">
+        <h4 class="prof-head">Weapons</h4>
+        <div class="prof-kinds">${this.PROF_WEAPONS.map(k => kindTile('weapons', k)).join('')}</div>
+        <div class="prof-chips">${weaponChips}${p.weaponHints.map(hint).join('')}${add('weapons', 'a weapon')}</div>
+      </section>
+      <section class="prof-group" data-group="tools">
+        <h4 class="prof-head">Tools</h4>
+        <div class="prof-chips">${toolChips || (p.tools.length ? '' : '<span class="prof-empty">None yet</span>')}${add('tools', 'a tool')}</div>
+      </section>
+      <section class="prof-group" data-group="languages">
+        <h4 class="prof-head">Languages</h4>
+        <div class="prof-chips">${langChips}${p.langHint ? hint(p.langHint) : ''}${add('languages', 'a language')}</div>
+      </section>`;
+    // Only redraw when something changed, so a half-typed addition survives a recalculation.
+    if (view._html !== html) { view.innerHTML = html; view._html = html; }
+    this._wireProfView(view);
+  },
+
+  _wireProfView(view) {
+    if (view._wired) return;
+    view._wired = true;
+    const save = fn => {
+      const x = this._profExtras();
+      fn(x);
+      this.sv('profExtras', x);
+      this.refreshProfLanguages();
+      this.buildToolProficiencies();
+      this.recalcAll();
+    };
+    const lists = {
+      languages: () => Object.values(this.LANGUAGES).map(l => l.name),
+      tools: () => [...new Set((DndData.allItems || []).filter(i => /^(AT|GS|INS|T)(\||$)/.test(String(i.type || ''))).map(i => i.name))].sort(),
+      weapons: () => [...new Set((DndData.allItems || []).filter(i => i.weaponCategory && (!i.rarity || i.rarity === 'none')).map(i => i.name))].sort(),
+    };
+    const openAdd = btn => {
+      const group = btn.dataset.group;
+      const listId = `prof-list-${group}`;
+      let list = document.getElementById(listId);
+      if (!list) {
+        list = document.createElement('datalist');
+        list.id = listId;
+        list.innerHTML = lists[group]().map(n => `<option value="${String(n).replace(/"/g, '&quot;')}">`).join('');
+        document.body.appendChild(list);
+      }
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'prof-add-input';
+      input.setAttribute('list', listId);
+      input.placeholder = { languages: 'Language', tools: 'Tool', weapons: 'Weapon' }[group];
+      input.setAttribute('aria-label', `Add a ${input.placeholder.toLowerCase()}`);
+      btn.replaceWith(input);
+      input.focus();
+      let done = false;
+      const finish = keep => {
+        if (done) return;
+        done = true;
+        const value = input.value.trim();
+        if (keep && value) save(x => { if (!x[group].some(v => v.toLowerCase() === value.toLowerCase())) x[group].push(value); });
+        else { view._html = ''; this.renderProfView(); }
+      };
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      });
+      input.addEventListener('blur', () => finish(true));
+    };
+    const remove = x => {
+      const chip = x.closest('.prof-chip');
+      const { group, name } = chip.dataset;
+      save(e => { e[group] = e[group].filter(v => v.toLowerCase() !== name.toLowerCase()); });
+    };
+    view.addEventListener('click', e => {
+      const x = e.target.closest('.prof-chip-x');
+      if (x) { e.stopPropagation(); remove(x); return; }
+      const kind = e.target.closest('.prof-kind');
+      if (kind) {
+        if (kind.getAttribute('aria-disabled') === 'true') return;
+        const { group, kind: key } = kind.dataset;
+        save(x => { x[group] = x[group].includes(key) ? x[group].filter(v => v !== key) : [...x[group], key]; });
+        return;
+      }
+      const addBtn = e.target.closest('.prof-add');
+      if (addBtn) { openAdd(addBtn); return; }
+      const tool = e.target.closest('.prof-chip[data-group="tools"]');
+      if (tool) Dice.showResult(`${tool.dataset.name.replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase())} Check`, Dice.rollD20(parseInt(tool.dataset.bonus) || 0));
+    });
+    view.addEventListener('keydown', e => {
+      const x = e.target.closest('.prof-chip-x');
+      if (x && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); remove(x); }
+    });
   },
 
   // ---- BUILD SKILLS ----
@@ -756,7 +995,7 @@ window.Sheet = {
     });
 
     // Tool proficiencies
-    const tools = CharStore.lv('toolProficiencies', []);
+    const tools = this._allToolNames();
     tools.forEach(toolName => {
       const key = 'tool_' + toolName.replace(/\W+/g, '_').toLowerCase();
       const toggle = this.qs(`.skill-state-toggle[data-toolkey="${key}"]`);
@@ -925,6 +1164,7 @@ window.Sheet = {
 
     // Invalidate the per-pass effects cache so out-of-recalc callers recompute.
     this._itemEffectsCache = null;
+    this.refreshProfLanguages();
     window.FX?.refresh();
   },
 

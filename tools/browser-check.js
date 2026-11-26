@@ -1062,6 +1062,40 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.skin-btn[data-skin="arcane"]').click()`); await sleep(50);
     check('and Arcane comes back', await b.evaluate(`document.documentElement.dataset.skin === 'arcane'`) && await panelLook());
 
+    console.log('\n-- The nameplate header');
+    check('the name, class, race, background and alignment share one line', await b.evaluate(`(() => { const mid = s => { const r = document.querySelector(s).getBoundingClientRect(); return r.top + r.height / 2; }; const m = mid('#charName'); return ['#class-summary-btn', '#charRace', '#charBackground', '#charAlignment'].every(s => Math.abs(mid(s) - m) < 12); })()`));
+    check('the XP bar is a slim track beneath them', await b.evaluate(`(() => { const bar = document.getElementById('hero-xp').getBoundingClientRect(), name = document.getElementById('charName').getBoundingClientRect(); return bar.height <= 8 && bar.top > name.bottom && bar.width > 300; })()`));
+    await b.evaluate(`document.querySelector('.info-field-background .field-label').click()`);
+    check('a click anywhere on a chip puts you in its box', await b.evaluate(`document.activeElement === document.getElementById('charBackground')`));
+    await b.evaluate(`document.activeElement.blur()`);
+
+    console.log('\n-- Proficiencies & Languages');
+    await openFixture(b, { charClass: 'Rogue', charLevel: '5', charRace: 'Elf', charSubrace: 'High', languages: ['Common', 'Elvish'], classLanguages: ["Thieves' Cant"] });
+    const profText = () => b.evaluate(`CharStore.lv('profLanguages')`);
+    const kinds = () => b.evaluate(`[...document.querySelectorAll('.prof-kind.is-on')].map(k => k.dataset.kind + (k.classList.contains('is-custom') ? '*' : '')).join()`);
+    check('armor and weapon kinds are tiles, lit for what the class gives', (await kinds()) === 'light,simple' && await b.evaluate(`document.querySelectorAll('.prof-kind').length === 6`), await kinds());
+    check("a High Elf's weapon training counts, without doubling the rogue's longswords or listing bows that Simple covers", await b.evaluate(`(() => { const names = [...document.querySelectorAll('.prof-chip[data-group="weapons"]')].map(c => c.dataset.name); return names.includes('Longbows') && !names.includes('Shortbows') && names.filter(n => /^longsword/i.test(n)).length === 1; })()`) && /Longbows/.test(await profText()),
+      await b.evaluate(`[...document.querySelectorAll('.prof-chip[data-group="weapons"]')].map(c => c.dataset.name).join()`));
+    await b.evaluate(`document.querySelector('.prof-kind[data-kind="light"]').click()`); await sleep(30);
+    check("what the class gives can't be clicked away", (await kinds()) === 'light,simple');
+    await b.evaluate(`document.querySelector('.prof-kind[data-kind="medium"]').click()`); await sleep(30);
+    check('a kind the DM grants lights up as your own, and counts', (await kinds()) === 'light,medium*,simple' && /Armor: Light, Medium/.test(await profText()));
+    await b.evaluate(`document.querySelector('.prof-kind[data-kind="medium"]').click()`); await sleep(30);
+    check('and clicks off again', (await kinds()) === 'light,simple');
+    const addProf = (group, value) => b.evaluate(`(() => { document.querySelector('.prof-add[data-group="${group}"]').click(); const i = document.querySelector('.prof-add-input'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+    await addProf('languages', 'sylvan'); await sleep(50);
+    check('an added language is named the way the rules write it, with who speaks it', await b.evaluate(`(() => { const c = document.querySelector('.prof-chip[data-name="Sylvan"]'); return !!c && c.classList.contains('is-custom') && c.dataset.kind === 'exotic' && /fey creatures/i.test(c.title) && CharStore.lv('profExtras').languages.includes('sylvan'); })()`) && /Sylvan/.test(await profText()));
+    await b.evaluate(`document.querySelector('.prof-chip[data-name="Sylvan"] .prof-chip-x').click()`); await sleep(50);
+    check('and can be taken away', await b.evaluate(`!document.querySelector('.prof-chip[data-name="Sylvan"]')`) && !/Sylvan/.test(await profText()));
+    await addProf('tools', 'Lute'); await sleep(50);
+    check('an added tool gets its bonus and a row in the skills list', await b.evaluate(`document.querySelector('.prof-chip[data-name="Lute"]')?.dataset.bonus === '+3' && !!document.getElementById('tool-val-tool_lute')`));
+    await b.evaluate(`document.querySelector('.roll-toast')?.remove(); document.querySelector('.prof-chip[data-name="Lute"]').click()`); await sleep(30);
+    check('and its chip rolls the check', await b.evaluate(`/Lute Check/.test(document.querySelector('.roll-toast')?.textContent || '')`));
+    await b.evaluate(`document.querySelector('.roll-toast')?.remove(); document.querySelector('.prof-chip[data-name="Lute"] .prof-chip-x').click()`); await sleep(50);
+    check("Thieves' Cant is marked as a secret language", await b.evaluate(`document.querySelector('.prof-chip[data-group="languages"][data-kind="secret"]')?.textContent.includes("Thieves' Cant")`));
+    await openFixture(b, { charClass: 'Druid', charLevel: '1' });
+    check("a druid's armor carries the class's metal rule", await b.evaluate(`/will not wear armor or use shields made of metal/i.test(document.querySelector('.prof-group[data-group="armor"] .prof-note')?.textContent || '')`) && (await kinds()) === 'light,medium,shields', await kinds());
+
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);
     await b.evaluate(`localStorage.setItem('dnd14_campaign_notes_v1', JSON.stringify({ folders: [{ id: 'f_loc', name: 'Locations', parentId: null, collapsed: false }], notes: [{ id: 'n_old', folderId: null, title: 'Old Friend', content: '', tags: ['npc'], pinned: false, created: '2026-01-01', modified: '2026-01-01' }, { id: 'n_loose', folderId: null, title: 'Loose', content: '', tags: [], pinned: false, created: '2026-01-01', modified: '2026-01-01' }], lastOpen: null }))`);

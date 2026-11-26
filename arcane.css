@@ -222,11 +222,12 @@
 
 
     /* =========================================================
-       HERO BANNER: portrait, name, who they are, XP to next level
+       HERO BANNER: a nameplate. The portrait, then one line with the name, the class
+       plaque and level gem, and who they are as labelled chips; a slim XP track below.
        ========================================================= */
     & .hero-portrait {
       display: grid; place-items: center; position: relative; overflow: hidden; flex: none;
-      width: 84px; height: 84px; padding: 0; border-radius: 50%; cursor: pointer;
+      width: 80px; height: 80px; padding: 0; border-radius: 50%; cursor: pointer;
       border: 2px solid var(--gold);
       background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--red) 55%, #fff 45%), var(--red) 60%, color-mix(in srgb, var(--red) 70%, #000));
       box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 70%, #000), 0 0 0 5px var(--gold-dark), 0 0 24px var(--fx-glow);
@@ -234,49 +235,94 @@
     }
     & .hero-portrait:hover { transform: scale(1.05) rotate(-2deg); box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 70%, #000), 0 0 0 5px var(--gold), 0 0 32px var(--fx-glow); }
     & .hero-portrait img { width: 100%; height: 100%; object-fit: cover; }
-    & .hero-portrait-initial { font: 700 2.4rem/1 var(--font-title); color: var(--gold-light); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); }
+    & .hero-portrait-initial { font: 700 2.3rem/1 var(--font-title); color: var(--gold-light); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); }
     & .hero-xp { display: block; }
     & .hero-xp-text { display: block; }
-    @media (min-width: 701px) {
-      & .char-header {
-        display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 20px;
-        padding: 14px 22px 12px;
-      }
-      & .char-header > .hero-portrait { grid-row: 1 / span 2; }
-      & .char-header > .char-info-row { grid-column: 2; }
-      & .char-info-row {
-        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.35fr);
-        grid-template-areas: "name name name name xp" "class race bg align xp";
-        gap: 4px 12px; padding-top: 0; align-items: end;
-      }
-      & .info-field-name { grid-area: name; }
-      & .class-field { grid-area: class; }
-      & .info-field:has(#charRace) { grid-area: race; }
-      & .info-field-background { grid-area: bg; }
-      & .info-field:has(#charAlignment) { grid-area: align; }
-      & .info-field:has(#charXP) {
-        grid-area: xp; align-self: center;
-        display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px;
-        padding: 8px 10px; border-radius: 10px;
-        background: rgba(0, 0, 0, 0.18); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent);
-      }
-      & .info-field:has(#charXP) .field-label { order: 0; margin: 0; padding: 0; }
-      & #charXP { order: 1; width: 86px; }
-      & .char-name-input {
-        height: auto; padding: 0 4px; font-size: 1.75rem; letter-spacing: 1px;
-        background: transparent; border-color: transparent; color: var(--gold-light);
-        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 18px var(--fx-glow);
-      }
-      & .char-name-input:hover, & .char-name-input:focus { border-color: var(--input-border-header); background: var(--input-bg-header); }
-      & .info-field-name .field-label { display: none; }
+    & .char-header {
+      display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 20px;
+      padding: 12px 22px 12px 18px;
     }
-    & .hero-xp-text { order: 2; flex: 1; text-align: right; font: 600 0.68rem/1.2 var(--font-ui); color: var(--gold-light); white-space: nowrap; }
+    & .char-header > .char-info-row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 0; min-width: 0; }
+    & .char-header .info-field { flex: 0 1 auto; min-width: 0; }
+    /* The name takes only the room it needs; the rest follows on the same line. */
+    & .char-header .info-field-name { margin-right: 6px; }
+    & .char-header .info-field-name .field-label { display: none; }
+    & .char-name-input {
+      field-sizing: content; min-width: 6ch; max-width: 100%; height: auto; padding: 0 6px;
+      font-size: 2rem; letter-spacing: 0.5px; line-height: 1.2;
+      background: transparent; border-color: transparent; color: var(--gold-light);
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 18px var(--fx-glow);
+    }
+    & .char-name-input:hover, & .char-name-input:focus { border-color: var(--input-border-header); background: var(--input-bg-header); }
+    /* Class: a gilded plaque, like the titles you can click, with the level gem beside it. */
+    & .char-header .class-field { flex: none; margin-right: 6px; }
+    & .char-header .class-field > .field-label { display: none; }
+    & .char-header .class-field-row { gap: 10px; }
+    & .char-header .class-summary-btn {
+      --fx-tip: 9px; --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%209l7%207%207-7%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E");
+      position: relative; isolation: isolate; flex: none; display: inline-flex; align-items: center;
+      height: auto; padding: 9px 31px 9px 17px; border: none; border-radius: 0; cursor: pointer;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 45%, color-mix(in srgb, var(--gold) 62%, #000));
+      clip-path: polygon(var(--fx-tip) 0, calc(100% - var(--fx-tip)) 0, 100% 50%, calc(100% - var(--fx-tip)) 100%, var(--fx-tip) 100%, 0 50%);
+      transition: filter 0.2s, transform 0.2s var(--fx-spring);
+    }
+    & .char-header .class-summary-btn::before {
+      content: ''; position: absolute; inset: 1.5px; z-index: -1;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 50%, rgba(0, 0, 0, 0.2)),
+        linear-gradient(180deg, color-mix(in srgb, var(--red) 55%, #000), color-mix(in srgb, var(--red) 35%, #000));
+      clip-path: polygon(calc(var(--fx-tip) - 1px) 0, calc(100% - var(--fx-tip) + 1px) 0, 100% 50%, calc(100% - var(--fx-tip) + 1px) 100%, calc(var(--fx-tip) - 1px) 100%, 0 50%);
+    }
+    & .char-header .class-summary-btn::after {
+      content: ''; position: absolute; right: 13px; top: 50%; width: 10px; height: 10px; margin-top: -5px;
+      background: var(--gold-light); -webkit-mask: var(--fx-act) center / contain no-repeat; mask: var(--fx-act) center / contain no-repeat;
+      transition: transform 0.3s var(--fx-spring);
+    }
+    & .char-header .class-summary-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+    & .char-header .class-summary-btn.is-open::after { transform: rotate(180deg); }
+    & .char-header .class-summary-btn .class-summary-text {
+      flex: none; font: 700 0.74rem/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--gold-light); opacity: 1; text-box: trim-both cap alphabetic; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+    }
+    & .char-header .class-summary-caret { display: none; }
+    & .char-header .btn-level-up { width: 30px; height: 30px; flex: none; }
+    /* Race, background and alignment: labelled chips you can type in. They share out
+       the rest of the line, and the whole chip takes the click. */
+    & .char-header .info-field-more:not(:has(#charXP)) {
+      display: inline-flex; flex: 1 1 auto; align-items: baseline; gap: 7px; padding: 6px 13px; border-radius: 999px; cursor: text;
+      background: rgba(0, 0, 0, 0.2);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: box-shadow 0.2s, background 0.2s;
+    }
+    & .char-header .info-field-more:not(:has(#charXP)):is(:hover, :focus-within) {
+      background: rgba(0, 0, 0, 0.3); box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px -4px var(--fx-glow);
+    }
+    & .char-header .info-field-more > .field-label {
+      order: -1; margin: 0; padding: 0; font: 700 0.56rem/1 var(--font-ui); letter-spacing: 0.14em;
+      color: color-mix(in srgb, var(--gold-light) 72%, transparent);
+    }
+    & .char-header .info-field-more input {
+      flex: 1 1 auto; field-sizing: content; min-width: 4ch; height: auto; padding: 0;
+      border: none; border-radius: 0; background: transparent; box-shadow: none;
+      font-size: 1rem; line-height: 1.2; color: color-mix(in srgb, #fff 85%, var(--gold-light));
+    }
+    & .char-header .info-field-more input:focus { outline: none; background: transparent; }
+    /* XP: a slim track along the bottom of the plate. */
+    & .char-header .info-field-more:has(#charXP) { flex: 1 1 100%; display: flex; align-items: center; gap: 10px; padding: 2px 2px 0; }
+    & .char-header .info-field-more:has(#charXP) > .field-label { order: 0; }
+    & .char-header #charXP {
+      order: 1; field-sizing: content; min-width: 3ch; max-width: 12ch; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.82rem; line-height: 1.2; background: rgba(0, 0, 0, 0.22);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 38%, transparent);
+    }
+    & .char-header #charXP:focus { box-shadow: inset 0 0 0 1px var(--gold), 0 0 12px -4px var(--fx-glow); }
+    & .hero-xp-text { order: 3; flex: none; text-align: right; font: 600 0.68rem/1.2 var(--font-ui); color: var(--gold-light); white-space: nowrap; }
     & .hero-xp {
-      order: 3; flex: 1 1 100%; height: 8px; border-radius: 4px; overflow: hidden;
-      background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+      order: 2; flex: 1 1 auto; min-width: 60px; height: 6px; border-radius: 3px; overflow: hidden;
+      background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(255, 255, 255, 0.12) calc(10% - 1px) 10%), rgba(0, 0, 0, 0.35);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--gold) 40%, transparent);
     }
     & .hero-xp-fill {
-      height: 100%; width: 0; border-radius: 4px;
+      height: 100%; width: 0; border-radius: 3px;
       background: linear-gradient(90deg, var(--gold-dark), var(--gold-light)); box-shadow: 0 0 8px var(--gold);
       transition: width 0.8s var(--fx-ease);
     }
@@ -761,6 +807,15 @@
       & .char-header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
       & .hero-portrait { width: 54px; height: 54px; }
       & .hero-portrait-initial { font-size: 1.6rem; }
+      & .char-header { column-gap: 12px; padding: 10px 12px; align-items: start; }
+      & .char-header > .char-info-row { gap: 6px 8px; justify-content: flex-start; }
+      & .char-header .info-field-name { flex: 1 1 100%; margin: 0; }
+      & .char-name-input { field-sizing: fixed; width: 100%; font-size: 1.4rem; }
+      & .char-header .class-summary-btn { padding: 8px 28px 8px 15px; }
+      & .char-header .class-summary-btn .class-summary-text { font-size: 0.68rem; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+      & .char-header:not(.details-open) .info-field-more { display: none !important; }
+      & .char-details-toggle { height: 28px; padding: 0 12px; border-radius: 999px; border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: rgba(0, 0, 0, 0.2); }
+      & .char-header .info-field-more input { font-size: 0.92rem; }
       & .combat-grid {
         grid-template-columns: 106px minmax(0, 1fr);
         grid-template-areas:
@@ -814,6 +869,54 @@
       & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile, .dc-tile, .insp-tile) { margin: 0 6px; min-height: 40px; }
       & .combat-grid > .insp-tile { margin-bottom: 10px; }
     }
+
+    /* ---------- Proficiencies & Languages ---------- */
+    & .prof-head { color: var(--text-accent); letter-spacing: 0.16em; }
+    & .prof-head::before { content: ''; flex: none; width: 6px; height: 6px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
+    & .prof-head::after { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
+    & .prof-kind {
+      position: relative; border-radius: 10px; border-color: color-mix(in srgb, var(--fx-frame) 45%, transparent);
+      background: color-mix(in srgb, var(--ink) 4%, transparent);
+      transition: transform 0.2s var(--fx-spring), box-shadow 0.2s, border-color 0.2s, color 0.2s, background 0.2s;
+    }
+    & .prof-kind::before { opacity: 0.3; transition: transform 0.3s var(--fx-spring); }
+    & .prof-kind:not([aria-disabled="true"]):hover { transform: translateY(-2px); border-color: var(--gold); color: var(--ink-light); box-shadow: 0 6px 14px -10px var(--fx-glow); }
+    & .prof-kind:hover::before { transform: scale(1.12) rotate(-6deg); }
+    & .prof-kind.is-on {
+      border-color: color-mix(in srgb, var(--gold) 80%, transparent); color: var(--ink);
+      background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--gold) 30%, transparent), transparent 72%),
+        linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, var(--gold) 12%), var(--white));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent), 0 4px 12px -8px var(--fx-glow);
+    }
+    & .prof-kind.is-on::before { opacity: 1; background: linear-gradient(160deg, var(--gold-light), var(--gold) 50%, var(--gold-dark)); filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.25)); }
+    & .prof-kind.is-on::after {
+      content: ''; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; background: var(--gold-dark);
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4.5%2012.5l4.6%204.6L19.5%206.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4.5%2012.5l4.6%204.6L19.5%206.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    }
+    & .prof-kind.is-on.is-custom { border-style: dashed; }
+    & .prof-chip {
+      border-color: color-mix(in srgb, var(--fx-frame) 50%, var(--border));
+      background: linear-gradient(180deg, color-mix(in srgb, var(--white) 85%, #fff), var(--white));
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);
+      transition: transform 0.2s var(--fx-spring), box-shadow 0.2s, border-color 0.2s;
+    }
+    & .prof-chip:hover { transform: translateY(-1px); border-color: var(--gold); box-shadow: 0 5px 12px -8px var(--fx-glow); }
+    & .prof-chip[data-kind="exotic"] { border-color: color-mix(in srgb, #9b6bd6 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, #9b6bd6 14%, var(--white)), var(--white)); }
+    & .prof-chip[data-kind="exotic"]::before { background: #9b6bd6; opacity: 0.9; }
+    & .prof-chip[data-kind="secret"] { border-color: color-mix(in srgb, var(--red) 50%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--red) 10%, var(--white)), var(--white)); }
+    & .prof-chip[data-kind="secret"]::before { background: var(--text-accent); opacity: 0.85; }
+    & button.prof-chip { padding-right: 5px; }
+    & button.prof-chip::after { padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 22%, transparent); font-size: 0.72rem; }
+    & button.prof-chip:hover::after { background: color-mix(in srgb, var(--gold) 40%, transparent); }
+    & button.prof-chip::before {
+      content: ''; flex: none; width: 12px; height: 12px; background: var(--gold-dark); opacity: 0.8;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+      transition: transform 0.4s var(--fx-spring);
+    }
+    & button.prof-chip:hover::before { transform: rotate(180deg); }
+    & .prof-chip.is-custom, & .prof-kind.is-custom { border-style: dashed; }
+    & :is(.prof-add, .prof-hint) { transition: border-color 0.2s, color 0.2s, background 0.2s; }
+    & .prof-add:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
 
     /* ---------- Abilities: medallions with stat bars ---------- */
     & .ability-block {
