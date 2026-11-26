@@ -1003,6 +1003,23 @@ async function mainProfile() {
     check('a heal floats a gain and glows', await b.evaluate(`[...document.querySelectorAll('.fx-float')].pop()?.textContent === '+7' && document.querySelector('.hp-box').classList.contains('fx-heal')`));
     await b.evaluate(`CharStore.sv('hpCurrent', 5)`); await sleep(30);
     check('low hit points beat like a heart, and 0 calls the death saves', await b.evaluate(`document.querySelector('.hp-box').classList.contains('is-critical')`) && await b.evaluate(`CharStore.sv('hpCurrent', 0); document.querySelector('.ds-box').classList.contains('is-dying')`));
+    const dsLeft = `k => document.querySelector('[data-save="' + k + '"]').getBoundingClientRect().left`;
+    check('death saves are a track: successes run toward the heart, failures toward the skull', await b.evaluate(`(x => x('ds2') < x('ds1') && x('ds1') < x('ds0') && x('ds0') < x('df0') && x('df0') < x('df1') && x('df1') < x('df2'))(${dsLeft})`));
+    const dsAt = `(k, fx, fy) => { const r = document.querySelector('[data-save="' + k + '"]').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)?.dataset.save; }`;
+    await b.evaluate(`document.querySelector('.ds-box').scrollIntoView({ block: 'center' })`); await sleep(50);
+    check('each chevron takes the click only where it is drawn, even where it nests into the next', await b.evaluate(`(at => at('ds0', 0.08, 0.5) === 'ds0' && at('ds1', 0.92, 0.1) === 'ds1' && at('df0', 0.92, 0.5) === 'df0' && at('df1', 0.08, 0.1) === 'df1')(${dsAt})`),
+      await b.evaluate(`(at => [at('ds0', 0.08, 0.5), at('df0', 0.92, 0.5)].join())(${dsAt})`));
+    const tip = await b.evaluate(`(() => { const r = document.querySelector('[data-save="ds0"]').getBoundingClientRect(); return { x: r.left + r.width * 0.08, y: r.top + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: tip.x, y: tip.y, button: 'left', clickCount: 1 });
+    await sleep(50);
+    check('clicking the tip of the first success marks that one', await b.evaluate(`CharStore.lv('ds0') === true && !CharStore.lv('ds1') && document.querySelector('[data-save="ds0"]').classList.contains('filled')`));
+    const dsMark = (s, f) => b.evaluate(`[0, 1, 2].forEach(i => { for (const [p, n] of [['ds', ${s}], ['df', ${f}]]) { CharStore.sv(p + i, i < n); document.querySelector('[data-save="' + p + i + '"]').classList.toggle('filled', i < n); } })`);
+    const dsEnd = side => b.evaluate(`getComputedStyle(document.querySelector('.ds-box .death-saves-grid'), '${side}').filter.includes('drop-shadow')`);
+    await dsMark(3, 1); await sleep(600);
+    check('three successes light the heart and fade the failures', await dsEnd('::before') && !(await dsEnd('::after')) && await b.evaluate(`getComputedStyle(document.querySelector('[data-save="df0"]')).opacity === '0.35'`));
+    await dsMark(1, 3); await sleep(600);
+    check('three failures light the skull', await dsEnd('::after') && !(await dsEnd('::before')));
+    await dsMark(0, 0);
     await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await b.evaluate(`document.querySelectorAll('.fx-float').forEach(f => f.remove()); CharStore.sv('hpCurrent', 20)`); await sleep(30);
     check('asking for less motion floats nothing', await b.evaluate(`!document.querySelector('.fx-float')`));
