@@ -79,6 +79,7 @@
 @keyframes fx-bar-down { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 @keyframes fx-plaque-call { 0%, 100% { filter: none; } 50% { filter: brightness(1.4) saturate(1.25); } }
 @keyframes fx-ds-breathe { 50% { background: color-mix(in srgb, var(--ds-color) 42%, transparent); } }
+@keyframes fx-level-arrow { 0%, 100% { translate: 0 1px; } 50% { translate: 0 -2px; } }
 @keyframes fx-ds-win { 0% { scale: 0.6; } 50% { scale: 1.35; } 100% { scale: 1; } }
 @keyframes fx-drift { from { background-position: 0 0; } to { background-position: 60px -420px; } }
 
@@ -170,26 +171,9 @@
     }
 
     /* ---------- Panels ---------- */
-    /* The gilded corners follow each box's own curve. --fx-cr is its inner corner radius. */
-    & .sheet-box { --fx-cr: 5px; }
-    & .combat-box { --fx-cr: 6px; }
-    & :is(.combat-grid, .play-status) { --fx-cr: 11px; }
-    & :is(.ability-block, .choice-modal) { --fx-cr: 6px; }
-    & .char-card { --fx-cr: 7px; }
-    & .slot-tile { --fx-cr: 3px; }
     & :is(.sheet-box, .combat-box) {
-      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      background: linear-gradient(90deg, var(--fx-c), color-mix(in srgb, var(--fx-c) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--fx-c) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       var(--fx-panel);
       box-shadow: var(--fx-shadow);
     }
@@ -223,7 +207,7 @@
       transition: transform 0.25s var(--fx-spring);
     }
     & .btn-level-up .level-num { color: #1A1208; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
-    & .btn-level-up:hover { transform: scale(1.12) rotate(-6deg); }
+    & .btn-level-up:hover { transform: scale(1.12); }
     /* Enough XP for the next level: the badge calls out. */
     & .btn-level-up.is-ready { animation: fx-levelup 1.4s ease-in-out infinite; }
 
@@ -246,6 +230,7 @@
     & .hero-xp { display: block; }
     & .hero-xp-text { display: block; }
     & .char-header {
+      position: relative; z-index: 25;
       display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 20px;
       padding: 12px 22px 12px 18px;
     }
@@ -291,7 +276,30 @@
       color: var(--gold-light); opacity: 1; text-box: trim-both cap alphabetic; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
     }
     & .char-header .class-summary-caret { display: none; }
-    & .char-header .btn-level-up { width: 30px; height: 30px; flex: none; }
+    & .char-header .btn-level-up { width: 30px; height: 30px; flex: none; overflow: hidden; }
+    /* Level up: an arrow rises in place of the number. */
+    & .char-header .btn-level-up::before {
+      content: ''; position: absolute; inset: 0; margin: auto; width: 15px; height: 15px; font-size: 0;
+      background: #2a1a05; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l7-7%207%207M5%2019.5l7-7%207%207%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l7-7%207%207M5%2019.5l7-7%207%207%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+      opacity: 0; transform: translateY(9px); transition: opacity 0.2s, transform 0.3s var(--fx-spring);
+    }
+    & .char-header .btn-level-up:hover::before, & .char-header .btn-level-up:focus-visible::before { font-size: 0; opacity: 1; transform: none; animation: fx-level-arrow 0.9s ease-in-out 0.3s infinite; }
+    & .char-header .btn-level-up:focus-visible .level-num { transform: translate(-50%, -200%); opacity: 0; }
+    /* The class breakdown */
+    & .class-popover {
+      top: calc(100% + 10px); min-width: 260px; overflow: hidden; border-radius: 12px;
+      border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+      background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 30%, transparent) 45%, transparent 80%) left top / 100% 2px no-repeat,
+        linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff), var(--white));
+      box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.7);
+      animation: fx-modal 0.22s var(--fx-spring) both;
+    }
+    & .class-popover-inner { padding: 12px; gap: 8px; }
+    & .class-popover-header { display: flex; align-items: center; gap: 7px; font-size: 0.58rem; letter-spacing: 0.16em; color: var(--text-accent); }
+    & .class-popover-header::before { content: ''; width: 5px; height: 5px; rotate: 45deg; background: var(--gold); }
+    & .class-chip { padding: 4px 12px; border-radius: 999px; font-size: 0.88rem; line-height: 1.3; border-color: color-mix(in srgb, var(--fx-frame) 45%, var(--border)); background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+    & .class-popover-primary .class-chip-name { border-color: var(--gold-dark); color: #1A1208; background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); }
+    & .class-chip-level { border-color: color-mix(in srgb, var(--gold) 70%, transparent); color: var(--gold-light); background: linear-gradient(180deg, color-mix(in srgb, var(--red) 80%, #fff), var(--red)); }
     /* Race, background and alignment: labelled chips you can type in. They share out
        the rest of the line, and the whole chip takes the click. */
     & .char-header .info-field-more:not(:has(#charXP)) {
@@ -363,18 +371,8 @@
     & .combat-grid::before, & .combat-grid::after {
       content: ''; position: relative; z-index: 0; pointer-events: none; border-radius: 12px;
       border: 1px solid color-mix(in srgb, var(--fx-frame) 55%, var(--border));
-      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      background: linear-gradient(90deg, var(--fx-c), color-mix(in srgb, var(--fx-c) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--fx-c) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       var(--fx-panel);
       box-shadow: var(--fx-shadow);
     }
@@ -739,18 +737,8 @@
     & .combat-grid > .play-status {
       align-self: stretch; display: flex; flex-direction: column; gap: 0; padding: 12px 14px;
       border: 1px solid color-mix(in srgb, var(--fx-frame) 55%, var(--border)); border-radius: 12px;
-      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      background: linear-gradient(90deg, var(--fx-c), color-mix(in srgb, var(--fx-c) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--fx-c) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       var(--fx-panel);
       box-shadow: var(--fx-shadow);
     }
@@ -962,18 +950,8 @@
 
     /* ---------- Abilities: medallions with stat bars ---------- */
     & .ability-block {
-      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      background: linear-gradient(90deg, var(--fx-c), color-mix(in srgb, var(--fx-c) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--fx-c) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       var(--fx-panel);
       box-shadow: var(--fx-shadow);
       transition: transform 0.22s var(--fx-ease), box-shadow 0.22s;
@@ -1108,60 +1086,98 @@
     & #attacks-body .atk-name-cell :is(.atk-hands, .atk-spell-open) { position: static; transform: none; flex: none; }
     & .atk-icon-btn {
       display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 8px; cursor: pointer;
-      border: 1px solid color-mix(in srgb, var(--atk-c) 50%, transparent);
-      background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--atk-c) 26%, transparent), color-mix(in srgb, var(--atk-c) 8%, transparent));
+      border: 1px solid color-mix(in srgb, var(--atk-ic, var(--atk-c)) 50%, transparent);
+      background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--atk-ic, var(--atk-c)) 26%, transparent), color-mix(in srgb, var(--atk-ic, var(--atk-c)) 8%, transparent));
       transition: transform 0.2s var(--fx-spring), box-shadow 0.2s, border-color 0.2s;
     }
     & .atk-icon-btn::before {
-      content: ''; width: 17px; height: 17px; background: var(--atk-c);
+      content: ''; width: 17px; height: 17px; background: var(--atk-ic, var(--atk-c));
       -webkit-mask: var(--atk-icon) center / contain no-repeat; mask: var(--atk-icon) center / contain no-repeat;
-      filter: drop-shadow(0 0 3px color-mix(in srgb, var(--atk-c) 60%, transparent));
+      filter: drop-shadow(0 0 3px color-mix(in srgb, var(--atk-ic, var(--atk-c)) 60%, transparent));
     }
     & .atk-icon-btn:hover, & .atk-icon-btn:focus-visible { transform: scale(1.12) rotate(-6deg); border-color: var(--gold); box-shadow: 0 0 12px -3px var(--fx-glow); outline: none; }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="sword"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M21.2%202.8l-1.4%204.7-8.6%208.6-3.3-3.3%208.6-8.6z%27%2F%3E%3Cpath%20d%3D%27M6.6%2011.2l6.2%206.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M9.4%2014.6L4.8%2019.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%274%27%20cy%3D%2720%27%20r%3D%271.9%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="greatsword"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M21.5%202.5l-.9%204.6L10.4%2017.3l-3.7-3.7L16.9%203.4z%27%2F%3E%3Cpath%20d%3D%27M4.6%2011.6l7.8%207.8%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M7.8%2016.2l-4.4%204.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="scimitar"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.5%203c-1.4%207.5-6.2%2012.3-13%2013.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M5.4%2013.9l4.2%204.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M6.6%2017.4l-3.2%203.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="rapier"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M21.5%202.5L9.5%2014.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%278.2%27%20cy%3D%2715.8%27%20r%3D%272.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M6.3%2017.7L3%2021%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="dagger"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.6%203.4l-1.2%204.4-6.2%206.2-2.6-2.6%206.2-6.2z%27%2F%3E%3Cpath%20d%3D%27M8.4%2010.6l5%205%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M10.4%2013.6l-6%206%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="axe"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M13.4%203.2c3.6-.6%206.8%201.4%207.6%204.6-2.2.2-4.4%201.4-5.6%203.2L11.2%207c.6-1.6%201.2-2.9%202.2-3.8z%27%2F%3E%3Cpath%20d%3D%27M12.6%208.6L3.4%2020.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="hammer"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12.6%202.6l8.8%208.8-3.6%203.6-8.8-8.8z%27%2F%3E%3Cpath%20d%3D%27M11%209.8L3.6%2017.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
-    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="dagger"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.6%203.4l-1.2%204.4-6.2%206.2-2.6-2.6%206.2-6.2z%27%2F%3E%3Cpath%20d%3D%27M8.4%2010.6l5%205%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M10.4%2013.6l-6%206%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="club"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3.6%2018.8l1.6%201.6%2011.6-9.6c2.2-1.9%202.4-5.3.4-7.2s-5.3-1.8-7.2.4z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="morningstar"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2715.5%27%20cy%3D%278.5%27%20r%3D%274.2%27%2F%3E%3Cpath%20d%3D%27M12.5%2011.5L4%2020%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M15.5%202v2.2M22%208.5h-2.2M20.1%203.9l-1.6%201.6M20.1%2013.1l-1.6-1.6M10.9%203.9l1.6%201.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="halberd"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M18%206L4%2020%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M14.2%203.8c2.8-.4%205.2%201%206.2%203.4-1.8.2-3.4%201.1-4.4%202.5l-2.8-2.8c.2-1.2.4-2.2%201-3.1z%27%2F%3E%3Cpath%20d%3D%27M19%205l2.5-2.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="spear"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M21.5%202.5l-1.6%206.1-3.3-1.2-1.2-3.3z%27%2F%3E%3Cpath%20d%3D%27M16.4%207.6L3%2021%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
-    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="bow"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%203c7.5%201.2%2014.8%208.5%2016%2016%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M5%203l16%2016%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M3%2021l9.5-9.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12.5%2011.5l2.2-.4-.4%202.2z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="trident"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%208v14%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M6%202.5v4.2a6%203.6%200%200%200%2012%200V2.5M12%202v6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M4.6%204.6L6%202l1.4%202.6M10.6%204.2L12%201.6l1.4%202.6M16.6%204.6L18%202l1.4%202.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="sickle"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%204.8a7.6%207.6%200%200%201%2010.6%209.6A9.2%209.2%200%200%200%209%204.8z%27%2F%3E%3Cpath%20d%3D%27M10.2%2013.2L4%2020%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="whip"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%2018c1.6-2.8%203-5.6%206.4-6.6s6.4.4%207.6-2.2-.6-5-3-5.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M3%2021l3.2-3.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="bow"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M7.5%202.5c5.6%204.4%205.6%2014.6%200%2019%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M7.5%202.5v19%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.1%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M3.5%2012h14%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M21%2012l-4-2.6v5.2z%27%2F%3E%3Cpath%20d%3D%27M3.5%2012l-1.3-1.6M3.5%2012l-1.3%201.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="crossbow"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3.5%209.5c5-4.6%2012-4.6%2017%200%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M3.5%209.5L12%2013l8.5-3.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%204v17%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M9.5%2017.5h5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="arrow"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020L15%209%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M21%203l-8.2%202%206.2%206.2z%27%2F%3E%3Cpath%20d%3D%27M4%2020l.6-4.2M4%2020l4.2-.6M6.4%2017.6l.5-3.2M6.4%2017.6l3.2-.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="sling"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3%204c1.6%206%203.8%2010.4%209%2012.2%204.6%201.6%208.4-.8%209-5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2716.2%27%20r%3D%273.2%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="staff"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M15.5%208.5L4%2020%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2717.5%27%20cy%3D%276.5%27%20r%3D%273.6%27%2F%3E%3Cpath%20d%3D%27M17.5%201.2v1.6M22.8%206.5h-1.6M21.2%202.8l-1.1%201.1%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="wand"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3.5%2020.5L14%2010%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M17.5%202.5l1%202.6%202.6%201-2.6%201-1%202.6-1-2.6-2.6-1%202.6-1z%27%2F%3E%3Cpath%20d%3D%27M12%204.5v1.5M20%2012h-1.5M21%203l-1%201%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="orb"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2710%27%20r%3D%277%27%2F%3E%3Cpath%20d%3D%27M7%2021.5h10l-1.6-3.6H8.6z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="book"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%205.6C9.6%204%206.4%203.4%202.5%203.6v14.6c3.9-.2%207.1.4%209.5%202%202.4-1.6%205.6-2.2%209.5-2V3.6c-3.9-.2-7.1.4-9.5%202zm-.7%201.4v11.4h1.4V7z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="fist"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M7%209.5V6.8a1.6%201.6%200%200%201%203.2%200V9h.3V6a1.6%201.6%200%200%201%203.2%200v3h.3V6.6a1.6%201.6%200%200%201%203.2%200V10h.2V8.4a1.6%201.6%200%200%201%203.2%200v5.1c0%204.1-3%207.5-7.6%207.5-3.4%200-5.6-1.6-6.9-4.4L4.3%2014a1.7%201.7%200%200%201%202.7-2.1z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="claw"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2021c.5-6%202.5-11%206-16-1.2%205.4-1.6%2010.8-1%2016zM10.5%2021c.9-5.8%203.3-10.6%207-15-1.6%205.2-2.2%2010.2-2%2015zM15.8%2021c1.4-4.8%203.6-8.6%206.2-11.6-1%204-1.4%208-1.2%2011.6z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="paw"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cellipse%20cx%3D%276%27%20cy%3D%2710.5%27%20rx%3D%272.2%27%20ry%3D%272.8%27%2F%3E%3Cellipse%20cx%3D%2710%27%20cy%3D%276.2%27%20rx%3D%272.2%27%20ry%3D%272.9%27%2F%3E%3Cellipse%20cx%3D%2714.6%27%20cy%3D%276.2%27%20rx%3D%272.2%27%20ry%3D%272.9%27%2F%3E%3Cellipse%20cx%3D%2718.4%27%20cy%3D%2710.5%27%20rx%3D%272.2%27%20ry%3D%272.8%27%2F%3E%3Cpath%20d%3D%27M12.2%2011.4c3.2%200%206.4%204.6%206.4%207.2%200%202.2-2%202.6-3.4%202.1-1.2-.4-2-.8-3-.8s-1.8.4-3%20.8c-1.4.5-3.4.1-3.4-2.1%200-2.6%203.2-7.2%206.4-7.2z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="shield"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.8l8.4%203.1v6.3c0%205.6-3.5%209.6-8.4%2011.2-4.9-1.6-8.4-5.6-8.4-11.2V4.9z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="flame"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12.6%201.8c.9%203.9%206.3%206.1%206.3%2012.1A6.9%206.9%200%200%201%2012%2021a6.9%206.9%200%200%201-6.9-7.1c0-3.1%201.6-5.3%203.3-6.8-.1%202.3%201%204%202.7%204.1-.9-3.2-.2-6.6%201.5-9.4z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="snow"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202v20M3.3%207l17.4%2010M3.3%2017L20.7%207M9.5%203.5L12%205.5l2.5-2M9.5%2020.5L12%2018.5l2.5%202%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="bolt"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M13.5%201.5L4%2013.5h6.5l-1.5%209%209.5-12.5H12z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="thunder"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%272.4%27%2F%3E%3Cpath%20d%3D%27M8.3%208.3a5.3%205.3%200%200%200%200%207.4M15.7%208.3a5.3%205.3%200%200%201%200%207.4M5%205a10%2010%200%200%200%200%2014M19%205a10%2010%200%200%201%200%2014%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="wind"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3%208.5h11.5a3%203%200%201%200-3-3M3%2012.5h15.5a3%203%200%201%201-3%203M3%2016.5h7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="rock"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M1.8%2020.5L9%207.8l4%206.4%202.2-3.2%207%209.5z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="drop"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2c3.6%205%206.7%208.6%206.7%2012.2a6.7%206.7%200%200%201-13.4%200C5.3%2010.8%208.4%207.2%2012%202.2z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="vial"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M8.5%202h7v1.8h-1.2v4.4l5%208.6A3.6%203.6%200%200%201%2016.2%2022H7.8a3.6%203.6%200%200%201-3.1-5.2l5-8.6V3.8H8.5zM8%2015h8l-2.4-4.2h-3.2z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="skull"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%202.6c-4.6%200-8%203.3-8%207.8%200%202.5%201.2%204.6%203.1%205.8v2.9c0%201%20.8%201.7%201.7%201.7h6.4c1%200%201.7-.8%201.7-1.7v-2.9c1.9-1.2%203.1-3.3%203.1-5.8%200-4.5-3.4-7.8-8-7.8zM9%209.1a2.1%202.1%200%201%201%200%204.2%202.1%202.1%200%200%201%200-4.2zm6%200a2.1%202.1%200%201%201%200%204.2%202.1%202.1%200%200%201%200-4.2z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="ghost"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M5%2021.5V11a7%207%200%200%201%2014%200v10.5l-2.3-2-2.3%202-2.4-2-2.3%202-2.4-2zM9.4%209.2a1.6%201.6%200%201%200%200%203.2%201.6%201.6%200%200%200%200-3.2zm5.2%200a1.6%201.6%200%201%200%200%203.2%201.6%201.6%200%200%200%200-3.2z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="sun"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%274.6%27%2F%3E%3Cpath%20d%3D%27M12%201.8v3M12%2019.2v3M1.8%2012h3M19.2%2012h3M4.8%204.8l2.1%202.1M17.1%2017.1l2.1%202.1M4.8%2019.2l2.1-2.1M17.1%206.9l2.1-2.1%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="moon"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M15.5%202.5A9.6%209.6%200%201%200%2021.5%2017%208%208%200%200%201%2015.5%202.5z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="burst"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.5l2.4%208.1L22.5%2012l-8.1%202.4L12%2022.5l-2.4-8.1L1.5%2012l8.1-2.4z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="eye"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%205C6.5%205%202.6%209.4%201.5%2012c1.1%202.6%205%207%2010.5%207s9.4-4.4%2010.5-7C21.4%209.4%2017.5%205%2012%205zm0%203.2a3.8%203.8%200%201%201%200%207.6%203.8%203.8%200%200%201%200-7.6z%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="leaf"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.5%203.5C9.8%203.6%204.2%208.4%204.4%2015.6c0%201.2.2%202.3.5%203.3C9%2011.7%2014%209.3%2014%209.3s-5.4%203.4-8.6%2011c1%20.4%202.2.6%203.4.6%207.2.1%2011.6-5.6%2011.7-17.4z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="feather"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M21%203c-8.2.2-13.8%205.2-14.8%2013.6L3.5%2021l1.2-.2c1.8-1.2%203.8-1.6%206-2.4%206.2-2.2%209.4-7.6%2010.3-15.4z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="heart"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2021.2S3%2015.8%203%209.2A4.9%204.9%200%200%201%2012%206.6a4.9%204.9%200%200%201%209%202.6c0%206.6-9%2012-9%2012z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="cross"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M10%202h4v6h6v4h-6v10h-4V12H4V8h6z%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="rune"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M9%206.5l3%2011%203-11M9.6%2012h4.8%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="crown"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M3%2017.5L1.8%207l5.6%204.8L12%204l4.6%207.8L22.2%207%2021%2017.5z%27%2F%3E%3Crect%20x%3D%273%27%20y%3D%2719%27%20width%3D%2718%27%20height%3D%272.4%27%20rx%3D%271%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="target"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%279.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%275.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%271.8%27%2F%3E%3C%2Fsvg%3E"); }
+    & :is(#attacks-body tr, .atk-icon-opt)[data-icon="d20"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%202.5v4.7M3.7%207.3l3.7%207.9M20.3%207.3l-3.7%207.9M7.4%2015.2L12%2021.5l4.6-6.3%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & :is(#attacks-body tr, .atk-icon-opt)[data-icon="note"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%2018.5V5l11-2v13.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%276.4%27%20cy%3D%2718.6%27%20r%3D%272.9%27%2F%3E%3Ccircle%20cx%3D%2717.4%27%20cy%3D%2716.4%27%20r%3D%272.9%27%2F%3E%3C%2Fsvg%3E"); }
     & .atk-icon-picker {
-      position: fixed; z-index: 1000; display: grid; grid-template-columns: repeat(6, 36px); gap: 5px; padding: 10px;
+      position: fixed; z-index: 1000; width: min(348px, calc(100vw - 16px)); padding: 12px 12px 10px;
       border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
       background: linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff), var(--white));
       box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.2);
       animation: fx-modal 0.22s var(--fx-spring) both;
     }
-    & .atk-icon-opt {
-      --atk-c: var(--gold-dark);
-      display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 9px; cursor: pointer;
-      border: 1px solid color-mix(in srgb, var(--fx-frame) 45%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent);
-      transition: transform 0.18s var(--fx-spring), border-color 0.18s, background 0.18s;
+    & .atk-pick-title { display: flex; align-items: center; gap: 7px; margin: 0 2px 7px; font: 700 0.58rem/1.2 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-accent); }
+    & .atk-pick-title::before { content: ''; width: 5px; height: 5px; rotate: 45deg; background: var(--gold); }
+    & .atk-pick-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; margin-bottom: 12px; }
+    & .atk-icon-opt, & .atk-color-opt {
+      display: grid; place-items: center; height: 34px; padding: 0; border-radius: 9px; cursor: pointer;
+      transition: transform 0.18s var(--fx-spring), border-color 0.18s, background 0.18s, box-shadow 0.18s;
     }
+    & .atk-icon-opt { --atk-c: var(--pick-c, var(--gold-dark)); border: 1px solid color-mix(in srgb, var(--fx-frame) 45%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
     & .atk-icon-opt:not(.is-auto)::before {
       content: ''; width: 18px; height: 18px; background: var(--atk-c);
       -webkit-mask: var(--atk-icon) center / contain no-repeat; mask: var(--atk-icon) center / contain no-repeat;
     }
-    & .atk-icon-opt.is-auto { grid-column: span 2; width: auto; font: 700 0.62rem var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-light); }
+    & :is(.atk-icon-opt, .atk-color-opt).is-auto { grid-column: span 2; font: 700 0.6rem var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-light); }
     & .atk-icon-opt:hover, & .atk-icon-opt:focus-visible { transform: scale(1.1); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); outline: none; }
     & .atk-icon-opt.is-on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 26%, transparent); box-shadow: 0 0 0 1px var(--gold), 0 0 10px -2px var(--fx-glow); }
+    & .atk-color-opt { height: 28px; border-radius: 999px; border: 2px solid transparent; background: var(--sw, transparent); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.3); }
+    & .atk-color-opt.is-auto { border-color: color-mix(in srgb, var(--fx-frame) 45%, transparent); box-shadow: none; }
+    & .atk-color-opt:hover, & .atk-color-opt:focus-visible { transform: scale(1.12); outline: none; }
+    & .atk-color-opt.is-on { border-color: var(--white); box-shadow: 0 0 0 2px var(--gold), 0 0 10px -2px var(--fx-glow); }
+    & .atk-pick-foot { display: flex; justify-content: flex-end; }
+    & .atk-pick-done {
+      padding: 6px 16px; border: none; border-radius: 999px; cursor: pointer; color: #1A1208;
+      font: 700 0.64rem var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    & .atk-pick-done:hover { filter: brightness(1.1); }
     & #attacks-body .atk-name { font: 600 0.92rem var(--font-body); }
     & #attacks-body .atk-drag-handle { opacity: 0.35; transition: opacity 0.2s; }
     & #attacks-body tr:hover .atk-drag-handle { opacity: 1; }
@@ -1431,18 +1447,8 @@
       box-shadow: 0 0 8px rgba(110, 170, 255, 0.75), inset 0 1px 1px rgba(255, 255, 255, 0.85);
     }
     & .slot-pip:hover { transform: rotate(45deg) scale(1.05); box-shadow: 0 0 12px rgba(110, 170, 255, 0.9); }
-    & .slot-tile { box-shadow: var(--fx-shadow); background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left var(--fx-cr, 5px) top 0 / 8px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left 0 top var(--fx-cr, 5px) / 2px 8px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right var(--fx-cr, 5px) top 0 / 8px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right 0 top var(--fx-cr, 5px) / 2px 8px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left var(--fx-cr, 5px) bottom 0 / 8px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left 0 bottom var(--fx-cr, 5px) / 2px 8px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right var(--fx-cr, 5px) bottom 0 / 8px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right 0 bottom var(--fx-cr, 5px) / 2px 8px no-repeat,
+    & .slot-tile { box-shadow: var(--fx-shadow); background: linear-gradient(90deg, color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       var(--fx-panel); }
 
     /* ---------- Spells: each school has its colour ---------- */
@@ -1492,18 +1498,8 @@
     & .choice-overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: fx-fade-in 0.2s both; }
     & .choice-modal {
       --fx-c: var(--gold);
-      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) top 0 / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left 0 top var(--fx-cr, 5px) / 2px 14px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) top 0 / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right 0 top var(--fx-cr, 5px) / 2px 14px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) bottom 0 / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left 0 bottom var(--fx-cr, 5px) / 2px 14px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) bottom 0 / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right 0 bottom var(--fx-cr, 5px) / 2px 14px no-repeat,
+      background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--gold) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff 8%), var(--white) 30%);
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent), 0 24px 60px -16px rgba(0, 0, 0, 0.7), 0 0 40px -16px var(--fx-glow);
       animation: fx-modal 0.32s var(--fx-spring) both;
@@ -1574,18 +1570,8 @@
     }
     & .char-card {
       position: relative; isolation: isolate; overflow: hidden;
-      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) top 0 / 12px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left 0 top var(--fx-cr, 5px) / 2px 12px no-repeat,
-      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) top 0 / 12px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right 0 top var(--fx-cr, 5px) / 2px 12px no-repeat,
-      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) bottom 0 / 12px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left 0 bottom var(--fx-cr, 5px) / 2px 12px no-repeat,
-      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) bottom 0 / 12px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right 0 bottom var(--fx-cr, 5px) / 2px 12px no-repeat,
+      background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
+      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--gold) 13%, transparent), transparent) left top / 100% 100% no-repeat,
       linear-gradient(160deg, color-mix(in srgb, var(--parchment) 90%, #fff 10%), var(--parchment) 45%, color-mix(in srgb, var(--parchment) 90%, var(--red) 10%));
       border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
       transition: transform 0.25s var(--fx-ease), box-shadow 0.25s, border-color 0.25s;

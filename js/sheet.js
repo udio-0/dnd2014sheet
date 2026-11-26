@@ -1738,6 +1738,7 @@ window.Sheet = {
     }
     // The mark beside the name: picked from a set, or drawn from the damage type.
     if (data.icon) tr.dataset.icon = data.icon;
+    if (data.iconColor) this._applyAttackColor(tr, data.iconColor);
     const iconBtn = document.createElement('button');
     iconBtn.type = 'button';
     iconBtn.className = 'atk-icon-btn';
@@ -1814,6 +1815,7 @@ window.Sheet = {
         _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
         ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
         ...(tr.dataset.icon && { icon: tr.dataset.icon }),
+        ...(tr.dataset.color && { iconColor: tr.dataset.color }),
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
@@ -1822,35 +1824,68 @@ window.Sheet = {
   },
 
   // Marks a player can give an attack, so their own table is easy to read at a glance.
-  ATTACK_ICONS: ['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'arrow', 'staff', 'fist', 'claw', 'shield',
-    'flame', 'snow', 'bolt', 'thunder', 'drop', 'vial', 'skull', 'sun', 'moon', 'burst', 'eye', 'leaf', 'note'],
+  ATTACK_ICONS: [
+    'sword', 'greatsword', 'scimitar', 'rapier', 'dagger', 'axe', 'hammer', 'club', 'morningstar', 'halberd', 'spear', 'trident',
+    'sickle', 'whip', 'bow', 'crossbow', 'arrow', 'sling', 'staff', 'wand', 'orb', 'book', 'fist', 'claw',
+    'paw', 'shield', 'flame', 'snow', 'bolt', 'thunder', 'wind', 'rock', 'drop', 'vial', 'skull', 'ghost',
+    'sun', 'moon', 'burst', 'eye', 'leaf', 'feather', 'heart', 'cross', 'rune', 'crown', 'target', 'd20', 'note'],
+  // Colours a mark can take; "Auto" keeps the damage type's.
+  ATTACK_COLORS: [['Gold', '#d6b25e'], ['Steel', '#a7b0bd'], ['Bone', '#efe6d2'], ['Blood', '#e0564f'], ['Ember', '#f0743e'], ['Sun', '#f2c94c'],
+    ['Leaf', '#5fbf6a'], ['Sea', '#3cc4b4'], ['Sky', '#5aa0f0'], ['Arcane', '#9b6bd6'], ['Rose', '#f06bb0'], ['Shadow', '#8a7f99']],
 
+  _applyAttackColor(tr, color) {
+    if (color) { tr.dataset.color = color; tr.style.setProperty('--atk-ic', color); }
+    else { delete tr.dataset.color; tr.style.removeProperty('--atk-ic'); }
+  },
+
+  // Pick an attack's mark and its colour. The picker stays open until Done, a click away, or Escape.
   _openAttackIconPicker(tr, anchor) {
     document.querySelector('.atk-icon-picker')?.remove();
     const picker = document.createElement('div');
     picker.className = 'atk-icon-picker';
-    picker.setAttribute('role', 'listbox');
-    picker.setAttribute('aria-label', 'Attack icons');
-    const current = tr.dataset.icon || '';
-    picker.innerHTML = `<button type="button" class="atk-icon-opt is-auto${current ? '' : ' is-on'}" data-icon="" role="option" aria-selected="${!current}" title="Match the damage type">Auto</button>`
-      + this.ATTACK_ICONS.map(k => `<button type="button" class="atk-icon-opt${current === k ? ' is-on' : ''}" data-icon="${k}" role="option" aria-selected="${current === k}" title="${k.charAt(0).toUpperCase() + k.slice(1)}" aria-label="${k}"></button>`).join('');
+    picker.setAttribute('role', 'dialog');
+    picker.setAttribute('aria-label', 'Choose a mark for this attack');
+    const title = k => k.charAt(0).toUpperCase() + k.slice(1);
+    picker.innerHTML = `
+      <div class="atk-pick-title">Icon</div>
+      <div class="atk-pick-grid" role="listbox" aria-label="Icon">
+        <button type="button" class="atk-icon-opt is-auto" data-icon="" role="option" title="Match the damage type">Auto</button>
+        ${this.ATTACK_ICONS.map(k => `<button type="button" class="atk-icon-opt" data-icon="${k}" role="option" title="${title(k)}" aria-label="${title(k)}"></button>`).join('')}
+      </div>
+      <div class="atk-pick-title">Colour</div>
+      <div class="atk-pick-grid atk-pick-colors" role="listbox" aria-label="Colour">
+        <button type="button" class="atk-color-opt is-auto" data-color="" role="option" title="The damage type's colour">Auto</button>
+        ${this.ATTACK_COLORS.map(([name, hex]) => `<button type="button" class="atk-color-opt" data-color="${hex}" style="--sw:${hex}" role="option" title="${name}" aria-label="${name}"></button>`).join('')}
+      </div>
+      <div class="atk-pick-foot"><button type="button" class="atk-pick-done">Done</button></div>`;
     document.body.appendChild(picker);
+    const mark = () => {
+      const icon = tr.dataset.icon || '', color = tr.dataset.color || '';
+      picker.querySelectorAll('.atk-icon-opt').forEach(o => { const on = o.dataset.icon === icon; o.classList.toggle('is-on', on); o.setAttribute('aria-selected', on); });
+      picker.querySelectorAll('.atk-color-opt').forEach(o => { const on = o.dataset.color === color; o.classList.toggle('is-on', on); o.setAttribute('aria-selected', on); });
+      // The icons preview in the colour chosen.
+      if (color) picker.style.setProperty('--pick-c', color); else picker.style.removeProperty('--pick-c');
+    };
+    mark();
     const r = anchor.getBoundingClientRect();
     const w = picker.offsetWidth, h = picker.offsetHeight;
     picker.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
-    picker.style.top = `${r.bottom + 6 + h > window.innerHeight ? r.top - h - 6 : r.bottom + 6}px`;
+    picker.style.top = `${r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
     const close = () => { picker.remove(); document.removeEventListener('click', outside, true); };
     const outside = e => { if (!picker.contains(e.target) && e.target !== anchor) close(); };
     setTimeout(() => document.addEventListener('click', outside, true));
     picker.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); anchor.focus(); } });
     picker.addEventListener('click', e => {
-      const opt = e.target.closest('.atk-icon-opt');
-      if (!opt) return;
-      if (opt.dataset.icon) tr.dataset.icon = opt.dataset.icon; else delete tr.dataset.icon;
-      close();
+      if (e.target.closest('.atk-pick-done')) { close(); anchor.focus(); return; }
+      const icon = e.target.closest('.atk-icon-opt');
+      const color = e.target.closest('.atk-color-opt');
+      if (icon) { if (icon.dataset.icon) tr.dataset.icon = icon.dataset.icon; else delete tr.dataset.icon; }
+      else if (color) this._applyAttackColor(tr, color.dataset.color);
+      else return;
+      mark();
       this.saveAttacks();
     });
-    (picker.querySelector('.is-on') || picker.querySelector('.atk-icon-opt')).focus();
+    (picker.querySelector('.atk-icon-opt.is-on') || picker.querySelector('.atk-icon-opt')).focus();
   },
 
   // ---- CLASS SELECTION ----

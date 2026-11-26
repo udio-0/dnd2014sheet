@@ -1005,10 +1005,10 @@ async function mainProfile() {
     check('and still step it', +speedUp === +speedWas + 1 && (await speedNow()) === speedWas, `${speedWas} → ${speedUp}`);
     check('the titles you can click are gilded plaques with a mark for what they do', await b.evaluate(`['#btn-hp-recalc', '#btn-death-save-roll', '#btn-init-misc'].every(s => { const el = document.querySelector(s), cs = getComputedStyle(el); return cs.clipPath.startsWith('polygon') && parseFloat(cs.left) === 0 && getComputedStyle(el, '::after').maskImage.includes('svg'); })`));
     check('and they stay where their titles were', await b.evaluate(`(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return Math.abs(r('#btn-hp-recalc').left - r('#hp-bar').left) < 6 && r('#btn-death-save-roll').right < r('.death-saves-grid').left && r('#btn-init-misc').right < r('#initiative').left; })()`));
-    check("the gilded corners follow each box's own curve", await b.evaluate(`(() => {
-      const fits = (cs, own) => cs.backgroundImage.includes('radial-gradient') && Math.abs(parseFloat(own.getPropertyValue('--fx-cr')) - (parseFloat(cs.borderTopLeftRadius) - parseFloat(cs.borderTopWidth))) < 0.5;
+    check('boxes have a gilded top edge, and no corner pieces', await b.evaluate(`(() => {
+      const edged = cs => cs.backgroundImage.includes('linear-gradient(90deg') && !cs.backgroundImage.includes('radial-gradient(circle at');
       const grid = document.querySelector('.combat-grid');
-      return ['#attacks-box', '.ability-block', '.play-status'].every(s => { const cs = getComputedStyle(document.querySelector(s)); return fits(cs, cs); }) && fits(getComputedStyle(grid, '::before'), getComputedStyle(grid));
+      return ['#attacks-box', '.ability-block', '.play-status'].every(s => edged(getComputedStyle(document.querySelector(s)))) && edged(getComputedStyle(grid, '::before'));
     })()`));
     const svgs = [...fs.readFileSync(path.join(__dirname, '..', 'arcane.css'), 'utf8').matchAll(/url\("data:image\/svg\+xml,([^"]*)"\)/g)].map(m => decodeURIComponent(m[1]));
     const badSvg = await b.evaluate(`${JSON.stringify(svgs)}.filter(s => new DOMParser().parseFromString(s, 'image/svg+xml').querySelector('parsererror')).length`);
@@ -1078,6 +1078,19 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.info-field-background .field-label').click()`);
     check('a click anywhere on a chip puts you in its box', await b.evaluate(`document.activeElement === document.getElementById('charBackground')`));
     await b.evaluate(`document.activeElement.blur()`);
+    await b.evaluate(`document.getElementById('class-summary-btn').click()`); await sleep(50);
+    check('the class breakdown opens over the sheet, not behind it', await b.evaluate(`(() => { const r = document.getElementById('class-popover').getBoundingClientRect(); return r.height > 40 && !!document.elementFromPoint(r.left + 20, r.bottom - 8)?.closest('#class-popover'); })()`));
+    await b.evaluate(`document.getElementById('class-summary-btn').click()`); await sleep(30);
+    check('the level badge rises into an arrow on hover, with no text squeezed in', await (async () => {
+      await b.send('DOM.enable'); await b.send('CSS.enable');
+      const { result: { root } } = await b.send('DOM.getDocument');
+      const { result: { nodeId } } = await b.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#btn-level-up' });
+      await b.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+      await sleep(350);
+      const ok = await b.evaluate(`(() => { const a = getComputedStyle(document.getElementById('btn-level-up'), '::before'); return a.content === '""' && a.maskImage.includes('svg') && parseFloat(a.opacity) > 0.9; })()`);
+      await b.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+      return ok;
+    })());
 
     console.log('\n-- Proficiencies & Languages');
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charRace: 'Elf', charSubrace: 'High', languages: ['Common', 'Elvish'], classLanguages: ["Thieves' Cant"] });
@@ -1153,10 +1166,18 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('#attacks-body tr .atk-icon-btn').click()`); await sleep(50);
     check('an attack mark opens a picker of icons, with Auto first', await b.evaluate(`(() => { const opts = [...document.querySelectorAll('.atk-icon-picker .atk-icon-opt')]; return opts.length === Sheet.ATTACK_ICONS.length + 1 && opts[0].classList.contains('is-auto') && opts[0].classList.contains('is-on'); })()`));
     await b.evaluate(`document.querySelector('.atk-icon-opt[data-icon="axe"]').click()`); await sleep(50);
-    check('picking one keeps it with the attack', await b.evaluate(`!document.querySelector('.atk-icon-picker') && CharStore.lv('attacks')[0].icon === 'axe' && document.querySelector('#attacks-body tr').dataset.icon === 'axe' && getComputedStyle(document.querySelector('#attacks-body tr .atk-icon-btn'), '::before').maskImage.includes('svg')`));
+    check('picking one keeps it with the attack', await b.evaluate(`CharStore.lv('attacks')[0].icon === 'axe' && document.querySelector('#attacks-body tr').dataset.icon === 'axe' && getComputedStyle(document.querySelector('#attacks-body tr .atk-icon-btn'), '::before').maskImage.includes('svg') && document.querySelector('.atk-icon-opt[data-icon="axe"]').classList.contains('is-on')`));
+    await b.evaluate(`document.querySelector('.atk-color-opt[data-color="#5aa0f0"]').click()`); await sleep(50);
+    check('and a colour of its own, which the damage pill keeps out of', await b.evaluate(`(() => {
+      const tr = document.querySelector('#attacks-body tr');
+      return CharStore.lv('attacks')[0].iconColor === '#5aa0f0' && getComputedStyle(tr.querySelector('.atk-icon-btn'), '::before').backgroundColor === 'rgb(90, 160, 240)'
+        && getComputedStyle(tr.querySelector('.atk-dice-btn')).getPropertyValue('--atk-c').trim() !== '#5aa0f0';
+    })()`));
+    await b.evaluate(`document.querySelector('.atk-pick-done').click()`); await sleep(30);
+    check('Done closes the picker', await b.evaluate(`!document.querySelector('.atk-icon-picker')`));
     await b.evaluate(`document.querySelector('#attacks-body tr .atk-icon-btn').click()`); await sleep(50);
-    await b.evaluate(`document.querySelector('.atk-icon-opt.is-auto').click()`); await sleep(50);
-    check('and Auto goes back to the damage type', await b.evaluate(`!CharStore.lv('attacks')[0].icon && !document.querySelector('#attacks-body tr').dataset.icon`));
+    await b.evaluate(`document.querySelector('.atk-icon-opt.is-auto').click(); document.querySelector('.atk-color-opt.is-auto').click(); document.querySelector('.atk-pick-done').click()`); await sleep(50);
+    check('and Auto goes back to the damage type', await b.evaluate(`!CharStore.lv('attacks')[0].icon && !CharStore.lv('attacks')[0].iconColor && !document.querySelector('#attacks-body tr').dataset.icon && !document.querySelector('#attacks-body tr').style.getPropertyValue('--atk-ic')`));
 
     console.log('\n-- Dying, stable and back');
     const hpTo = n => b.evaluate(`(() => { const i = document.getElementById('hpCurrent'); i.value = ${n}; CharStore.sv('hpCurrent', ${n}); })()`);
