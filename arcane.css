@@ -163,16 +163,27 @@
     }
 
     /* ---------- Panels ---------- */
+    /* The gilded corners follow each box's own curve. --fx-cr is its inner corner radius. */
+    & .sheet-box { --fx-cr: 5px; }
+    & .combat-box { --fx-cr: 6px; }
+    & :is(.combat-grid, .play-status) { --fx-cr: 11px; }
+    & :is(.ability-block, .choice-modal) { --fx-cr: 6px; }
+    & .char-card { --fx-cr: 7px; }
+    & .slot-tile { --fx-cr: 3px; }
     & :is(.sheet-box, .combat-box) {
-      background: linear-gradient(var(--fx-c), var(--fx-c)) left top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 2px 12px no-repeat,
-        var(--fx-panel);
+      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      var(--fx-panel);
       box-shadow: var(--fx-shadow);
     }
     & .sheet-box { border-color: color-mix(in srgb, var(--fx-frame) 50%, var(--border)); border-radius: 6px; }
@@ -299,15 +310,19 @@
     & .combat-grid::before, & .combat-grid::after {
       content: ''; position: relative; z-index: 0; pointer-events: none; border-radius: 12px;
       border: 1px solid color-mix(in srgb, var(--fx-frame) 55%, var(--border));
-      background: linear-gradient(var(--fx-c), var(--fx-c)) left top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 2px 12px no-repeat,
-        var(--fx-panel);
+      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      var(--fx-panel);
       box-shadow: var(--fx-shadow);
     }
     & .combat-grid::before { grid-row: ac-start / rest-end; grid-column: ac-start / hp-end; }
@@ -327,13 +342,40 @@
       font-family: var(--font-ui); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.14em; line-height: 1.4;
       text-transform: uppercase; white-space: nowrap; color: var(--ink-light);
     }
+    /* The titles you can click are gilded plaques: a gold rim, an enamel face,
+       pointed ends like the death save chevrons, and a mark for what they do. */
     & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label) {
-      padding: 2px 10px; border-radius: 999px; cursor: pointer;
-      background: linear-gradient(180deg, color-mix(in srgb, var(--red) 76%, #fff 24%), var(--red));
-      color: var(--gold-light); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 6px -3px var(--fx-accent-glow);
+      --fx-tip: 8px;
+      position: relative; inset: auto; isolation: isolate; display: inline-block; height: auto;
+      padding: 7px 27px 7px 14px; cursor: pointer;
+      font-size: 0.62rem; line-height: 1; letter-spacing: 0.14em; text-box: trim-both cap alphabetic;
+      color: var(--gold-light); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 45%, color-mix(in srgb, var(--gold) 62%, #000));
+      clip-path: polygon(var(--fx-tip) 0, calc(100% - var(--fx-tip)) 0, 100% 50%, calc(100% - var(--fx-tip)) 100%, var(--fx-tip) 100%, 0 50%);
       transition: filter 0.2s, transform 0.2s var(--fx-spring);
     }
-    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):hover:not(:disabled) { filter: brightness(1.18); transform: translateY(-1px); }
+    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label)::before {
+      content: ''; position: absolute; inset: 1.5px; z-index: -1;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent 48%, rgba(0, 0, 0, 0.18)),
+        linear-gradient(180deg, color-mix(in srgb, var(--red) 82%, #fff), var(--red) 50%, color-mix(in srgb, var(--red) 80%, #000));
+      clip-path: polygon(calc(var(--fx-tip) - 1px) 0, calc(100% - var(--fx-tip) + 1px) 0, 100% 50%, calc(100% - var(--fx-tip) + 1px) 100%, calc(var(--fx-tip) - 1px) 100%, 0 50%);
+    }
+    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label)::after {
+      content: ''; position: absolute; right: 12px; top: 50%; width: 11px; height: 11px; margin-top: -5.5px;
+      background: currentColor; -webkit-mask: var(--fx-act) center / contain no-repeat; mask: var(--fx-act) center / contain no-repeat;
+      filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); transition: transform 0.45s var(--fx-spring);
+    }
+    & #btn-death-save-roll { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%202.5v4.7M3.7%207.3l3.7%207.9M20.3%207.3l-3.7%207.9M7.4%2015.2L12%2021.5l4.6-6.3%27%20fill%3D%27none%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+    & #btn-hp-recalc { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M19.5%2012.5a7.5%207.5%200%201%201-2.4-6%27%20fill%3D%27none%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3Cpath%20d%3D%27M18.5%202.8v4.6h-4.6%27%20fill%3D%27none%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+    & #btn-init-misc { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%204.5v15M4.5%2012h15%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+    & #dc-tile-btn { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%209l7%207%207-7%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):hover:not(:disabled) { filter: brightness(1.16) saturate(1.1); transform: translateY(-1px); }
+    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):active:not(:disabled) { filter: brightness(0.94); transform: translateY(1px); }
+    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):focus-visible { outline: none; }
+    & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):focus-visible::before { box-shadow: inset 0 0 0 1.5px #fff; }
+    & #btn-death-save-roll:hover::after, & #btn-hp-recalc:hover::after { transform: rotate(180deg); }
+    & #btn-init-misc:hover::after { transform: rotate(90deg); }
+    & #dc-tile-btn:hover::after { transform: translateY(2px); }
 
     /* ---- The stat list: icon, name, value ---- */
     & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile, .dc-tile, .insp-tile) {
@@ -358,17 +400,27 @@
     & .dc-tile { --fx-emblem: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%2710%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.4%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%277.200%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%27.8%27%20stroke-dasharray%3D%271.6%201.2%27%2F%3E%3Cpath%20d%3D%27M12%204.6l6.4%2011.1H5.6z%20M12%204.6v11.1%20M5.6%2015.700L12%2011%2018.400%2015.700%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & .combat-grid > .dc-tile:hover::before { animation: fx-spin 6s linear infinite; }
     & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile, .dc-tile, .insp-tile) > .combat-label { grid-column: 2; grid-row: 1; }
+    & .combat-grid > :is(.init-tile, .dc-tile) > .combat-label:is(.hp-recalc-label, .ds-roll-label) { margin-left: -14px; }
+    & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile, .dc-tile, .insp-tile) { column-gap: 14px; }
     & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile) .combat-value-container {
       grid-column: 3; grid-row: 1; width: auto; min-height: 0; padding: 0; justify-content: flex-end;
     }
     & .combat-grid :is(#initiative, #profBonus) {
-      background: none; border: none; box-shadow: none; min-width: 0; padding: 0 4px; border-radius: 6px;
+      background: none; border: none; box-shadow: none; min-width: 0; padding: 0 0 0 4px; border-radius: 6px;
       font-size: 1.4rem; line-height: 1.1; color: var(--text-accent); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
     }
-    & .speed-tile .spin-wrap { width: auto; }
-    & .speed-tile .spin-wrap::after { content: 'ft'; order: 1; margin: 0 2px 0 3px; font: 600 0.78rem var(--font-ui); color: var(--ink-light); }
-    & .speed-tile .spin-minus { order: 2; }
-    & .speed-tile .spin-plus { order: 3; }
+    & .speed-tile .spin-wrap { position: relative; width: auto; }
+    & .speed-tile .spin-wrap::after { content: 'ft'; margin: 0 0 0 3px; font: 600 0.78rem var(--font-ui); color: var(--ink-light); }
+    /* − and + are a small stack left of the number, so it lines up with the values above and below. */
+    & .combat-grid .speed-tile .spin-btn {
+      position: absolute; right: calc(100% + 6px); width: 20px; height: 15px; border-radius: 4px;
+      border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); background: color-mix(in srgb, var(--gold) 12%, transparent);
+      font-size: 0.8rem; color: var(--ink-light);
+    }
+    & .combat-grid .speed-tile .spin-plus { bottom: 50%; margin-bottom: 1px; }
+    & .combat-grid .speed-tile .spin-minus { top: 50%; margin-top: 1px; }
+    & .combat-grid .speed-tile:is(:hover, :focus-within) .spin-btn { opacity: 1; }
+    & .combat-grid .speed-tile .spin-btn:hover { color: var(--text-accent); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 26%, transparent); }
     & .combat-grid .speed-tile #speed { width: 2.6ch; padding: 0; text-align: right; font-size: 1.4rem; line-height: 1.1; color: var(--text-accent); }
     & .combat-grid > .dc-tile .dc-main { grid-column: 3; grid-row: 1; align-items: flex-end; text-align: right; gap: 0; min-width: 0; }
     & .combat-grid > .dc-tile .dc-value { font-size: 1.4rem; line-height: 1.1; color: var(--text-accent); }
@@ -532,8 +584,8 @@
       border-color: color-mix(in srgb, var(--fx-frame) 60%, var(--border)); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.15);
     }
 
-    /* Death saves: a race to three. Successes run left from the middle toward the heart,
-       failures run right toward the skull. Whichever end fills first lights up, and the other side fades. */
+    /* Death saves: a race to three. Successes run left from the middle toward the ankh (stable),
+       failures run right toward the gravestone (dead). Whichever end fills first lights up, and the other side fades. */
     & .combat-grid > .ds-box { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; margin: 0; padding: 4px 14px; }
     & .combat-grid > .ds-box > .combat-label { order: -1; }
     /* The track stretches across the row: the chevrons grow with the room they have. */
@@ -544,17 +596,17 @@
     }
     & .combat-grid > .ds-box .death-saves-grid::before, & .combat-grid > .ds-box .death-saves-grid::after {
       content: ''; flex: 0 0 auto; width: var(--ds-end); height: var(--ds-end);
-      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.6s-8.3-5-8.3-11A4.6%204.6%200%200%201%2012%206.9a4.6%204.6%200%200%201%208.3%202.7c0%206-8.3%2011-8.3%2011z%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%233fae72%27%2F%3E%3Cpath%20d%3D%27M4.2%2012.4h3.6l1.6-3.1%202.7%205.6%201.7-3.3%201.1.8h4.8%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%233fae72%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; opacity: 0.55;
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%233fae72%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%233fae72%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; opacity: 0.55;
       transition: opacity 0.25s, filter 0.25s;
     }
     & .combat-grid > .ds-box .death-saves-grid::before { margin-right: 8px; }
-    & .combat-grid > .ds-box .death-saves-grid::after { margin-left: 8px; background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203.2c-4.3%200-7.6%203.1-7.6%207.3%200%202.4%201.1%204.3%202.9%205.4v2.6c0%20.9.7%201.6%201.6%201.6h6.2c.9%200%201.6-.7%201.6-1.6v-2.6c1.8-1.1%202.9-3%202.9-5.4%200-4.2-3.3-7.3-7.6-7.3z%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23d9534f%27%2F%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2711%27%20r%3D%271.9%27%20fill%3D%27%23d9534f%27%2F%3E%3Ccircle%20cx%3D%2715%27%20cy%3D%2711%27%20r%3D%271.9%27%20fill%3D%27%23d9534f%27%2F%3E%3Cpath%20d%3D%27M12%2013.4l1.1%202h-2.2z%27%20fill%3D%27%23d9534f%27%2F%3E%3C%2Fsvg%3E"); }
+    & .combat-grid > .ds-box .death-saves-grid::after { margin-left: 8px; background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6.2%2020.5V9.6a5.8%205.8%200%200%201%2011.6%200v10.9z%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23d9534f%27%2F%3E%3Cpath%20d%3D%27M12%208.2v7.4M9.3%2010.7h5.4%27%20fill%3D%27none%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23d9534f%27%2F%3E%3Cpath%20d%3D%27M3.5%2020.8h17%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23d9534f%27%2F%3E%3C%2Fsvg%3E"); }
     & .combat-grid > .ds-box .death-saves-grid:not(:has(.heart:not(.filled)))::before {
-      background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.6s-8.3-5-8.3-11A4.6%204.6%200%200%201%2012%206.9a4.6%204.6%200%200%201%208.3%202.7c0%206-8.3%2011-8.3%2011z%27%20fill%3D%27%233fae72%27%20stroke%3D%27%23c8f5da%27%20stroke-width%3D%271.2%27%2F%3E%3Cpath%20d%3D%27M4.2%2012.4h3.6l1.6-3.1%202.7%205.6%201.7-3.3%201.1.8h4.8%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23fff%27%2F%3E%3C%2Fsvg%3E"); opacity: 1;
+      background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%274.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%231f6d42%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%274.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%231f6d42%27%2F%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%237ee0a6%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%237ee0a6%27%2F%3E%3Cpath%20d%3D%27M12%2011.2c-2.6-1.9-4-4.1-4-5.9a4%204%200%200%201%208%200c0%201.8-1.4%204-4%205.9z%27%20fill%3D%27none%27%20stroke-width%3D%271%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23fff%27%2F%3E%3Cpath%20d%3D%27M12%2011.2V21.5M5%2012.2h14%27%20fill%3D%27none%27%20stroke-width%3D%271.1%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23fff%27%2F%3E%3C%2Fsvg%3E"); opacity: 1;
       filter: drop-shadow(0 0 6px rgba(63, 174, 114, 0.85)); animation: fx-ds-win 0.6s var(--fx-spring);
     }
     & .combat-grid > .ds-box .death-saves-grid:not(:has(.skull:not(.filled)))::after {
-      background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203.2c-4.3%200-7.6%203.1-7.6%207.3%200%202.4%201.1%204.3%202.9%205.4v2.6c0%20.9.7%201.6%201.6%201.6h6.2c.9%200%201.6-.7%201.6-1.6v-2.6c1.8-1.1%202.9-3%202.9-5.4%200-4.2-3.3-7.3-7.6-7.3z%27%20fill%3D%27%23d9534f%27%20stroke%3D%27%23ffd0ce%27%20stroke-width%3D%271.2%27%2F%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2711%27%20r%3D%272.1%27%20fill%3D%27%232a0b0a%27%2F%3E%3Ccircle%20cx%3D%2715%27%20cy%3D%2711%27%20r%3D%272.1%27%20fill%3D%27%232a0b0a%27%2F%3E%3Cpath%20d%3D%27M12%2013.4l1.2%202.1h-2.4z%27%20fill%3D%27%232a0b0a%27%2F%3E%3Cpath%20d%3D%27M10.4%2020v-2.1M13.6%2020v-2.1%27%20fill%3D%27none%27%20stroke-width%3D%271.5%27%20stroke-linecap%3D%27round%27%20stroke%3D%27%232a0b0a%27%2F%3E%3C%2Fsvg%3E"); opacity: 1;
+      background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6.2%2020.5V9.6a5.8%205.8%200%200%201%2011.6%200v10.9z%27%20fill%3D%27%23d9534f%27%20stroke%3D%27%23ffd0ce%27%20stroke-width%3D%271.1%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M8%2019.6V9.8a4%204%200%200%201%202-3.4%27%20fill%3D%27none%27%20stroke-width%3D%271%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27white%27%20stroke-opacity%3D%270.45%27%2F%3E%3Cpath%20d%3D%27M12%208.2v7.4M9.3%2010.7h5.4%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%232a0b0a%27%2F%3E%3Cpath%20d%3D%27M14.6%2015.8l1.2%201.4-.9%201.6%27%20fill%3D%27none%27%20stroke-width%3D%270.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%232a0b0a%27%2F%3E%3Cpath%20d%3D%27M3.5%2020.8h17%27%20fill%3D%27none%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27%23a8322e%27%2F%3E%3C%2Fsvg%3E"); opacity: 1;
       filter: drop-shadow(0 0 6px rgba(217, 83, 79, 0.85)); animation: fx-ds-win 0.6s var(--fx-spring);
     }
     & .combat-grid > .ds-box .death-saves-grid:not(:has(.heart:not(.filled))) .skull,
@@ -623,15 +675,19 @@
     & .combat-grid > .play-status {
       align-self: stretch; display: flex; flex-direction: column; gap: 0; padding: 12px 14px;
       border: 1px solid color-mix(in srgb, var(--fx-frame) 55%, var(--border)); border-radius: 12px;
-      background: linear-gradient(var(--fx-c), var(--fx-c)) left top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 2px 12px no-repeat,
-        var(--fx-panel);
+      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      var(--fx-panel);
       box-shadow: var(--fx-shadow);
     }
     & .play-status > .sheet-box { flex: 0 0 auto; margin: 0; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none; }
@@ -761,15 +817,19 @@
 
     /* ---------- Abilities: medallions with stat bars ---------- */
     & .ability-block {
-      background: linear-gradient(var(--fx-c), var(--fx-c)) left top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right top / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) left bottom / 2px 12px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 12px 2px no-repeat,
-      linear-gradient(var(--fx-c), var(--fx-c)) right bottom / 2px 12px no-repeat,
-        var(--fx-panel);
+      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) top 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 top var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) left 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--fx-c) calc(var(--fx-cr, 5px) - 2px), var(--fx-c) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right var(--fx-cr, 5px) bottom 0 / 10px 2px no-repeat,
+      linear-gradient(var(--fx-c), var(--fx-c)) right 0 bottom var(--fx-cr, 5px) / 2px 10px no-repeat,
+      var(--fx-panel);
       box-shadow: var(--fx-shadow);
       transition: transform 0.22s var(--fx-ease), box-shadow 0.22s;
     }
@@ -823,14 +883,19 @@
       box-shadow: 0 0 8px rgba(110, 170, 255, 0.75), inset 0 1px 1px rgba(255, 255, 255, 0.85);
     }
     & .slot-pip:hover { transform: rotate(45deg) scale(1.05); box-shadow: 0 0 12px rgba(110, 170, 255, 0.9); }
-    & .slot-tile { box-shadow: var(--fx-shadow); background: linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left top / 9px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left top / 2px 9px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right top / 9px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right top / 2px 9px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left bottom / 9px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left bottom / 2px 9px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right bottom / 9px 2px no-repeat,
-      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right bottom / 2px 9px no-repeat, var(--fx-panel); }
+    & .slot-tile { box-shadow: var(--fx-shadow); background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left var(--fx-cr, 5px) top 0 / 8px 2px no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left 0 top var(--fx-cr, 5px) / 2px 8px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right var(--fx-cr, 5px) top 0 / 8px 2px no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right 0 top var(--fx-cr, 5px) / 2px 8px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left var(--fx-cr, 5px) bottom 0 / 8px 2px no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) left 0 bottom var(--fx-cr, 5px) / 2px 8px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) calc(var(--fx-cr, 5px) - 2px), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right var(--fx-cr, 5px) bottom 0 / 8px 2px no-repeat,
+      linear-gradient(color-mix(in srgb, #6ea8ff 70%, var(--fx-frame)), color-mix(in srgb, #6ea8ff 70%, var(--fx-frame))) right 0 bottom var(--fx-cr, 5px) / 2px 8px no-repeat,
+      var(--fx-panel); }
 
     /* ---------- Spells: each school has its colour ---------- */
     & .spell-card { transition: transform 0.15s var(--fx-ease), box-shadow 0.2s, border-color 0.2s; box-shadow: inset 3px 0 0 var(--fx-school, transparent); }
@@ -879,15 +944,19 @@
     & .choice-overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: fx-fade-in 0.2s both; }
     & .choice-modal {
       --fx-c: var(--gold);
-      background: linear-gradient(var(--gold), var(--gold)) left top / 16px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left top / 2px 16px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right top / 16px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right top / 2px 16px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left bottom / 16px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left bottom / 2px 16px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right bottom / 16px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right bottom / 2px 16px no-repeat,
-        linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff 8%), var(--white) 30%);
+      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) top 0 / 14px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left 0 top var(--fx-cr, 5px) / 2px 14px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) top 0 / 14px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right 0 top var(--fx-cr, 5px) / 2px 14px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) bottom 0 / 14px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left 0 bottom var(--fx-cr, 5px) / 2px 14px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) bottom 0 / 14px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right 0 bottom var(--fx-cr, 5px) / 2px 14px no-repeat,
+      linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff 8%), var(--white) 30%);
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent), 0 24px 60px -16px rgba(0, 0, 0, 0.7), 0 0 40px -16px var(--fx-glow);
       animation: fx-modal 0.32s var(--fx-spring) both;
     }
@@ -957,15 +1026,19 @@
     }
     & .char-card {
       position: relative; isolation: isolate; overflow: hidden;
-      background: linear-gradient(var(--gold), var(--gold)) left top / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left top / 2px 14px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right top / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right top / 2px 14px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left bottom / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) left bottom / 2px 14px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right bottom / 14px 2px no-repeat,
-      linear-gradient(var(--gold), var(--gold)) right bottom / 2px 14px no-repeat,
-        linear-gradient(160deg, color-mix(in srgb, var(--parchment) 90%, #fff 10%), var(--parchment) 45%, color-mix(in srgb, var(--parchment) 90%, var(--red) 10%));
+      background: radial-gradient(circle at var(--fx-cr, 5px) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) top 0 / 12px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left 0 top var(--fx-cr, 5px) / 2px 12px no-repeat,
+      radial-gradient(circle at 0 var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right top / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) top 0 / 12px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right 0 top var(--fx-cr, 5px) / 2px 12px no-repeat,
+      radial-gradient(circle at var(--fx-cr, 5px) 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) left bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left var(--fx-cr, 5px) bottom 0 / 12px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) left 0 bottom var(--fx-cr, 5px) / 2px 12px no-repeat,
+      radial-gradient(circle at 0 0, transparent calc(var(--fx-cr, 5px) - 2.5px), var(--gold) calc(var(--fx-cr, 5px) - 2px), var(--gold) var(--fx-cr, 5px), transparent calc(var(--fx-cr, 5px) + 0.5px)) right bottom / var(--fx-cr, 5px) var(--fx-cr, 5px) no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right var(--fx-cr, 5px) bottom 0 / 12px 2px no-repeat,
+      linear-gradient(var(--gold), var(--gold)) right 0 bottom var(--fx-cr, 5px) / 2px 12px no-repeat,
+      linear-gradient(160deg, color-mix(in srgb, var(--parchment) 90%, #fff 10%), var(--parchment) 45%, color-mix(in srgb, var(--parchment) 90%, var(--red) 10%));
       border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
       transition: transform 0.25s var(--fx-ease), box-shadow 0.25s, border-color 0.25s;
       animation: fx-rise 0.5s var(--fx-ease) both;

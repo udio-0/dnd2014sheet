@@ -8,7 +8,7 @@
 'use strict';
 
 window.FX = {
-  RIPPLE: '.btn, .rest-btn, .hp-action-btn, .sp-way, .more-item, .tab, .topbar-menu-btn, .dice-btn, .cover-btn, .spell-filter-btn, .notes-action-btn, .skin-btn',
+  RIPPLE: '.btn, .rest-btn, .hp-action-btn, .sp-way, .more-item, .tab, .topbar-menu-btn, .dice-btn, .cover-btn, .spell-filter-btn, .notes-action-btn, .skin-btn, .hp-recalc-label, .ds-roll-label',
 
   // Values that bump when they change, and the element that does the bumping.
   WATCH: {

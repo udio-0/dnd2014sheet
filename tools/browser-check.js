@@ -994,6 +994,25 @@ async function mainProfile() {
     check('the hit points sit inside the health bar, with the maximum beside them', await b.evaluate(`(() => { const bar = ${rect('#hp-bar')}, num = ${rect('#hpCurrent')}; return num.left >= bar.left && num.right <= bar.right && num.top >= bar.top - 2 && num.bottom <= bar.bottom + 2 && document.querySelector('.hp-current-box').dataset.max === '30'; })()`));
     check('the stats are a list: one compact row each, in one column', await b.evaluate(`(() => { const rows = ['.init-tile', '.speed-tile', '.prof-tile', '.dc-tile', '.insp-tile'].map(s => document.querySelector(s).getBoundingClientRect()); return rows.every(r => r.height < 60 && Math.abs(r.left - rows[0].left) < 2) && rows.every((r, i) => !i || r.top > rows[i - 1].top); })()`));
     check('the abilities form a grid of three across', await b.evaluate(`(() => { const tops = [...document.querySelectorAll('.ability-block')].map(b => Math.round(b.getBoundingClientRect().top)); return tops[0] === tops[1] && tops[1] === tops[2] && tops[3] > tops[0] && tops[3] === tops[5]; })()`));
+    const VALUES = `['#initiative', '.speed-tile .spin-wrap', '#profBonus', '#dc-tile-value', '.insp-state']`;
+    check('the values in the stat list end on one edge, Speed included', await b.evaluate(`(() => { const rights = ${VALUES}.map(s => document.querySelector(s).getBoundingClientRect().right); return Math.max(...rights) - Math.min(...rights) < 1.5; })()`),
+      await b.evaluate(`${VALUES}.map(s => Math.round(document.querySelector(s).getBoundingClientRect().right)).join()`));
+    check("Speed's − and + stack beside the number, out of its way", await b.evaluate(`(() => { const r = s => document.querySelector('.speed-tile ' + s).getBoundingClientRect(); return r('.spin-plus').bottom <= r('.spin-minus').top + 1 && r('.spin-minus').right < r('#speed').left && r('.spin-plus').right < r('#speed').left; })()`));
+    const speedNow = () => b.evaluate(`document.getElementById('speed').value`);
+    const speedWas = await speedNow();
+    await b.evaluate(`document.querySelector('.speed-tile .spin-plus').click()`); const speedUp = await speedNow();
+    await b.evaluate(`document.querySelector('.speed-tile .spin-minus').click()`);
+    check('and still step it', +speedUp === +speedWas + 1 && (await speedNow()) === speedWas, `${speedWas} → ${speedUp}`);
+    check('the titles you can click are gilded plaques with a mark for what they do', await b.evaluate(`['#btn-hp-recalc', '#btn-death-save-roll', '#btn-init-misc'].every(s => { const el = document.querySelector(s), cs = getComputedStyle(el); return cs.clipPath.startsWith('polygon') && parseFloat(cs.left) === 0 && getComputedStyle(el, '::after').maskImage.includes('svg'); })`));
+    check('and they stay where their titles were', await b.evaluate(`(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return Math.abs(r('#btn-hp-recalc').left - r('#hp-bar').left) < 6 && r('#btn-death-save-roll').right < r('.death-saves-grid').left && r('#btn-init-misc').right < r('#initiative').left; })()`));
+    check("the gilded corners follow each box's own curve", await b.evaluate(`(() => {
+      const fits = (cs, own) => cs.backgroundImage.includes('radial-gradient') && Math.abs(parseFloat(own.getPropertyValue('--fx-cr')) - (parseFloat(cs.borderTopLeftRadius) - parseFloat(cs.borderTopWidth))) < 0.5;
+      const grid = document.querySelector('.combat-grid');
+      return ['#attacks-box', '.ability-block', '.play-status'].every(s => { const cs = getComputedStyle(document.querySelector(s)); return fits(cs, cs); }) && fits(getComputedStyle(grid, '::before'), getComputedStyle(grid));
+    })()`));
+    const svgs = [...fs.readFileSync(path.join(__dirname, '..', 'arcane.css'), 'utf8').matchAll(/url\("data:image\/svg\+xml,([^"]*)"\)/g)].map(m => decodeURIComponent(m[1]));
+    const badSvg = await b.evaluate(`${JSON.stringify(svgs)}.filter(s => new DOMParser().parseFromString(s, 'image/svg+xml').querySelector('parsererror')).length`);
+    check('every picture in the Arcane look is a valid drawing', svgs.length > 10 && badSvg === 0, `${badSvg} of ${svgs.length} broken`);
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
     check('the armor class caption names the cover in use', await b.evaluate(`getComputedStyle(document.querySelector('.ac-cover-box > .combat-label'), '::after').content.includes('half cover')`));
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
@@ -1004,7 +1023,7 @@ async function mainProfile() {
     await b.evaluate(`CharStore.sv('hpCurrent', 5)`); await sleep(30);
     check('low hit points beat like a heart, and 0 calls the death saves', await b.evaluate(`document.querySelector('.hp-box').classList.contains('is-critical')`) && await b.evaluate(`CharStore.sv('hpCurrent', 0); document.querySelector('.ds-box').classList.contains('is-dying')`));
     const dsLeft = `k => document.querySelector('[data-save="' + k + '"]').getBoundingClientRect().left`;
-    check('death saves are a track: successes run toward the heart, failures toward the skull', await b.evaluate(`(x => x('ds2') < x('ds1') && x('ds1') < x('ds0') && x('ds0') < x('df0') && x('df0') < x('df1') && x('df1') < x('df2'))(${dsLeft})`));
+    check('death saves are a track: successes run toward the ankh, failures toward the gravestone', await b.evaluate(`(x => x('ds2') < x('ds1') && x('ds1') < x('ds0') && x('ds0') < x('df0') && x('df0') < x('df1') && x('df1') < x('df2'))(${dsLeft})`));
     const dsAt = `(k, fx, fy) => { const r = document.querySelector('[data-save="' + k + '"]').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy)?.dataset.save; }`;
     await b.evaluate(`document.querySelector('.ds-box').scrollIntoView({ block: 'center' })`); await sleep(50);
     check('each chevron takes the click only where it is drawn, even where it nests into the next', await b.evaluate(`(at => at('ds0', 0.08, 0.5) === 'ds0' && at('ds1', 0.92, 0.1) === 'ds1' && at('df0', 0.92, 0.5) === 'df0' && at('df1', 0.08, 0.1) === 'df1')(${dsAt})`),
@@ -1016,9 +1035,9 @@ async function mainProfile() {
     const dsMark = (s, f) => b.evaluate(`[0, 1, 2].forEach(i => { for (const [p, n] of [['ds', ${s}], ['df', ${f}]]) { CharStore.sv(p + i, i < n); document.querySelector('[data-save="' + p + i + '"]').classList.toggle('filled', i < n); } })`);
     const dsEnd = side => b.evaluate(`getComputedStyle(document.querySelector('.ds-box .death-saves-grid'), '${side}').filter.includes('drop-shadow')`);
     await dsMark(3, 1); await sleep(600);
-    check('three successes light the heart and fade the failures', await dsEnd('::before') && !(await dsEnd('::after')) && await b.evaluate(`getComputedStyle(document.querySelector('[data-save="df0"]')).opacity === '0.35'`));
+    check('three successes light the ankh and fade the failures', await dsEnd('::before') && !(await dsEnd('::after')) && await b.evaluate(`getComputedStyle(document.querySelector('[data-save="df0"]')).opacity === '0.35'`));
     await dsMark(1, 3); await sleep(600);
-    check('three failures light the skull', await dsEnd('::after') && !(await dsEnd('::before')));
+    check('three failures light the gravestone', await dsEnd('::after') && !(await dsEnd('::before')));
     await dsMark(0, 0);
     await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await b.evaluate(`document.querySelectorAll('.fx-float').forEach(f => f.remove()); CharStore.sv('hpCurrent', 20)`); await sleep(30);
