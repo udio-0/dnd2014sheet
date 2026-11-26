@@ -1529,7 +1529,9 @@ window.Sheet = {
       const big = !isSpell && tr.dataset.twoHanded === '1' && !this._shieldEquipped() ? this._versatileDice(name) : '';
       const dice = big || diceEdit.value.trim();
       if (!dice) return '';
-      const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name);
+      // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage.
+      const featDamage = this._attackFeats(tr).on.reduce((sum, f) => sum + (f.damage || 0), 0);
+      const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage;
       return dice + CastRolls._signed(flat);
     };
 
@@ -1546,6 +1548,10 @@ window.Sheet = {
       // Magic weapon bonus (e.g. a +1 longbow) — applies to a matching custom weapon.
       const wpnBonus = isSpellRow ? 0 : this._weaponMagicBonus(nameInput.value);
       if (wpnBonus) { bonus += wpnBonus; tipParts.push({ label: 'Magic weapon', value: wpnBonus, note: 'item bonus' }); }
+      // A feat switched on for this attack, like Sharpshooter's −5 to hit.
+      const feats = this._attackFeats(tr);
+      feats.on.forEach(f => { if (f.toHit) { bonus += f.toHit; tipParts.push({ label: f.feat, value: f.toHit, note: `+${f.damage} damage` }); } });
+      this._drawAttackFeats(tr, feats);
       if (isSpellRow) {
         const inv = this.lv('inventory', []) || [];
         const allItems = (typeof DndData !== 'undefined' && (DndData.allItems || DndData.items)) || [];
@@ -1575,7 +1581,9 @@ window.Sheet = {
       if (noAttack) {
         const saves = spellHere.savingThrow?.length;
         const dc = saves ? CastRolls.spellStats(SpellPopup._saved(spellHere)).dc : 0;
-        bonusBtn.textContent = saves ? `DC ${dc}` : '—';
+        // "DC" sits small above the number, so the number fits the pill.
+        if (saves) bonusBtn.innerHTML = `<span class="atk-dc-tag">DC </span>${dc}`;
+        else bonusBtn.textContent = '—';
         bonusBtn.title = (saves ? `Targets make a ${CastRolls._title(spellHere.savingThrow[0])} save. ` : 'This spell has no attack roll. ') + 'Click to cast it.';
         delete bonusBtn._calcBreakdown; bonusBtn.removeAttribute("data-has-calc");
       } else {
@@ -1630,8 +1638,33 @@ window.Sheet = {
       if (openSwingSpell()) return;
       const expr = damageExpr();
       if (!expr) return;
+      const label = `${nameInput.value || 'Attack'} Damage`;
+      // Savage Attacker: roll the damage twice and keep the better total.
+      if (this._attackFeats(tr).on.some(f => f.reroll)) {
+        if (Dice.manual) {
+          const result = Dice.rollDamageString(expr);
+          if (result && result.total !== undefined) Dice.showResult(`${label} (Savage Attacker: roll the damage dice twice and use either total)`, result);
+          return;
+        }
+        const first = Dice.rollDamageString(expr), second = Dice.rollDamageString(expr);
+        if (first?.total !== undefined && second?.total !== undefined) {
+          const best = second.total > first.total ? second : first;
+          Dice.showResult(`${label} — Savage Attacker: ${first.total} or ${second.total}, keeping ${best.total}`, best);
+          return;
+        }
+      }
       const result = Dice.rollDamageString(expr);
-      if (result && result.total !== undefined) Dice.showResult(`${nameInput.value || 'Attack'} Damage`, result);
+      if (result && result.total !== undefined) Dice.showResult(label, result);
+    });
+    // A feat's switch on this attack: on for this attack until switched off.
+    tr.addEventListener('click', e => {
+      const chip = e.target.closest('.atk-feat');
+      if (!chip) return;
+      const chosen = new Set((tr.dataset.feats || '').split(',').filter(Boolean));
+      if (chosen.has(chip.dataset.feat)) chosen.delete(chip.dataset.feat); else chosen.add(chip.dataset.feat);
+      if (chosen.size) tr.dataset.feats = [...chosen].join(','); else delete tr.dataset.feats;
+      refreshRow();
+      this.saveAttacks();
     });
     diceBtn.addEventListener('dblclick', () => {
       diceBtn.style.display = 'none';
@@ -1739,6 +1772,7 @@ window.Sheet = {
     // The mark beside the name: picked from a set, or drawn from the damage type.
     if (data.icon) tr.dataset.icon = data.icon;
     if (data.iconColor) this._applyAttackColor(tr, data.iconColor);
+    if (data.featToggles?.length) tr.dataset.feats = data.featToggles.join(',');
     const iconBtn = document.createElement('button');
     iconBtn.type = 'button';
     iconBtn.className = 'atk-icon-btn';
@@ -1816,11 +1850,64 @@ window.Sheet = {
         ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
         ...(tr.dataset.icon && { icon: tr.dataset.icon }),
         ...(tr.dataset.color && { iconColor: tr.dataset.color }),
+        ...(tr.dataset.feats && { featToggles: tr.dataset.feats.split(',').filter(Boolean) }),
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
     this.sv('attacks', rows);
     this.refreshAttackList();
+  },
+
+  // Feats that give an attack a choice the player makes each time (2014 rules). Each one shows
+  // as a switch on the attacks it fits, and when it's on, the numbers and rolls include it.
+  ATTACK_FEATS: [
+    { key: 'gwm', feat: 'Great Weapon Master', label: '−5/+10', toHit: -5, damage: 10, fits: w => w.melee && w.heavy && w.prof,
+      tip: 'Great Weapon Master: take −5 to hit for +10 damage, with a heavy melee weapon you\'re proficient with.' },
+    { key: 'ss', feat: 'Sharpshooter', label: '−5/+10', toHit: -5, damage: 10, fits: w => w.ranged && w.prof,
+      tip: 'Sharpshooter: take −5 to hit for +10 damage, with a ranged weapon you\'re proficient with.' },
+    { key: 'savage', feat: 'Savage Attacker', label: 'Reroll', reroll: true, fits: w => w.melee,
+      tip: 'Savage Attacker: once per turn, roll a melee weapon\'s damage dice twice and use either total.' },
+    { key: 'charge', feat: 'Charger', label: '+5', damage: 5, fits: w => w.melee,
+      tip: 'Charger: after you Dash and move at least 10 feet straight at the target, a bonus-action melee weapon attack deals +5 damage.' },
+  ],
+
+  // Melee or ranged, and heavy, from the item data. Null for anything that isn't a known weapon.
+  _weaponFacts(name) {
+    if (typeof DndData === 'undefined' || !name) return null;
+    const data = this._findDndItem(name);
+    if (!data?.weaponCategory) return null;
+    const type = String(data.type || '').split('|')[0];
+    const props = (data.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0]);
+    return { ranged: type === 'R', melee: type === 'M', heavy: props.includes('H') };
+  },
+
+  // The feat choices a weapon attack offers, and those switched on. Shared with attacks a spell makes.
+  _featsFor(name, prof, chosen = []) {
+    const facts = this._weaponFacts(name);
+    if (!facts) return { offered: [], on: [] };
+    const owned = new Set((this.lv('feats', []) || []).map(f => this._featName(f)));
+    const offered = this.ATTACK_FEATS.filter(f => owned.has(f.feat) && f.fits({ ...facts, prof }));
+    return { offered, on: offered.filter(f => chosen.includes(f.key)) };
+  },
+
+  _attackFeats(tr) {
+    if (tr.dataset.isSpell === '1') return { offered: [], on: [] };
+    return this._featsFor(tr.querySelector('.atk-name')?.value.trim(), tr.querySelector('.atk-prof-cb')?.dataset.state === '1',
+      (tr.dataset.feats || '').split(',').filter(Boolean));
+  },
+
+  _drawAttackFeats(tr, { offered, on }) {
+    const cell = tr.querySelector('.atk-name-cell');
+    if (!cell) return;
+    tr.classList.toggle('atk-feat-on', on.length > 0);
+    let box = cell.querySelector('.atk-feats');
+    if (!offered.length) { box?.remove(); return; }
+    if (!box) { box = document.createElement('span'); box.className = 'atk-feats'; cell.appendChild(box); }
+    const html = offered.map(f => {
+      const active = on.includes(f);
+      return `<button type="button" class="atk-feat" data-feat="${f.key}" aria-pressed="${active}" title="${f.tip} ${active ? 'On for this attack. Click to stop.' : 'Click to use it on this attack.'}">${f.label}</button>`;
+    }).join('');
+    if (box.innerHTML !== html) box.innerHTML = html;
   },
 
   // Marks a player can give an attack, so their own table is easy to read at a glance.
@@ -2893,8 +2980,10 @@ window.Sheet = {
       const file = fileInput.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = e => applyImage(e.target.result);
+      // The picture opens in an editor first, to move, zoom and turn it.
+      reader.onload = e => this._openPortraitEditor(e.target.result, applyImage);
       reader.readAsDataURL(file);
+      fileInput.value = '';
     });
 
     if (uploadBtn) uploadBtn.addEventListener('click', () => fileInput.click());
@@ -2909,6 +2998,112 @@ window.Sheet = {
       this.sv('portraitData', '');
       fileInput.value = '';
     });
+  },
+
+  // Move, zoom and turn a picture inside the portrait's circle, then keep a square crop of it.
+  _openPortraitEditor(src, done) {
+    document.getElementById('portrait-editor')?.remove();
+    const img = new Image();
+    img.onload = () => {
+      const modal = document.createElement('div');
+      modal.id = 'portrait-editor';
+      modal.className = 'levelup-backdrop portrait-backdrop';
+      modal.style.display = 'flex';
+      modal.innerHTML = `
+        <div class="levelup-modal portrait-modal" role="dialog" aria-modal="true" aria-labelledby="portrait-editor-title" style="max-width:420px;height:auto">
+          <div class="levelup-header">
+            <h2 class="levelup-title" id="portrait-editor-title">Portrait</h2>
+            <button class="levelup-close" data-act="cancel" aria-label="Close">&times;</button>
+          </div>
+          <div class="levelup-body">
+            <div class="portrait-stage"><canvas class="portrait-canvas" width="280" height="280" aria-label="Drag to move the picture"></canvas></div>
+            <p class="portrait-hint">Drag to move it. Scroll or use the slider to zoom.</p>
+            <label class="portrait-control"><span>Zoom</span><input type="range" class="portrait-zoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom"></label>
+            <div class="portrait-control portrait-turns">
+              <button type="button" class="portrait-turn" data-turn="-90" title="Turn left" aria-label="Turn left">⟲</button>
+              <input type="range" class="portrait-tilt" min="-45" max="45" step="1" value="0" aria-label="Tilt">
+              <button type="button" class="portrait-turn" data-turn="90" title="Turn right" aria-label="Turn right">⟳</button>
+            </div>
+          </div>
+          <div class="levelup-footer">
+            <button class="btn levelup-btn-cancel" data-act="reset">Reset</button>
+            <button class="btn levelup-btn-cancel" data-act="cancel">Cancel</button>
+            <button class="btn levelup-btn-confirm" data-act="save">Use this portrait</button>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+      const canvas = modal.querySelector('.portrait-canvas');
+      const zoomIn = modal.querySelector('.portrait-zoom');
+      const tiltIn = modal.querySelector('.portrait-tilt');
+      const size = 280;
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      canvas.width = canvas.height = size * dpr;
+      const state = { zoom: 1, turn: 0, tilt: 0, x: 0, y: 0 };
+      // Paint the picture so it always fills the square, however it's turned.
+      const paint = (ctx, px, overlay) => {
+        const angle = (state.turn + state.tilt) * Math.PI / 180;
+        const bw = Math.abs(img.width * Math.cos(angle)) + Math.abs(img.height * Math.sin(angle));
+        const bh = Math.abs(img.width * Math.sin(angle)) + Math.abs(img.height * Math.cos(angle));
+        const scale = Math.max(px / bw, px / bh) * state.zoom;
+        const k = px / size;
+        ctx.save();
+        ctx.clearRect(0, 0, px, px);
+        ctx.fillStyle = '#1a1410';
+        ctx.fillRect(0, 0, px, px);
+        ctx.translate(px / 2 + state.x * k, px / 2 + state.y * k);
+        ctx.rotate(angle);
+        ctx.drawImage(img, -img.width * scale / 2, -img.height * scale / 2, img.width * scale, img.height * scale);
+        ctx.restore();
+        if (overlay) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+          ctx.beginPath();
+          ctx.rect(0, 0, px, px);
+          ctx.arc(px / 2, px / 2, px / 2 - 2 * k, 0, Math.PI * 2, true);
+          ctx.fill('evenodd');
+          ctx.strokeStyle = 'rgba(214, 178, 94, 0.9)';
+          ctx.lineWidth = 2 * k;
+          ctx.beginPath();
+          ctx.arc(px / 2, px / 2, px / 2 - 2 * k, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      };
+      const draw = () => paint(canvas.getContext('2d'), size * dpr, true);
+      draw();
+      zoomIn.addEventListener('input', () => { state.zoom = parseFloat(zoomIn.value); draw(); });
+      tiltIn.addEventListener('input', () => { state.tilt = parseFloat(tiltIn.value); draw(); });
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        state.zoom = Math.min(4, Math.max(1, state.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)));
+        zoomIn.value = state.zoom;
+        draw();
+      }, { passive: false });
+      let drag = null;
+      canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX - state.x, y: e.clientY - state.y }; canvas.setPointerCapture(e.pointerId); });
+      canvas.addEventListener('pointermove', e => { if (!drag) return; state.x = e.clientX - drag.x; state.y = e.clientY - drag.y; draw(); });
+      canvas.addEventListener('pointerup', () => { drag = null; });
+      canvas.addEventListener('pointercancel', () => { drag = null; });
+      const close = () => modal.remove();
+      modal.addEventListener('click', e => {
+        if (e.target === modal) { close(); return; }
+        const turn = e.target.closest('.portrait-turn');
+        if (turn) { state.turn = (state.turn + parseInt(turn.dataset.turn) + 360) % 360; draw(); return; }
+        const act = e.target.closest('[data-act]')?.dataset.act;
+        if (act === 'cancel') close();
+        else if (act === 'reset') { Object.assign(state, { zoom: 1, turn: 0, tilt: 0, x: 0, y: 0 }); zoomIn.value = 1; tiltIn.value = 0; draw(); }
+        else if (act === 'save') {
+          const out = document.createElement('canvas');
+          out.width = out.height = 512;
+          paint(out.getContext('2d'), 512, false);
+          done(out.toDataURL('image/jpeg', 0.9));
+          close();
+        }
+      });
+      modal.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+      modal.querySelector('[data-act="save"]').focus();
+    };
+    img.src = src;
   },
 
   renderCharOptions() {

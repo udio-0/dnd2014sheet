@@ -1211,6 +1211,49 @@ async function mainProfile() {
     check('an older character with the nonmagical checkbox keeps the same protection', await b.evaluate(`JSON.stringify(CharStore.lv('resistances').sort()) === JSON.stringify(['fire', 'slashing-nonmagical']) && !CharStore.lv('bpsNonmagicalOnly')`));
     await b.evaluate(`Sheet.sv('resistances', []); Sheet._updateResistSummary()`);
 
+    console.log('\n-- Feats that change an attack');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, dex: 16, charXP: 900,
+      feats: [{ name: 'Sharpshooter', choices: {}, granted: {} }, { name: 'Great Weapon Master', choices: {}, granted: {} }, { name: 'Savage Attacker', choices: {}, granted: {} }],
+      attacks: [{ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }, { name: 'Greatsword', ability: 'str', prof: true, damageDice: '2d6', damageType: 'Slashing' }, { name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }] });
+    const atkRowOf = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
+    const chips = n => b.evaluate(`[...${atkRowOf(n)}.querySelectorAll('.atk-feat')].map(c => c.dataset.feat + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join()`);
+    const rowNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').textContent)(${atkRowOf(n)})`);
+    check('each feat offers its switch only on the weapons it fits', (await chips('Longbow')) === 'ss' && (await chips('Greatsword')) === 'gwm,savage' && (await chips('Shortsword')) === 'savage',
+      [await chips('Longbow'), await chips('Greatsword'), await chips('Shortsword')].join(' | '));
+    const bowBefore = await rowNums('Longbow');
+    await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').click()`); await sleep(30);
+    check('Sharpshooter switched on takes 5 off the hit and adds 10 to the damage', bowBefore === '+6 1d8+3' && (await rowNums('Longbow')) === '+1 1d8+13', `${bowBefore} → ${await rowNums('Longbow')}`);
+    check('and the switch is kept with the attack', await b.evaluate(`JSON.stringify(CharStore.lv('attacks')[0].featToggles) === '["ss"]'`));
+    await b.evaluate(`(r => r.querySelector('.atk-prof-cb').click())(${atkRowOf('Longbow')})`); await sleep(30);
+    check('a weapon you are not proficient with loses the switch, and its effect', (await chips('Longbow')) === '' && /1d8\+3$/.test(await rowNums('Longbow')));
+    await b.evaluate(`(r => r.querySelector('.atk-prof-cb').click())(${atkRowOf('Longbow')})`); await sleep(30);
+    await b.evaluate(`${atkRowOf('Greatsword')}.querySelector('.atk-feat[data-feat="savage"]').click()`); await sleep(30);
+    await b.evaluate(`(() => { const seq = [0.1, 0.1, 0.9, 0.9]; const r = Math.random; Math.random = () => seq.length ? seq.shift() : r(); ${atkRowOf('Greatsword')}.querySelector('.atk-dice-btn').click(); Math.random = r; })()`); await sleep(30);
+    check('Savage Attacker rolls the damage twice and keeps the better', await b.evaluate(`/Savage Attacker: 5 or 15, keeping 15/.test(document.querySelector('.roll-toast')?.textContent || '')`),
+      await b.evaluate(`(document.querySelector('.roll-toast')?.textContent || '').replace(/\\s+/g, ' ').slice(0, 90)`));
+    await b.evaluate(`document.querySelector('.roll-toast')?.remove()`);
+    check('the XP number uses lining figures, centred in its box', await b.evaluate(`(() => { const cs = getComputedStyle(document.getElementById('charXP')); return /lining-nums/.test(cs.fontVariantNumeric) && cs.textAlign === 'center' && parseFloat(cs.height) >= 24; })()`));
+
+    console.log('\n-- Portrait editor');
+    const testPicture = await b.evaluate(`(() => { const c = document.createElement('canvas'); c.width = 600; c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#3a6'; x.fillRect(0, 0, 600, 300); x.fillStyle = '#fd5'; x.fillRect(250, 100, 100, 100); return c.toDataURL(); })()`);
+    await b.evaluate(`CharStore.sv('portraitData', ''); Sheet._openPortraitEditor(${JSON.stringify(testPicture)}, url => Sheet.sv('portraitData', url))`); await sleep(300);
+    check('a chosen picture opens in the editor first', await b.evaluate(`!!document.querySelector('#portrait-editor .portrait-canvas') && !CharStore.lv('portraitData')`));
+    await b.evaluate(`document.querySelector('#portrait-editor [data-act="cancel"]').click()`); await sleep(30);
+    check('Cancel keeps the old portrait', await b.evaluate(`!document.getElementById('portrait-editor') && !CharStore.lv('portraitData')`));
+    await b.evaluate(`Sheet._openPortraitEditor(${JSON.stringify(testPicture)}, url => Sheet.sv('portraitData', url))`); await sleep(300);
+    await b.evaluate(`(() => { const z = document.querySelector('.portrait-zoom'); z.value = 2; z.dispatchEvent(new Event('input')); document.querySelector('.portrait-turn[data-turn="90"]').click(); document.querySelector('#portrait-editor [data-act="save"]').click(); })()`); await sleep(100);
+    check('zoomed and turned, it is kept as a square picture', await b.evaluate(`(async () => { const u = CharStore.lv('portraitData'); if (!/^data:image\\/jpeg/.test(u || '')) return false; const i = new Image(); await new Promise(r => { i.onload = r; i.src = u; }); return i.width === 512 && i.height === 512; })()`));
+    await b.evaluate(`CharStore.sv('portraitData', '')`);
+
+    console.log('\n-- Spell pop-up');
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', spellcastingAbility: 'wis', wis: 16, charSpells: [{ name: 'Ensnaring Strike', level: 1, prepared: true }],
+      attacks: [{ name: 'Ensnaring Strike', ability: 'wis', prof: true, damageDice: '1d6', damageType: 'Piercing', isSpell: true }] });
+    check('a save spell in the attacks shows its whole DC', await b.evaluate(`(btn => /^DC \\d+$/.test(btn.textContent) && btn.scrollWidth <= btn.clientWidth + 1)(document.querySelector('#attacks-body .atk-bonus-btn'))`));
+    await b.evaluate(`document.querySelector('#attacks-body .atk-bonus-btn').click()`); await sleep(100);
+    check('on a wide screen, casting sits beside the spell, not under it', await b.evaluate(`(() => { const d = document.querySelector('.spell-popup .sp-details').getBoundingClientRect(), c = document.querySelector('.spell-popup .sp-cast').getBoundingClientRect(); return c.left >= d.right && c.top < d.top + 20; })()`));
+    check('each slot level shows its slots as crystals, the ones left lit', await b.evaluate(`(() => { const w = document.querySelector('.spell-popup .sp-way[data-cast="1"]'); return w.querySelectorAll('.sp-way-pips i').length === CharStore.lv('slotMax_1') && w.querySelectorAll('.sp-way-pips i.on').length === Sheet._slotsLeft(1); })()`));
+    await b.evaluate(`document.querySelector('.spell-popup .sp-close').click()`);
+
     console.log('\n-- Notes: folders and links');
     const savedNotes = await b.evaluate(`localStorage.getItem('dnd14_campaign_notes_v1')`);
     await b.evaluate(`localStorage.setItem('dnd14_campaign_notes_v1', JSON.stringify({ folders: [{ id: 'f_loc', name: 'Locations', parentId: null, collapsed: false }], notes: [{ id: 'n_old', folderId: null, title: 'Old Friend', content: '', tags: ['npc'], pinned: false, created: '2026-01-01', modified: '2026-01-01' }, { id: 'n_loose', folderId: null, title: 'Loose', content: '', tags: [], pinned: false, created: '2026-01-01', modified: '2026-01-01' }], lastOpen: null }))`);

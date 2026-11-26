@@ -96,12 +96,16 @@ const CastRolls = {
     const twoHanded = Sheet._versatileDice(name);
     const magic = Sheet._weaponMagicBonus(name);
     const mod = Sheet.getEffectiveMod(ability);
+    // Feats switched on for this weapon in the attack table, like Sharpshooter, count here too.
+    const feats = Sheet._featsFor?.(name, prof, row?.featToggles || []) || { on: [] };
+    const featHit = feats.on.reduce((sum, f) => sum + (f.toHit || 0), 0);
+    const featDamage = feats.on.reduce((sum, f) => sum + (f.damage || 0), 0);
     return {
       name, dice, ranged, finesse, ability, prof,
       versatile: twoHanded && twoHanded !== dice ? twoHanded : '',
       type: type.toLowerCase(),
-      toHit: mod + (prof ? Sheet._totalProfBonus() : 0) + magic,
-      flat: mod + magic + Sheet._bowDamageBonus(name),
+      toHit: mod + (prof ? Sheet._totalProfBonus() : 0) + magic + featHit,
+      flat: mod + magic + Sheet._bowDamageBonus(name) + featDamage,
     };
   },
 

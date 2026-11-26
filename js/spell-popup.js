@@ -156,7 +156,9 @@ const SpellPopup = {
         for (let lvl = spell.level; lvl <= 9; lvl++) {
           if (!CharStore.lv(`slotMax_${lvl}`, 0)) continue;
           const left = Sheet._slotsLeft(lvl);
-          ways.push(`<button type="button" class="sp-way" data-cast="${lvl}" ${left ? '' : 'disabled'}>${this.ORDINALS[lvl]} level<small>${left} left</small></button>`);
+          // The slots at that level as crystals, the ones left lit.
+          const pips = Array.from({ length: Math.min(9, CharStore.lv(`slotMax_${lvl}`, 0)) }, (_, i) => `<i${i < left ? ' class="on"' : ''}></i>`).join('');
+          ways.push(`<button type="button" class="sp-way" data-cast="${lvl}" ${left ? '' : 'disabled'}>${this.ORDINALS[lvl]} level<small>${left} left</small><span class="sp-way-pips" aria-hidden="true">${pips}</span></button>`);
         }
       }
       if (ways.length) parts.push(`<div class="sp-way-label">Cast using</div><div class="sp-ways">${ways.join('')}</div>`);
