@@ -1408,6 +1408,8 @@ window.Sheet = {
     const saved = this.lv('attacks', []);
     saved.forEach(a => this.addAttackRow(a));
     this._initAttackDragDrop();
+    this._initAttackFeatTips();
+    this._refreshFeatTip?.();
     CastRolls.renderExtras();
   },
 
@@ -1668,6 +1670,7 @@ window.Sheet = {
       if (chosen.size) tr.dataset.feats = [...chosen].join(','); else delete tr.dataset.feats;
       refreshRow();
       this.saveAttacks();
+      this._refreshFeatTip?.();
     });
     diceBtn.addEventListener('dblclick', () => {
       diceBtn.style.display = 'none';
@@ -1862,16 +1865,22 @@ window.Sheet = {
   },
 
   // Feats that give an attack a choice the player makes each time (2014 rules). Each one shows
-  // as a switch on the attacks it fits, and when it's on, the numbers and rolls include it.
+  // as an icon switch on the attacks it fits, and when it's on, the numbers and rolls include it.
+  // Hovering or focusing the switch says what the feat does (`does`), when it applies (`rule`),
+  // and what the sheet does with it switched on (`onText`).
   ATTACK_FEATS: [
-    { key: 'gwm', feat: 'Great Weapon Master', label: '−5/+10', toHit: -5, damage: 10, fits: w => w.melee && w.heavy && w.prof,
-      tip: 'Great Weapon Master: take −5 to hit for +10 damage, with a heavy melee weapon you\'re proficient with.' },
-    { key: 'ss', feat: 'Sharpshooter', label: '−5/+10', toHit: -5, damage: 10, fits: w => w.ranged && w.prof,
-      tip: 'Sharpshooter: take −5 to hit for +10 damage, with a ranged weapon you\'re proficient with.' },
-    { key: 'savage', feat: 'Savage Attacker', label: 'Reroll', reroll: true, fits: w => w.melee,
-      tip: 'Savage Attacker: once per turn, roll a melee weapon\'s damage dice twice and use either total.' },
-    { key: 'charge', feat: 'Charger', label: '+5', damage: 5, fits: w => w.melee,
-      tip: 'Charger: after you Dash and move at least 10 feet straight at the target, a bonus-action melee weapon attack deals +5 damage.' },
+    { key: 'gwm', feat: 'Great Weapon Master', toHit: -5, damage: 10, fits: w => w.melee && w.heavy && w.prof,
+      does: 'Take −5 on the attack roll for +10 damage.', rule: 'Heavy melee weapons you\'re proficient with.',
+      onText: 'The to-hit and damage here include the −5 and +10.' },
+    { key: 'ss', feat: 'Sharpshooter', toHit: -5, damage: 10, fits: w => w.ranged && w.prof,
+      does: 'Take −5 on the attack roll for +10 damage.', rule: 'Ranged weapons you\'re proficient with.',
+      onText: 'The to-hit and damage here include the −5 and +10.' },
+    { key: 'savage', feat: 'Savage Attacker', reroll: true, fits: w => w.melee,
+      does: 'Roll the weapon\'s damage dice twice and use either total.', rule: 'Once per turn, with a melee weapon.',
+      onText: 'Damage rolls twice and keeps the higher. Switch it off once you\'ve used it this turn.' },
+    { key: 'charge', feat: 'Charger', damage: 5, fits: w => w.melee,
+      does: '+5 damage on the bonus-action melee attack you make after you Dash.', rule: 'You must move at least 10 feet straight toward the target first.',
+      onText: 'The damage here includes the +5.' },
   ],
 
   // Melee or ranged, and heavy, from the item data. Null for anything that isn't a known weapon.
@@ -1906,11 +1915,55 @@ window.Sheet = {
     let box = cell.querySelector('.atk-feats');
     if (!offered.length) { box?.remove(); return; }
     if (!box) { box = document.createElement('span'); box.className = 'atk-feats'; cell.appendChild(box); }
-    const html = offered.map(f => {
-      const active = on.includes(f);
-      return `<button type="button" class="atk-feat" data-feat="${f.key}" aria-pressed="${active}" title="${f.tip} ${active ? 'On for this attack. Click to stop.' : 'Click to use it on this attack.'}">${f.label}</button>`;
-    }).join('');
-    if (box.innerHTML !== html) box.innerHTML = html;
+    // The same switches stay put, so focus and the hover card stay with them; only their state changes.
+    if ([...box.children].map(b => b.dataset.feat).join() !== offered.map(f => f.key).join()) {
+      box.innerHTML = offered.map(f => `<button type="button" class="atk-feat" data-feat="${f.key}"><span class="atk-feat-ic" aria-hidden="true"></span></button>`).join('');
+    }
+    offered.forEach((f, i) => {
+      const btn = box.children[i];
+      btn.setAttribute('aria-pressed', on.includes(f));
+      btn.setAttribute('aria-label', `${f.feat}: ${f.does}`);
+    });
+  },
+
+  // The card a feat switch shows on hover or focus: what the feat does, and whether it's on here.
+  _featTipHtml(f, on) {
+    return `<div class="atk-feat-tip-head"><span class="atk-feat-tip-ic" data-feat="${f.key}" aria-hidden="true"></span>`
+      + `<strong>${f.feat}</strong><span class="atk-feat-tip-state${on ? ' is-on' : ''}">${on ? 'On' : 'Off'}</span></div>`
+      + `<p>${f.does}</p><p class="atk-feat-tip-rule">${f.rule}</p>`
+      + `<p class="atk-feat-tip-hint">${on ? `${f.onText} Click to switch it off.` : 'Click to use it on this attack.'}</p>`;
+  },
+
+  // One card for every feat switch in the table, shown on hover or keyboard focus (a tap focuses too).
+  _initAttackFeatTips() {
+    const tbody = this.$('attacks-body');
+    if (!tbody || tbody._featTipsInited) return;
+    tbody._featTipsInited = true;
+    let tip = null, anchor = null;
+    const hide = () => { tip?.remove(); tip = anchor = null; };
+    const show = btn => {
+      const f = this.ATTACK_FEATS.find(x => x.key === btn.dataset.feat);
+      if (!f) { hide(); return; }
+      if (!tip) {
+        tip = document.createElement('div');
+        tip.className = 'cf-tooltip atk-feat-tip';
+        tip.setAttribute('role', 'tooltip');
+        document.body.appendChild(tip);
+      }
+      anchor = btn;
+      tip.innerHTML = this._featTipHtml(f, btn.getAttribute('aria-pressed') === 'true');
+      // Above the switch, or under it when there's no room above.
+      const r = btn.getBoundingClientRect();
+      const top = r.top - tip.offsetHeight - 8 >= 8 ? r.top - tip.offsetHeight - 8 : r.bottom + 8;
+      tip.style.top = `${top}px`;
+      tip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 8))}px`;
+    };
+    this._refreshFeatTip = () => { if (anchor?.isConnected) show(anchor); else hide(); };
+    tbody.addEventListener('mouseover', e => { const b = e.target.closest('.atk-feat'); if (b && b !== anchor) show(b); });
+    tbody.addEventListener('mouseout', e => { const b = e.target.closest('.atk-feat'); if (b && !b.contains(e.relatedTarget) && !b.matches(':focus-visible')) hide(); });
+    tbody.addEventListener('focusin', e => { const b = e.target.closest('.atk-feat'); if (b) show(b); });
+    tbody.addEventListener('focusout', e => { if (e.target.closest('.atk-feat')) hide(); });
+    window.addEventListener('scroll', () => { if (tip) hide(); }, { passive: true, capture: true });
   },
 
   // Marks a player can give an attack, so their own table is easy to read at a glance.

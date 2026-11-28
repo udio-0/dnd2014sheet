@@ -1220,7 +1220,17 @@ async function mainProfile() {
     const rowNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').textContent)(${atkRowOf(n)})`);
     check('each feat offers its switch only on the weapons it fits', (await chips('Longbow')) === 'ss' && (await chips('Greatsword')) === 'gwm,savage' && (await chips('Shortsword')) === 'savage',
       [await chips('Longbow'), await chips('Greatsword'), await chips('Shortsword')].join(' | '));
-    check('a switch sits beside the name, like the Cast button', await b.evaluate(`(r => { const mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(mid(r.querySelector('.atk-feat')) - mid(r.querySelector('.atk-name'))) <= 3; })(${atkRowOf('Longbow')})`));
+    check('each switch is an icon, named for screen readers', await b.evaluate(`(btn => btn.textContent.trim() === '' && getComputedStyle(btn.querySelector('.atk-feat-ic')).maskImage.startsWith('url(') && /^Sharpshooter: /.test(btn.getAttribute('aria-label')))(${atkRowOf('Longbow')}.querySelector('.atk-feat'))`));
+    const savageSwitch = `${atkRowOf('Shortsword')}.querySelector('.atk-feat[data-feat="savage"]')`;
+    const featTip = () => b.evaluate(`(t => t ? t.querySelector('strong').textContent + ' | ' + t.querySelector('.atk-feat-tip-state').textContent + ' | ' + t.querySelector('.atk-feat-tip-hint').textContent : '')(document.querySelector('.atk-feat-tip'))`);
+    await b.evaluate(`${savageSwitch}.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+    const tipOff = await featTip();
+    await b.evaluate(`${savageSwitch}.click()`); await sleep(30);
+    const tipOn = await featTip();
+    await b.evaluate(`${savageSwitch}.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
+    check('hovering a switch says what the feat does and whether it is on, and clicking switches it', /^Savage Attacker \| Off \| Click to use/.test(tipOff) && /^Savage Attacker \| On \| .*switch it off/.test(tipOn) && !(await b.evaluate(`!!document.querySelector('.atk-feat-tip')`)), `${tipOff} → ${tipOn}`);
+    await b.evaluate(`${savageSwitch}.click()`); await sleep(30);
+    check('a switch sits beside the name, like the Cast button',await b.evaluate(`(r => { const mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(mid(r.querySelector('.atk-feat')) - mid(r.querySelector('.atk-name'))) <= 3; })(${atkRowOf('Longbow')})`));
     const bowBefore = await rowNums('Longbow');
     await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').click()`); await sleep(30);
     check('Sharpshooter switched on takes 5 off the hit and adds 10 to the damage', bowBefore === '+6 1d8+3' && (await rowNums('Longbow')) === '+1 1d8+13', `${bowBefore} → ${await rowNums('Longbow')}`);

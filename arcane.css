@@ -1451,6 +1451,15 @@
     & #attacks-body .atk-name-cell .atk-feats { margin-left: auto; }
     & .atk-feat { transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s; }
     & .atk-feat[aria-pressed="true"] { box-shadow: 0 0 10px -3px var(--fx-glow); }
+    & .atk-feat-tip {
+      padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); border-radius: 10px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--white) 86%, #fff), var(--white));
+      box-shadow: 0 12px 26px -12px rgba(0, 0, 0, 0.65), 0 0 14px -8px var(--fx-glow);
+    }
+    & .atk-feat-tip-head strong { font-family: var(--font-title); font-size: 0.92rem; color: var(--text-accent); }
+    & .atk-feat-tip-ic { color: var(--gold); }
+    & .atk-feat-tip-state.is-on { box-shadow: 0 0 8px -2px var(--fx-glow); }
+    & .atk-feat-tip p.atk-feat-tip-hint { border-top-color: color-mix(in srgb, var(--gold) 30%, transparent); }
     & #attacks-body tr.atk-feat-on :is(.atk-bonus-btn, .atk-dice-btn) { box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 10px -4px var(--fx-glow); }
 
     /* ---------- Portrait editor ---------- */
