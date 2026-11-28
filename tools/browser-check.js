@@ -1020,6 +1020,20 @@ async function mainProfile() {
     check('a loss floats its number, shakes the box, and the ghost bar follows', await b.evaluate(`(() => { const f = [...document.querySelectorAll('.fx-float')].pop(); return f?.textContent === '−12' && f.classList.contains('is-loss') && document.querySelector('.hp-box').classList.contains('fx-hit') && document.getElementById('hp-bar-trail').style.width === '60%'; })()`));
     await b.evaluate(`CharStore.sv('hpCurrent', 25)`); await sleep(30);
     check('a heal floats a gain and glows', await b.evaluate(`[...document.querySelectorAll('.fx-float')].pop()?.textContent === '+7' && document.querySelector('.hp-box').classList.contains('fx-heal')`));
+    // Healing flashes inside the box like a hit, not as a ring around it, and its ghost leads the bar.
+    check('a heal flashes green inside the box, and the bar fills up to its ghost', await b.evaluate(`(() => { const box = document.querySelector('.hp-box'), a = getComputedStyle(box, '::after');
+      return getComputedStyle(box).animationName === 'fx-lift' && a.animationName === 'fx-flash' && a.inset === '0px' && /rgba\\(63, 196, 119/.test(a.backgroundImage) && document.getElementById('hp-bar').classList.contains('is-gaining'); })()`));
+    const tempState = () => b.evaluate(`(() => { const box = document.querySelector('.hp-box'), bar = document.getElementById('hp-bar-temp'), badge = box.querySelector('.hp-temp-badge'), f = [...box.querySelectorAll('.fx-float')].pop();
+      return { has: box.classList.contains('has-temp'), fx: (box.className.match(/fx-(shield|block)/) || [''])[0], left: Math.round(parseFloat(bar.style.left)), width: Math.round(parseFloat(bar.style.width)), badge: badge && !badge.hidden ? badge.textContent : '', badgeShown: !!badge && getComputedStyle(badge).display !== 'none', float: f ? f.className.split(' ')[1] + ' ' + f.textContent : '' }; })()`);
+    await b.evaluate(`CharStore.sv('hpTemp', 10)`); await sleep(30);
+    const tempOn = await tempState();
+    check('temporary hit points lie over the end of the bar as a shield, with their number beside the hit points', tempOn.has && tempOn.fx === 'fx-shield' && tempOn.left === 67 && tempOn.width === 33 && tempOn.badge === '+10' && tempOn.badgeShown && tempOn.float === 'is-temp +10', tempOn);
+    await b.evaluate(`CharStore.sv('hpTemp', 4)`); await sleep(30);
+    const tempHit = await tempState();
+    check('a hit they soak up alone shakes the box blue and floats in blue', tempHit.fx === 'fx-block' && tempHit.float === 'is-temp −6' && tempHit.badge === '+4', tempHit);
+    await b.evaluate(`CharStore.sv('hpTemp', 0)`); await sleep(30);
+    const tempOff = await tempState();
+    check('with none left, the shield and its number go', !tempOff.has && tempOff.width === 0 && tempOff.badge === '', tempOff);
     await b.evaluate(`CharStore.sv('hpCurrent', 5)`); await sleep(30);
     check('low hit points beat inside the health bar, without spilling past it', await b.evaluate(`(() => { const box = document.querySelector('.hp-box'); return box.classList.contains('is-critical') && !/heartbeat/.test(getComputedStyle(box).animationName) && getComputedStyle(box.querySelector('.hp-bar'), '::before').animationName === 'fx-bar-beat'; })()`));
     check('and at 0 the bar says Down, and the death saves call from inside their own row', await b.evaluate(`(() => { CharStore.sv('hpCurrent', 0); const box = document.querySelector('.hp-box'), ds = document.querySelector('.ds-box'); return ds.classList.contains('is-dying') && !/dying/.test(getComputedStyle(ds).animationName) && getComputedStyle(box.querySelector('.hp-bar'), '::before').content.includes('Down') && getComputedStyle(ds.querySelector('.ds-roll-label')).animationName === 'fx-plaque-call'; })()`));

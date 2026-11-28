@@ -49,9 +49,10 @@ window.FX = {
     el._fxTimer = setTimeout(() => el.classList.remove(cls), ms);
   },
 
-  // Called whenever hit points are drawn. Opening a character sets the baseline;
-  // after that a loss shakes the box and a gain glows, each with its number.
-  hp(cur, max) {
+  // Called whenever hit points are drawn. Opening a character sets the baseline; after that each
+  // change flashes inside the box with its number floating up: a loss shakes it red, healing lifts
+  // it green, temporary hit points lift it blue, and a hit they soak up alone shakes it blue.
+  hp(cur, max, temp = 0) {
     const box = document.querySelector('.hp-box');
     if (box) {
       box.classList.toggle('is-critical', max > 0 && cur > 0 && cur / max <= 0.25);
@@ -60,17 +61,27 @@ window.FX = {
     document.querySelector('.ds-box')?.classList.toggle('is-dying', max > 0 && cur <= 0);
     const id = typeof CharStore !== 'undefined' ? CharStore.activeId : null;
     const before = this._hp;
-    this._hp = { id, cur };
-    if (!box || !before || before.id !== id || before.cur === cur || !this.on()) return;
-    const delta = cur - before.cur;
+    this._hp = { id, cur, temp };
+    if (!box || !before || before.id !== id || !this.on()) return;
+    const dCur = cur - before.cur, dTemp = temp - (before.temp || 0);
+    if (!dCur && !dTemp) return;
+    if (dTemp) this._float(box, dTemp, 'is-temp');
+    if (dCur) this._float(box, dCur, dCur < 0 ? 'is-loss' : 'is-gain');
+    const cls = dCur < 0 ? 'fx-hit' : dCur > 0 ? 'fx-heal' : dTemp < 0 ? 'fx-block' : 'fx-shield';
+    box.classList.remove('fx-hit', 'fx-heal', 'fx-block', 'fx-shield');
+    this._restart(box, cls, 800);
+  },
+
+  // A number floating up from the hit point box. Damage through temporary hit points makes two
+  // at once, so each new one sits beside those still showing.
+  _float(box, delta, kind) {
     const float = document.createElement('span');
-    float.className = 'fx-float ' + (delta < 0 ? 'is-loss' : 'is-gain');
+    float.className = `fx-float ${kind}`;
     float.setAttribute('aria-hidden', 'true');
     float.textContent = (delta < 0 ? '−' : '+') + Math.abs(delta);
+    float.style.setProperty('--fx-float-at', box.querySelectorAll('.fx-float').length);
     box.appendChild(float);
     setTimeout(() => float.remove(), 1300);
-    box.classList.remove('fx-hit', 'fx-heal');
-    this._restart(box, delta < 0 ? 'fx-hit' : 'fx-heal', 800);
   },
 
   // The level badge pulses once XP reaches the next level.

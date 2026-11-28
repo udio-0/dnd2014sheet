@@ -9455,7 +9455,8 @@ window.Sheet = {
     });
   },
 
-  // The bar under the hit points. Temporary hit points show as a thin line on top.
+  // The bar under the hit points. Temporary hit points lie over it as a shield that starts where
+  // the hit points end (or ends at the bar's end when there isn't room), with their number beside.
   _refreshHpBar() {
     const fill = this.$('hp-bar-fill');
     if (!fill) return;
@@ -9463,20 +9464,41 @@ window.Sheet = {
     const max = parseInt(this.lv('hpMax', 0)) || 0;
     const temp = parseInt(this.lv('hpTemp', 0)) || 0;
     const share = max > 0 ? Math.min(1, cur / max) : 0;
+    // A loss drops the bar and its ghost drains after it; a gain shows its ghost first and the
+    // bar fills up to it. (Not on the first draw, which has nothing to grow from.)
+    // A redraw with no change (healing draws twice) leaves the direction as it was.
+    const was = fill.style.width === '' ? null : parseFloat(fill.style.width);
+    if (was === null || Math.abs(share * 100 - was) > 0.01) this.$('hp-bar')?.classList.toggle('is-gaining', was !== null && share * 100 > was);
     fill.style.width = `${share * 100}%`;
-    // The ghost behind the bar follows a moment later, so a loss drains away.
     const trail = this.$('hp-bar-trail');
     if (trail) trail.style.width = `${share * 100}%`;
-    // The maximum shows beside the number inside the bar.
-    const curBox = fill.closest('.hp-box')?.querySelector('.hp-current-box');
-    if (curBox) { if (max > 0) curBox.dataset.max = max; else delete curBox.dataset.max; }
+    const box = fill.closest('.hp-box');
+    box?.classList.toggle('has-temp', temp > 0);
+    // The maximum, and any temporary hit points, show beside the number inside the bar.
+    const curBox = box?.querySelector('.hp-current-box');
+    if (curBox) {
+      if (max > 0) curBox.dataset.max = max; else delete curBox.dataset.max;
+      let badge = curBox.querySelector('.hp-temp-badge');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'hp-temp-badge';
+        badge.setAttribute('aria-hidden', 'true');
+        curBox.appendChild(badge);
+      }
+      badge.textContent = temp > 0 ? `+${temp}` : '';
+      badge.hidden = !(temp > 0);
+    }
     // Back above 0, by any healing: the death saves go back to zero.
     if (cur > 0) this._clearDeathSaves?.();
-    window.FX?.hp(cur, max);
+    window.FX?.hp(cur, max, temp);
     fill.classList.toggle('is-low', share <= 0.25);
     fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);
     const tempBar = this.$('hp-bar-temp');
-    if (tempBar) tempBar.style.width = temp && max ? `${Math.min(100, temp / max * 100)}%` : '0';
+    if (tempBar) {
+      const part = temp > 0 && max > 0 ? Math.min(1, temp / max) : 0;
+      tempBar.style.left = `${Math.max(0, Math.min(share, 1 - part)) * 100}%`;
+      tempBar.style.width = `${part * 100}%`;
+    }
     this.$('hp-bar')?.setAttribute('aria-label', `${cur} of ${max} hit points${temp ? `, plus ${temp} temporary` : ''}`);
   },
 

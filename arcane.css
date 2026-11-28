@@ -35,11 +35,8 @@
   45% { translate: -4px 0; } 60% { translate: 3px 0; } 75% { translate: -2px 0; }
 }
 @keyframes fx-flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
-@keyframes fx-heal {
-  0% { box-shadow: 0 0 0 0 rgba(63, 174, 114, 0); }
-  30% { box-shadow: 0 0 0 4px rgba(63, 174, 114, 0.45), 0 0 28px rgba(63, 174, 114, 0.55); }
-  100% { box-shadow: 0 0 0 0 rgba(63, 174, 114, 0); }
-}
+@keyframes fx-lift { 0%, 100% { translate: 0 0; } 35% { translate: 0 -3px; } }
+@keyframes fx-temp-flow { to { background-position: 20px 0; } }
 @keyframes fx-float {
   0% { opacity: 0; transform: translateY(10px) scale(0.6); }
   15% { opacity: 1; transform: translateY(0) scale(1.18); }
@@ -582,7 +579,18 @@
       animation: fx-bar-sheen 7s ease-in-out infinite;
     }
     & .hp-box .hp-bar-fill::after { content: ''; position: absolute; inset: 0 0 52% 0; background: rgba(255, 255, 255, 0.26); border-radius: 10px 10px 0 0; }
-    & .hp-box .hp-bar-temp { z-index: 3; height: 4px; background: linear-gradient(90deg, #a7d8ff, #4aa3f0); box-shadow: 0 0 8px #4aa3f0; }
+    /* Temporary hit points: a blue shield lying over the end of the health, its stripes slowly moving. */
+    & .hp-box .hp-bar-temp {
+      z-index: 3; top: 0; bottom: 0; height: auto; border-radius: 10px;
+      background: linear-gradient(135deg, rgba(150, 210, 255, 0.62) 25%, rgba(74, 163, 240, 0.4) 25% 50%, rgba(150, 210, 255, 0.62) 50% 75%, rgba(74, 163, 240, 0.4) 75%) 0 0 / 20px 20px;
+      box-shadow: inset 0 0 0 1.5px rgba(205, 234, 255, 0.95), inset 0 8px 10px -6px rgba(255, 255, 255, 0.55), 0 0 14px rgba(74, 163, 240, 0.8);
+      transition: left 0.35s var(--fx-ease), width 0.35s var(--fx-ease), opacity 0.3s;
+      animation: fx-temp-flow 1.6s linear infinite;
+    }
+    & .hp-box:not(.has-temp) .hp-bar-temp { opacity: 0; }
+    /* Healing mirrors a loss: the gain shows at once as a pale green ghost, and the bar fills up to it. */
+    & .hp-box .hp-bar.is-gaining .hp-bar-trail { background: linear-gradient(180deg, #dcffe9, #6fe3a2); transition: width 0.25s var(--fx-ease); }
+    & .hp-box .hp-bar.is-gaining .hp-bar-fill { transition: width 0.7s var(--fx-ease) 0.3s, background 0.3s, box-shadow 0.3s; }
     & .combat-grid .hp-box .hp-current-box {
       grid-area: bar; z-index: 5; position: relative; align-self: stretch; width: 100%; height: auto; min-height: 40px;
       display: flex; align-items: center; justify-content: center; gap: 4px;
@@ -593,6 +601,18 @@
       font-size: 1.55rem; line-height: 1; color: #fff;
       text-shadow: 0 1px 0 rgba(0, 0, 0, 0.75), 0 0 10px rgba(0, 0, 0, 0.55);
     }
+    & .combat-grid .hp-box .hp-current-box .hp-temp-badge:not([hidden]) {
+      order: 1; display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 4px 9px 4px 7px; border-radius: 999px; pointer-events: none;
+      font: 700 0.98rem/1 var(--font-title); color: #eaf6ff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+      background: linear-gradient(180deg, rgba(86, 172, 245, 0.92), rgba(28, 92, 166, 0.92));
+      box-shadow: inset 0 0 0 1px rgba(205, 234, 255, 0.8), 0 0 12px rgba(74, 163, 240, 0.7);
+    }
+    & .combat-grid .hp-box .hp-current-box .hp-temp-badge::before {
+      content: ''; width: 12px; height: 13px; background: currentColor;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%202.2l8.2%203.1v6.3c0%205.1-3.5%208.6-8.2%2010.1-4.7-1.5-8.2-5-8.2-10.1V5.3z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%202.2l8.2%203.1v6.3c0%205.1-3.5%208.6-8.2%2010.1-4.7-1.5-8.2-5-8.2-10.1V5.3z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    }
+    & .hp-box.has-temp .hp-sub-field:last-of-type .hp-inline-label { color: #7cc4ff; }
+    & .hp-box.has-temp #hpTemp { color: #bfe3ff; }
     & .combat-grid .hp-box .hp-current-box[data-max]::after {
       content: '/ ' attr(data-max); pointer-events: none;
       font: 700 1.05rem/1 var(--font-title); color: rgba(255, 255, 255, 0.92);
@@ -617,14 +637,26 @@
       background: radial-gradient(circle at 50% 60%, rgba(217, 83, 79, 0.45), transparent 70%);
       animation: fx-flash 0.6s ease-out forwards;
     }
-    & .hp-box.fx-heal { animation: fx-heal 0.8s ease-out; }
+    /* Healing and temporary hit points flash inside the box like a hit does, so nothing spills past its
+       edge: green for healing, blue for temporary hit points. A hit they soak up alone still shakes. */
+    & .hp-box:is(.fx-heal, .fx-shield) { animation: fx-lift 0.5s var(--fx-ease); }
+    & .hp-box.fx-block { animation: fx-shake 0.4s ease-in-out; }
+    & .hp-box:is(.fx-heal, .fx-shield, .fx-block)::after {
+      content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit; pointer-events: none;
+      background: radial-gradient(circle at 50% 60%, var(--fx-flash-c), transparent 70%);
+      animation: fx-flash 0.7s ease-out forwards;
+    }
+    & .hp-box.fx-heal { --fx-flash-c: rgba(63, 196, 119, 0.6); }
+    & .hp-box:is(.fx-shield, .fx-block) { --fx-flash-c: rgba(74, 163, 240, 0.45); }
+    & .hp-box.fx-shield .hp-temp-badge { animation: fx-pop 0.45s var(--fx-spring); }
     & .fx-float {
-      position: absolute; z-index: 7; right: 18px; top: -4px; pointer-events: none;
+      position: absolute; z-index: 7; right: calc(18px + var(--fx-float-at, 0) * 48px); top: -4px; pointer-events: none;
       font: 700 1.5rem/1 var(--font-title); animation: fx-float 1.25s var(--fx-ease) forwards;
       text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 14px currentColor;
     }
     & .fx-float.is-loss { color: #ff5a4f; }
     & .fx-float.is-gain { color: #2fc477; }
+    & .fx-float.is-temp { color: #6cc4ff; }
     & .fx-bump { animation: fx-bump 0.45s var(--fx-spring); }
 
     /* The action row under the bar */
