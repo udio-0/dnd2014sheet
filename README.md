@@ -2,6 +2,8 @@
 
 A browser-based character sheet for **Dungeons & Dragons 5th Edition (2014)**, built with vanilla HTML, CSS, and JavaScript — no frameworks, no backend, no installation required.
 
+**Use it online:** https://udio-0.github.io/dnd2014sheet/
+
 ## Features
 
 - **Character Creation Wizard** — guided step-by-step setup for race, class, background, ability scores, and starting equipment
