@@ -1871,6 +1871,152 @@
     & .dice-ask .feat-opts-btn.cancel { padding: 7px 18px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: transparent; color: var(--ink-light); }
     & .dice-ask .feat-opts-btn.cancel:hover { border-color: var(--gold); color: var(--text-accent); }
 
+    /* ---------- Conditions: a picker of marked tiles, chips that carry their mark, and what they do
+       in coloured lines. Each condition has its own mark. ---------- */
+    & :is(.cond-cell[data-condition="Blinded"], .cond-chip[data-chip-name="Blinded"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M2.5%2012s3.5-6%209.5-6%209.5%206%209.5%206-3.5%206-9.5%206-9.5-6-9.5-6z%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%222.6%22%2F%3E%3Cpath%20d%3D%22M4%2020.5L20%203.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.4%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Charmed"], .cond-chip[data-chip-name="Charmed"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2020.5s-7.6-4.6-9.3-9.3C1.5%208%203.6%204.5%207%204.5c2%200%203.6%201.1%205%203%201.4-1.9%203-3%205-3%203.4%200%205.5%203.5%204.3%206.7-1.7%204.7-9.3%209.3-9.3%209.3z%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Deafened"], .cond-chip[data-chip-name="Deafened"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M7.5%2017.5c1.4%203%205.4%203%206.4-.2.6-1.9%202.4-2.6%203.4-4.5A6%206%200%201%200%206.2%208.4%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M10%209.6a2.3%202.3%200%201%201%203.1%202.2c-.9.3-1.1%201-1.1%201.8%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.8%22%2F%3E%3Cpath%20d%3D%22M3.5%2020.5l17-17%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.4%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Frightened"], .cond-chip[data-chip-name="Frightened"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M12%202.5a7%207%200%200%200-7%207v11.3l2.3-1.7%202.4%201.7%202.3-1.7%202.3%201.7%202.4-1.7%202.3%201.7V9.5a7%207%200%200%200-7-7zM9.5%208.2a1.5%201.5%200%201%200%200%203%201.5%201.5%200%200%200%200-3zm5%200a1.5%201.5%200%201%200%200%203%201.5%201.5%200%200%200%200-3zM12%2012.6c-1%200-1.7%201-1.7%202.2s.7%202.2%201.7%202.2%201.7-1%201.7-2.2-.7-2.2-1.7-2.2z%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Grappled"], .cond-chip[data-chip-name="Grappled"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M5.5%2011V7.2a1.6%201.6%200%200%201%203.2%200V11M8.7%2010.5V5.4a1.6%201.6%200%200%201%203.2%200v5.1M11.9%2010.5V6.2a1.6%201.6%200%200%201%203.2%200v4.3M15.1%2010.8V8a1.6%201.6%200%200%201%203.2%200v6c0%203.7-2.8%206.5-6.4%206.5S5.5%2017.7%205.5%2014v-3%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Incapacitated"], .cond-chip[data-chip-name="Incapacitated"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%2012a1.4%201.4%200%200%201%201.4%201.4%202.8%202.8%200%200%201-2.8%202.8%204.2%204.2%200%200%201-4.2-4.2%205.6%205.6%200%200%201%205.6-5.6%207%207%200%200%201%207%207%208.4%208.4%200%200%201-8.4%208.4%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.2%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Invisible"], .cond-chip[data-chip-name="Invisible"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%227%22%20r%3D%223.6%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%222.4%202.2%22%2F%3E%3Cpath%20d%3D%22M4.5%2020.5c0-4.2%203.4-7%207.5-7s7.5%202.8%207.5%207%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%20stroke-dasharray%3D%222.4%202.2%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Paralyzed"], .cond-chip[data-chip-name="Paralyzed"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M13.5%202L5%2013.5h6l-1.5%208.5L19%2010.5h-6z%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Petrified"], .cond-chip[data-chip-name="Petrified"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M3.5%2017.5l2.6-8.3%205.2-4.7%206.4%202.6%202.8%207.3-3.6%204.6H7.6zM11.3%206.6l-1.1%204.2%202.6%201.6-1.6%204.3.7.3%201.9-4.8-2.6-1.6%201-3.9z%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Poisoned"], .cond-chip[data-chip-name="Poisoned"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M9%202.5h6M10%202.5v5.3L4.8%2017.2a2.4%202.4%200%200%200%202.1%203.6h10.2a2.4%202.4%200%200%200%202.1-3.6L14%207.8V2.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M7.4%2013.8h9.2l2.4%203.6a1.6%201.6%200%200%201-1.4%202.4H6.4a1.6%201.6%200%200%201-1.4-2.4z%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Prone"], .cond-chip[data-chip-name="Prone"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%225.5%22%20cy%3D%2214.5%22%20r%3D%222.4%22%2F%3E%3Cpath%20d%3D%22M9%2015.5h11M12.5%2015.5l2.5-3.5M2.5%2019.5h19%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.4%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Restrained"], .cond-chip[data-chip-name="Restrained"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%222.6%22%20y%3D%229.4%22%20width%3D%2210.4%22%20height%3D%225.6%22%20rx%3D%222.8%22%20transform%3D%22rotate%28-35%207.8%2012.2%29%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.2%22%2F%3E%3Crect%20x%3D%2211%22%20y%3D%229%22%20width%3D%2210.4%22%20height%3D%225.6%22%20rx%3D%222.8%22%20transform%3D%22rotate%28-35%2016.2%2011.8%29%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.2%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Stunned"], .cond-chip[data-chip-name="Stunned"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%202.5l1.2%202.9%202.9%201.2-2.9%201.2L12%2010.7l-1.2-2.9-2.9-1.2%202.9-1.2zM5%2011.5l.8%201.8%201.8.8-1.8.8L5%2016.7l-.8-1.8-1.8-.8%201.8-.8zM19%2011.5l.8%201.8%201.8.8-1.8.8-.8%201.8-.8-1.8-1.8-.8%201.8-.8z%22%2F%3E%3Cpath%20d%3D%22M3%2017.5c1.5%202%205%203%209%203s7.5-1%209-3%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.8%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell[data-condition="Unconscious"], .cond-chip[data-chip-name="Unconscious"]) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3.5%209.5h6l-6%207h6M13%204h5l-5%206h5M15%2014.5h4.5l-4.5%205h4.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.1%22%2F%3E%3C%2Fsvg%3E"); }
+    & .cond-chip--exh, & .cond-exh-label { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20x%3D%222.5%22%20y%3D%227.5%22%20width%3D%2217%22%20height%3D%229%22%20rx%3D%222%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M21.5%2010.5v3%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.2%22%2F%3E%3Crect%20x%3D%225%22%20y%3D%2210%22%20width%3D%223.6%22%20height%3D%224%22%20rx%3D%22.8%22%2F%3E%3C%2Fsvg%3E"); }
+    & :is(.cond-cell.cond-custom, .cond-chip--custom) { --cond-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E"); }
+    /* Wider than its box, it opens leftwards over the strip, so every name fits. */
+    & .cond-picker {
+      top: 38px; left: auto; right: 0; width: min(440px, calc(100vw - 32px)); padding: 12px; border: none; border-radius: 14px;
+      background:
+        linear-gradient(90deg, transparent, var(--gold) 25%, var(--gold) 75%, transparent) center top / 100% 2px no-repeat,
+        radial-gradient(70% 120px at 50% 0, color-mix(in srgb, var(--red) 16%, transparent), transparent) center top / 100% 100% no-repeat,
+        linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff 8%), var(--white) 40%);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent), 0 22px 50px -16px rgba(0, 0, 0, 0.8), 0 0 36px -16px var(--fx-glow);
+      animation: fx-modal 0.25s var(--fx-spring) both;
+    }
+    & .cond-picker .conditions-grid-2col { gap: 6px; }
+    & .cond-cell {
+      display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 8px; text-align: left;
+      border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent); border-radius: 9px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--white) 86%, #fff), var(--white));
+      color: var(--ink-light); font: 600 0.74rem/1.2 var(--font-ui); letter-spacing: 0; white-space: nowrap;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 rgba(0, 0, 0, 0.22);
+      transition: transform 0.15s var(--fx-spring), border-color 0.2s, color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    & .cond-cell:not(.cond-add)::before {
+      content: ''; flex: none; width: 15px; height: 15px; background: currentColor; opacity: 0.8;
+      -webkit-mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat;
+    }
+    & .cond-cell:hover:not(.active):not(.cond-add) { transform: translateY(-1px); border-color: color-mix(in srgb, var(--red) 60%, var(--gold)); color: var(--ink); background: linear-gradient(180deg, color-mix(in srgb, var(--red) 14%, var(--white)), var(--white)); box-shadow: 0 4px 10px -6px var(--fx-accent-glow); }
+    & .cond-cell.active {
+      border-color: color-mix(in srgb, #ff8a80 70%, transparent); color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--red) 78%, #fff 22%), var(--red) 55%, color-mix(in srgb, var(--red) 70%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 rgba(0, 0, 0, 0.3), 0 0 14px -4px var(--fx-accent-glow);
+    }
+    & .cond-cell.active::before { opacity: 1; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.5)); }
+    & .cond-cell.cond-add { justify-content: center; border-style: dashed; color: var(--ink-faint); font-style: normal; }
+    & .cond-cell.cond-add:hover { border-color: var(--gold); color: var(--text-accent); }
+    /* Exhaustion: a meter that heats up level by level, and a skull at 6. */
+    & .cond-exhaustion { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--gold) 25%, transparent); border-radius: 10px; background: color-mix(in srgb, #000 16%, transparent); }
+    & .cond-exh-label { display: inline-flex; align-items: center; gap: 6px; font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-light); }
+    & .cond-exh-label::before { content: ''; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--cond-ic) center / contain no-repeat; mask: var(--cond-ic) center / contain no-repeat; }
+    & .cond-exh-pips { flex: 1 1 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+    & .cond-exh-pip {
+      --heat: #e0b24a; position: relative; min-width: 0; height: 26px; padding: 0; border: 1px solid color-mix(in srgb, var(--heat) 40%, transparent); border-radius: 6px;
+      background: color-mix(in srgb, var(--heat) 8%, transparent); color: var(--ink-faint); font: 800 0.72rem/1 var(--font-ui); box-shadow: none;
+      transition: background 0.2s, color 0.2s, box-shadow 0.2s, transform 0.15s var(--fx-spring);
+    }
+    & .cond-exh-pip:first-child { border-radius: 8px 4px 4px 8px; }
+    & .cond-exh-pip:last-child { border-radius: 4px 8px 8px 4px; }
+    & .cond-exh-pip:nth-child(2) { --heat: #e59a3c; }
+    & .cond-exh-pip:nth-child(3) { --heat: #e0703a; }
+    & .cond-exh-pip:nth-child(4) { --heat: #d9483e; }
+    & .cond-exh-pip:nth-child(5) { --heat: #b8323e; }
+    & .cond-exh-pip:nth-child(6) { --heat: #7d2a4a; }
+    & .cond-exh-pip:hover:not(.active) { transform: translateY(-1px); color: var(--ink); background: color-mix(in srgb, var(--heat) 22%, transparent); }
+    & .cond-exh-pip.active {
+      color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); border-color: color-mix(in srgb, var(--heat) 70%, #fff 10%);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--heat) 75%, #fff), var(--heat) 55%, color-mix(in srgb, var(--heat) 70%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 10px -3px var(--heat);
+    }
+    & .cond-exh-pip:nth-child(6) { font-size: 0; }
+    & .cond-exh-pip:nth-child(6)::after { content: ''; position: absolute; inset: 5px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M12%203C7.6%203%204.5%206.1%204.5%2010.2c0%202.4%201.1%204.3%202.9%205.4V19c0%20.9.7%201.6%201.6%201.6h6c.9%200%201.6-.7%201.6-1.6v-3.4c1.8-1.1%202.9-3%202.9-5.4C19.5%206.1%2016.4%203%2012%203zM9.2%209.5a1.9%201.9%200%201%200%200%203.8%201.9%201.9%200%200%200%200-3.8zm5.6%200a1.9%201.9%200%201%200%200%203.8%201.9%201.9%200%200%200%200-3.8z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M12%203C7.6%203%204.5%206.1%204.5%2010.2c0%202.4%201.1%204.3%202.9%205.4V19c0%20.9.7%201.6%201.6%201.6h6c.9%200%201.6-.7%201.6-1.6v-3.4c1.8-1.1%202.9-3%202.9-5.4C19.5%206.1%2016.4%203%2012%203zM9.2%209.5a1.9%201.9%200%201%200%200%203.8%201.9%201.9%200%200%200%200-3.8zm5.6%200a1.9%201.9%200%201%200%200%203.8%201.9%201.9%200%200%200%200-3.8z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+    & .cond-exh-pip:nth-child(6):not(.active)::after { background: color-mix(in srgb, var(--ink-faint) 80%, transparent); }
+    /* The chips carry their mark. */
+    & .cond-chip { gap: 5px; height: 27px; padding: 0 3px 0 8px; border: 1px solid color-mix(in srgb, #ff8a80 55%, transparent); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+    & .cond-chip::before { content: ''; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
+    & .cond-chip--exh { background: linear-gradient(180deg, #e0a050, #a8661c); border-color: rgba(255, 200, 120, 0.6); box-shadow: 0 0 0 1px rgba(168, 102, 28, 0.45), 0 4px 12px -5px rgba(224, 160, 80, 0.6); }
+    & .cond-chip--custom { background: linear-gradient(180deg, #a07ad8, #6a46b0); border-color: rgba(200, 170, 255, 0.55); box-shadow: 0 0 0 1px rgba(106, 70, 176, 0.45), 0 4px 12px -5px rgba(160, 122, 216, 0.6); }
+    & .cond-chip-x { display: grid; place-items: center; }
+    /* What they do: a line each, marked down (disadvantage), cross (fails), up (advantage) or a gem (other). */
+    & .cond-effects { display: grid; gap: 4px; margin-top: 8px; font: 500 0.78rem/1.35 var(--font-ui); color: var(--ink-light); }
+    & .cond-line { --ce: #f0a040; position: relative; padding: 3px 8px 3px 22px; border-radius: 7px; background: color-mix(in srgb, var(--ce) 9%, transparent); border-left: 2px solid color-mix(in srgb, var(--ce) 70%, transparent); }
+    & .cond-line::before { position: absolute; left: 7px; top: 3px; font: 800 0.72rem/1.35 var(--font-ui); color: var(--ce); content: '▼'; }
+    & .cond-line.is-fail { --ce: #ff5a4f; }
+    & .cond-line.is-fail::before { content: '✕'; }
+    & .cond-line.is-adv { --ce: #3fc477; }
+    & .cond-line.is-adv::before { content: '▲'; }
+    & .cond-line.is-pen { --ce: #e8c14e; }
+    & .cond-line.is-pen::before { content: '◆'; }
+    /* The tooltip: an Arcane card. */
+    & .condition-tooltip {
+      padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--white) 86%, #fff), var(--white)); color: var(--ink-light);
+      box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.7), 0 0 18px -10px var(--fx-glow); font: 500 0.76rem/1.5 var(--font-ui);
+    }
+    & .condition-tooltip strong { font-family: var(--font-title); font-size: 0.92rem; color: var(--text-accent); }
+
+    /* ---------- Conditions on the stats: a soft aura in the effect's colour and a small pill badge
+       saying what it does, in place of square rings and stickers. ---------- */
+    & .cond-dis-glow { --ce: #f0a040; }
+    & .cond-fail-glow { --ce: #ff5a4f; }
+    & .cond-pen-glow { --ce: #e8c14e; }
+    & .cond-adv-glow { --ce: #3fc477; }
+    & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) {
+      box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 85%, transparent), 0 0 14px -2px color-mix(in srgb, var(--ce) 70%, transparent);
+    }
+    & :is(#speed, #hpMax):is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { border-radius: 8px; }
+    & [data-cond-tag]::after {
+      top: -9px; right: -11px; padding: 1px 6px 1px 5px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--ce, #f0a040) 70%, #fff), var(--ce, #f0a040) 60%, color-mix(in srgb, var(--ce, #f0a040) 75%, #000));
+      color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); font: 800 0.5rem/1.5 var(--font-ui); letter-spacing: 0.06em; white-space: nowrap;
+      box-shadow: 0 2px 6px -1px rgba(0, 0, 0, 0.5), 0 0 10px -2px var(--ce, #f0a040); z-index: 4;
+    }
+    & #initiative[data-cond-tag]::after { top: -17px; right: -4px; }
+    & .cond-dis-glow[data-cond-tag]::after { content: '▼ ' attr(data-cond-tag); }
+    & .cond-fail-glow[data-cond-tag]::after { content: '✕ ' attr(data-cond-tag); }
+    & .cond-adv-glow[data-cond-tag]::after { content: '▲ ' attr(data-cond-tag); }
+    /* Armor class: the shield glows, rather than a ring around its number. */
+    & #armorClass:is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { box-shadow: none; }
+    & .combat-grid > .ac-cover-box:has(#armorClass.cond-dis-glow) { --ac-ce: #f0a040; }
+    & .combat-grid > .ac-cover-box:has(#armorClass.cond-fail-glow) { --ac-ce: #ff5a4f; }
+    & .combat-grid > .ac-cover-box:has(#armorClass.cond-adv-glow) { --ac-ce: #3fc477; }
+    & .combat-grid > .ac-cover-box:has(#armorClass:is(.cond-fail-glow, .cond-dis-glow, .cond-adv-glow))::after { background: linear-gradient(160deg, color-mix(in srgb, var(--ac-ce) 55%, #fff), var(--ac-ce) 50%, color-mix(in srgb, var(--ac-ce) 65%, #000)); }
+    /* Saves and passives: the badge sits at the bottom corner, clear of the name above. */
+    & #save-list [data-cond-tag]::after { top: auto; bottom: -9px; right: -12px; }
+    & .passives-box [data-cond-tag]::after { top: 50%; right: auto; bottom: auto; left: calc(100% + 6px); transform: translateY(-50%); }
+    /* Skills: when every check is affected, one line says so above the list, and each value keeps its ring. */
+    & #skill-list [data-cond-tag]::after { display: none; }
+    & #skill-list .cond-dis-glow { color: #f6c37a; }
+    & #skill-list:has(.cond-dis-glow)::before {
+      content: "\25BC  Disadvantage on every ability check"; display: block; margin: 0 0 8px; padding: 4px 10px; border-radius: 8px;
+      border-left: 2px solid rgba(240, 160, 64, 0.75); background: rgba(240, 160, 64, 0.1); color: #f6c37a; font: 700 0.72rem/1.35 var(--font-ui);
+    }
+    /* Speed changed: the new speed is a pill, and the old one is struck through. */
+    & .speed-tile { position: relative; }
+    & .speed-tile .speed-effective-display {
+      position: absolute; left: auto; right: 14px; bottom: 4px; padding: 2px 8px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 14%, transparent);
+      color: var(--text-accent); font: 700 0.66rem/1.3 var(--font-ui);
+    }
+    & .speed-tile:has(#speed.cond-dis-glow) .speed-effective-display { border-color: rgba(240, 160, 64, 0.7); background: rgba(240, 160, 64, 0.16); color: #f6c37a; box-shadow: 0 0 10px -3px rgba(240, 160, 64, 0.7); }
+    & .combat-grid .speed-tile #speed.cond-dis-glow { box-shadow: none; text-decoration: line-through; text-decoration-color: rgba(240, 160, 64, 0.85); opacity: 0.7; }
+
     /* ---------- Pop-ups ---------- */
     & .choice-overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: fx-fade-in 0.2s both; }
     & .choice-modal {

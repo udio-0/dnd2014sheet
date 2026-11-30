@@ -9689,14 +9689,17 @@ window.Sheet = {
     const chip = (name, data, cls = '') => `<span class="cond-chip${cls}" data-chip-name="${esc(name)}">${esc(name)}<button type="button" class="cond-chip-x" ${data} aria-label="Remove ${esc(name)}">&times;</button></span>`;
     host.innerHTML = [
       ...active.map(c => chip(c, `data-remove="${esc(c)}"`)),
-      ...customs.map(c => chip(c.name, `data-remove-custom="${esc(c.name)}"`)),
+      ...customs.map(c => chip(c.name, `data-remove-custom="${esc(c.name)}"`, ' cond-chip--custom')),
       ...(exhaustion ? [chip(`Exhaustion ${exhaustion}`, 'data-remove-exhaustion="1"', ' cond-chip--exh')] : []),
     ].join('') || '<span class="cond-none">None. You\'re good.</span>';
 
+    // What the conditions do, one line each, marked by kind: a disadvantage (or advantage against you),
+    // an automatic failure, an advantage, or a change to speed or hit points.
     const lines = this.$('conditions-effects');
     if (lines) {
       const list = this._conditionEffectLines(active, exhaustion);
-      lines.textContent = list.join(' ');
+      const kind = l => /^Automatically fail/.test(l) ? 'fail' : /^(Disadvantage|Attacks against you)/.test(l) ? 'dis' : /^Advantage/.test(l) ? 'adv' : 'pen';
+      lines.innerHTML = list.map(l => `<span class="cond-line is-${kind(l)}">${esc(l)}</span>`).join(' ');
       lines.hidden = !list.length;
     }
     if (host._wired) return;

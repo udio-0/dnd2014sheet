@@ -9904,6 +9904,9 @@ button.ab-token { cursor: pointer; }
     border-radius: 8px; background: var(--ac-bg); box-shadow: var(--shadow-lg);
   }
   .cond-picker .conditions-grid-2col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* The picker hangs below the strip: while it's open, the strip sits above the columns under it. */
+  .combat-grid:has(#conditions-picker:not([hidden])) { position: relative; z-index: 30; }
+  .cond-effects .cond-line { display: block; }
   .cond-exh-pip { min-width: 30px; min-height: 30px; }
 
   /* A plain mark and a reason, instead of a pulsing glow. */

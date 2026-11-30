@@ -870,8 +870,16 @@ async function mainProfile() {
     check('the picker is closed until asked for', await b.evaluate(`document.getElementById('conditions-picker').hidden`));
     check('an active condition shows as a chip, and says what it does', await b.evaluate(`${qs('.cond-chip')}.dataset.chipName === 'Poisoned' && /Disadvantage on attack rolls and ability checks \\(Poisoned\\)/.test(document.getElementById('conditions-effects').textContent)`));
     check('a rolled stat under disadvantage is tagged DIS', await b.evaluate(`document.getElementById('initiative').dataset.condTag === 'DIS' && getComputedStyle(document.getElementById('initiative')).animationName === 'none'`));
+    const arcaneOn = `document.documentElement.dataset.skin === 'arcane'`;
+    check('what the conditions do is a line each, marked by kind', await b.evaluate(`document.querySelectorAll('#conditions-effects .cond-line.is-dis').length >= 1 && [...document.querySelectorAll('#conditions-effects .cond-line')].every(l => /^is-(dis|fail|adv|pen)$/.test(l.classList[1]))`));
+    check('when every check is affected, the skills say so once instead of tagging each', await b.evaluate(`!(${arcaneOn}) || (getComputedStyle(document.getElementById('skill-list'), '::before').content.includes('Disadvantage') && getComputedStyle(document.querySelector('#skill-list [data-cond-tag]'), '::after').display === 'none')`));
     await b.evaluate(`document.getElementById('btn-conditions-open').click()`); await sleep(20);
     check('Add opens the picker', await b.evaluate(`!document.getElementById('conditions-picker').hidden && document.getElementById('btn-conditions-open').textContent === 'Done'`));
+    // The picker hangs below the strip; the columns under it used to cover its last rows.
+    check('the open picker sits above the columns below it, each condition with its mark', await b.evaluate(`(() => { const pk = document.getElementById('conditions-picker'); pk.scrollIntoView({ block: 'center' }); const r = pk.getBoundingClientRect();
+      const low = [0.2, 0.5, 0.8].every(fx => pk.contains(document.elementFromPoint(r.left + r.width * fx, r.bottom - 6)));
+      const marks = !(${arcaneOn}) || [...pk.querySelectorAll('.cond-cell:not(.cond-add)')].every(c => getComputedStyle(c, '::before').maskImage.startsWith('url('));
+      return low && marks; })()`));
     await b.evaluate(`document.querySelector('#conditions-grid [data-condition="Prone"]').click()`); await sleep(30);
     check('the picker stays open while you choose, and adds a chip', await b.evaluate(`!document.getElementById('conditions-picker').hidden && document.querySelectorAll('.cond-chip').length === 2`));
     await b.evaluate(`document.querySelector('.col-left').click()`); await sleep(20);
