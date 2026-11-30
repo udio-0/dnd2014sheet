@@ -811,7 +811,8 @@ body {
 /* ---- SHEET BODY ---- */
 .sheet-body {
   display: grid;
-  grid-template-columns: 25rem minmax(0,1fr) minmax(0,0.75fr);
+  /* Left: saves and abilities. Middle: skills and features. Right: attacks to inventory, the widest. */
+  grid-template-columns: 25rem minmax(0,0.75fr) minmax(0,1fr);
   gap: 0;
   align-items: start;
 }
@@ -826,6 +827,21 @@ body {
 .col-left-b > .sheet-box:last-child { margin-bottom: 0; margin-top: auto; }
 .col-left-a .ability-column { flex: 1; gap: 0.25rem; }
 .col-left-a .ability-block { flex: 1; }
+/* With skills in the middle, the abilities sit three across under the saving throws. */
+@media (min-width: 961px) {
+  .col-left-a { flex: 1 1 100%; width: auto; }
+  .col-left-a .ability-column { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .col-left-a .ability-block { flex: none; }
+  .col-left-b { flex: 1 1 100%; }
+}
+/* Skills: two columns of nine when the box has the room. A banner (disadvantage on every check)
+   spans both above them. */
+.skills-box { container-type: inline-size; }
+@container (min-width: 440px) {
+  #skill-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(9, auto); grid-auto-flow: column; column-gap: 18px; }
+  #skill-list:has(.cond-dis-glow) { grid-template-rows: auto repeat(9, auto); }
+  #skill-list::before { grid-column: 1 / -1; }
+}
 
 /* ---- ABILITY SCORES ---- */
 .ability-column {
@@ -5016,6 +5032,18 @@ textarea::placeholder { color: var(--ink-faint); }
   .sheet-body { grid-template-columns: 1fr; }
   .col-left { order: -1; display: flex; flex-direction: column; gap: 8px; }
   .col-left-a { width: auto; overflow: visible; }
+  /* One column: the sections interleave, the most used first. */
+  .sheet-body { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; }
+  .sheet-body > .col { display: contents; }
+  .sheet-body .col > * { order: 8; margin: 0; }
+  #attacks-box { order: 1; }
+  .sheet-body .col > .saves-box { order: 2; }
+  .sheet-body .col > .col-left-a { order: 3; }
+  .sheet-body .col > .skills-box { order: 4; }
+  .sheet-body .col > .col-left-b { order: 5; min-width: 0; }
+  #resources-box { order: 6; }
+  #char-spells-box { order: 7; }
+  .sheet-body .col-left > .col-left-full:not(.saves-box) { order: 9; }
   .ability-column { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .inventory-grid { grid-template-columns: 1fr; }
 }
@@ -10148,15 +10176,7 @@ button.ab-token { cursor: pointer; }
   .cond-picker .conditions-grid-2col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cond-chip-x { width: 26px; height: 26px; }
 
-  /* The sections interleave: attacks straight after the strip. */
-  .sheet-body { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 8px; }
   .spell-filter-bar { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px; }
-  .sheet-body > .col { display: contents; }
-  .sheet-body .col > * { order: 5; margin: 0; }
-  #attacks-box { order: 1; }
-  .col-left-a { order: 2; width: auto; }
-  .col-left-b { order: 3; min-width: 0; }
-  #char-spells-box { order: 4; }
 
   /* Spells: the list starts sooner. */
   .spells-header { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px; }

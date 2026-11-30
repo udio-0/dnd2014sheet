@@ -427,8 +427,9 @@
         </div>
 
         <div class="sheet-body">
-          <!-- LEFT: Abilities, Saves, Skills -->
+          <!-- LEFT: saving throws, abilities, passives, proficiencies, racial traits -->
           <div class="col col-left">
+            <div class="sheet-box col-left-full saves-box"><div class="box-title">Saving Throws</div><div id="save-list" class="stat-list"></div></div>
             <div class="col-left-a">
               <div class="ability-column" id="ability-column"></div>
             </div>
@@ -439,15 +440,57 @@
                 <div class="passive-row" data-passive="investigation"><div class="badge" id="passiveInvestigation">10</div><label>Investigation</label></div>
                 <div class="passive-row" data-passive="insight"><div class="badge" id="passiveInsight">10</div><label>Insight</label></div>
               </div>
-              <div class="sheet-box"><div class="box-title">Saving Throws</div><div id="save-list" class="stat-list"></div></div>
-              <div class="sheet-box"><div class="box-title">Skills</div><div id="skill-list" class="stat-list"></div></div>
             </div>
             <div class="sheet-box col-left-full prof-box"><div class="box-title">Proficiencies &amp; Languages</div><div class="prof-view" id="prof-view"></div><textarea id="profLanguages" rows="4" data-save="profLanguages" title="Proficiencies and Languages" hidden></textarea></div>
             <div class="sheet-box col-left-full" id="race-info-box"><div class="box-title">Racial Traits</div><div class="auto-traits" id="race-traits-text"></div></div>
           </div>
 
-          <!-- CENTER: Combat stats, HP, Attacks, Personality -->
+          <!-- MIDDLE: skills, then class features and the other character options -->
           <div class="col col-center">
+            <div class="sheet-box skills-box"><div class="box-title">Skills</div><div id="skill-list" class="stat-list"></div></div>
+            <!-- CLASS FEATURES -->
+            <div class="sheet-box" id="class-features-box"><div class="box-title">Class Features <span class="box-subtitle" id="class-features-subtitle"></span></div><div class="auto-traits" id="class-features-text"></div>
+            </div>
+
+            <div class="sheet-box">
+              <div class="box-title">Other Character Options</div>
+              <div class="charopts-type-filter" id="charopts-filter">
+                <button class="charopt-filter-btn active" data-type="">All</button>
+                <button class="charopt-filter-btn" data-type="SG">Supernatural Gifts</button>
+                <button class="charopt-filter-btn" data-type="DG">Dark Gifts</button>
+                <button class="charopt-filter-btn" data-type="CS">Character Secrets</button>
+              </div>
+              <div id="charopts-container"></div>
+              <div class="feat-add-row">
+                <input type="text" id="charopt-search" list="charopt-list" placeholder="Search options..." autocomplete="off" class="feat-search-input">
+                <button id="btn-add-charopt" class="btn btn-sm">+ Add</button>
+              </div>
+            </div>
+
+            <div class="sheet-box"><div class="box-title">Feats</div><div id="feats-container"></div>
+              <div class="feat-add-row"><button id="btn-add-feat" class="btn btn-sm">+ Add Feat</button></div>
+            </div>
+
+            <div class="sheet-box">
+              <div class="box-title">Magic Items</div>
+              <div id="magic-items-list"></div>
+              <div class="item-search-bar" id="magic-search-bar"><input type="text" id="magic-item-search" placeholder="Search magic items..." class="item-search-input" autocomplete="off"><div id="magic-item-search-results" class="autocomplete-dropdown"></div></div>
+            </div>
+
+            <div class="sheet-box" id="carry-capacity-box">
+              <div class="box-title carry-cap-title">
+                Carrying Capacity
+                <div class="carry-cap-toggles">
+                  <button class="carry-toggle-btn" id="coin-weight-btn" title="Count coin weight (50 coins = 1 lb.)">Coin Weight</button>
+                  <button class="carry-toggle-btn" id="carry-rule-btn" title="Use 2014 DMG encumbrance thresholds">Encumbrance</button>
+                </div>
+              </div>
+              <div id="carry-capacity-display"></div>
+            </div>
+          </div>
+
+          <!-- RIGHT: attacks, limited resources, spell slots and inventory -->
+          <div class="col col-right">
             <div class="sheet-box" id="attacks-box"><div class="box-title">Attacks</div>
               <table class="attack-table">
   <colgroup>
@@ -513,49 +556,6 @@
                 <div class="inv-section"><h3>Gear</h3><div class="inv-cards" id="inv-gear"></div></div>
               </div>
               <textarea id="equipmentNotes" rows="3" placeholder="Equipment notes..." data-save="equipmentNotes"></textarea>
-            </div>
-          </div>
-
-          <!-- RIGHT: Race, Background, Class Features, Other Options, Feats, Magic Items, Proficiencies -->
-          <div class="col col-right">
-            <!-- CLASS FEATURES -->
-            <div class="sheet-box" id="class-features-box"><div class="box-title">Class Features <span class="box-subtitle" id="class-features-subtitle"></span></div><div class="auto-traits" id="class-features-text"></div>
-            </div>
-
-            <div class="sheet-box">
-              <div class="box-title">Other Character Options</div>
-              <div class="charopts-type-filter" id="charopts-filter">
-                <button class="charopt-filter-btn active" data-type="">All</button>
-                <button class="charopt-filter-btn" data-type="SG">Supernatural Gifts</button>
-                <button class="charopt-filter-btn" data-type="DG">Dark Gifts</button>
-                <button class="charopt-filter-btn" data-type="CS">Character Secrets</button>
-              </div>
-              <div id="charopts-container"></div>
-              <div class="feat-add-row">
-                <input type="text" id="charopt-search" list="charopt-list" placeholder="Search options..." autocomplete="off" class="feat-search-input">
-                <button id="btn-add-charopt" class="btn btn-sm">+ Add</button>
-              </div>
-            </div>
-
-            <div class="sheet-box"><div class="box-title">Feats</div><div id="feats-container"></div>
-              <div class="feat-add-row"><button id="btn-add-feat" class="btn btn-sm">+ Add Feat</button></div>
-            </div>
-
-            <div class="sheet-box">
-              <div class="box-title">Magic Items</div>
-              <div id="magic-items-list"></div>
-              <div class="item-search-bar" id="magic-search-bar"><input type="text" id="magic-item-search" placeholder="Search magic items..." class="item-search-input" autocomplete="off"><div id="magic-item-search-results" class="autocomplete-dropdown"></div></div>
-            </div>
-
-            <div class="sheet-box" id="carry-capacity-box">
-              <div class="box-title carry-cap-title">
-                Carrying Capacity
-                <div class="carry-cap-toggles">
-                  <button class="carry-toggle-btn" id="coin-weight-btn" title="Count coin weight (50 coins = 1 lb.)">Coin Weight</button>
-                  <button class="carry-toggle-btn" id="carry-rule-btn" title="Use 2014 DMG encumbrance thresholds">Encumbrance</button>
-                </div>
-              </div>
-              <div id="carry-capacity-display"></div>
             </div>
           </div>
         </div>

@@ -839,7 +839,15 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', charSubclass: 'School of Evocation', spellcastingAbility: 'int', hpMax: 32, hpCurrent: 16, armorClass: 15, conditions: ['Poisoned'], attacks: [{ name: 'Staff', ability: 'str', prof: true, dmg: '1d6', type: 'Bludgeoning' }] });
     const qs = sel => `document.querySelector('${sel}')`;
     check('the play strip comes before the columns', await b.evaluate(`${qs('.combat-grid')}.nextElementSibling === ${qs('.sheet-body')} && !!${qs('.combat-grid #conditions-box')} && !!${qs('.combat-grid #char-conc-box')}`));
-    check('attacks lead the centre column', await b.evaluate(`${qs('.col-center')}.firstElementChild.id === 'attacks-box'`));
+    // Most used at the top: saves over the abilities; skills, then features, in the middle; attacks on the right.
+    check('saving throws head the left column, above the abilities', await b.evaluate(`(() => { const first = ${qs('.col-left')}.firstElementChild; return first.matches('.saves-box') && first.contains(document.getElementById('save-list')) && first.getBoundingClientRect().bottom <= document.getElementById('ability-column').getBoundingClientRect().top && !${qs('.col-left #skill-list')}; })()`));
+    check('skills head the middle column, with class features under them', await b.evaluate(`(() => { const kids = [...${qs('.col-center')}.children]; return kids[0].matches('.skills-box') && kids[0].contains(document.getElementById('skill-list')) && kids[1].id === 'class-features-box'; })()`));
+    check('the right column holds attacks, resources, spell slots and inventory, in that order', await b.evaluate(`(() => { const kids = [...${qs('.col-right')}.children]; return kids[0].id === 'attacks-box' && kids[1].id === 'resources-box' && kids[2].id === 'char-spells-box' && !!kids[3].querySelector('#inv-weapons') && kids.length === 4; })()`));
+    check('the right column is the wider one, for the attack table', await b.evaluate(`${qs('.col-right')}.getBoundingClientRect().width > ${qs('.col-center')}.getBoundingClientRect().width`));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    check('on a wide screen the skills sit in two columns of nine, every name whole', await b.evaluate(`(() => { const l = document.getElementById('skill-list'); const rows = [...l.querySelectorAll('.stat-row')]; return getComputedStyle(l).gridTemplateColumns.split(' ').length === 2 && rows.length === 18 && rows[9].getBoundingClientRect().left > rows[8].getBoundingClientRect().right && [...l.querySelectorAll('.stat-label')].every(e => e.scrollWidth <= e.clientWidth + 1); })()`));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    check('at laptop width they stay in one column', await b.evaluate(`getComputedStyle(document.getElementById('skill-list')).display !== 'grid' || getComputedStyle(document.getElementById('skill-list')).gridTemplateColumns.split(' ').length === 1`));
     check('the attack table needs no scrollbar at laptop width', await b.evaluate(`(() => { const box = document.getElementById('attacks-box'); return box.scrollWidth <= box.clientWidth + 1; })()`));
     check('half hit points fill half the bar, in the warning colour', await b.evaluate(`(() => { const f = document.getElementById('hp-bar-fill'); return f.style.width === '50%' && f.classList.contains('is-hurt'); })()`));
     await b.evaluate(`document.getElementById('hp-action-amount').value = 12; CharStore.sv('hpCurrent', 4)`); await sleep(20);
@@ -974,6 +982,7 @@ async function mainProfile() {
       const atk = document.querySelector('.atk-name').getBoundingClientRect();
       out.nameWide = atk.width > 100;
       out.attacksAbove = document.getElementById('attacks-box').getBoundingClientRect().top < document.getElementById('ability-column').getBoundingClientRect().top;
+      out.firstUp = ['#attacks-box', '.saves-box', '#ability-column', '.skills-box', '.passives-box'].map(s => ({ s, y: document.querySelector(s).getBoundingClientRect().top })).sort((a, b) => a.y - b.y).map(o => o.s).join(' ');
       out.narrow = [...document.querySelectorAll('.sheet-body .sheet-box')].filter(e => e.offsetParent && e.getBoundingClientRect().width < 360).map(e => e.id || e.className);
       return out;
     })()`, true);
@@ -981,6 +990,7 @@ async function mainProfile() {
     check('on a phone the tabs sit at the bottom, all five in view', phoneView.bar === 'fixed' && phoneView.fits, JSON.stringify(phoneView));
     check('on a phone hit points are on the first screen', phoneView.hpFirst);
     check('on a phone attacks come before abilities, with room for the name', phoneView.attacksAbove && phoneView.nameWide, JSON.stringify(phoneView));
+    check('on a phone, after attacks: saves, abilities, skills, then passives', phoneView.firstUp === '#attacks-box .saves-box #ability-column .skills-box .passives-box', phoneView.firstUp);
     check('on a phone every box uses the full width', phoneView.narrow.length === 0, phoneView.narrow.join());
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
