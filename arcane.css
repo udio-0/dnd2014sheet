@@ -1949,12 +1949,19 @@
     & .cond-exh-pip:nth-child(6):not(.active)::after { background: color-mix(in srgb, var(--ink-faint) 80%, transparent); }
     /* The chips carry their mark. */
     & .cond-chip { gap: 5px; height: 27px; padding: 0 3px 0 8px; border: 1px solid color-mix(in srgb, #ff8a80 55%, transparent); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
-    & .cond-chip::before { content: ''; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
+    & .cond-chip-name::before { content: ''; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
     & .cond-chip--exh { background: linear-gradient(180deg, #e0a050, #a8661c); border-color: rgba(255, 200, 120, 0.6); box-shadow: 0 0 0 1px rgba(168, 102, 28, 0.45), 0 4px 12px -5px rgba(224, 160, 80, 0.6); }
     & .cond-chip--custom { background: linear-gradient(180deg, #a07ad8, #6a46b0); border-color: rgba(200, 170, 255, 0.55); box-shadow: 0 0 0 1px rgba(106, 70, 176, 0.45), 0 4px 12px -5px rgba(160, 122, 216, 0.6); }
     & .cond-chip-x { display: grid; place-items: center; }
+    & .cond-chip-name:focus-visible { outline-color: #ffe9c4; }
+    /* Too many for two rows: the chips fold to their marks, and their cards keep the names. */
+    & .cond-chips.is-dense { gap: 4px; }
+    & .cond-chips.is-dense .cond-chip { gap: 0; padding-left: 7px; }
+    & .cond-chips.is-dense .cond-chip-name { font-size: 0; gap: 0; }
+    & .cond-chips.is-dense .cond-chip-name::before { width: 15px; height: 15px; }
+    & .cond-chips.is-dense .cond-chip-lv { margin-left: 3px; font-size: 0.78rem; }
+    & .cond-chips.is-dense .cond-chip-x { width: 20px; }
     /* What they do: a line each, marked down (disadvantage), cross (fails), up (advantage) or a gem (other). */
-    & .cond-effects { display: grid; gap: 4px; margin-top: 8px; font: 500 0.78rem/1.35 var(--font-ui); color: var(--ink-light); }
     & .cond-line { --ce: #f0a040; position: relative; padding: 3px 8px 3px 22px; border-radius: 7px; background: color-mix(in srgb, var(--ce) 9%, transparent); border-left: 2px solid color-mix(in srgb, var(--ce) 70%, transparent); }
     & .cond-line::before { position: absolute; left: 7px; top: 3px; font: 800 0.72rem/1.35 var(--font-ui); color: var(--ce); content: '▼'; }
     & .cond-line.is-fail { --ce: #ff5a4f; }
@@ -1970,6 +1977,25 @@
       box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.7), 0 0 18px -10px var(--fx-glow); font: 500 0.76rem/1.5 var(--font-ui);
     }
     & .condition-tooltip strong { font-family: var(--font-title); font-size: 0.92rem; color: var(--text-accent); }
+    & .condition-tooltip.is-chip-card { width: min(300px, calc(100vw - 16px)); padding: 11px 14px 12px; }
+    & .condition-tooltip.is-chip-card { --ct-c: var(--red); }
+    & .condition-tooltip.is-exh { --ct-c: #c07a2c; }
+    & .condition-tooltip.is-custom { --ct-c: #7a54c0; }
+    & .condition-tooltip .ct-name { position: relative; display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+    & .condition-tooltip .ct-name::before {
+      content: ''; flex: none; width: 24px; height: 24px; border-radius: 50%;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--ct-c) 78%, #fff 22%), var(--ct-c));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 2px 6px -2px rgba(0, 0, 0, 0.6);
+    }
+    & .condition-tooltip .ct-name::after {
+      content: ''; position: absolute; left: 5px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); background: #fff;
+      -webkit-mask: var(--cond-ic, linear-gradient(transparent, transparent)) center / contain no-repeat; mask: var(--cond-ic, linear-gradient(transparent, transparent)) center / contain no-repeat;
+    }
+    & .condition-tooltip .ct-label { margin: 9px 0 4px; color: var(--gold); opacity: 1; font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.12em; }
+    & .condition-tooltip .cond-line { display: block; margin-top: 3px; color: var(--ink); font: 600 0.76rem/1.35 var(--font-ui); }
+    & .condition-tooltip .cond-line::before { top: 3px; }
+    & .condition-tooltip .ct-none { color: var(--ink-light); }
+    & .condition-tooltip .ct-rule { margin-top: 9px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); color: var(--ink-light); }
 
     /* ---------- Conditions on the stats: a soft aura in the effect's colour and a small pill badge
        saying what it does, in place of square rings and stickers. ---------- */
@@ -2008,9 +2034,9 @@
       border-left: 2px solid rgba(240, 160, 64, 0.75); background: rgba(240, 160, 64, 0.1); color: #f6c37a; font: 700 0.72rem/1.35 var(--font-ui);
     }
     /* Speed changed: the new speed is a pill, and the old one is struck through. */
-    & .speed-tile { position: relative; }
+    & .combat-grid > .speed-tile:has(.speed-effective-display) { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
     & .speed-tile .speed-effective-display {
-      position: absolute; left: auto; right: 14px; bottom: 4px; padding: 2px 8px; border-radius: 999px;
+      position: static; grid-column: 4; grid-row: 1; margin-left: -6px; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
       border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 14%, transparent);
       color: var(--text-accent); font: 700 0.66rem/1.3 var(--font-ui);
     }

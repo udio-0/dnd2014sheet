@@ -872,6 +872,18 @@ async function mainProfile() {
     check('a rolled stat under disadvantage is tagged DIS', await b.evaluate(`document.getElementById('initiative').dataset.condTag === 'DIS' && getComputedStyle(document.getElementById('initiative')).animationName === 'none'`));
     const arcaneOn = `document.documentElement.dataset.skin === 'arcane'`;
     check('what the conditions do is a line each, marked by kind', await b.evaluate(`document.querySelectorAll('#conditions-effects .cond-line.is-dis').length >= 1 && [...document.querySelectorAll('#conditions-effects .cond-line')].every(l => /^is-(dis|fail|adv|pen)$/.test(l.classList[1]))`));
+    // That list is for screen readers: on screen each chip's card says it, so the box doesn't grow.
+    check('the box doesn\'t list what they do, so it keeps its size', await b.evaluate(`document.getElementById('conditions-effects').getBoundingClientRect().height <= 1`));
+    const chipCard = () => b.evaluate(`(() => { const t = document.getElementById('condition-tooltip-active'); return t ? [...t.querySelectorAll('.cond-line')].map(l => l.classList[1] + ':' + l.textContent).join('|') + '#' + (t.querySelector('.ct-rule')?.textContent || '') : ''; })()`);
+    await b.evaluate(`document.querySelector('.cond-chip-name').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(30);
+    const poisonCard = await chipCard();
+    check('hovering a chip shows its card: what it does on the sheet, then the rule', /^is-dis:Disadvantage on attack rolls and ability checks\.#A Poisoned creature/.test(poisonCard), poisonCard);
+    await b.evaluate(`document.querySelector('.cond-chip-name').dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`); await sleep(20);
+    check('and leaving the chip hides it', !(await chipCard()));
+    await b.evaluate(`document.querySelector('.cond-chip-name').focus()`); await sleep(20);
+    const focusCard = await chipCard();
+    await b.evaluate(`document.activeElement.blur()`); await sleep(20);
+    check('focusing a chip (or tapping it) shows the card too, until focus moves on', !!focusCard && !(await chipCard()), focusCard);
     check('when every check is affected, the skills say so once instead of tagging each', await b.evaluate(`!(${arcaneOn}) || (getComputedStyle(document.getElementById('skill-list'), '::before').content.includes('Disadvantage') && getComputedStyle(document.querySelector('#skill-list [data-cond-tag]'), '::after').display === 'none')`));
     await b.evaluate(`document.getElementById('btn-conditions-open').click()`); await sleep(20);
     check('Add opens the picker', await b.evaluate(`!document.getElementById('conditions-picker').hidden && document.getElementById('btn-conditions-open').textContent === 'Done'`));
@@ -888,6 +900,17 @@ async function mainProfile() {
     check('the x removes a condition and its effects', await b.evaluate(`CharStore.lv('conditions').join() === 'Prone' && !document.getElementById('initiative').dataset.condTag`));
     await b.evaluate(`document.querySelector('.cond-chip-x[data-remove="Prone"]').click()`); await sleep(30);
     check('with nothing active the status says so', await b.evaluate(`/None/.test(document.getElementById('conditions-active').textContent) && document.getElementById('conditions-effects').hidden`));
+    // Many at once: the chips fold to their marks rather than wrap row after row, and the strip keeps its height.
+    const stripHeight = () => b.evaluate(`Math.round(document.querySelector('.combat-grid').getBoundingClientRect().height)`);
+    const emptyStrip = await stripHeight();
+    await b.evaluate(`CharStore.sv('conditions', ['Poisoned', 'Restrained', 'Frightened', 'Prone']); CharStore.sv('combat_exhaustion', 3); Sheet._renderConditions(); Sheet.recalcAll(); Sheet.applyConditionEffects()`); await sleep(60);
+    const fullStrip = await stripHeight();
+    check('five at once fold to their marks, and the strip stays the same height', !(await b.evaluate(arcaneOn)) || (await b.evaluate(`document.getElementById('conditions-active').classList.contains('is-dense') && getComputedStyle(document.querySelector('.cond-chip-name')).fontSize === '0px'`) && fullStrip === emptyStrip), `${emptyStrip} -> ${fullStrip}`);
+    await b.evaluate(`document.querySelector('.cond-chip--exh .cond-chip-name').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(30);
+    const exhCard = await chipCard();
+    check('the Exhaustion card lists what its levels do', /Disadvantage on attack rolls and saving throws\./.test(exhCard) && /Level 1: .*Level 2: .*Level 3: /.test(exhCard) && !/Level 4/.test(exhCard), exhCard);
+    check('a slowed speed sits beside the struck-through one, not over it', !(await b.evaluate(arcaneOn)) || await b.evaluate(`(() => { const pill = document.getElementById('speed-effective').getBoundingClientRect(), num = document.getElementById('speed').getBoundingClientRect(); return pill.left >= num.right && Math.abs((pill.top + pill.bottom) / 2 - (num.top + num.bottom) / 2) < 8; })()`));
+    await b.evaluate(`Sheet._hideConditionTooltip(); CharStore.sv('conditions', []); CharStore.sv('combat_exhaustion', 0); Sheet._renderConditions(); Sheet.recalcAll(); Sheet.applyConditionEffects()`); await sleep(40);
 
     await b.evaluate(`document.getElementById('btn-more').click()`); await sleep(20);
     check('the menu opens', await b.evaluate(`document.getElementById('more-menu').classList.contains('open') && !!${qs('#more-panel #btn-export-pdf')}`));

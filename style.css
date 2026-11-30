@@ -8045,6 +8045,19 @@ textarea::placeholder { color: var(--ink-faint); }
 .condition-tooltip .cond-kw-good { color: #69db7c; font-weight: 600; }
 .condition-tooltip .cond-kw-mech { color: #ffd43b; font-weight: 600; }
 .condition-tooltip .cond-kw-num  { color: #74c0fc; font-weight: 600; }
+/* A chip's card: what it does on the sheet, then the rule. */
+.condition-tooltip .ct-label { display: block; margin: 6px 0 2px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.condition-tooltip .cond-line { display: block; font-weight: 600; }
+.condition-tooltip .cond-line::before { content: '\25BC  '; }
+.condition-tooltip .cond-line.is-dis { color: #ffb26b; }
+.condition-tooltip .cond-line.is-fail { color: #ff8a8a; }
+.condition-tooltip .cond-line.is-fail::before { content: '\2715  '; }
+.condition-tooltip .cond-line.is-adv { color: #7ed67e; }
+.condition-tooltip .cond-line.is-adv::before { content: '\25B2  '; }
+.condition-tooltip .cond-line.is-pen { color: #ffd75e; }
+.condition-tooltip .cond-line.is-pen::before { content: '\25C6  '; }
+.condition-tooltip .ct-none { display: block; font-style: italic; opacity: 0.8; }
+.condition-tooltip .ct-rule { margin: 7px 0 0; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
 
 /* ---- Condition glow on roll buttons ---- */
 /* Red glow — auto-fail */
@@ -9898,7 +9911,15 @@ button.ab-token { cursor: pointer; }
   .cond-chip--exh { background: #8a6317; }
   .cond-chip-x { width: 22px; height: 22px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: 1rem; line-height: 1; cursor: pointer; }
   .cond-chip-x:hover { background: rgba(0,0,0,0.3); }
-  .cond-effects { margin: 6px 0 0; font-size: 0.82rem; line-height: 1.3; color: var(--ink-light); }
+  /* The name opens the chip's card (hover, focus or a tap). */
+  .cond-chip-name {
+    display: inline-flex; align-items: center; gap: 5px; height: 100%; margin: 0; padding: 0; border: 0; border-radius: 4px;
+    background: none; color: inherit; font: inherit; text-shadow: inherit; white-space: nowrap; cursor: help;
+  }
+  .cond-chip-name:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  /* What the conditions do is in each chip's card. The box keeps the full list for screen readers
+     only, so it never grows. */
+  .cond-effects { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cond-picker {
     position: absolute; top: 34px; right: 6px; left: 6px; z-index: 900; padding: 8px; border: 1px solid var(--gold-dark);
     border-radius: 8px; background: var(--ac-bg); box-shadow: var(--shadow-lg);
@@ -9906,7 +9927,6 @@ button.ab-token { cursor: pointer; }
   .cond-picker .conditions-grid-2col { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* The picker hangs below the strip: while it's open, the strip sits above the columns under it. */
   .combat-grid:has(#conditions-picker:not([hidden])) { position: relative; z-index: 30; }
-  .cond-effects .cond-line { display: block; }
   .cond-exh-pip { min-width: 30px; min-height: 30px; }
 
   /* A plain mark and a reason, instead of a pulsing glow. */

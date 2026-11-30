@@ -9657,54 +9657,82 @@ window.Sheet = {
     this.$('hp-bar')?.setAttribute('aria-label', `${cur} of ${max} hit points${temp ? `, plus ${temp} temporary` : ''}`);
   },
 
-  // What the active conditions do right now, one line per effect.
-  _conditionEffectLines(active, exhaustionLevel) {
+  // What the active conditions do right now, one line per effect: { kind, text }. The kind is
+  // dis (a disadvantage, or advantage against you), fail (an automatic failure), adv, or pen (speed
+  // or hit points). Without sources, a line leaves out which conditions cause it (for one chip's card).
+  _conditionEffects(active, exhaustionLevel, { sources = true } = {}) {
     const fx = ConditionRules.getStatEffects(active, exhaustionLevel);
     const groups = new Map();
-    const add = (how, what, sources) => {
-      const key = how + '|' + sources.join(', ');
-      if (!groups.has(key)) groups.set(key, { how, what: [], sources });
+    const add = (type, what, from) => {
+      const key = type + '|' + from.join(', ');
+      if (!groups.has(key)) groups.set(key, { type, what: [], from });
       groups.get(key).what.push(what);
     };
     const HOW = { disadvantage: 'Disadvantage on', advantage: 'Advantage on', 'auto-fail': 'Automatically fail' };
-    if (fx.attackRolls) add(HOW[fx.attackRolls.type], 'attack rolls', fx.attackRolls.sources);
-    if (fx.abilityChecks) add(HOW[fx.abilityChecks.type], 'ability checks', fx.abilityChecks.sources);
+    const KIND = { disadvantage: 'dis', advantage: 'adv', 'auto-fail': 'fail' };
+    if (fx.attackRolls) add(fx.attackRolls.type, 'attack rolls', fx.attackRolls.sources);
+    if (fx.abilityChecks) add(fx.abilityChecks.type, 'ability checks', fx.abilityChecks.sources);
     const NAMES = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
-    Object.entries(fx.saves).forEach(([ab, s]) => add(HOW[s.type], `${NAMES[ab]} saves`, s.sources));
-    const lines = [...groups.values()].map(g => `${g.how} ${g.what.join(', ').replace(/, ([^,]*)$/, ' and $1')} (${g.sources.join(', ')}).`);
-    if (fx.attacksAgainst) lines.push(`Attacks against you have advantage (${fx.attacksAgainst.sources.join(', ')}).`);
-    if (fx.speed) lines.push(`Speed ${fx.speed.type === 'zero' ? 'is 0' : 'is halved'} (${fx.speed.sources.join(', ')}).`);
-    if (fx.hpMaxHalved) lines.push('Hit point maximum is halved (Exhaustion).');
+    Object.entries(fx.saves).forEach(([ab, s]) => add(s.type, `${NAMES[ab]} saves`, s.sources));
+    const tail = from => sources ? ` (${from.join(', ')}).` : '.';
+    const lines = [...groups.values()].map(g => {
+      // All six saves read as one.
+      const saves = g.what.filter(w => / saves$/.test(w));
+      const what = saves.length === 6 ? [...g.what.filter(w => !/ saves$/.test(w)), 'saving throws'] : g.what;
+      return { kind: KIND[g.type], text: `${HOW[g.type]} ${what.join(', ').replace(/, ([^,]*)$/, ' and $1')}${tail(g.from)}` };
+    });
+    if (fx.attacksAgainst) lines.push({ kind: 'dis', text: `Attacks against you have advantage${tail(fx.attacksAgainst.sources)}` });
+    if (fx.speed) lines.push({ kind: 'pen', text: `Speed ${fx.speed.type === 'zero' ? 'is 0' : 'is halved'}${tail(fx.speed.sources)}` });
+    if (fx.hpMaxHalved) lines.push({ kind: 'pen', text: `Hit point maximum is halved${tail(['Exhaustion'])}` });
     return lines;
   },
 
-  // The chips for what's active, and the line saying what it does.
+  // The chips for what's active. What each one does is in its card (on hover, focus or a tap), so the
+  // box keeps its size however many there are.
   _renderConditionStatus() {
     const host = this.$('conditions-active');
     if (!host) return;
+    if (this._cardChip) this._hideConditionTooltip();
     const esc = v => SpellPopup._esc(v);
     const active = this.lv('conditions', []);
     const customs = this.lv('customConditions', []).filter(c => c.active);
     const exhaustion = this.lv('combat_exhaustion', 0);
-    const chip = (name, data, cls = '') => `<span class="cond-chip${cls}" data-chip-name="${esc(name)}">${esc(name)}<button type="button" class="cond-chip-x" ${data} aria-label="Remove ${esc(name)}">&times;</button></span>`;
+    const chip = (name, data, cls = '', label = esc(name)) => `<span class="cond-chip${cls}" data-chip-name="${esc(name)}"><button type="button" class="cond-chip-name">${label}</button><button type="button" class="cond-chip-x" ${data} aria-label="Remove ${esc(name)}">&times;</button></span>`;
     host.innerHTML = [
       ...active.map(c => chip(c, `data-remove="${esc(c)}"`)),
       ...customs.map(c => chip(c.name, `data-remove-custom="${esc(c.name)}"`, ' cond-chip--custom')),
-      ...(exhaustion ? [chip(`Exhaustion ${exhaustion}`, 'data-remove-exhaustion="1"', ' cond-chip--exh')] : []),
+      ...(exhaustion ? [chip(`Exhaustion ${exhaustion}`, 'data-remove-exhaustion="1"', ' cond-chip--exh', `Exhaustion <span class="cond-chip-lv">${exhaustion}</span>`)] : []),
     ].join('') || '<span class="cond-none">None. You\'re good.</span>';
 
-    // What the conditions do, one line each, marked by kind: a disadvantage (or advantage against you),
-    // an automatic failure, an advantage, or a change to speed or hit points.
+    // Everything they do together, a line each, marked by kind. On screen the cards say it; this
+    // list is for screen readers.
     const lines = this.$('conditions-effects');
     if (lines) {
-      const list = this._conditionEffectLines(active, exhaustion);
-      const kind = l => /^Automatically fail/.test(l) ? 'fail' : /^(Disadvantage|Attacks against you)/.test(l) ? 'dis' : /^Advantage/.test(l) ? 'adv' : 'pen';
-      lines.innerHTML = list.map(l => `<span class="cond-line is-${kind(l)}">${esc(l)}</span>`).join(' ');
+      const list = this._conditionEffects(active, exhaustion);
+      lines.innerHTML = list.map(l => `<span class="cond-line is-${l.kind}">${esc(l.text)}</span>`).join(' ');
       lines.hidden = !list.length;
     }
+    this._fitConditionChips();
     if (host._wired) return;
     host._wired = true;
+    // The cards: hover a chip, focus it, or tap it.
+    const chipOf = t => t?.closest?.('.cond-chip');
+    host.addEventListener('mouseover', e => { const c = chipOf(e.target); if (c && c !== this._cardChip) this._showChipCard(c); });
+    host.addEventListener('mouseout', e => {
+      const c = chipOf(e.target);
+      if (c && !c.contains(e.relatedTarget) && !c.contains(document.activeElement)) this._hideConditionTooltip();
+    });
+    host.addEventListener('focusin', e => { const c = chipOf(e.target); if (c && c !== this._cardChip) this._showChipCard(c); });
+    host.addEventListener('focusout', e => { if (this._cardChip && !this._cardChip.contains(e.relatedTarget)) this._hideConditionTooltip(); });
+    host.addEventListener('keydown', e => { if (e.key === 'Escape' && this._cardChip) this._hideConditionTooltip(); });
+    document.addEventListener('pointerdown', e => { if (this._cardChip && !chipOf(e.target)) this._hideConditionTooltip(); });
+    window.addEventListener('scroll', () => { if (this._cardChip) this._hideConditionTooltip(); }, { passive: true, capture: true });
+    // Chips that would take more than two rows fold to their marks (the names stay in the cards).
+    let width = 0;
+    new ResizeObserver(() => { if (host.clientWidth !== width) { width = host.clientWidth; this._fitConditionChips(); } }).observe(host);
     host.addEventListener('click', e => {
+      const name = e.target.closest('.cond-chip-name');
+      if (name) { const c = chipOf(name); if (c !== this._cardChip) this._showChipCard(c); return; }
       const x = e.target.closest('.cond-chip-x');
       if (!x) return;
       if (x.dataset.remove) this.sv('conditions', this.lv('conditions', []).filter(c => c !== x.dataset.remove));
@@ -9719,13 +9747,51 @@ window.Sheet = {
       this.recalcAll();
       this.applyConditionEffects();
     });
-    host.addEventListener('mouseover', e => {
-      const name = e.target.closest('.cond-chip')?.dataset.chipName;
-      const rule = name && ConditionRules.CONDITIONS[name];
-      if (rule) this._showConditionTooltip(name, rule.description, e);
-    });
-    host.addEventListener('mouseout', () => this._hideConditionTooltip());
   },
+
+  // Fold the chips to their marks when they'd take more than two rows.
+  _fitConditionChips() {
+    const host = this.$('conditions-active');
+    if (!host) return;
+    host.classList.remove('is-dense');
+    const chips = [...host.querySelectorAll('.cond-chip')];
+    if (chips.length < 3) return;
+    host.classList.toggle('is-dense', new Set(chips.map(c => c.offsetTop)).size > 2);
+  },
+
+  // A chip's card: what the condition does to the sheet right now, then its rule.
+  _showChipCard(chip) {
+    const esc = v => SpellPopup._esc(v);
+    const name = chip.dataset.chipName;
+    const exh = chip.classList.contains('cond-chip--exh');
+    const custom = chip.classList.contains('cond-chip--custom');
+    const level = exh ? this.lv('combat_exhaustion', 0) : 0;
+    const now = custom ? [] : this._conditionEffects(exh ? [] : [name], level, { sources: false });
+    const rule = exh ? this.EXHAUSTION_LEVELS.slice(1, level + 1).join('\n')
+      : custom ? 'A condition you added. The sheet changes no numbers for it, so keep track of what it does yourself.'
+      : ConditionRules.CONDITIONS[name]?.description || '';
+    const onSheet = custom ? ''
+      : `<span class="ct-label">On your sheet</span>${now.length
+        ? now.map(l => `<span class="cond-line is-${l.kind}">${esc(l.text)}</span>`).join('')
+        : '<span class="ct-none">No numbers change. Play it by the rule below.</span>'}`;
+    const tip = this._showConditionCard(chip, `<strong class="ct-name">${esc(name)}</strong>${onSheet}${rule ? `<p class="ct-rule">${this._highlightConditionText(rule)}</p>` : ''}`);
+    tip.classList.add('is-chip-card', exh ? 'is-exh' : custom ? 'is-custom' : 'is-cond');
+    const icon = getComputedStyle(chip).getPropertyValue('--cond-ic').trim();
+    if (icon) tip.style.setProperty('--cond-ic', icon);
+    this._cardChip = chip;
+    chip.querySelector('.cond-chip-name')?.setAttribute('aria-describedby', tip.id);
+  },
+
+  // D&D 2014 exhaustion ladder — effects are cumulative.
+  EXHAUSTION_LEVELS: [
+    '', // 0 — no effect
+    'Level 1: Disadvantage on ability checks.',
+    'Level 2: Speed halved.',
+    'Level 3: Disadvantage on attack rolls and saving throws.',
+    'Level 4: Hit point maximum halved.',
+    'Level 5: Speed reduced to 0.',
+    'Level 6: Death.',
+  ],
 
   _renderConditions() {
     const el = this.$('conditions-grid');
@@ -9835,16 +9901,7 @@ window.Sheet = {
     exhPips.className = 'cond-exh-pips';
     const currentLevel = this.lv('combat_exhaustion', 0);
 
-    // D&D 2014 exhaustion ladder — effects are cumulative.
-    const EXHAUSTION_EFFECTS = [
-      '', // 0 — no effect
-      'Level 1: Disadvantage on ability checks.',
-      'Level 2: Speed halved.',
-      'Level 3: Disadvantage on attack rolls and saving throws.',
-      'Level 4: Hit point maximum halved.',
-      'Level 5: Speed reduced to 0.',
-      'Level 6: Death.',
-    ];
+    const EXHAUSTION_EFFECTS = this.EXHAUSTION_LEVELS;
 
     for (let i = 1; i <= 6; i++) {
       const pip = document.createElement('button');
@@ -9931,14 +9988,20 @@ window.Sheet = {
   },
 
   _showConditionTooltip(name, text, event) {
+    this._showConditionCard(event.target, `<strong>${name}</strong><br>${this._highlightConditionText(text)}`);
+  },
+
+  // The one condition card, under its anchor (or above it, near the bottom), kept on screen.
+  _showConditionCard(anchor, html) {
     this._hideConditionTooltip();
     const tip = document.createElement('div');
     tip.className = 'condition-tooltip';
     tip.id = 'condition-tooltip-active';
-    tip.innerHTML = `<strong>${name}</strong><br>${this._highlightConditionText(text)}`;
+    tip.setAttribute('role', 'tooltip');
+    tip.innerHTML = html;
     document.body.appendChild(tip);
 
-    const rect = event.target.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     let top = rect.bottom + 6;
     let left = rect.left;
 
@@ -9954,10 +10017,13 @@ window.Sheet = {
     });
     tip.style.top = top + 'px';
     tip.style.left = left + 'px';
+    return tip;
   },
 
   _hideConditionTooltip() {
     document.getElementById('condition-tooltip-active')?.remove();
+    this._cardChip?.querySelector('.cond-chip-name')?.removeAttribute('aria-describedby');
+    this._cardChip = null;
   },
 
   // =============================================
