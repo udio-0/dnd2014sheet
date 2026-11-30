@@ -743,7 +743,10 @@ async function mainProfile() {
     await b.evaluate(`(() => { document.querySelector('.dice-ask-input').value = 4; document.querySelector('.dice-ask-ok').click(); })()`); await sleep(30);
     check('then heals by the roll plus Constitution', await b.evaluate(`parseInt(CharStore.lv('hpCurrent')) === 26`), await b.evaluate(`CharStore.lv('hpCurrent')`));
     await b.evaluate(`Sheet._rollDeathSave()`); await sleep(20);
+    check('above 0 hit points a death save is not rolled, and says why', await b.evaluate(`![0,1,2].some(i => CharStore.lv('ds' + i) || CharStore.lv('df' + i)) && /only rolled at 0 hit points/.test([...document.querySelectorAll('.hp-toast')].map(t => t.textContent).join())`));
+    await b.evaluate(`document.querySelectorAll('.hp-toast').forEach(t => t.remove()); CharStore.sv('hpCurrent', 0); Sheet._rollDeathSave()`); await sleep(20);
     check('a death save marks nothing by itself', await b.evaluate(`![0,1,2].some(i => CharStore.lv('ds' + i) || CharStore.lv('df' + i))`) && /10 or higher/.test(await toastText()));
+    await b.evaluate(`CharStore.sv('hpCurrent', 26)`);
     await b.evaluate(`document.querySelector('.dice-btn[data-sides="6"]').click(); document.getElementById('dice-roll-btn').click()`); await sleep(20);
     check('the dice roller still rolls', await b.evaluate(`document.getElementById('dice-result').classList.contains('has-roll')`));
     await b.evaluate(`Sheet._diceExpression = []`);
@@ -1249,6 +1252,42 @@ async function mainProfile() {
       await b.evaluate(`document.getElementById('stable-result')?.textContent`));
     await b.evaluate(`document.querySelector('#stable-modal [data-act="wake"]').click()`); await sleep(30);
     check('and waking up gives 1 hit point and clears the saves', (await marks()) === '0/0' && (await b.evaluate(`CharStore.lv('hpCurrent')`)) == 1 && await b.evaluate(`!document.getElementById('stable-modal')`));
+    const clearToasts = () => b.evaluate(`document.querySelectorAll('.hp-toast, .roll-toast').forEach(t => t.remove())`);
+    // Death saves belong to 0 hit points.
+    await hpTo(5);
+    await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.6; Sheet._rollDeathSave(); Math.random = r; })()`); await sleep(20);
+    check('above 0 hit points nothing is rolled, and the plaque says so', (await marks()) === '0/0' && await b.evaluate(`(r => r.getAttribute('aria-disabled') === 'true' && /rolled only at 0/.test(r.title) && document.querySelector('.ds-box').classList.contains('is-alive'))(document.getElementById('btn-death-save-roll'))`));
+    await clearToasts();
+    // The gem between the two runs resets them, with Undo.
+    await hpTo(0);
+    await b.evaluate(`document.querySelector('[data-save="ds1"]').click(); document.querySelector('[data-save="df0"]').click(); document.getElementById('btn-death-save-reset').click()`); await sleep(20);
+    const afterReset = await marks();
+    await b.evaluate(`document.querySelector('.hp-toast .hp-toast-action').click()`); await sleep(20);
+    check('the gem between them resets the death saves, and Undo puts them back', afterReset === '0/0' && (await marks()) === '2/1', `${afterReset} → ${await marks()}`);
+    // Three failures: dead, with the ways back, and an Undo for a mistake.
+    await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.2; Sheet._rollDeathSave(); Sheet._rollDeathSave(); Math.random = r; })()`); await sleep(50); await clearToasts();
+    check('the third failure says the character has died, and what can bring them back', (await marks()) === '2/3' && await b.evaluate(`(m => /Three failures/.test(m?.textContent || '') && /Revivify/.test(m.textContent) && document.querySelector('.hp-box').classList.contains('is-dead')
+      && (document.documentElement.dataset.skin !== 'arcane' || getComputedStyle(document.getElementById('hp-bar'), '::before').content.includes('Dead')))(document.getElementById('death-modal'))`));
+    await b.evaluate(`document.querySelector('#death-modal [data-act="undo"]').click()`); await sleep(20);
+    check('and Undo takes that failure back', (await marks()) === '2/2' && await b.evaluate(`!document.getElementById('death-modal') && !document.querySelector('.hp-box').classList.contains('is-dead')`));
+    // Damage at 0 hit points: a failure, two for a critical hit; and it ends being stable.
+    await b.evaluate(`Sheet._setDeathSaves('df', 0, { quiet: true }); Sheet._applyDamage(3, 'force')`); await sleep(20);
+    const oneFail = await marks();
+    await b.evaluate(`Sheet._openDamageTypeModal(3); document.getElementById('dmg-crit').checked = true; Sheet._applyDamage(3, 'force'); Sheet._closeDamageTypeModal()`); await sleep(20);
+    check('damage at 0 hit points is a death save failure, and a critical hit two', oneFail === '2/1' && (await marks()) === '2/3', `${oneFail} → ${await marks()}`);
+    await b.evaluate(`document.querySelector('#death-modal [data-act="close"]')?.click(); Sheet._setDeathSaves('df', 0, { quiet: true }); Sheet._setDeathSaves('ds', 3, { quiet: true }); Sheet._applyDamage(2, 'force')`); await sleep(20);
+    check('a stable character who takes damage starts dying again', (await marks()) === '0/1');
+    await clearToasts();
+    // Massive damage: what is left over after 0 is at least the maximum.
+    await b.evaluate(`Sheet._setDeathSaves('df', 0, { quiet: true })`); await hpTo(3);
+    const maxHp = Number(await b.evaluate(`CharStore.lv('hpMax')`));
+    await b.evaluate(`Sheet._applyDamage(${3 + maxHp}, 'force')`); await sleep(30);
+    const massive = await b.evaluate(`document.querySelector('#death-modal .stable-lead')?.textContent || ''`);
+    await b.evaluate(`document.querySelector('#death-modal [data-act="undo"]')?.click()`); await sleep(30);
+    check('damage leaving the maximum over after 0 kills outright, and Undo takes the blow back', maxHp > 0 && /outright/.test(massive) && (await marks()) === '0/0' && Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 3, `${maxHp} ${massive}`);
+    await b.evaluate(`Sheet._applyDamage(${2 + maxHp}, 'force')`); await sleep(30);
+    check('one short of that only drops you to 0', !(await b.evaluate(`!!document.getElementById('death-modal')`)) && (await marks()) === '0/0' && Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 0);
+    await clearToasts(); await hpTo(1);
 
     console.log('\n-- Damage modifiers');
     await b.evaluate(`document.getElementById('btn-edit-resistances').click()`); await sleep(50);

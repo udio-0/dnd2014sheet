@@ -7260,6 +7260,8 @@ window.Sheet = {
       if (!key) return;
       icon.classList.toggle('filled', this.lv(key, false));
       icon.addEventListener('click', () => {
+        // Death saves belong to 0 hit points; above that, any marks would be cleared straight away.
+        if ((parseInt(this.lv('hpCurrent', 0)) || 0) > 0) { this._showHpToast('Death saves are only made at 0 hit points.', 'info'); return; }
         // Marks fill from the first, like spell slots: clicking the third fills all three.
         // Clicking the last one marked takes just that one away.
         const prefix = key.slice(0, 2), i = parseInt(key.slice(2));
@@ -7273,6 +7275,9 @@ window.Sheet = {
     if (dsRollBtn) {
       dsRollBtn.addEventListener('click', () => this._rollDeathSave());
     }
+    // The gem between the two runs sets both back to zero.
+    document.getElementById('btn-death-save-reset')?.addEventListener('click', () => this._resetDeathSaves());
+    this._drawDeathState();
   },
 
   _deathSaveCount(prefix) {
@@ -7280,23 +7285,124 @@ window.Sheet = {
   },
 
   // Sets how many successes ('ds') or failures ('df') are marked, always from the first.
-  _setDeathSaves(prefix, count) {
+  // The third success says the character is stable, the third failure that they have died;
+  // { quiet: true } sets the marks without saying so (an Undo putting them back).
+  _setDeathSaves(prefix, count, { quiet = false, cause = 'saves', undo = null } = {}) {
     const before = this._deathSaveCount(prefix);
     for (let n = 0; n < 3; n++) {
       const on = n < count;
       this.sv(`${prefix}${n}`, on);
       document.querySelector(`.death-icon[data-save="${prefix}${n}"]`)?.classList.toggle('filled', on);
     }
-    // The third success: the character is stable. Say what happens next.
-    if (prefix === 'ds' && count === 3 && before < 3) this._openStableModal();
+    this._drawDeathState();
+    if (quiet || count < 3 || before >= 3) return;
+    if (prefix === 'ds') this._openStableModal();
+    else this._openDeathModal({ cause, undo: undo || (() => this._setDeathSaves('df', before, { quiet: true })) });
   },
 
   // Regaining any hit points (or a long rest) sets both counts back to zero.
   _clearDeathSaves() {
+    document.getElementById('stable-modal')?.remove();
+    document.getElementById('death-modal')?.remove();
     if (!this._deathSaveCount('ds') && !this._deathSaveCount('df')) return;
     this._setDeathSaves('ds', 0);
     this._setDeathSaves('df', 0);
+  },
+
+  // The gem between successes and failures: both back to zero, with a way to undo it.
+  _resetDeathSaves() {
+    const s = this._deathSaveCount('ds'), f = this._deathSaveCount('df');
+    const gem = document.getElementById('btn-death-save-reset');
+    if (!s && !f) {
+      gem?.classList.remove('is-nudged'); void gem?.offsetWidth; gem?.classList.add('is-nudged');
+      return;
+    }
+    this._clearDeathSaves();
+    gem?.classList.remove('is-spun'); void gem?.offsetWidth; gem?.classList.add('is-spun');
+    this._showHpToast(`Death saves reset (were ${s} success${s === 1 ? '' : 'es'}, ${f} failure${f === 1 ? '' : 's'})`, 'info', {
+      label: 'Undo',
+      run: () => { this._setDeathSaves('ds', s, { quiet: true }); this._setDeathSaves('df', f, { quiet: true }); },
+    });
+  },
+
+  // What the death saves mean right now, shown on the track, the roll plaque, the gem and the health bar:
+  // dying (0 hit points), stable (three successes), dead (three failures), or nothing to roll yet.
+  _drawDeathState() {
+    const s = this._deathSaveCount('ds'), f = this._deathSaveCount('df');
+    const hp = parseInt(this.lv('hpCurrent', 0)) || 0;
+    const dead = f >= 3, stable = !dead && s >= 3;
+    const box = document.querySelector('.ds-box'), hpBox = document.querySelector('.hp-box');
+    [box, hpBox].forEach(el => { el?.classList.toggle('is-dead', dead); el?.classList.toggle('is-stable', stable); });
+    box?.classList.toggle('is-alive', hp > 0 && !dead);
+    const roll = document.getElementById('btn-death-save-roll');
+    if (roll) {
+      const idle = hp > 0 && !dead && !stable;
+      roll.setAttribute('aria-disabled', idle ? 'true' : 'false');
+      roll.title = dead ? 'Dead: see what can bring you back'
+        : stable ? 'Stable: see when you wake up'
+        : idle ? 'Death saves are rolled only at 0 hit points'
+        : 'Roll a death saving throw (DC 10)';
+    }
+    const gem = document.getElementById('btn-death-save-reset');
+    if (gem) {
+      gem.setAttribute('aria-disabled', s || f ? 'false' : 'true');
+      gem.title = s || f ? 'Reset death saves' : 'No death saves to reset';
+    }
+  },
+
+  // Three failures, or damage that kills outright: the character dies. Says what can bring them back,
+  // with a way to take back what killed them (a mis-click, a wrong number).
+  _openDeathModal({ cause = 'saves', undo = null } = {}) {
+    // Opened again later (from the roll plaque), Undo takes back the last failure.
+    undo = undo || (cause === 'saves' ? () => this._setDeathSaves('df', 2, { quiet: true }) : null);
+    document.getElementById('death-modal')?.remove();
     document.getElementById('stable-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'death-modal';
+    modal.className = 'levelup-backdrop death-backdrop';
+    modal.style.display = 'flex';
+    const lead = cause === 'massive' ? 'The blow kills you outright.' : 'Three failures: you have died.';
+    const why = cause === 'massive'
+      ? 'The damage left over after reaching 0 hit points was at least your hit point maximum. That is instant death, with no death saves.'
+      : 'Your character is dead. Only magic can bring them back now:';
+    modal.innerHTML = `
+      <div class="levelup-modal death-modal" role="dialog" aria-modal="true" aria-labelledby="death-title" style="max-width:460px;height:auto">
+        <div class="levelup-header">
+          <h2 class="levelup-title" id="death-title">Dead</h2>
+          <button class="levelup-close" data-act="close" aria-label="Close">&times;</button>
+        </div>
+        <div class="levelup-body">
+          <div class="death-emblem" aria-hidden="true"></div>
+          <p class="stable-lead">${lead}</p>
+          <p class="stable-text">${why}</p>
+          <ul class="death-ways">
+            <li><strong>Revivify</strong> (3rd level) within 1 minute: back with 1 hit point.</li>
+            <li><strong>Raise Dead</strong> or <strong>Reincarnate</strong> (5th level) within 10 days.</li>
+            <li><strong>Resurrection</strong> (7th level) within 100 years; <strong>True Resurrection</strong> (9th level) within 200.</li>
+            <li><strong>Wish</strong>, or a divine intervention.</li>
+          </ul>
+        </div>
+        <div class="levelup-footer">
+          ${undo ? '<button class="btn levelup-btn-cancel" data-act="undo">Undo</button>' : ''}
+          <button class="btn levelup-btn-cancel" data-act="close">Close</button>
+          <button class="btn levelup-btn-confirm" data-act="revive">Brought back (1 HP)</button>
+        </div>
+      </div>`;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.addEventListener('click', e => {
+      if (e.target === modal) { close(); return; }
+      const act = e.target.closest('[data-act]')?.dataset.act;
+      if (act === 'close') close();
+      else if (act === 'undo') { close(); undo(); }
+      else if (act === 'revive') {
+        close();
+        this._setCurrentHp(1);
+        this._showHpToast('Back from the dead, with 1 hit point', 'heal');
+      }
+    });
+    modal.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    modal.querySelector('[data-act="close"]').focus();
   },
 
   _setCurrentHp(n) {
@@ -7362,8 +7468,17 @@ window.Sheet = {
   },
 
   _rollDeathSave() {
+    // Dead: nothing to roll, only what can bring them back.
+    if (this._deathSaveCount('df') >= 3) { this._openDeathModal(); return; }
     // Already stable: there's nothing to roll, but the way back is a roll of its own.
     if (this._deathSaveCount('ds') >= 3) { this._openStableModal(); return; }
+    // Death saves are only made at 0 hit points.
+    if ((parseInt(this.lv('hpCurrent', 0)) || 0) > 0) {
+      const roll = document.getElementById('btn-death-save-roll');
+      roll?.classList.remove('is-nudged'); void roll?.offsetWidth; roll?.classList.add('is-nudged');
+      this._showHpToast('Death saves are only rolled at 0 hit points.', 'info');
+      return;
+    }
     if (Dice.manual) {
       Dice.showManual('Death Save', 'd20', { note: '10 or higher is a success. A 1 counts as two failures, and a 20 brings you back with 1 hit point. Mark it on the death saves.' });
       return;
@@ -9490,6 +9605,7 @@ window.Sheet = {
     }
     // Back above 0, by any healing: the death saves go back to zero.
     if (cur > 0) this._clearDeathSaves?.();
+    this._drawDeathState?.();
     window.FX?.hp(cur, max, temp);
     fill.classList.toggle('is-low', share <= 0.25);
     fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);
@@ -10131,6 +10247,9 @@ window.Sheet = {
     const amtEl = this.$('dmg-modal-amount');
     if (!modal || !amtEl) return;
     amtEl.textContent = amount;
+    // At 0 hit points a critical hit is two death save failures, so it asks.
+    const critWrap = this.$('dmg-crit-wrap');
+    if (critWrap) { critWrap.hidden = (parseInt(this.lv('hpCurrent', 0)) || 0) !== 0; this.$('dmg-crit').checked = false; }
     this._buildDamageTypeGrid();
     modal.removeAttribute('hidden');
     modal.style.display = 'flex';
@@ -10161,6 +10280,13 @@ window.Sheet = {
       return;
     }
 
+    // What it was before, for an Undo if this damage kills.
+    const tempBefore = parseInt(this.lv('hpTemp', 0)) || 0;
+    const hpBefore = parseInt(this.lv('hpCurrent', 0)) || 0;
+    const savesBefore = { s: this._deathSaveCount('ds'), f: this._deathSaveCount('df') };
+    const crit = !this.$('dmg-crit-wrap')?.hidden && !!this.$('dmg-crit')?.checked;
+    if (this.$('dmg-crit')) this.$('dmg-crit').checked = false;
+
     // Temp HP absorbs damage first
     let tempHP = parseInt(this.lv('hpTemp', 0)) || 0;
     if (tempHP > 0) {
@@ -10184,11 +10310,33 @@ window.Sheet = {
     }
 
     const dt = this.DAMAGE_TYPES.find(d => d.key === typeKey);
-    const label = dt ? `${dt.emoji} ${dt.label}${dt.magical ? ' (Magical)' : ''}` : typeKey;
+    const label = dt ? `${dt.emoji ? `${dt.emoji} ` : ''}${dt.label}${dt.magical ? ' (Magical)' : ''}` : typeKey;
     const noteStr = note ? ` [${note}]` : '';
     const dmgShown = rawAmount !== finalAmount + (parseInt(this.lv('hpTemp',0)) < tempHP ? (tempHP - parseInt(this.lv('hpTemp',0))) : 0)
       ? `${rawAmount}→${finalAmount}` : `${finalAmount}`;
-    this._showHpToast(`${label}${noteStr}: −${dmgShown} damage${curHP === 0 ? ' (down!)' : ''}`, 'damage');
+
+    // The 2014 rules for damage and dying. Damage left over after reaching 0 hit points that is at least
+    // the hit point maximum kills outright. Damage taken at 0 hit points is a death save failure (two for a
+    // critical hit), and a stable character who takes it starts dying again.
+    let dying = curHP === 0 ? ' (down!)' : '';
+    if (finalAmount > 0 && savesBefore.f < 3) {
+      if (maxHP > 0 && finalAmount - hpBefore >= maxHP) {
+        dying = ' — massive damage';
+        this._setDeathSaves('df', 3, { cause: 'massive', undo: () => {
+          this._setDeathSaves('ds', savesBefore.s, { quiet: true });
+          this._setDeathSaves('df', savesBefore.f, { quiet: true });
+          this.sv('hpTemp', tempBefore);
+          if (this.$('hpTemp')) this.$('hpTemp').value = tempBefore;
+          this._setCurrentHp(hpBefore);
+        } });
+      } else if (hpBefore === 0) {
+        if (savesBefore.s >= 3) this._setDeathSaves('ds', 0, { quiet: true });
+        const add = crit ? 2 : 1;
+        dying = ` — ${add === 2 ? 'two death save failures (critical hit)' : 'a death save failure'}${savesBefore.s >= 3 ? ', no longer stable' : ''}`;
+        this._setDeathSaves('df', Math.min(3, savesBefore.f + add));
+      }
+    }
+    this._showHpToast(`${label}${noteStr}: −${dmgShown} damage${dying}`, 'damage');
     if (this.$('hp-action-amount')) this.$('hp-action-amount').value = '';
   },
 
@@ -10232,23 +10380,38 @@ window.Sheet = {
     }, { once: true });
   },
 
-  _showHpToast(message, type) {
+  // A short message by the hit points: 'damage' red, 'heal' green, 'info' neutral. An action
+  // ({ label, run }) adds a button, such as Undo, and keeps the message up a little longer.
+  _showHpToast(message, type, action = null) {
     const toast = document.createElement('div');
+    toast.className = `hp-toast is-${type}`;
+    toast.setAttribute('role', 'status');
     toast.style.cssText = `
       position:fixed; bottom:80px; right:20px; z-index:10000;
-      background:${type === 'damage' ? '#7b1a1a' : '#155724'};
+      background:${type === 'damage' ? '#7b1a1a' : type === 'info' ? '#3a3226' : '#155724'};
       color:#fff; border-radius:8px; padding:10px 16px;
       font-family:var(--font-ui); font-size:0.88rem; font-weight:600;
       box-shadow:0 4px 16px rgba(0,0,0,0.35);
-      max-width:280px; word-break:break-word;
+      max-width:300px; word-break:break-word;
+      display:flex; align-items:center; gap:12px;
       transition: opacity 0.4s;
     `;
-    toast.textContent = message;
+    const text = document.createElement('span');
+    text.textContent = message;
+    toast.appendChild(text);
+    let timer;
+    const fade = () => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 400); };
+    if (action) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hp-toast-action';
+      btn.textContent = action.label;
+      btn.style.cssText = 'flex:none; padding:4px 10px; border:1px solid rgba(255,255,255,0.6); border-radius:999px; background:transparent; color:#fff; font:inherit; cursor:pointer;';
+      btn.addEventListener('click', () => { clearTimeout(timer); toast.remove(); action.run(); });
+      toast.appendChild(btn);
+    }
     document.body.appendChild(toast);
-    setTimeout(() => {
-      toast.style.opacity = '0';
-      setTimeout(() => toast.remove(), 400);
-    }, 2800);
+    timer = setTimeout(fade, action ? 6000 : 2800);
   },
 
 };

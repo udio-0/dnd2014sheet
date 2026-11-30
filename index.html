@@ -379,6 +379,7 @@
                       <span class="death-icon heart" data-save="ds1" title="Death Save Success"></span>
                       <span class="death-icon heart" data-save="ds2" title="Death Save Success"></span>
                     </div>
+                    <button type="button" class="ds-reset" id="btn-death-save-reset" title="Reset death saves" aria-label="Reset death saves"></button>
                     <div class="death-row">
                       <span class="death-icon skull" data-save="df0" title="Death Save Failure"></span>
                       <span class="death-icon skull" data-save="df1" title="Death Save Failure"></span>
@@ -857,6 +858,7 @@
       <div class="dmg-modal-subtitle">Applying <strong id="dmg-modal-amount">0</strong> damage — choose the type:</div>
       <div class="dmg-type-grid" id="dmg-type-grid"></div>
       <div class="dmg-modal-footer">
+        <label class="dmg-crit" id="dmg-crit-wrap" hidden title="At 0 hit points a critical hit counts as two death save failures"><input type="checkbox" id="dmg-crit"> Critical hit <small>(two failures at 0 HP)</small></label>
         <button class="btn btn-sm" id="dmg-cancel-btn">Cancel</button>
       </div>
     </div>
