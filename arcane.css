@@ -609,6 +609,106 @@
     & .combat-grid > .insp-tile:has(input:checked) .insp-mark { color: var(--gold); animation: fx-twinkle 2.4s ease-in-out infinite; text-shadow: 0 0 12px var(--gold), 0 0 2px #fff; }
     & .combat-grid > .insp-tile:has(input:checked) .insp-state::after { color: var(--text-accent); }
 
+    /* ---- Every row opens its card: a plain caption, and a chevron on hover that turns down when open ---- */
+    & .combat-grid > .stat-row > .stat-open {
+      appearance: none; display: inline-flex; align-items: center; gap: 7px; width: max-content; max-width: 100%; min-width: 0;
+      padding: 0; border: none; border-radius: 4px; background: none; cursor: pointer; transition: color 0.2s;
+    }
+    & .combat-grid > .stat-row > .stat-open::after {
+      content: ''; flex: none; width: 6px; height: 6px; margin-top: -2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+      opacity: 0; transform: translateX(-3px) rotate(-45deg); transition: opacity 0.2s, transform 0.25s var(--fx-ease);
+    }
+    & .combat-grid > .stat-row:is(:hover, :focus-within, .is-open) > .stat-open { color: var(--text-accent); }
+    & .combat-grid > .stat-row:is(:hover, :focus-within) > .stat-open::after { opacity: 0.9; transform: rotate(-45deg); }
+    & .combat-grid > .stat-row.is-open > .stat-open::after { opacity: 0.9; margin-top: -5px; transform: rotate(45deg); }
+    & .combat-grid > .stat-row > .stat-open:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+    & .combat-grid > .stat-row.is-open { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 2px 0 0 var(--gold); }
+    & #dc-tile-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    /* The initiative number rolls: a d20 turns in beside it on hover. */
+    & .combat-grid #initiative { position: relative; cursor: pointer; transition: filter 0.2s; }
+    & .combat-grid #initiative::before {
+      content: ''; position: absolute; right: calc(100% + 5px); top: 50%; width: 15px; height: 15px; margin-top: -7.5px; pointer-events: none;
+      background: var(--gold); -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2l8.5%204.9v9.8L12%2021.8l-8.5-4.9V7.1z%20M12%206.8l4.8%208.3H7.2z%20M12%202.2v4.6%20M20.5%207.1l-3.7%208%20M3.5%207.1l3.7%208%20M7.2%2015.1l-3.7%201.8%20M16.8%2015.1l3.7%201.8%20M7.2%2015.1L12%2021.8l4.8-6.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linejoin%3D%27round%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2l8.5%204.9v9.8L12%2021.8l-8.5-4.9V7.1z%20M12%206.8l4.8%208.3H7.2z%20M12%202.2v4.6%20M20.5%207.1l-3.7%208%20M3.5%207.1l3.7%208%20M7.2%2015.1l-3.7%201.8%20M16.8%2015.1l3.7%201.8%20M7.2%2015.1L12%2021.8l4.8-6.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linejoin%3D%27round%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+      opacity: 0; transform: rotate(-90deg) scale(0.5); transition: opacity 0.2s, transform 0.4s var(--fx-spring);
+    }
+    & .combat-grid #initiative:hover { filter: brightness(1.2); }
+    & .combat-grid #initiative:hover::before { opacity: 1; transform: none; }
+
+    /* ---- The stat card ---- */
+    & .stat-card {
+      width: min(310px, calc(100vw - 16px)); padding: 14px 16px 15px; border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+      background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 30%, transparent) 45%, transparent 80%) left top / 100% 2px no-repeat,
+        linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff), var(--white));
+      box-shadow: 0 22px 44px -16px rgba(0, 0, 0, 0.8), 0 0 22px -12px var(--fx-glow);
+      color: var(--ink); font: 500 0.8rem/1.45 var(--font-ui);
+      animation: fx-modal 0.22s var(--fx-ease);
+    }
+    & .sc-head { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 11px; }
+    & .sc-emblem {
+      display: block; position: relative; width: 34px; height: 34px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold-light) 60%, #fff), var(--gold) 55%, var(--gold-dark));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), 0 3px 8px -3px rgba(0, 0, 0, 0.6);
+    }
+    & .sc-emblem::after {
+      content: ''; position: absolute; inset: 8px; background: #3a2410;
+      -webkit-mask: var(--fx-emblem) center / contain no-repeat; mask: var(--fx-emblem) center / contain no-repeat;
+    }
+    & .sc-title b { font: 700 0.66rem/1.25 var(--font-ui); letter-spacing: 0.16em; color: var(--gold); }
+    & .sc-title small { margin-top: 1px; font: 500 0.7rem/1.3 var(--font-ui); color: var(--ink-light); }
+    & .sc-value { font: 700 1.75rem/1 var(--font-title); font-variant-numeric: lining-nums; color: var(--text-accent); }
+    & .sc-about { margin-top: 10px; font-size: 0.76rem; color: var(--ink-light); }
+    & .sc-parts { gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px dashed color-mix(in srgb, var(--gold) 35%, transparent); }
+    & .sc-parts b { font: 700 0.92rem/1.2 var(--font-title); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
+    & .sc-parts small { color: var(--ink-faint); }
+    & .sc-step { margin-top: 11px; padding: 7px 7px 7px 12px; border-radius: 12px; background: rgba(0, 0, 0, 0.16); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent); }
+    & .sc-step-label { font-weight: 700; color: var(--ink); }
+    & .sc-step-label small { margin-top: 1px; font-weight: 500; line-height: 1.3; color: var(--ink-light); }
+    & .sc-step-ctl { gap: 0; padding: 2px; border-radius: 999px; background: rgba(0, 0, 0, 0.22); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 50%, transparent); }
+    & .sc-step-ctl button { border: none; color: var(--gold-light); font: 700 1.05rem/1 var(--font-ui); transition: background 0.15s, transform 0.15s var(--fx-spring); }
+    & .sc-step-ctl button:hover { background: color-mix(in srgb, var(--gold) 26%, transparent); }
+    & .sc-step-ctl button:active { transform: scale(0.88); }
+    & .sc-step-ctl input { width: 3.6ch; border: none; background: none; color: var(--ink); font: 700 1.05rem/28px var(--font-title); font-variant-numeric: lining-nums tabular-nums; }
+    & .sc-step-ctl input:focus { outline: none; color: var(--text-accent); }
+    & .sc-unit { margin: 0 4px 0 -3px; font-weight: 600; font-size: 0.7rem; }
+    & .sc-action {
+      height: 40px; margin-top: 14px; border: 1px solid var(--gold-light); border-radius: 999px;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 75%, #000));
+      color: #2a1a05; font: 700 0.74rem/1 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 18px -10px var(--fx-glow);
+      transition: transform 0.15s var(--fx-spring), box-shadow 0.2s, filter 0.2s;
+    }
+    & .sc-action b { font: 700 1rem/1 var(--font-title); letter-spacing: 0; }
+    & .sc-action:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 22px -8px var(--fx-glow); }
+    & .sc-action:hover .sc-d20 { animation: fx-spin 1.4s linear infinite; }
+    & .sc-action:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & .sc-tiers { gap: 5px; margin-top: 12px; }
+    & .sc-tiers span { padding: 6px 2px; border: none; border-radius: 10px; background: rgba(0, 0, 0, 0.14); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 20%, transparent); }
+    & .sc-tiers b { font: 700 1rem/1.2 var(--font-title); font-variant-numeric: lining-nums; color: var(--ink-light); }
+    & .sc-tiers small { color: var(--ink-faint); }
+    & .sc-tiers .is-now { background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 34%, transparent), color-mix(in srgb, var(--gold) 12%, transparent)); box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px -5px var(--fx-glow); }
+    & .sc-tiers .is-now b { color: var(--text-accent); }
+    & .sc-tiers .is-now small { color: var(--ink); }
+    & .sc-note { margin-top: 9px; color: var(--ink-light); }
+    & .sc-formula { padding: 8px 11px; border-radius: 10px; background: rgba(0, 0, 0, 0.16); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent); font: 600 0.82rem/1.5 var(--font-ui); color: var(--ink); }
+    & .sc-formula small { font-weight: 500; color: var(--ink-faint); }
+    & .sc-formula b { font: 700 1.05rem/1 var(--font-title); color: var(--text-accent); }
+    & .sc-label { margin-top: 13px; font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.14em; color: var(--gold); }
+    & .sc-opts { gap: 6px; margin-top: 7px; }
+    & .sc-opt { padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent); border-radius: 12px; background: rgba(0, 0, 0, 0.14); font-weight: 600; transition: border-color 0.2s, background 0.2s; }
+    & .sc-opt:hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 9%, transparent); }
+    & .sc-opt small { font-weight: 500; }
+    & .sc-opt b { font: 700 1.1rem/1 var(--font-title); font-variant-numeric: lining-nums; color: var(--ink-light); }
+    & .sc-opt.is-on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: 0 0 14px -6px var(--fx-glow); }
+    & .sc-opt.is-on b { color: var(--text-accent); }
+    & .sc-radio { border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+    & .sc-opt.is-on .sc-radio { border-color: var(--gold); background: radial-gradient(circle, var(--gold-light) 0 35%, transparent 42%); box-shadow: 0 0 8px -1px var(--fx-glow); }
+    & .stat-card .cond-line { margin-top: 10px; }
+    & .sc-value small { margin-left: 4px; font: 600 0.8rem/1 var(--font-ui); letter-spacing: 0; color: var(--ink-light); }
+    & .stat-card:focus { outline: none; }
+    & .stat-card :is(button, input):focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & .stat-card .sc-step-ctl :is(button, input):focus-visible { outline-offset: -2px; border-radius: 999px; }
+
     /* ---- Armor class: a shield beside the health bar, taking cover behind a rampart ---- */
     & .combat-grid > .ac-cover-box {
       display: grid; grid-template-columns: repeat(4, 22px); grid-template-rows: auto auto auto;

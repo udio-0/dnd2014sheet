@@ -41,7 +41,6 @@ window.UI = {
     }
 
     if (!target.closest('#conditions-box')) this._setConditionPicker(false);
-    if (!target.closest('#dc-tile')) { const menu = document.getElementById('dc-tile-menu'); if (menu) menu.hidden = true; }
   },
 
   _onClick(e) {

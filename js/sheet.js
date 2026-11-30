@@ -335,6 +335,8 @@ window.Sheet = {
     this.recalcAll();
     this._renderConditions();
     this._refreshHpBar();
+    this._closeStatCard();
+    this._initStatRows();
     Icons.mount(this.$('view-sheet'));
     Icons.mount(this.$('dice-roller'));
     this.syncXPToLevel();
@@ -906,18 +908,7 @@ window.Sheet = {
       if (_jackOfAllTrades) initParts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
       if (_hasAlert) initParts.push({ label: 'Alert feat', value: 5 });
       if (_initMisc) initParts.push({ label: 'Other bonus', value: _initMisc, note: 'set by hand' });
-      if (!this.$('btn-init-misc')?.dataset.bound) {
-        const miscBtn = this.$('btn-init-misc');
-        if (miscBtn) {
-          miscBtn.dataset.bound = '1';
-          miscBtn.addEventListener('click', () => {
-            const value = prompt('Other initiative bonus (for example +2 from a class feature):', this.lv('initiativeMisc', 0));
-            if (value === null) return;
-            this.sv('initiativeMisc', parseInt(value) || 0);
-            this.recalcAll();
-          });
-        }
-      }
+      // (Another bonus is set in the Initiative card: see _statCardHtml.)
       (itemFx.sources['initiative'] || []).forEach(s => initParts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       this._setCalcTip(initEl, {
         title: 'Initiative',
@@ -9673,30 +9664,225 @@ window.Sheet = {
     const abilityName = this.ABILITY_NAMES[pick.ability] || '';
     this.$('dc-tile-sub').textContent = [lead, abilityName].filter(Boolean).join(' · ');
     this.$('dc-tile-label').textContent = pick.label;
+    // More than one: the card lets you choose which to show.
     tile.classList.toggle('has-menu', many);
-    const btn = this.$('dc-tile-btn');
-    btn.disabled = !many;
-    btn.classList.toggle('hp-recalc-label', many);
-    btn.setAttribute('aria-haspopup', many ? 'listbox' : 'false');
-    btn.title = many ? 'Choose which save DC to show' : `${pick.label} save DC`;
+    this.$('dc-tile-btn').title = many ? 'Your save DCs: choose which to show' : `${pick.label} save DC: how it is worked out`;
     if (fresh) {
       tile.classList.remove('is-fresh');
       void tile.offsetWidth;
       tile.classList.add('is-fresh');
     }
-    const menu = this.$('dc-tile-menu');
-    menu.innerHTML = opts.map(o => `<button type="button" class="dc-opt${o === pick ? ' is-on' : ''}" role="option" aria-selected="${o === pick}" data-key="${o.key}"><span>${SpellPopup._esc(o.label)} (${(this.ABILITY_NAMES[o.ability] || '').slice(0, 3)})</span><b>DC ${o.dc}</b></button>`).join('');
-    if (tile._wired) return;
-    tile._wired = true;
-    btn.addEventListener('click', () => { if (!btn.disabled) menu.hidden = !menu.hidden; });
-    menu.addEventListener('click', e => {
-      const opt = e.target.closest('.dc-opt');
-      if (!opt) return;
+  },
+
+  // ---- The stat list's cards ----
+  // Every row (Initiative, Speed, Proficiency, the save DC) opens a card under it: what the number
+  // is for, what makes it, and anything to change. Initiative's number itself still rolls.
+  _initStatRows() {
+    document.querySelectorAll('.combat-grid .stat-row').forEach(row => {
+      row.addEventListener('click', e => {
+        if (e.target.closest('#initiative')) return;
+        this._toggleStatCard(row.dataset.stat);
+      });
+    });
+    if (this._statCardWired) return;
+    this._statCardWired = true;
+    document.addEventListener('pointerdown', e => {
+      const card = this.$('stat-card');
+      if (card && !card.contains(e.target) && !e.target.closest?.('.stat-row')) this._closeStatCard();
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.$('stat-card')) this._closeStatCard({ focus: true }); });
+    // A resize (a phone's keyboard coming up, say) keeps it with its row.
+    window.addEventListener('resize', () => this._placeStatCard());
+  },
+
+  _toggleStatCard(stat) {
+    if (this.$('stat-card')?.dataset.stat === stat) this._closeStatCard({ focus: true });
+    else this._openStatCard(stat);
+  },
+
+  _closeStatCard({ focus = false } = {}) {
+    const card = this.$('stat-card');
+    if (!card) return;
+    const row = document.querySelector(`.combat-grid .stat-row[data-stat="${card.dataset.stat}"]`);
+    card.remove();
+    row?.classList.remove('is-open');
+    const btn = row?.querySelector('.stat-open');
+    btn?.setAttribute('aria-expanded', 'false');
+    if (focus) btn?.focus();
+  },
+
+  _openStatCard(stat) {
+    this._closeStatCard();
+    const row = document.querySelector(`.combat-grid .stat-row[data-stat="${stat}"]`);
+    if (!row) return;
+    const card = document.createElement('div');
+    card.id = 'stat-card';
+    card.className = `stat-card stat-card--${stat}`;
+    card.dataset.stat = stat;
+    card.setAttribute('role', 'dialog');
+    card.tabIndex = -1;
+    // The row's emblem heads the card.
+    const emblem = getComputedStyle(row).getPropertyValue('--fx-emblem').trim();
+    if (emblem) card.style.setProperty('--fx-emblem', emblem);
+    document.body.appendChild(card);
+    row.classList.add('is-open');
+    row.querySelector('.stat-open')?.setAttribute('aria-expanded', 'true');
+    this._fillStatCard();
+    card.addEventListener('click', e => this._statCardClick(e));
+    card.addEventListener('change', e => this._statCardInput(e));
+    card.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.sc-step input')) { e.preventDefault(); this._statCardInput(e); } });
+    this._placeStatCard();
+    (card.querySelector('[data-autofocus]') || card.querySelector('button, input') || card).focus({ preventScroll: true });
+  },
+
+  // Under its row, or above it near the bottom of the screen; kept on screen.
+  _placeStatCard() {
+    const card = this.$('stat-card');
+    const row = card && document.querySelector(`.combat-grid .stat-row[data-stat="${card.dataset.stat}"]`);
+    if (!row) return;
+    const r = row.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    const left = Math.min(Math.max(8, r.left), vw - card.offsetWidth - 8);
+    let top = r.bottom + 6;
+    if (top + card.offsetHeight > window.innerHeight - 8 && r.top - card.offsetHeight - 6 > 8) top = r.top - card.offsetHeight - 6;
+    card.style.left = `${left + window.scrollX}px`;
+    card.style.top = `${top + window.scrollY}px`;
+  },
+
+  // The card's insides, drawn again after each change (keeping focus where it was).
+  _fillStatCard(focusSel) {
+    const card = this.$('stat-card');
+    if (!card) return;
+    const { title, html } = this._statCardHtml(card.dataset.stat);
+    card.setAttribute('aria-label', title);
+    card.innerHTML = html;
+    if (card.style.top) this._placeStatCard();
+    if (focusSel) card.querySelector(focusSel)?.focus({ preventScroll: true });
+  },
+
+  _statCardHtml(stat) {
+    const esc = v => SpellPopup._esc(String(v));
+    const sign = n => this.fmtMod(n);
+    const head = (title, value, sub = '') => `<div class="sc-head"><span class="sc-emblem" aria-hidden="true"></span><div class="sc-title"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><span class="sc-value">${value}</span></div>`;
+    const about = text => `<p class="sc-about">${text}</p>`;
+    const parts = list => list.length ? `<ul class="sc-parts">${list.map(p => `<li><span>${esc(p.label)}${p.note ? `<small>${esc(p.note)}</small>` : ''}</span><b>${esc(p.value)}</b></li>`).join('')}</ul>` : '';
+    const stepper = (key, label, value, note, step, unit = '') => `<div class="sc-step" data-step="${key}" data-by="${step}"><span class="sc-step-label">${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span>`
+      + `<span class="sc-step-ctl"><button type="button" data-d="-1" aria-label="${esc(label)}: ${step} less">−</button><input type="number" value="${value}" step="${step}" aria-label="${esc(label)}">${unit ? `<span class="sc-unit">${unit}</span>` : ''}<button type="button" data-d="1" aria-label="${esc(label)}: ${step} more">+</button></span></div>`;
+
+    if (stat === 'init') {
+      const el = this.$('initiative');
+      const bd = el?._calcBreakdown || { parts: [], total: 0, totalFormatted: '+0' };
+      const misc = parseInt(this.lv('initiativeMisc', 0)) || 0;
+      const fx = el?._condEffect;
+      return {
+        title: 'Initiative',
+        html: head('Initiative', bd.totalFormatted)
+          + about('Who acts first in a fight. Everyone rolls a d20 and adds this; the highest goes first.')
+          + parts(bd.parts.filter(p => p.label !== 'Other bonus').map(p => ({ ...p, value: sign(p.value) })))
+          + stepper('init', 'Other bonus', misc, 'Something the sheet doesn\'t add itself, like a class feature.', 1)
+          + (fx ? `<p class="cond-line is-${fx.type}">${esc(fx.text)}</p>` : '')
+          + `<button type="button" class="sc-action" data-act="roll" data-autofocus><span class="sc-d20" aria-hidden="true"></span>Roll initiative <b>${esc(bd.totalFormatted)}</b></button>`,
+      };
+    }
+    if (stat === 'speed') {
+      const s = this._speedInfo();
+      const changes = s.bonuses.map(b => ({ label: b.name, value: `${b.value > 0 ? '+' : '−'}${Math.abs(b.value)} ft` }));
+      return {
+        title: 'Speed',
+        html: head('Speed', `${s.effective}<small>ft</small>`, s.effective !== s.base ? `Walking ${s.base} ft` : '')
+          + about('How far you can move on your turn. You can split it up, before and after your action.')
+          + stepper('speed', 'Walking speed', s.base, 'Your race sets it.', 5, 'ft')
+          + parts(changes)
+          + (s.cond ? `<p class="cond-line is-pen">Speed ${s.cond.type === 'zero' ? 'is 0' : 'is halved'} (${esc(s.cond.sources.join(', '))}).</p>` : ''),
+      };
+    }
+    if (stat === 'prof') {
+      const level = this.totalLevel();
+      const pb = this._totalProfBonus();
+      const base = Math.floor((level - 1) / 4) + 2;
+      const tiers = [[1, 4], [5, 8], [9, 12], [13, 16], [17, 20]];
+      const next = tiers.find(([a]) => a > level);
+      return {
+        title: 'Proficiency bonus',
+        html: head('Proficiency bonus', sign(pb), `Level ${level}`)
+          + about('Added to every roll you are trained in: attacks with weapons you are proficient with, your proficient saves and skills, and your spell attacks and save DCs.')
+          + `<div class="sc-tiers">${tiers.map(([a, b], i) => `<span class="${level >= a && level <= b ? 'is-now' : ''}"><b>+${i + 2}</b><small>Lv ${a}–${b}</small></span>`).join('')}</div>`
+          + (pb !== base ? parts([{ label: 'From items', value: sign(pb - base) }]) : '')
+          + `<p class="sc-note">${next ? `It rises to +${base + 1} at level ${next[0]}.` : 'This is as high as it goes.'}</p>`,
+      };
+    }
+    if (stat === 'dc') {
+      const opts = this._dcOptions();
+      const pick = opts.find(o => o.key === this.lv('dcTileKey', '')) || opts[0];
+      if (!pick) return { title: 'Save DC', html: '' };
+      const prof = this._totalProfBonus();
+      const mod = this.getEffectiveMod(pick.ability);
+      const ab = this.ABILITY_NAMES[pick.ability] || '';
+      const extra = pick.dc - (8 + prof + mod);
+      return {
+        title: `${pick.label} save DC`,
+        html: head(`${pick.label}`, `DC ${pick.dc}`, pick.attack !== null ? `${sign(pick.attack)} to hit` : ab)
+          + about('When a creature resists one of your spells or abilities, it rolls a save and needs this number or more.')
+          + `<p class="sc-formula">8 <small>base</small> + ${prof} <small>proficiency</small> ${mod < 0 ? '−' : '+'} ${Math.abs(mod)} <small>${esc(ab)}</small>${extra ? ` ${extra < 0 ? '−' : '+'} ${Math.abs(extra)} <small>items</small>` : ''} = <b>${pick.dc}</b></p>`
+          + (pick.attack !== null ? `<p class="sc-note">Spell attacks: d20 ${sign(pick.attack)} (proficiency and ${esc(ab)}).</p>` : '')
+          + (opts.length > 1 ? `<span class="sc-label">Show on the sheet</span><div class="sc-opts" role="radiogroup" aria-label="Which save DC to show">${opts.map(o => `<button type="button" class="sc-opt${o === pick ? ' is-on' : ''}" role="radio" aria-checked="${o === pick}" data-key="${esc(o.key)}"${o === pick ? ' data-autofocus' : ''}><i class="sc-radio" aria-hidden="true"></i><span>${esc(o.label)}<small>${esc(this.ABILITY_NAMES[o.ability] || '')}${o.attack !== null ? ` · ${sign(o.attack)} to hit` : ''}</small></span><b>DC ${o.dc}</b></button>`).join('')}</div>` : ''),
+      };
+    }
+    return { title: '', html: '' };
+  },
+
+  _statCardClick(e) {
+    const card = this.$('stat-card');
+    if (!card) return;
+    if (e.target.closest('[data-act="roll"]')) {
+      this._closeStatCard();
+      this.$('initiative')?.click();
+      return;
+    }
+    const opt = e.target.closest('.sc-opt');
+    if (opt) {
       this._setDcKey(opt.dataset.key);
       this._dcCastNote = null;
-      menu.hidden = true;
-      this._renderDcTile();
-    });
+      this._renderDcTile(true);
+      this._fillStatCard(`.sc-opt[data-key="${opt.dataset.key}"]`);
+      return;
+    }
+    const d = e.target.closest('.sc-step-ctl button')?.dataset.d;
+    if (d) {
+      const step = e.target.closest('.sc-step');
+      const input = step.querySelector('input');
+      input.value = (parseInt(input.value) || 0) + Number(d) * Number(step.dataset.by);
+      this._statCardInput({ target: input }, `.sc-step[data-step="${step.dataset.step}"] button[data-d="${d}"]`);
+    }
+  },
+
+  // A stepper's number: Initiative's other bonus, or walking speed (in feet, never below 0).
+  _statCardInput(e, focusSel) {
+    const step = e.target.closest?.('.sc-step');
+    if (!step) return;
+    const n = parseInt(e.target.value) || 0;
+    if (step.dataset.step === 'init') {
+      this.sv('initiativeMisc', n);
+      this.recalcAll();
+    } else if (step.dataset.step === 'speed') {
+      const speed = this.$('speed');
+      speed.value = Math.max(0, n);
+      speed.dispatchEvent(new Event('input', { bubbles: true }));
+      speed.dispatchEvent(new Event('change', { bubbles: true }));
+      this.recalcAll();
+    }
+    this._fillStatCard(focusSel || `.sc-step[data-step="${step.dataset.step}"] input`);
+  },
+
+  // Walking speed, what feats and items add, and what conditions do to it now.
+  _speedInfo() {
+    const base = parseInt(this.$('speed')?.value) || 30;
+    const itemSpeed = (this._itemEffectsCache || this._activeItemEffects()).sources?.speed || [];
+    const bonuses = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...itemSpeed];
+    const withBonus = Math.max(0, base + bonuses.reduce((sum, b) => sum + b.value, 0));
+    const cond = ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).speed || null;
+    const effective = cond ? (cond.type === 'zero' ? 0 : Math.floor(withBonus / 2)) : withBonus;
+    return { base, bonuses, cond, effective };
   },
 
   // The bar under the hit points. Temporary hit points lie over it as a shield that starts where

@@ -255,8 +255,11 @@ window.NotesManager = {
       editor.addEventListener('keydown', (e) => this._onEditorKeydown(editor, e));
       // Render preview on blur to show wiki links + symbol links
       editor.addEventListener('blur', () => {
-        // Small delay so clicking dropdown items registers before blur hides it
+        // Small delay so clicking dropdown items registers before blur hides it. A blur that
+        // focus came straight back from (creating a linked note redraws the sidebar) is no blur:
+        // hiding the editor then threw you out of the note mid-sentence.
         setTimeout(() => {
+          if (document.activeElement === editor) return;
           if (!this._acMouseDown) {
             this._acDismiss();
             this._renderPreviewLinks();

@@ -1007,7 +1007,28 @@ async function mainProfile() {
     check('exhaustion does the same', await passives() === '11!,14!,6!', await passives());
     await b.evaluate(`CharStore.sv('combat_exhaustion', 0); Sheet.recalcAll()`); await sleep(40);
     check('and they come back when it ends', await passives() === '16,19,11', await passives());
-    check('the Initiative label is its button, like Hit Points', await b.evaluate(`(() => { const label = document.querySelector('.combat-box:has(#initiative) .combat-label'); return label.id === 'btn-init-misc' && label.tagName === 'BUTTON' && label.textContent === 'Initiative' && label.classList.contains('hp-recalc-label'); })()`));
+    // Every stat row opens a card from a plain caption (it used to be plaques, a menu and a browser prompt).
+    check('each stat row opens its card from a plain caption button', await b.evaluate(`(() => { const label = document.querySelector('.combat-box:has(#initiative) .combat-label'); return label.id === 'btn-init-misc' && label.tagName === 'BUTTON' && label.textContent === 'Initiative' && label.getAttribute('aria-haspopup') === 'dialog' && !label.classList.contains('hp-recalc-label') && ['init', 'speed', 'prof', 'dc'].every(s => document.querySelector('.stat-row[data-stat="' + s + '"] > .stat-open')); })()`));
+    await b.evaluate(`document.getElementById('btn-init-misc').click()`); await sleep(40);
+    const initCard = await b.evaluate(`(() => { const c = document.getElementById('stat-card'); return c ? [c.dataset.stat, document.activeElement.dataset.act, c.querySelector('.sc-parts li')?.textContent, !!c.querySelector('.sc-step[data-step="init"]')].join('|') : 'none'; })()`);
+    check('Initiative opens a card: what makes it, another bonus, and Roll ready to press', /^init\|roll\|Dexterity modifier[+-]\d+\|true$/.test(initCard), initCard);
+    const initBefore = Number(await b.evaluate(`document.getElementById('initiative').textContent`));
+    await b.evaluate(`document.querySelector('#stat-card .sc-step button[data-d="1"]').click()`); await sleep(30);
+    await b.evaluate(`document.querySelector('#stat-card .sc-step button[data-d="1"]').click()`); await sleep(30);
+    const initAfter = await b.evaluate(`[CharStore.lv('initiativeMisc'), document.getElementById('initiative').textContent, document.querySelector('#stat-card .sc-value').textContent].join('|')`);
+    const signed = n => (n >= 0 ? '+' : '') + n;
+    const initWant = `2|${signed(initBefore + 2)}|${signed(initBefore + 2)}`;
+    check('its + adds another bonus, to the card and the row at once', initAfter === initWant, `${initAfter} (want ${initWant})`);
+    await b.evaluate(`(i => { i.value = '0'; i.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#stat-card .sc-step input'))`); await sleep(30);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.querySelector('#stat-card [data-act="roll"]').click()`); await sleep(150);
+    check('Roll initiative rolls it, and the card closes', await b.evaluate(`!document.getElementById('stat-card') && CharStore.lv('initiativeMisc') === 0 && !!document.querySelector('.roll-toast')`));
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.getElementById('initiative').click()`); await sleep(150);
+    check('the Initiative number itself still rolls, with no card', await b.evaluate(`!document.getElementById('stat-card') && !!document.querySelector('.roll-toast')`));
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.querySelector('.prof-tile .stat-open').click()`); await sleep(40);
+    const profCard = await b.evaluate(`(() => { const c = document.getElementById('stat-card'); return c ? [c.querySelector('.sc-value').textContent, c.querySelector('.sc-tiers .is-now')?.textContent, c.querySelector('.sc-note')?.textContent].join('|') : 'none'; })()`);
+    check('Proficiency opens a card with the bonus by level, this one lit', profCard === '+3|+3Lv 5–8|It rises to +4 at level 9.', profCard);
+    await b.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(20);
+    check('Escape closes a card and gives focus back to its row', await b.evaluate(`!document.getElementById('stat-card') && document.activeElement.dataset.stat === 'prof' && document.querySelector('.prof-tile .stat-open').getAttribute('aria-expanded') === 'false'`));
     const acShown = () => b.evaluate(`document.getElementById('armorClass').value + '/' + CharStore.lv('armorClass')`);
     const acBefore = await acShown();
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
@@ -1036,11 +1057,13 @@ async function mainProfile() {
     check('Armor Class sits on its shield, with the cover buttons in a row under it',await b.evaluate(`(() => { const num = document.getElementById('armorClass').getBoundingClientRect(); const pies = [...document.querySelectorAll('.ac-cover-box .cover-btn')].map(b => b.getBoundingClientRect()); return pies.every(p => p.top > num.bottom - 4 && Math.abs(p.top - pies[0].top) < 2 && p.width < 30); })()`));
     await b.evaluate(`document.querySelector('.insp-tile').click()`); await sleep(30);
     check('the Inspiration tile toggles inspiration', await b.evaluate(`CharStore.lv('inspiration') === true && document.querySelector('.insp-tile input').checked`));
-    check('with two DCs, the title is a button like Hit Points', await b.evaluate(`(() => { const t = document.getElementById('dc-tile-btn'); return t.classList.contains('combat-label') && t.classList.contains('hp-recalc-label') && !t.disabled; })()`));
-    await b.evaluate(`document.getElementById('dc-tile-btn').click()`); await sleep(20);
-    check('with two DCs, the tile opens a list of both', await b.evaluate(`!document.getElementById('dc-tile-menu').hidden && [...document.querySelectorAll('.dc-opt')].map(o => o.textContent).join() === 'Wizard spells (Int)DC 15,Magic Initiate spells (Cha)DC 14'`));
-    await b.evaluate(`document.querySelector('.dc-opt[data-key="spell:cha"]').click()`); await sleep(20);
-    check('picking one shows it, and it is remembered', await dcTile() === 'DC 14 | +6 to hit · Charisma | Magic Initiate spells' && await b.evaluate(`CharStore.lv('dcTileKey') === 'spell:cha' && document.getElementById('dc-tile-menu').hidden`));
+    check('with two DCs, the title opens a card to choose from', await b.evaluate(`(() => { const t = document.getElementById('dc-tile-btn'); return t.classList.contains('stat-open') && !t.classList.contains('hp-recalc-label') && document.getElementById('dc-tile').classList.contains('has-menu'); })()`));
+    await b.evaluate(`document.getElementById('dc-tile-btn').click()`); await sleep(30);
+    check('the card works the DC out, and lists both to choose from', await b.evaluate(`[...document.querySelectorAll('#stat-card .sc-opt')].map(o => o.dataset.key + ' ' + o.querySelector('b').textContent).join() === 'spell:int DC 15,spell:cha DC 14' && document.querySelector('#stat-card .sc-formula').textContent === '8 base + 3 proficiency + 4 Intelligence = 15'`),
+      await b.evaluate(`document.getElementById('stat-card')?.innerText.replace(/\\n+/g, ' | ')`));
+    await b.evaluate(`document.querySelector('#stat-card .sc-opt[data-key="spell:cha"]').click()`); await sleep(20);
+    check('picking one shows it, and it is remembered', await dcTile() === 'DC 14 | +6 to hit · Charisma | Magic Initiate spells' && await b.evaluate(`CharStore.lv('dcTileKey') === 'spell:cha' && document.querySelector('#stat-card .sc-opt.is-on').dataset.key === 'spell:cha'`));
+    await b.evaluate(`Sheet._closeStatCard()`);
     const castFirst = async name => { await b.evaluate(`SpellPopup.open(DndData.spells.find(s => s.name === ${JSON.stringify(name)}))`); await sleep(40); await b.evaluate(`document.querySelector('.spell-popup [data-cast]').click()`); await sleep(60); await b.evaluate(`SpellPopup.close()`); await sleep(20); };
     await castFirst('Hold Person');
     check('casting a spell with a save switches to its DC and names it', await dcTile() === 'DC 15 | Hold Person · Intelligence | Wizard spells', await dcTile());
@@ -1049,7 +1072,7 @@ async function mainProfile() {
     await castFirst('Command');
     check('a feat spell switches to the feat ability DC', await dcTile() === 'DC 14 | Command · Charisma | Magic Initiate spells', await dcTile());
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Battle Master', str: 16, dex: 12 });
-    check('a Battle Master gets the maneuver DC, with nothing to choose', await dcTile() === 'DC 13 | Strength | Maneuvers' && await b.evaluate(`document.getElementById('dc-tile-btn').disabled && !document.getElementById('dc-tile-btn').classList.contains('hp-recalc-label')`), await dcTile());
+    check('a Battle Master gets the maneuver DC, with nothing to choose', await dcTile() === 'DC 13 | Strength | Maneuvers' && await b.evaluate(`!document.getElementById('dc-tile').classList.contains('has-menu')`), await dcTile());
     await openFixture(b, { charClass: 'Barbarian', charLevel: '3', charRace: 'Human' });
     check('with no DC to show, the tile goes and Inspiration takes the space', await b.evaluate(`document.getElementById('dc-tile').hidden && document.querySelector('.combat-grid').classList.contains('no-dc') && document.querySelector('.insp-tile').getBoundingClientRect().width > 200`));
     await openFixture(b, { charClass: 'Fighter', charLevel: '1', dex: 14 });
@@ -1073,13 +1096,17 @@ async function mainProfile() {
     const VALUES = `['#initiative', '.speed-tile .spin-wrap', '#profBonus', '#dc-tile-value', '.insp-state']`;
     check('the values in the stat list end on one edge, Speed included', await b.evaluate(`(() => { const rights = ${VALUES}.map(s => document.querySelector(s).getBoundingClientRect().right); return Math.max(...rights) - Math.min(...rights) < 1.5; })()`),
       await b.evaluate(`${VALUES}.map(s => Math.round(document.querySelector(s).getBoundingClientRect().right)).join()`));
-    check("Speed's − and + stack beside the number, out of its way", await b.evaluate(`(() => { const r = s => document.querySelector('.speed-tile ' + s).getBoundingClientRect(); return r('.spin-plus').bottom <= r('.spin-minus').top + 1 && r('.spin-minus').right < r('#speed').left && r('.spin-plus').right < r('#speed').left; })()`));
+    // Speed is set in its card, five feet at a time; the number in the row is for reading.
+    check('Speed in the row is for reading, with no − and + around it', await b.evaluate(`document.getElementById('speed').readOnly && !document.querySelector('.speed-tile .spin-btn')`));
     const speedNow = () => b.evaluate(`document.getElementById('speed').value`);
-    const speedWas = await speedNow();
-    await b.evaluate(`document.querySelector('.speed-tile .spin-plus').click()`); const speedUp = await speedNow();
-    await b.evaluate(`document.querySelector('.speed-tile .spin-minus').click()`);
-    check('and still step it', +speedUp === +speedWas + 1 && (await speedNow()) === speedWas, `${speedWas} → ${speedUp}`);
-    check('the titles you can click are gilded plaques with a mark for what they do', await b.evaluate(`['#btn-hp-recalc', '#btn-death-save-roll', '#btn-init-misc'].every(s => { const el = document.querySelector(s), cs = getComputedStyle(el); return cs.clipPath.startsWith('polygon') && parseFloat(cs.left) === 0 && getComputedStyle(el, '::after').maskImage.includes('svg'); })`));
+    await b.evaluate(`document.querySelector('.speed-tile .stat-open').click()`); await sleep(30);
+    const speedBase = Number(await b.evaluate(`document.querySelector('#stat-card .sc-step input').value`));
+    await b.evaluate(`document.querySelector('#stat-card .sc-step button[data-d="1"]').click()`); await sleep(20);
+    const speedUp = await speedNow();
+    await b.evaluate(`document.querySelector('#stat-card .sc-step button[data-d="-1"]').click()`); await sleep(20);
+    check('its card steps it five feet at a time, and it is kept', +speedUp === speedBase + 5 && +(await speedNow()) === speedBase && await b.evaluate(`Number(CharStore.lv('speed')) === ${speedBase}`), `${speedBase} → ${speedUp}`);
+    await b.evaluate(`Sheet._closeStatCard()`);
+    check('the titles you can click are gilded plaques with a mark for what they do', await b.evaluate(`['#btn-hp-recalc', '#btn-death-save-roll'].every(s => { const el = document.querySelector(s), cs = getComputedStyle(el); return cs.clipPath.startsWith('polygon') && parseFloat(cs.left) === 0 && getComputedStyle(el, '::after').maskImage.includes('svg'); })`));
     check('and they stay where their titles were', await b.evaluate(`(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return Math.abs(r('#btn-hp-recalc').left - r('#hp-bar').left) < 6 && r('#btn-death-save-roll').right < r('.death-saves-grid').left && r('#btn-init-misc').right < r('#initiative').left; })()`));
     check('boxes have a gilded top edge, and no corner pieces', await b.evaluate(`(() => {
       const edged = cs => cs.backgroundImage.includes('linear-gradient(90deg') && !cs.backgroundImage.includes('radial-gradient(circle at');
@@ -1514,7 +1541,8 @@ async function mainProfile() {
     const mira = await b.evaluate(`(() => { const n = NotesManager.getNotes().find(x => x.title === 'Mira'); return { text: document.getElementById('notes-editor-content').value, tags: n && n.tags.join(), inPlayers: n && n.folderId === NotesManager.getFolders().find(f => f.tag === 'player').id }; })()`);
     check('@ also offers to make a player, filed in Players', mira.tags === 'player' && mira.inPlayers, JSON.stringify(mira));
     check('any other letter keeps the space', mira.text.endsWith('and @[Mira] x'), JSON.stringify(mira.text));
-    await b.evaluate(`__type(' @')`);
+    // Typed with the caret in the note, as a person would.
+    await b.evaluate(`document.getElementById('notes-editor-content').focus(); __type(' @')`);
     await b.waitFor(`document.querySelectorAll('#notes-ac-dropdown .notes-ac-title').length >= 3`, 3000);
     const people = await b.evaluate(`[...document.querySelectorAll('#notes-ac-dropdown .notes-ac-title')].map(e => e.textContent).sort().join()`);
     check('@ lists players and NPCs together', people === 'Jon,Mira,Old Friend', people || await b.evaluate(`JSON.stringify({ active: NotesManager._acActive, symbol: NotesManager._acSymbol, results: (NotesManager._acResults || []).length, dropdown: !!document.getElementById('notes-ac-dropdown'), focus: document.activeElement?.id || document.activeElement?.tagName, text: document.getElementById('notes-editor-content').value.slice(-24) })`));
@@ -3078,11 +3106,13 @@ async function wizardEveryClass() {
     const clicks = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       const out = {};
-      const realPrompt = window.prompt;
-      window.prompt = () => '3';
       document.getElementById('btn-init-misc').click();
-      window.prompt = realPrompt;
-      await wait(100);
+      await wait(60);
+      const misc = document.querySelector('#stat-card .sc-step[data-step="init"] input');
+      misc.value = '3';
+      misc.dispatchEvent(new Event('change', { bubbles: true }));
+      await wait(60);
+      Sheet._closeStatCard();
       out.init = document.getElementById('initiative').textContent.trim();
       document.getElementById('btn-edit-resistances').click();
       await wait(100);
@@ -3101,7 +3131,7 @@ async function wizardEveryClass() {
       out.after = search('+1 Longsword').length;
       return out;
     })()`);
-    check('the ± button adds to initiative', clicks.init === '+5', clicks.init);
+    check('the Initiative card adds another bonus', clicks.init === '+5', clicks.init);
     check('slashing can be resisted only from nonmagical attacks', clicks.boxShown && clicks.flag === true, JSON.stringify(clicks));
     check('the magic item checkbox opens the search', clicks.before === 0 && clicks.after >= 1, JSON.stringify(clicks));
 

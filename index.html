@@ -337,14 +337,13 @@
                 </div>
                 <div class="combat-label">Armor Class</div>
               </div>
-              <div class="combat-box init-tile"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><button type="button" id="btn-init-misc" class="combat-label hp-recalc-label init-misc-label" title="Add another initiative bonus">Initiative</button></div>
-              <div class="combat-box speed-tile"><div class="combat-value-container"><div class="spin-wrap"><button class="spin-btn spin-minus">−</button><input type="number" id="speed" min="0" max="500" class="combat-value-input" placeholder="30" data-save="speed" min="0" max="999"><button class="spin-btn spin-plus">+</button></div></div><div class="combat-label">Speed</div></div>
-              <div class="combat-box prof-tile"><div class="combat-value-container"><div class="badge badge-lg" id="profBonus">+2</div></div><div class="combat-label">Proficiency</div></div>
+              <div class="combat-box init-tile stat-row" data-stat="init"><div class="combat-value-container"><div class="badge badge-lg" id="initiative">+0</div></div><button type="button" class="combat-label stat-open" data-stat="init" aria-haspopup="dialog" aria-expanded="false" id="btn-init-misc">Initiative</button></div>
+              <div class="combat-box speed-tile stat-row" data-stat="speed"><div class="combat-value-container"><div class="spin-wrap"><input type="number" id="speed" min="0" max="500" class="combat-value-input" placeholder="30" data-save="speed" readonly tabindex="-1" aria-label="Speed in feet"></div></div><button type="button" class="combat-label stat-open" data-stat="speed" aria-haspopup="dialog" aria-expanded="false">Speed</button></div>
+              <div class="combat-box prof-tile stat-row" data-stat="prof"><div class="combat-value-container"><div class="badge badge-lg" id="profBonus">+2</div></div><button type="button" class="combat-label stat-open" data-stat="prof" aria-haspopup="dialog" aria-expanded="false">Proficiency</button></div>
               <label class="combat-box insp-tile" for="inspiration" title="Inspiration: spend it for advantage on one roll"><input type="checkbox" id="inspiration" data-save="inspiration"><span class="insp-mark" aria-hidden="true">★</span><span class="insp-state"></span><span class="combat-label">Inspiration</span></label>
-              <div class="combat-box dc-tile" id="dc-tile" hidden>
+              <div class="combat-box dc-tile stat-row" id="dc-tile" data-stat="dc" hidden>
                 <div class="dc-main"><span class="dc-value" id="dc-tile-value">DC 10</span><span class="dc-sub" id="dc-tile-sub"></span></div>
-                <div class="dc-menu" id="dc-tile-menu" role="listbox" hidden></div>
-                <button type="button" class="combat-label dc-label-btn" id="dc-tile-btn"><span id="dc-tile-label">Save DC</span></button>
+                <button type="button" class="combat-label stat-open dc-label-btn" id="dc-tile-btn" data-stat="dc" aria-haspopup="dialog" aria-expanded="false"><span id="dc-tile-label">Save DC</span></button>
               </div>
 
               <!-- Row 2 -->
