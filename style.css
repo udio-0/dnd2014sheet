@@ -811,8 +811,9 @@ body {
 /* ---- SHEET BODY ---- */
 .sheet-body {
   display: grid;
-  /* Left: saves and abilities. Middle: skills and features. Right: attacks to inventory, the widest. */
-  grid-template-columns: 25rem minmax(0,0.75fr) minmax(0,1fr);
+  /* Left: saves and abilities. Middle: attacks to inventory, with the room that is left.
+     Right: skills and features, as wide as the left. */
+  grid-template-columns: 25rem minmax(0,1fr) 25rem;
   gap: 0;
   align-items: start;
 }
@@ -827,21 +828,28 @@ body {
 .col-left-b > .sheet-box:last-child { margin-bottom: 0; margin-top: auto; }
 .col-left-a .ability-column { flex: 1; gap: 0.25rem; }
 .col-left-a .ability-block { flex: 1; }
-/* With skills in the middle, the abilities sit three across under the saving throws. */
+/* Below about 1240px the three columns do not fit side by side: the right one goes under the
+   left, and the middle keeps its room for the attack table. */
+@media (min-width: 961px) and (max-width: 1239px) {
+  .sheet-body { grid-template-columns: 25rem minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .col-left { grid-column: 1; grid-row: 1; }
+  .col-right { grid-column: 1; grid-row: 2; }
+  .col-center { grid-column: 2; grid-row: 1 / span 2; }
+}
+/* With skills on the right, the abilities sit three across under the saving throws. */
 @media (min-width: 961px) {
   .col-left-a { flex: 1 1 100%; width: auto; }
   .col-left-a .ability-column { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .col-left-a .ability-block { flex: none; }
   .col-left-b { flex: 1 1 100%; }
 }
-/* Skills: two columns of nine when the box has the room. A banner (disadvantage on every check)
-   spans both above them. */
-.skills-box { container-type: inline-size; }
-@container (min-width: 440px) {
-  #skill-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(9, auto); grid-auto-flow: column; column-gap: 18px; }
-  #skill-list:has(.cond-dis-glow) { grid-template-rows: auto repeat(9, auto); }
-  #skill-list::before { grid-column: 1 / -1; }
-}
+/* Skills: one column, A–Z or grouped by ability under small headings (where each row's ability
+   tag would only repeat the heading). */
+.skills-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.skill-order { display: flex; flex: none; gap: 4px; margin-left: auto; }
+.skill-group { margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid var(--border); font-family: var(--font-title); font-size: 0.62rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--gold-dark); }
+.skill-group:first-child { margin-top: 0; }
+#skill-list.is-by-ability .stat-tag { display: none; }
 
 /* ---- ABILITY SCORES ---- */
 .ability-column {

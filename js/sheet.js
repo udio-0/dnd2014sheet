@@ -814,6 +814,8 @@ window.Sheet = {
       const initState = isExpert ? 2 : isProficient ? 1 : 0;
       const row = document.createElement('div');
       row.className = 'stat-row';
+      row.dataset.skill = s.key;
+      row.dataset.ability = s.ability;
       row.innerHTML = `
         <span class="skill-state-toggle" data-skill="${s.key}" data-state="${initState}" title="Click to cycle: none / proficient / expertise"></span>
         <span class="stat-val stat-val-btn" id="skill-${s.key}" title="Roll ${s.label} check">+0</span>
@@ -834,7 +836,52 @@ window.Sheet = {
         this._conditionRollD20(`${s.label} Check`, mod, 'check', s.ability, undefined, s.key);
       });
     });
+    this._orderSkills();
+    document.querySelectorAll('.skill-order-btn').forEach(btn => {
+      if (btn.dataset.wired) return;
+      btn.dataset.wired = '1';
+      btn.addEventListener('click', () => {
+        try { localStorage.setItem('dnd14_skillOrder', btn.dataset.order); } catch { /* kept for this visit only */ }
+        this._skillOrderNow = btn.dataset.order;
+        this._orderSkills();
+      });
+    });
     this.buildToolProficiencies();
+  },
+
+  // Skills A–Z, or grouped by the ability they use under small headings. A way of viewing, kept on
+  // this device for every character.
+  _skillOrder() {
+    if (this._skillOrderNow) return this._skillOrderNow;
+    try { return localStorage.getItem('dnd14_skillOrder') === 'ability' ? 'ability' : 'alpha'; } catch { return 'alpha'; }
+  },
+
+  _orderSkills() {
+    const list = this.$('skill-list');
+    if (!list) return;
+    const order = this._skillOrder();
+    const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+    const name = row => row.querySelector('.stat-label')?.textContent || '';
+    const rows = [...list.querySelectorAll('.stat-row[data-skill]')].sort((a, b) =>
+      (order === 'ability' ? ABILITIES.indexOf(a.dataset.ability) - ABILITIES.indexOf(b.dataset.ability) : 0) || name(a).localeCompare(name(b)));
+    list.querySelectorAll('.skill-group').forEach(h => h.remove());
+    let group = null;
+    rows.forEach(row => {
+      if (order === 'ability' && row.dataset.ability !== group) {
+        group = row.dataset.ability;
+        const head = document.createElement('div');
+        head.className = 'skill-group';
+        head.textContent = this.ABILITY_NAMES[group];
+        list.appendChild(head);
+      }
+      list.appendChild(row);
+    });
+    list.classList.toggle('is-by-ability', order === 'ability');
+    document.querySelectorAll('.skill-order-btn').forEach(btn => {
+      const on = btn.dataset.order === order;
+      btn.classList.toggle('carry-toggle-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
   },
 
   // ---- RECALCULATION ENGINE ----
