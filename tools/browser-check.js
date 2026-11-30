@@ -859,7 +859,11 @@ async function mainProfile() {
     check('another button takes over the wait, and Escape ends it', switched === 'temp|true|Temp HP…|btn-do-temp' && (await armedState()).startsWith('-|'), switched);
     await b.evaluate(`document.getElementById('btn-do-damage').click()`); await sleep(20);
     await pressEnter(2); await sleep(30);
-    check('Enter after Damage asks for the damage type', await b.evaluate(`getComputedStyle(document.getElementById('damage-type-modal')).display !== 'none' && !${amountField}.dataset.armed`));
+    check('Enter after Damage takes the damage in full, with no question', Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 5 && await b.evaluate(`getComputedStyle(document.getElementById('damage-type-modal')).display === 'none' && !${amountField}.dataset.armed`));
+    await b.evaluate(`document.querySelectorAll('.hp-toast').forEach(t => t.remove()); document.getElementById('btn-do-damage-type').click()`); await sleep(20);
+    const typeArmed = await armedState();
+    await pressEnter(2); await sleep(30);
+    check('the caret half of Damage asks for the damage type first, for resistances', typeArmed === 'damage-type|true|By type…|btn-do-damage-type' && await b.evaluate(`getComputedStyle(document.getElementById('damage-type-modal')).display !== 'none'`), typeArmed);
     // Back to 4, which the character card check further on expects.
     await b.evaluate(`Sheet._closeDamageTypeModal(); ${amountField}.value = ''; CharStore.sv('hpCurrent', 4)`); await sleep(20);
     check('the picker is closed until asked for', await b.evaluate(`document.getElementById('conditions-picker').hidden`));
@@ -1287,10 +1291,25 @@ async function mainProfile() {
     check('damage leaving the maximum over after 0 kills outright, and Undo takes the blow back', maxHp > 0 && /outright/.test(massive) && (await marks()) === '0/0' && Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 3, `${maxHp} ${massive}`);
     await b.evaluate(`Sheet._applyDamage(${2 + maxHp}, 'force')`); await sleep(30);
     check('one short of that only drops you to 0', !(await b.evaluate(`!!document.getElementById('death-modal')`)) && (await marks()) === '0/0' && Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 0);
+    // Full damage at 0 skips the critical hit question, so its message offers it.
+    await b.evaluate(`Sheet._applyDamage(2, null)`); await sleep(20);
+    const critOffer = await b.evaluate(`document.querySelector('.hp-toast .hp-toast-action')?.textContent || ''`);
+    await b.evaluate(`document.querySelector('.hp-toast .hp-toast-action')?.click()`); await sleep(20);
+    check('full damage at 0 offers "Was a crit", which adds the second failure', critOffer === 'Was a crit' && (await marks()) === '0/2', `${critOffer} ${await marks()}`);
+    // The dead are not healed: only "Brought back" in the death pop-up revives them.
+    await b.evaluate(`Sheet._setDeathSaves('df', 3, { quiet: true })`);
+    await b.evaluate(`Sheet._applyHeal(5); Sheet._applyTempHP(5); document.querySelector('.hp-btn-plus').click(); Sheet._openRestModal('long')`); await sleep(30);
+    const deadHeal = await b.evaluate(`({ hp: Number(CharStore.lv('hpCurrent')), temp: Number(CharStore.lv('hpTemp') || 0), rest: getComputedStyle(document.getElementById('rest-modal-backdrop')).display, msg: document.querySelector('.hp-toast')?.textContent || '' })`);
+    check('the dead are not healed, rested or given temporary hit points', deadHeal.hp === 0 && deadHeal.temp === 0 && deadHeal.rest === 'none' && /can't help the dead/.test(deadHeal.msg), deadHeal);
+    await b.evaluate(`document.querySelector('.hp-toast .hp-toast-action').click()`); await sleep(40);
+    check('the death pop-up wears the Arcane frame: a plaque for its title and a medallion', await b.evaluate(`document.documentElement.dataset.skin !== 'arcane' || (getComputedStyle(document.querySelector('#death-modal .levelup-title')).clipPath.startsWith('polygon') && getComputedStyle(document.querySelector('#death-modal .death-emblem')).borderRadius === '50%')`));
+    await b.evaluate(`document.querySelector('#death-modal [data-act="revive"]').click()`); await sleep(30);
+    check('only being brought back revives them, with 1 hit point', Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 1 && (await marks()) === '0/0');
     await clearToasts(); await hpTo(1);
 
     console.log('\n-- Damage modifiers');
     await b.evaluate(`document.getElementById('btn-edit-resistances').click()`); await sleep(50);
+    check('the damage modifiers pop-up wears the Arcane frame: a plaque title and choices in a sunken track', await b.evaluate(`document.documentElement.dataset.skin !== 'arcane' || (getComputedStyle(document.querySelector('#resist-editor-modal .dmg-modal-title')).clipPath.startsWith('polygon') && /inset/.test(getComputedStyle(document.querySelector('.resist-seg')).boxShadow))`));
     check('each damage type has its own row of choices', await b.evaluate(`(() => { const rows = [...document.querySelectorAll('#resist-editor-grid .resist-row')]; const n = t => document.querySelectorAll('.resist-row[data-type="' + t + '"] .resist-opt').length; return rows.length === 13 && n('slashing') === 5 && n('fire') === 4 && !document.querySelector('.resist-nonmagical-toggle'); })()`));
     await b.evaluate(`document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state="res-nm"]').click(); document.querySelector('.resist-row[data-type="cold"] .resist-opt[data-state="imm"]').click()`); await sleep(30);
     check('picking one marks it and saves it', await b.evaluate(`(() => { const r = CharStore.lv('resistances'), i = CharStore.lv('immunities'); return r.includes('piercing-nonmagical') && i.includes('cold') && document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state="res-nm"]').getAttribute('aria-checked') === 'true' && /nonmagical/.test(document.querySelector('.resist-row[data-type="piercing"] .resist-now').textContent); })()`));

@@ -6862,7 +6862,7 @@ window.Sheet = {
       hpInput.dispatchEvent(new Event('change'));
     });
     this.qs('.hp-btn-plus')?.addEventListener('click', () => {
-      if (!hpInput) return;
+      if (!hpInput || this._refuseIfDead('Healing')) return;
       hpInput.value = (parseInt(hpInput.value) || 0) + 1;
       hpInput.dispatchEvent(new Event('change'));
     });
@@ -7307,6 +7307,17 @@ window.Sheet = {
     if (!this._deathSaveCount('ds') && !this._deathSaveCount('df')) return;
     this._setDeathSaves('ds', 0);
     this._setDeathSaves('df', 0);
+  },
+
+  // Three failures, or damage that killed outright.
+  _isDead() { return this._deathSaveCount('df') >= 3; },
+
+  // The dead can't be healed, rest, spend hit dice or gain temporary hit points: only magic brings them
+  // back (the death pop-up's "Brought back"). Says so, with a way to that pop-up; true if it refused.
+  _refuseIfDead(what) {
+    if (!this._isDead()) return false;
+    this._showHpToast(`${what} can't help the dead. Only magic like Revivify brings them back.`, 'info', { label: 'Ways back', run: () => this._openDeathModal() });
+    return true;
   },
 
   // The gem between successes and failures: both back to zero, with a way to undo it.
@@ -8044,6 +8055,7 @@ window.Sheet = {
   },
 
   _rollHitDie(index, rolled) {
+    if (this._refuseIfDead('Hit dice')) return;
     const dice = this.getHitDice();
     const hd = dice[index];
     if (!hd) return;
@@ -8481,6 +8493,7 @@ window.Sheet = {
   },
 
   _openRestModal(type) {
+    if (type !== 'dawn' && this._refuseIfDead('Resting')) return;
     const backdrop = this.$('rest-modal-backdrop');
     const title = this.$('rest-modal-title');
     const body = this.$('rest-modal-body');
@@ -9999,8 +10012,11 @@ window.Sheet = {
     // Damage, Heal and Temp HP. Pressed with no amount, the button waits for one: the field takes
     // its colour, and typing a number then Enter does what it was pressed for.
     const input = this.$('hp-action-amount');
+    // Damage is a split button: the main half takes the damage in full, the small half asks for its
+    // type first, so resistances, immunities and vulnerabilities count.
     const ACTIONS = {
-      damage: amt => this._openDamageTypeModal(amt),
+      damage: amt => this._applyDamage(amt, null),
+      'damage-type': amt => this._openDamageTypeModal(amt),
       heal: amt => this._applyHeal(amt),
       temp: amt => this._applyTempHP(amt),
     };
@@ -10052,10 +10068,11 @@ window.Sheet = {
     if (!input) return;
     const again = !!kind && kind === this._hpArmed;
     this._hpArmed = kind || null;
-    const LABELS = { damage: 'Damage', heal: 'Heal', temp: 'Temp HP' };
+    const LABELS = { damage: 'Damage', 'damage-type': 'By type', heal: 'Heal', temp: 'Temp HP' };
+    const NAMES = { damage: 'damage', 'damage-type': 'damage, by type', heal: 'healing', temp: 'temporary hit points' };
     if (kind) input.dataset.armed = kind; else delete input.dataset.armed;
     input.placeholder = kind ? `${LABELS[kind]}…` : 'Amount';
-    input.setAttribute('aria-label', kind ? `How much ${LABELS[kind]}? Press Enter to apply` : 'Amount of damage or healing');
+    input.setAttribute('aria-label', kind ? `How much ${NAMES[kind]}? Press Enter to apply` : 'Amount of damage or healing');
     document.querySelectorAll('#hp-actions-box .hp-action-btn').forEach(b => b.classList.toggle('is-armed', !!kind && b.id === `btn-do-${kind}`));
     if (!kind) return;
     if (again) { input.classList.remove('is-nudged'); void input.offsetWidth; input.classList.add('is-nudged'); }
@@ -10310,7 +10327,7 @@ window.Sheet = {
     }
 
     const dt = this.DAMAGE_TYPES.find(d => d.key === typeKey);
-    const label = dt ? `${dt.emoji ? `${dt.emoji} ` : ''}${dt.label}${dt.magical ? ' (Magical)' : ''}` : typeKey;
+    const label = dt ? `${dt.emoji ? `${dt.emoji} ` : ''}${dt.label}${dt.magical ? ' (Magical)' : ''}` : (typeKey || 'Damage');
     const noteStr = note ? ` [${note}]` : '';
     const dmgShown = rawAmount !== finalAmount + (parseInt(this.lv('hpTemp',0)) < tempHP ? (tempHP - parseInt(this.lv('hpTemp',0))) : 0)
       ? `${rawAmount}→${finalAmount}` : `${finalAmount}`;
@@ -10319,6 +10336,7 @@ window.Sheet = {
     // the hit point maximum kills outright. Damage taken at 0 hit points is a death save failure (two for a
     // critical hit), and a stable character who takes it starts dying again.
     let dying = curHP === 0 ? ' (down!)' : '';
+    let toastAction = null;
     if (finalAmount > 0 && savesBefore.f < 3) {
       if (maxHP > 0 && finalAmount - hpBefore >= maxHP) {
         dying = ' — massive damage';
@@ -10334,13 +10352,16 @@ window.Sheet = {
         const add = crit ? 2 : 1;
         dying = ` — ${add === 2 ? 'two death save failures (critical hit)' : 'a death save failure'}${savesBefore.s >= 3 ? ', no longer stable' : ''}`;
         this._setDeathSaves('df', Math.min(3, savesBefore.f + add));
+        // Full damage skips the pop-up that asks about critical hits, so the message offers it.
+        if (add === 1 && !this._isDead()) toastAction = { label: 'Was a crit', run: () => this._setDeathSaves('df', Math.min(3, this._deathSaveCount('df') + 1)) };
       }
     }
-    this._showHpToast(`${label}${noteStr}: −${dmgShown} damage${dying}`, 'damage');
+    this._showHpToast(`${label}${noteStr}: −${dmgShown} damage${dying}`, 'damage', toastAction);
     if (this.$('hp-action-amount')) this.$('hp-action-amount').value = '';
   },
 
   _applyHeal(amount) {
+    if (this._refuseIfDead('Healing')) return;
     const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
     let curHP = parseInt(this.lv('hpCurrent', 0)) || 0;
     const newHP = Math.min(maxHP, curHP + amount);
@@ -10356,6 +10377,7 @@ window.Sheet = {
   },
 
   _applyTempHP(amount) {
+    if (this._refuseIfDead('Temporary hit points')) return;
     const curTemp = parseInt(this.lv('hpTemp', 0)) || 0;
     const newTemp = Math.max(curTemp, amount); // doesn't stack — take higher
     this.sv('hpTemp', newTemp);
@@ -10383,6 +10405,8 @@ window.Sheet = {
   // A short message by the hit points: 'damage' red, 'heal' green, 'info' neutral. An action
   // ({ label, run }) adds a button, such as Undo, and keeps the message up a little longer.
   _showHpToast(message, type, action = null) {
+    // One at a time: a new message takes the place of the last.
+    document.querySelectorAll('.hp-toast').forEach(t => t.remove());
     const toast = document.createElement('div');
     toast.className = `hp-toast is-${type}`;
     toast.setAttribute('role', 'status');

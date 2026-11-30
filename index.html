@@ -394,7 +394,10 @@
               <div class="combat-box" id="hp-actions-box">
                 <div class="hp-quick">
                   <input type="number" id="hp-action-amount" class="hp-action-input" min="0" placeholder="Amount" aria-label="Amount of damage or healing">
-                  <button id="btn-do-damage" class="hp-action-btn damage-btn" title="Apply damage (choose type)"><span class="ui-icon" data-icon="sword"></span>Damage</button>
+                  <div class="hp-split" role="group" aria-label="Damage">
+                    <button id="btn-do-damage" class="hp-action-btn damage-btn" title="Take this much damage, in full"><span class="ui-icon" data-icon="sword"></span>Damage</button>
+                    <button id="btn-do-damage-type" class="hp-action-btn damage-btn damage-type-btn" title="Damage by type: choose it, so resistances, immunities and vulnerabilities count" aria-label="Damage by type"></button>
+                  </div>
                   <button id="btn-do-heal" class="hp-action-btn heal-btn" title="Heal HP"><span class="ui-icon" data-icon="heart"></span>Heal</button>
                   <button id="btn-do-temp" class="hp-action-btn temp-btn" title="Add Temporary HP"><span class="ui-icon" data-icon="shield"></span>Temp HP</button>
                   <button id="btn-edit-resistances" class="hp-action-btn resist-edit-btn" title="Edit resistances, vulnerabilities &amp; immunities">Resistances</button>

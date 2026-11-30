@@ -8922,7 +8922,20 @@ textarea::placeholder { color: var(--ink-faint); }
 /* Damage, Heal or Temp HP pressed with no amount: the field takes that button's colour and names
    what it's waiting for, the button gets a ring, and Enter applies it. */
 #hp-actions-box { --armed-damage: #e0564f; --armed-heal: #3fc477; --armed-temp: #4aa3f0; }
-.hp-action-input[data-armed="damage"], .hp-action-btn.damage-btn.is-armed { --armed-c: var(--armed-damage); }
+.hp-action-input:is([data-armed="damage"], [data-armed="damage-type"]), .hp-action-btn.damage-btn.is-armed { --armed-c: var(--armed-damage); }
+/* Damage is a split button: the main half takes it in full, the caret half asks for its type first. */
+.hp-split { display: flex; min-width: 0; height: 34px; }
+.hp-split > .hp-action-btn { height: 100%; }
+.hp-split > #btn-do-damage { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.hp-split > .damage-type-btn { flex: 0 0 26px; min-width: 0; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 1px; }
+#hp-actions-box .hp-split > .damage-type-btn { flex: 0 0 22px; padding: 0; }
+#hp-actions-box .hp-split > #btn-do-damage { padding-left: 4px; padding-right: 4px; }
+/* Where the main half is narrow, it drops its icon so the word fits. */
+.hp-split { container-type: inline-size; }
+@container (max-width: 104px) { #btn-do-damage .ui-icon { display: none; } }
+/* Waiting for an amount, a half shows its ring inside, so it does not cover the other half. */
+.hp-split > .hp-action-btn.is-armed { outline-offset: -3px; }
+.damage-type-btn::before { content: ''; width: 11px; height: 11px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M5%209l7%207%207-7%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M5%209l7%207%207-7%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%223.4%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
 .hp-action-input[data-armed="heal"], .hp-action-btn.heal-btn.is-armed { --armed-c: var(--armed-heal); }
 .hp-action-input[data-armed="temp"], .hp-action-btn.temp-btn.is-armed { --armed-c: var(--armed-temp); }
 .hp-action-input[data-armed], .hp-action-input[data-armed]:focus { border-color: var(--armed-c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--armed-c) 30%, transparent); }
@@ -10026,7 +10039,7 @@ button.ab-token { cursor: pointer; }
   .col-atk-name { width: 52%; } .col-atk-bonus { width: 16%; } .col-atk-dice { width: 20%; } .col-atk-actions { width: 12%; }
   #attacks-box { min-width: 0; }
   .slot-tile-head { flex-wrap: wrap; gap: 0 8px; }
-  .hp-quick .hp-action-input, .hp-quick .hp-action-btn, .hp-quick .temp-btn, .hp-quick .resist-edit-btn { height: 40px; }
+  .hp-quick .hp-action-input, .hp-quick .hp-action-btn, .hp-quick .temp-btn, .hp-quick .resist-edit-btn, .hp-quick .hp-split { height: 40px; }
   .cover-btn { min-height: 36px; }
   .cond-exh-pip { min-width: 36px; min-height: 36px; }
   .cond-picker .conditions-grid-2col { grid-template-columns: repeat(2, minmax(0, 1fr)); }
