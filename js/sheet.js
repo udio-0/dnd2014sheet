@@ -72,17 +72,23 @@ window.Sheet = {
     return 1;
   },
 
-  // Ensure XP field reflects at least the minimum XP for the current level
-  syncXPToLevel() {
+  // Character level, across every class.
+  totalLevel() {
+    return typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel();
+  },
+
+  // XP is at least what the character's level needs (all classes together). Levelling by milestone,
+  // with the Level Up button, leaves XP behind otherwise, and the bar would count from far too low.
+  syncXPToLevel({ redraw = true } = {}) {
     const xpEl = this.$('charXP');
     if (!xpEl) return;
-    const level = this.getLevel();
-    const minXP = this.XP_THRESHOLDS[level - 1] || 0;
+    const minXP = this.XP_THRESHOLDS[this.totalLevel() - 1] || 0;
     const currentXP = parseInt(xpEl.value) || 0;
     if (currentXP < minXP) {
       xpEl.value = minXP;
       this.sv('charXP', minXP);
     }
+    if (redraw) window.FX?._levelReady?.();
   },
 
   // Shorthand helpers
@@ -1381,22 +1387,106 @@ window.Sheet = {
       xpEl.addEventListener('focus', () => {
         xpSnapshot = parseInt(xpEl.value) || 0;
       });
+      // Typing previews the new XP on the bar: Enter applies it, Escape puts the old number back.
+      xpEl.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); xpEl.blur(); }
+        if (e.key === 'Escape') {
+          xpEl.value = xpSnapshot;
+          this.sv('charXP', xpSnapshot);
+          window.FX?.xpPreview?.();
+          xpEl.blur();
+        }
+      });
       xpEl.addEventListener('change', () => {
+        // Less than the character's level needs goes back up to it.
+        this.syncXPToLevel({ redraw: false });
         const xp = parseInt(xpEl.value) || 0;
         const xpLevel = this.levelForXP(xp);
-        const currentLevel = this.getLevel();
+        const currentLevel = this.totalLevel();
+        // The bar fills first; reaching a level opens the level-up once it has burst.
+        const wait = window.FX?.xpCommit?.() || 0;
         if (xpLevel > currentLevel && xpLevel <= 20) {
-          LevelUp._xpBeforeLevelUp = xpSnapshot;
-          LevelUp._startLevel = currentLevel;
-          LevelUp._newLevel = xpLevel;
-          LevelUp._pending = {};
-          LevelUp._hp = { choice: 'avg', rolls: [], manualValue: null };
-          LevelUp._buildModal();
-          document.getElementById('levelup-backdrop').style.display = 'flex';
+          const before = xpSnapshot;
+          // The levels XP gives go to the class being levelled (the main one, or the last levelled).
+          const open = () => {
+            LevelUp.open();
+            LevelUp._xpBeforeLevelUp = before;
+            LevelUp._newLevel = LevelUp._startLevel + (xpLevel - currentLevel);
+            LevelUp._buildModal();
+          };
+          if (wait) setTimeout(open, wait); else open();
         } else {
           xpSnapshot = xp;
         }
       });
+
+      // Add XP: the + by the number opens a card for what was earned, which goes on top of what's
+      // there. The bar previews it as it's typed; Enter (or Add) applies it like typing the total.
+      const addBtn = this.$('btn-xp-add');
+      const pop = this.$('xp-add-pop');
+      const amount = this.$('xp-add-amount');
+      const note = this.$('xp-add-note');
+      if (addBtn && pop && amount && note) {
+        const fmt = n => n.toLocaleString('en-US');
+        const current = () => parseInt(xpEl.value) || 0;
+        const earned = () => Math.max(0, parseInt(amount.value) || 0);
+        const describe = () => {
+          const from = current(), n = earned(), to = from + n;
+          const reaches = this.levelForXP(to) > this.totalLevel() ? this.levelForXP(to) : 0;
+          note.textContent = n ? `${fmt(from)} → ${fmt(to)} XP${reaches ? ` · Level ${reaches}!` : ''}` : `Goes on top of your ${fmt(from)} XP.`;
+          note.classList.toggle('is-level', !!reaches);
+          window.FX?.xpPreview?.(to);
+        };
+        const close = ({ focus = false } = {}) => {
+          if (pop.hidden) return;
+          pop.hidden = true;
+          addBtn.setAttribute('aria-expanded', 'false');
+          amount.value = '';
+          window.FX?.xpPreview?.(current());
+          if (focus) addBtn.focus();
+        };
+        const openPop = () => {
+          pop.hidden = false;
+          addBtn.setAttribute('aria-expanded', 'true');
+          // Under the button, kept inside the row and on screen.
+          const host = pop.offsetParent || pop.parentElement;
+          let left = Math.max(0, Math.min(addBtn.offsetLeft, host.clientWidth - pop.offsetWidth));
+          pop.style.left = `${left}px`;
+          const box = pop.getBoundingClientRect();
+          const over = box.right - (document.documentElement.clientWidth - 8);
+          if (over > 0) left -= Math.min(over, box.left - 8);
+          pop.style.left = `${left}px`;
+          describe();
+          amount.focus();
+        };
+        const add = () => {
+          const n = earned();
+          if (!n) { amount.focus(); return; }
+          const from = current();
+          close();
+          xpSnapshot = from;
+          xpEl.value = from + n;
+          this.sv('charXP', from + n);
+          xpEl.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        addBtn.addEventListener('click', () => (pop.hidden ? openPop() : close()));
+        amount.addEventListener('input', describe);
+        amount.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); add(); }
+          if (e.key === 'Escape') { e.preventDefault(); close({ focus: true }); }
+        });
+        this.$('xp-add-go')?.addEventListener('click', add);
+        // A press anywhere else closes it. (The sheet is rebuilt for each character; the page's
+        // listener is added once and closes whichever card is current.)
+        this._closeXpAdd = close;
+        if (!this._xpAddWired) {
+          this._xpAddWired = true;
+          document.addEventListener('pointerdown', e => {
+            const p = this.$('xp-add-pop');
+            if (p && !p.hidden && !p.contains(e.target) && !this.$('btn-xp-add')?.contains(e.target)) this._closeXpAdd?.();
+          });
+        }
+      }
     }
   },
 
@@ -9725,8 +9815,12 @@ window.Sheet = {
     host.addEventListener('focusin', e => { const c = chipOf(e.target); if (c && c !== this._cardChip) this._showChipCard(c); });
     host.addEventListener('focusout', e => { if (this._cardChip && !this._cardChip.contains(e.relatedTarget)) this._hideConditionTooltip(); });
     host.addEventListener('keydown', e => { if (e.key === 'Escape' && this._cardChip) this._hideConditionTooltip(); });
-    document.addEventListener('pointerdown', e => { if (this._cardChip && !chipOf(e.target)) this._hideConditionTooltip(); });
-    window.addEventListener('scroll', () => { if (this._cardChip) this._hideConditionTooltip(); }, { passive: true, capture: true });
+    // The page's listeners go on once: the sheet (and this box) is rebuilt for each character.
+    if (!this._condCardWired) {
+      this._condCardWired = true;
+      document.addEventListener('pointerdown', e => { if (this._cardChip && !chipOf(e.target)) this._hideConditionTooltip(); });
+      window.addEventListener('scroll', () => { if (this._cardChip) this._hideConditionTooltip(); }, { passive: true, capture: true });
+    }
     // Chips that would take more than two rows fold to their marks (the names stay in the cards).
     let width = 0;
     new ResizeObserver(() => { if (host.clientWidth !== width) { width = host.clientWidth; this._fitConditionChips(); } }).observe(host);

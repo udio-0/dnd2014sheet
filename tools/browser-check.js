@@ -1147,8 +1147,31 @@ async function mainProfile() {
     check('spell cards carry their school, and items their rarity', await b.evaluate(`document.querySelector('.spell-card[data-spell-name="Fireball"]').dataset.school === 'evocation' && [...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').sort().join() === '-,very-rare'`),
       await b.evaluate(`[...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').join()`));
     check('enough XP for the next level makes the level badge call out', await b.evaluate(`document.getElementById('btn-level-up').classList.contains('is-ready')`));
-    await b.evaluate(`const xp = document.getElementById('charXP'); xp.value = 9000; xp.dispatchEvent(new Event('input', { bubbles: true }));`); await sleep(20);
+    await b.evaluate(`const xp = document.getElementById('charXP'); xp.value = 9000; xp.dispatchEvent(new Event('change', { bubbles: true }));`); await sleep(20);
     check('and stops once it falls short', await b.evaluate(`!document.getElementById('btn-level-up').classList.contains('is-ready')`));
+    // Typing XP previews it on the bar; Enter applies it, and the bar runs to it.
+    const xpState = () => b.evaluate(`(() => { const g = document.querySelector('.hero-xp-ghost'); return [document.getElementById('hero-xp-fill').style.width, g && !g.hidden ? g.style.left + '+' + g.style.width : '-', document.getElementById('hero-xp-text').textContent].join(' | '); })()`);
+    const typeXp = async text => { await b.evaluate(`(x => { x.focus(); x.select(); })(document.getElementById('charXP'))`); await b.send('Input.insertText', { text }); await sleep(30); };
+    const xpKey = async (key, code) => { await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code }); await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code }); };
+    await typeXp('11000');
+    const typedXp = await xpState();
+    check('typing XP shows what it adds on the bar, and waits for Enter', typedXp === '33.3% | 33.3%+26.7% | +2,000 XP · Enter to add', typedXp);
+    await xpKey('Enter', 13); await sleep(60);
+    const appliedXp = await b.evaluate(`[parseFloat(document.getElementById('hero-xp-fill').style.width), document.getElementById('hero-xp').classList.contains('fx-xp-gain'), document.querySelector('.fx-xp-float.is-gain')?.textContent, document.activeElement.id !== 'charXP', CharStore.lv('charXP')].join()`);
+    check('Enter applies it: the bar runs to it with a spark, and the gain floats up', appliedXp === '60,true,+2,000 XP,true,11000', appliedXp);
+    await typeXp('500'); await xpKey('Escape', 27); await sleep(30);
+    check('Escape puts the old XP back', await b.evaluate(`document.getElementById('charXP').value === '11000' && Number(CharStore.lv('charXP')) === 11000 && document.querySelector('.hero-xp-ghost').hidden && parseFloat(document.getElementById('hero-xp-fill').style.width) === 60`),
+      await xpState());
+    await typeXp('14000');
+    const levelText = await b.evaluate(`document.getElementById('hero-xp-text').textContent`);
+    await xpKey('Enter', 13); await sleep(60);
+    const openAtOnce = await b.evaluate(`document.getElementById('levelup-backdrop').style.display === 'flex'`);
+    await sleep(900);
+    const xpBurst = await b.evaluate(`document.getElementById('hero-xp').classList.contains('fx-xp-level') && document.querySelector('.fx-xp-float.is-level')?.textContent === 'Level 6!' && document.querySelectorAll('.fx-xp-spark').length >= 10`);
+    await sleep(1200);
+    check('reaching a level bursts the bar, then the level-up opens', levelText === '+3,000 XP · Enter to level up' && !openAtOnce && xpBurst && await b.evaluate(`document.getElementById('levelup-backdrop').style.display === 'flex'`), `${levelText} ${openAtOnce} ${xpBurst}`);
+    await b.evaluate(`LevelUp.close()`); await sleep(30);
+    check('closing it puts the XP and the bar back', await b.evaluate(`document.getElementById('charXP').value === '11000' && parseFloat(document.getElementById('hero-xp-fill').style.width) === 60`), await xpState());
     await b.evaluate(`(() => { const btn = document.getElementById('btn-add-attack'); const r = btn.getBoundingClientRect(); btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5 })); })()`);
     check('pressing a button sends out a ripple', await b.evaluate(`!!document.querySelector('#btn-add-attack .fx-ripple')`));
     await b.evaluate(`Dice.showResult('Test roll', { used: 20, r1: 20, total: 25, modifier: 5 })`); await sleep(30);
@@ -1360,6 +1383,52 @@ async function mainProfile() {
     check('an older character with the nonmagical checkbox keeps the same protection', await b.evaluate(`JSON.stringify(CharStore.lv('resistances').sort()) === JSON.stringify(['fire', 'slashing-nonmagical']) && !CharStore.lv('bpsNonmagicalOnly')`));
     await b.evaluate(`Sheet.sv('resistances', []); Sheet._updateResistSummary()`);
 
+    console.log('\n-- XP that keeps up with the level');
+    // Levelling by milestone (the Level Up button) left XP behind, and the bar counted from far too low.
+    const xpRow = () => b.evaluate(`[document.getElementById('charXP').value, document.getElementById('hero-xp-text').textContent].join(' | ')`);
+    const xpEnter = async text => {
+      await b.evaluate(`(x => { x.focus(); x.select(); })(document.getElementById('charXP'))`);
+      await b.send('Input.insertText', { text }); await sleep(30);
+      const preview = await b.evaluate(`document.getElementById('hero-xp-text').textContent`);
+      await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(60);
+      return preview;
+    };
+    await openFixture(b, { charClass: 'Fighter', charLevel: '7', charSubclass: 'Champion', charXP: 2500, hpMax: 60, hpCurrent: 60 });
+    check('a level 7 character with XP left behind opens at the level 7 minimum, counting to level 8', await xpRow() === '23000 | 11,000 to level 8', await xpRow());
+    const lowPreview = await xpEnter('2500');
+    check('less XP than the level needs says so, and Enter puts it back up', lowPreview === 'Level 7 starts at 23,000 XP' && (await xpRow()).startsWith('23000 |'), `${lowPreview} / ${await xpRow()}`);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', charXP: 2700, multiclasses: [{ className: 'Rogue', level: 3 }], hpMax: 50, hpCurrent: 50 });
+    check('every class counts: Fighter 4 / Rogue 3 starts at the level 7 minimum', await xpRow() === '23000 | 11,000 to level 8', await xpRow());
+    await xpEnter('34000'); await sleep(2100);
+    const xpLevelUp = await b.evaluate(`[document.getElementById('levelup-backdrop').style.display, LevelUp._getActiveClass(), LevelUp._startLevel, LevelUp._newLevel].join()`);
+    check('XP for one more level levels one class by one, not the main class to 8', xpLevelUp === 'flex,Fighter,4,5', xpLevelUp);
+    await b.evaluate(`LevelUp.close()`); await sleep(30);
+    await openFixture(b, { charClass: 'Rogue', charSubclass: 'Thief', charLevel: '4', charXP: 900, hpMax: 30, hpCurrent: 30 });
+    await b.evaluate(`LevelUp.open(); LevelUp._newLevel = 5; LevelUp._buildModal(); document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    check('a milestone level-up with the button brings XP up to the new level', await xpRow() === '6500 | 7,500 to level 6', await xpRow());
+    // Add XP: what was earned goes on top, from a card by the number (which stays for corrections).
+    const addKey = async (key, code) => { await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code }); await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code }); };
+    await b.evaluate(`document.getElementById('btn-xp-add').click()`); await sleep(30);
+    const addOpen = await b.evaluate(`!document.getElementById('xp-add-pop').hidden && document.activeElement.id === 'xp-add-amount' && document.getElementById('btn-xp-add').getAttribute('aria-expanded') === 'true'`);
+    await b.send('Input.insertText', { text: '300' }); await sleep(30);
+    const addNote = await b.evaluate(`document.getElementById('xp-add-note').textContent + ' | ' + document.getElementById('hero-xp-text').textContent`);
+    check('+ opens a card for the XP earned, and the bar previews it', addOpen && addNote === '6,500 → 6,800 XP | +300 XP · Enter to add', addNote);
+    await addKey('Enter', 13); await sleep(900);
+    check('Enter adds it on top, and the card closes', await xpRow() === '6800 | 7,200 to level 6' && await b.evaluate(`document.getElementById('xp-add-pop').hidden`), await xpRow());
+    await b.evaluate(`document.getElementById('btn-xp-add').click()`); await sleep(30);
+    await b.send('Input.insertText', { text: '50' }); await sleep(20);
+    await addKey('Escape', 27); await sleep(30);
+    check('Escape closes it without adding, and the bar goes back', await xpRow() === '6800 | 7,200 to level 6' && await b.evaluate(`document.getElementById('xp-add-pop').hidden && !document.querySelector('.hero-xp-ghost:not([hidden])') && document.activeElement.id === 'btn-xp-add'`), await xpRow());
+    await b.evaluate(`document.getElementById('btn-xp-add').click()`); await sleep(30);
+    await b.send('Input.insertText', { text: '7200' }); await sleep(30);
+    const levelNote = await b.evaluate(`document.getElementById('xp-add-note').textContent`);
+    await b.evaluate(`document.getElementById('xp-add-go').click()`); await sleep(2100);
+    const addLevel = await b.evaluate(`[document.getElementById('levelup-backdrop').style.display, LevelUp._startLevel, LevelUp._newLevel].join()`);
+    check('adding enough for a level says so, and the level-up opens after the burst', levelNote === '6,800 → 14,000 XP · Level 6!' && addLevel === 'flex,5,6', `${levelNote} / ${addLevel}`);
+    await b.evaluate(`LevelUp.close()`); await sleep(30);
+    check('closing the level-up takes the added XP back off', await xpRow() === '6800 | 7,200 to level 6', await xpRow());
+
     console.log('\n-- Feats that change an attack');
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, dex: 16, charXP: 900,
       feats: [{ name: 'Sharpshooter', choices: {}, granted: {} }, { name: 'Great Weapon Master', choices: {}, granted: {} }, { name: 'Savage Attacker', choices: {}, granted: {} }],
@@ -1448,7 +1517,7 @@ async function mainProfile() {
     await b.evaluate(`__type(' @')`);
     await b.waitFor(`document.querySelectorAll('#notes-ac-dropdown .notes-ac-title').length >= 3`, 3000);
     const people = await b.evaluate(`[...document.querySelectorAll('#notes-ac-dropdown .notes-ac-title')].map(e => e.textContent).sort().join()`);
-    check('@ lists players and NPCs together', people === 'Jon,Mira,Old Friend', people);
+    check('@ lists players and NPCs together', people === 'Jon,Mira,Old Friend', people || await b.evaluate(`JSON.stringify({ active: NotesManager._acActive, symbol: NotesManager._acSymbol, results: (NotesManager._acResults || []).length, dropdown: !!document.getElementById('notes-ac-dropdown'), focus: document.activeElement?.id || document.activeElement?.tagName, text: document.getElementById('notes-editor-content').value.slice(-24) })`));
     await b.evaluate(`__key('Escape'); __type(' $5 gold')`); await sleep(20);
     check('a number after a symbol, like $5, is not a link', await b.evaluate(`!document.getElementById('notes-ac-dropdown') && !NotesManager._acActive`));
     check('a link to a player shows in the player colour', await b.evaluate(`/#16a085/.test(NotesManager._markdownToHtml('@[Mira] and @[Jon]')) && /#8e44ad/.test(NotesManager._markdownToHtml('@[Jon]'))`));

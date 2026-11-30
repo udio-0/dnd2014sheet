@@ -84,24 +84,150 @@ window.FX = {
     setTimeout(() => float.remove(), 1300);
   },
 
-  // The level badge pulses once XP reaches the next level.
+  // This level's stretch of XP: the bar fills from its threshold to the next one.
+  _xpBand() {
+    const total = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();
+    const next = Sheet.XP_THRESHOLDS[total];
+    const floor = Sheet.XP_THRESHOLDS[total - 1] || 0;
+    const maxed = total >= 20 || next === undefined;
+    const pct = xp => maxed || xp >= next ? 100 : Math.max(0, Math.min(100, (xp - floor) / (next - floor) * 100));
+    return { total, next, floor, maxed, pct };
+  },
+
+  _xpText(xp, band = this._xpBand()) {
+    if (band.maxed) return 'Highest level';
+    return xp >= band.next ? `Level ${band.total + 1} is ready` : `${(band.next - xp).toLocaleString('en-US')} to level ${band.total + 1}`;
+  },
+
+  // What the bar shows: the XP field, except while a new number is being typed into it.
+  _xpNow() {
+    const el = document.getElementById('charXP');
+    const id = typeof CharStore !== 'undefined' ? CharStore.activeId : null;
+    if (this._xpTyping && el && document.activeElement === el && this._xpShown?.id === id) return this._xpShown.xp;
+    return parseInt(el?.value) || 0;
+  },
+
+  // The XP bar and text, and the level badge pulses once XP reaches the next level.
   _levelReady() {
     const btn = document.getElementById('btn-level-up');
     if (!btn || typeof Sheet === 'undefined' || !Sheet.XP_THRESHOLDS) return;
-    const total = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();
-    const xp = parseInt(document.getElementById('charXP')?.value) || 0;
-    const next = Sheet.XP_THRESHOLDS[total];
-    const ready = total < 20 && next !== undefined && xp >= next;
+    const band = this._xpBand();
+    const xp = this._xpNow();
+    const ready = !band.maxed && xp >= band.next;
     btn.classList.toggle('is-ready', ready);
     btn.title = ready ? 'You have enough XP to level up' : 'Level Up';
-    // The XP bar fills from this level's threshold to the next one.
-    const floor = Sheet.XP_THRESHOLDS[total - 1] || 0;
     const fill = document.getElementById('hero-xp-fill');
     const text = document.getElementById('hero-xp-text');
-    const maxed = total >= 20 || next === undefined;
-    if (fill) fill.style.width = maxed || ready ? '100%' : `${Math.max(0, Math.min(100, (xp - floor) / (next - floor) * 100)).toFixed(1)}%`;
+    if (fill) fill.style.width = `${band.pct(xp).toFixed(1)}%`;
     document.getElementById('hero-xp')?.classList.toggle('is-ready', ready);
-    if (text) text.textContent = maxed ? 'Highest level' : ready ? `Level ${total + 1} is ready` : `${(next - xp).toLocaleString('en-US')} to level ${total + 1}`;
+    if (text && !this._xpTyping) text.textContent = this._xpText(xp, band);
+    this._xpShown = { id: typeof CharStore !== 'undefined' ? CharStore.activeId : null, xp };
+  },
+
+  // Typing XP previews it: a striped stretch of the bar for what it adds (or takes away), and the
+  // text says so and that Enter applies it. The bar itself waits for Enter.
+  // With a number, it previews that total instead (Add XP's card).
+  xpPreview(target) {
+    const el = document.getElementById('charXP');
+    const bar = document.getElementById('hero-xp');
+    const text = document.getElementById('hero-xp-text');
+    if (!el || !bar || !text || typeof Sheet === 'undefined' || !Sheet.XP_THRESHOLDS || !this._xpShown) return;
+    const from = this._xpShown.xp;
+    const typed = target === undefined;
+    const to = typed ? parseInt(el.value) || 0 : target;
+    // A count still running from the last change would write over the preview.
+    cancelAnimationFrame(this._xpCount);
+    let ghost = bar.querySelector('.hero-xp-ghost');
+    if (!ghost) {
+      ghost = document.createElement('div');
+      ghost.className = 'hero-xp-ghost';
+      bar.appendChild(ghost);
+    }
+    this._xpTyping = (!typed || el.value !== '') && to !== from;
+    text.classList.toggle('is-preview', this._xpTyping);
+    text.classList.toggle('is-loss', this._xpTyping && to < from);
+    ghost.hidden = !this._xpTyping;
+    if (!this._xpTyping) { text.textContent = this._xpText(from); return; }
+    const band = this._xpBand();
+    const a = band.pct(from), b = band.pct(to);
+    ghost.classList.toggle('is-loss', to < from);
+    ghost.style.left = `${Math.min(a, b).toFixed(1)}%`;
+    ghost.style.width = `${Math.abs(b - a).toFixed(1)}%`;
+    const levels = !band.maxed && from < band.next && to >= band.next;
+    // XP can't go below what the level needs: Enter sets it to that.
+    text.textContent = to < band.floor ? `Level ${band.total} starts at ${band.floor.toLocaleString('en-US')} XP`
+      : `${to > from ? '+' : '−'}${Math.abs(to - from).toLocaleString('en-US')} XP · Enter to ${levels ? 'level up' : to > from ? 'add' : 'take off'}`;
+  },
+
+  // Enter (or leaving the field) applies typed XP: the bar runs to it with a spark at its edge, the
+  // change floats up, and the count runs down. Reaching the next level bursts the bar. Returns how
+  // long that takes, so the level-up can wait for it.
+  xpCommit() {
+    const el = document.getElementById('charXP');
+    if (!el || typeof Sheet === 'undefined' || !Sheet.XP_THRESHOLDS) return 0;
+    const id = typeof CharStore !== 'undefined' ? CharStore.activeId : null;
+    const from = this._xpShown?.id === id ? this._xpShown.xp : null;
+    const to = parseInt(el.value) || 0;
+    this._xpTyping = false;
+    const bar = document.getElementById('hero-xp');
+    const text = document.getElementById('hero-xp-text');
+    text?.classList.remove('is-preview', 'is-loss');
+    const ghost = bar?.querySelector('.hero-xp-ghost');
+    if (ghost) ghost.hidden = true;
+    const band = this._xpBand();
+    this._levelReady();
+    if (from === null || from === to || !bar || !this.on()) return 0;
+    const levels = !band.maxed && from < band.next && to >= band.next;
+    bar.classList.remove('fx-xp-gain', 'fx-xp-loss', 'fx-xp-level');
+    this._restart(bar, to > from ? 'fx-xp-gain' : 'fx-xp-loss', 1300);
+    this._restart(el, 'fx-bump', 500);
+    this._xpFloat(bar, `${to > from ? '+' : '−'}${Math.abs(to - from).toLocaleString('en-US')} XP`, to > from ? 'is-gain' : 'is-loss', band.pct(to));
+    // The count runs with the bar.
+    const t0 = performance.now();
+    cancelAnimationFrame(this._xpCount);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / 800);
+      const xp = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (text) text.textContent = this._xpText(k < 1 ? xp : to, band);
+      if (k < 1) this._xpCount = requestAnimationFrame(step);
+    };
+    this._xpCount = requestAnimationFrame(step);
+    if (!levels) return 0;
+    clearTimeout(this._xpBurst);
+    this._xpBurst = setTimeout(() => {
+      this._restart(bar, 'fx-xp-level', 1300);
+      this._xpFloat(bar, `Level ${band.total + 1}!`, 'is-level', 100, 2000);
+      this._xpSparks(bar);
+    }, 700);
+    return 1900;
+  },
+
+  // A label floating up from a point along the XP bar.
+  _xpFloat(bar, label, kind, pct, ms = 1500) {
+    const host = bar.parentElement;
+    const float = document.createElement('span');
+    float.className = `fx-xp-float ${kind}`;
+    float.setAttribute('aria-hidden', 'true');
+    float.textContent = label;
+    float.style.left = `${bar.offsetLeft + bar.offsetWidth * pct / 100}px`;
+    float.style.top = `${bar.offsetTop}px`;
+    host.appendChild(float);
+    setTimeout(() => float.remove(), ms);
+  },
+
+  // Sparks thrown out from the full end of the XP bar.
+  _xpSparks(bar) {
+    const host = bar.parentElement;
+    for (let i = 0; i < 14; i++) {
+      const spark = document.createElement('span');
+      spark.className = 'fx-xp-spark';
+      spark.setAttribute('aria-hidden', 'true');
+      const angle = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+      const reach = 26 + Math.random() * 28;
+      spark.style.cssText = `left:${bar.offsetLeft + bar.offsetWidth}px;top:${bar.offsetTop + bar.offsetHeight / 2}px;--dx:${(Math.cos(angle) * reach).toFixed(1)}px;--dy:${(Math.sin(angle) * reach * 0.7).toFixed(1)}px;animation-delay:${Math.round(Math.random() * 120)}ms`;
+      host.appendChild(spark);
+      setTimeout(() => spark.remove(), 1300);
+    }
   },
 
   // Called after every recalculation.
@@ -126,8 +252,8 @@ window.FX = {
 
   init() {
     document.addEventListener('pointerdown', e => this._ripple(e), true);
-    // Typing XP doesn't recalculate the sheet, so the badge listens for it itself.
-    document.addEventListener('input', e => { if (e.target.id === 'charXP') this._levelReady(); });
+    // Typing XP previews it on the bar; the sheet applies it on Enter (xpCommit).
+    document.addEventListener('input', e => { if (e.target.id === 'charXP') this.xpPreview(); });
   },
 };
 

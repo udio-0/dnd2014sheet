@@ -69,6 +69,36 @@
   50% { box-shadow: 0 0 0 3px #fff8dc, 0 0 24px 5px var(--gold); }
 }
 @keyframes fx-xp-ready { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.45); } }
+/* XP: the typed stretch's stripes march; on Enter a spark rides the fill's edge with a shine behind it. */
+@keyframes fx-xp-march { to { background-position: 11.3px 0; } }
+@keyframes fx-xp-spark {
+  0% { opacity: 0; transform: scale(0.3); }
+  15% { opacity: 1; transform: scale(1.35); }
+  65% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.4); }
+}
+@keyframes fx-xp-shine { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@keyframes fx-xp-drain { 0% { filter: saturate(0.4) brightness(1.5) hue-rotate(-28deg); } 100% { filter: none; } }
+@keyframes fx-xp-burst {
+  0% { transform: scaleY(1); filter: brightness(1); }
+  18% { transform: scaleY(2.2); filter: brightness(2.1); }
+  45% { transform: scaleY(1); filter: brightness(1.4); }
+  100% { transform: scaleY(1); filter: brightness(1); }
+}
+@keyframes fx-xp-ring {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes fx-xp-rise {
+  0% { opacity: 0; transform: translate(-50%, 4px) scale(0.6); }
+  15% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); }
+  30% { transform: translate(-50%, -8px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -30px) scale(1); }
+}
+@keyframes fx-xp-fly {
+  0% { opacity: 1; transform: translate(-50%, -50%) rotate(45deg) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(45deg) scale(0.2); }
+}
 @keyframes fx-ds-in { 0% { translate: var(--ds-from) 0; } 55% { translate: calc(var(--ds-from) * -0.3) 0; } 100% { translate: 0 0; } }
 @keyframes fx-bar-beat {
   0%, 48%, 100% { box-shadow: inset 0 0 0 1px rgba(255, 120, 110, 0.3), inset 0 0 0 rgba(217, 83, 79, 0); }
@@ -333,7 +363,41 @@
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 38%, transparent);
     }
     & .char-header #charXP:focus { box-shadow: inset 0 0 0 1px var(--gold), 0 0 12px -4px var(--fx-glow); }
-    & .hero-xp-text { order: 3; flex: none; text-align: right; font: 600 0.68rem/1.2 var(--font-ui); color: var(--gold-light); white-space: nowrap; }
+    /* Add XP: a gold "+ Add" pill by the number, opening a card for what was earned. */
+    & .char-header .xp-add-btn {
+      position: static; order: 1; flex: none; display: inline-flex; align-items: center; gap: 4px; width: auto; height: 26px; margin-left: -4px; padding: 0 11px 0 8px;
+      border: 1px solid color-mix(in srgb, var(--gold) 65%, transparent); border-radius: 999px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--gold-light) 24%, transparent), rgba(0, 0, 0, 0.18));
+      color: var(--gold-light); font: 700 0.7rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); transition: transform 0.15s var(--fx-spring), box-shadow 0.2s, background 0.2s, color 0.2s;
+    }
+    & .char-header .xp-add-btn .xp-add-word { display: inline; }
+    & .char-header .xp-add-btn .xp-add-plus { font-size: 1.05rem; line-height: 1; margin-top: -2px; }
+    & .char-header .xp-add-btn:hover, & .char-header .xp-add-btn[aria-expanded="true"] {
+      background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #3a2410; border-color: var(--gold-light);
+      box-shadow: 0 0 14px -3px var(--fx-glow); transform: translateY(-1px);
+    }
+    & .char-header .xp-add-btn:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & .xp-add-pop {
+      top: calc(100% + 10px); z-index: 40; width: 260px; padding: 12px 14px 12px; border-radius: 12px;
+      border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+      background: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 30%, transparent) 45%, transparent 80%) left top / 100% 2px no-repeat,
+        linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff), var(--white));
+      box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.75), 0 0 18px -10px var(--fx-glow);
+      animation: fx-modal 0.22s var(--fx-ease);
+    }
+    & .xp-add-label { margin-bottom: 8px; font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.14em; color: var(--gold); }
+    & .xp-add-row { gap: 8px; }
+    & .char-header .info-field-more .xp-add-row #xp-add-amount {
+      flex: 1 1 auto; min-width: 0; width: auto; height: 34px; padding: 0 12px; border-radius: 999px;
+      background: rgba(0, 0, 0, 0.22); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 45%, transparent);
+      color: var(--ink); font: 700 1.05rem/34px var(--font-title); font-variant-numeric: lining-nums tabular-nums; text-align: center;
+    }
+    & .char-header .info-field-more .xp-add-row #xp-add-amount:focus { box-shadow: inset 0 0 0 1px var(--gold), 0 0 12px -4px var(--fx-glow); }
+    & .xp-add-go { height: 34px; padding: 0 16px; }
+    & .xp-add-note { margin-top: 9px; font: 500 0.72rem/1.35 var(--font-ui); color: var(--ink-light); opacity: 1; }
+    & .xp-add-note.is-level { color: var(--text-accent); font-weight: 700; }
+    & .hero-xp-text { order: 3; flex: none; min-width: 13.5em; text-align: right; font: 600 0.68rem/1.2 var(--font-ui); color: var(--gold-light); white-space: nowrap; }
     & .hero-xp {
       order: 2; flex: 1 1 auto; min-width: 60px; height: 6px; border-radius: 3px; overflow: hidden;
       background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(255, 255, 255, 0.12) calc(10% - 1px) 10%), rgba(0, 0, 0, 0.35);
@@ -345,6 +409,54 @@
       transition: width 0.8s var(--fx-ease);
     }
     & .hero-xp.is-ready .hero-xp-fill { animation: fx-xp-ready 1.4s ease-in-out infinite; }
+    /* While a new XP is typed: what it adds marches in gold stripes (what it takes off, in rose),
+       and the text says Enter applies it. */
+    & .char-header .info-field-more:has(#charXP) { position: relative; }
+    & .hero-xp { position: relative; }
+    & .hero-xp-ghost {
+      position: absolute; top: 0; bottom: 0; border-radius: 3px; pointer-events: none;
+      background: repeating-linear-gradient(-45deg, rgba(255, 226, 150, 0.85) 0 4px, rgba(201, 160, 80, 0.25) 4px 8px);
+      box-shadow: 0 0 8px -1px var(--gold); animation: fx-xp-march 0.7s linear infinite;
+      transition: left 0.25s var(--fx-ease), width 0.25s var(--fx-ease);
+    }
+    & .hero-xp-ghost.is-loss { background: repeating-linear-gradient(-45deg, rgba(255, 130, 118, 0.8) 0 4px, rgba(217, 83, 79, 0.22) 4px 8px); box-shadow: 0 0 8px -1px rgba(255, 90, 80, 0.8); }
+    & .hero-xp-text.is-preview { color: #fff1cc; text-shadow: 0 0 8px rgba(255, 214, 120, 0.55); }
+    & .hero-xp-text.is-preview.is-loss { color: #ffb4ab; text-shadow: 0 0 8px rgba(255, 90, 80, 0.45); }
+    /* Applied: a spark rides the fill's edge to the new XP, with a shine across it. */
+    & .hero-xp:is(.fx-xp-gain, .fx-xp-loss, .fx-xp-level) { overflow: visible; }
+    & .hero-xp.fx-xp-gain .hero-xp-fill { position: relative; box-shadow: 0 0 12px var(--gold), 0 0 3px #fff3c4; }
+    & .hero-xp.fx-xp-gain .hero-xp-fill::before {
+      content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent) no-repeat; background-size: 45% 100%;
+      animation: fx-xp-shine 0.9s var(--fx-ease) both;
+    }
+    & .hero-xp.fx-xp-gain .hero-xp-fill::after {
+      content: ''; position: absolute; right: -7px; top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; pointer-events: none;
+      background: radial-gradient(circle, #fff 0 22%, #ffe08a 45%, rgba(255, 200, 90, 0) 70%);
+      box-shadow: 0 0 14px 4px rgba(255, 214, 120, 0.75); animation: fx-xp-spark 1.2s ease-out both;
+    }
+    & .hero-xp.fx-xp-loss .hero-xp-fill { animation: fx-xp-drain 1s ease-out both; }
+    /* A new level: the bar flares, a ring breaks from its end, and sparks fly. */
+    & .hero-xp.fx-xp-level { animation: fx-xp-burst 0.9s var(--fx-ease); }
+    & .hero-xp.fx-xp-level::after, & .hero-xp.fx-xp-level::before {
+      content: ''; position: absolute; left: 100%; top: 50%; width: 90px; height: 90px; border-radius: 50%; pointer-events: none;
+      border: 3px solid #ffe08a; box-shadow: 0 0 18px rgba(255, 214, 120, 0.9), inset 0 0 14px rgba(255, 214, 120, 0.7);
+      animation: fx-xp-ring 0.9s ease-out both;
+    }
+    & .hero-xp.fx-xp-level::before { width: 150px; height: 150px; border-width: 2px; animation-delay: 0.14s; }
+    & .fx-xp-float {
+      position: absolute; z-index: 6; pointer-events: none; white-space: nowrap; transform: translate(-50%, 0);
+      margin-top: -20px; font: 700 0.86rem/1 var(--font-title); letter-spacing: 0.03em;
+      color: #ffe7a3; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55), 0 0 10px rgba(255, 200, 90, 0.75);
+      animation: fx-xp-rise 1.4s var(--fx-ease) forwards;
+    }
+    & .fx-xp-float.is-loss { color: #ffb4ab; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55), 0 0 10px rgba(255, 90, 80, 0.6); }
+    & .fx-xp-float.is-level { margin-top: -16px; font-size: 1.3rem; animation-duration: 1.9s; color: #fff6d8; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6), 0 0 14px #ffd66e, 0 0 26px rgba(255, 190, 80, 0.7); }
+    & .fx-xp-spark {
+      position: absolute; z-index: 6; width: 9px; height: 9px; pointer-events: none;
+      background: linear-gradient(135deg, #fffbe8, #ffd66e); box-shadow: 0 0 10px 3px rgba(255, 214, 120, 0.9);
+      animation: fx-xp-fly 1s cubic-bezier(0.1, 0.7, 0.3, 1) both;
+    }
 
     /* =========================================================
        THE HUD
@@ -973,6 +1085,13 @@
       & .char-header .class-summary-btn { padding: 5px 28px 5px 15px; }
       & .char-header .class-summary-btn .class-summary-text { font-size: 0.68rem; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
       & .char-header:not(.details-open) .info-field-more { display: none !important; }
+      /* XP on a phone: the number, + and what is left on one line, the bar full width under them. */
+      & .char-header .info-field-more:has(#charXP) { flex-wrap: wrap; row-gap: 7px; }
+      & .char-header #charXP { flex: none; }
+      & .hero-xp-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      & .hero-xp { order: 4; flex: 1 1 100%; }
+      & .char-header .xp-add-btn { width: 26px; padding: 0; justify-content: center; }
+      & .char-header .xp-add-btn .xp-add-word { display: none; }
       & .char-details-toggle { height: 28px; padding: 0 12px; border-radius: 999px; border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: rgba(0, 0, 0, 0.2); }
       & .char-header .info-field-more input { font-size: 0.92rem; }
       & .passives-box .passive-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "icon" "value" "label"; justify-items: center; text-align: center; padding: 9px 4px; row-gap: 3px; }

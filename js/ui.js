@@ -52,9 +52,10 @@ window.UI = {
       details.textContent = open ? 'Less' : 'Details';
       return;
     }
-    // A header field drawn as a chip: a click anywhere on it goes to its box.
+    // A header field drawn as a chip: a click anywhere on it goes to its box. (Not a click on a
+    // button of its own, like XP's +, or in the card that opens.)
     const chip = e.target.closest('.char-header .info-field-more');
-    if (chip && e.target.tagName !== 'INPUT') chip.querySelector('input')?.focus();
+    if (chip && !e.target.closest('input, button, select, .xp-add-pop')) chip.querySelector('input')?.focus();
     if (e.target.closest('#btn-conditions-open')) {
       this._setConditionPicker(document.getElementById('conditions-picker').hidden);
     }

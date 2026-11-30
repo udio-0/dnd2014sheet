@@ -302,11 +302,18 @@
               </datalist>
               <div class="field-label">Alignment</div>
             </div>
-            <div class="info-field info-field-more info-field-sm">
+            <div class="info-field info-field-more info-field-sm xp-field">
               <input type="number" id="charXP" value="0" min="0" data-save="charXP" title="Experience Points">
+              <button type="button" class="xp-add-btn" id="btn-xp-add" aria-haspopup="dialog" aria-expanded="false" aria-controls="xp-add-pop" title="Add the XP you earned"><span class="xp-add-plus" aria-hidden="true">+</span><span class="xp-add-word">Add</span></button>
               <div class="field-label">XP</div>
               <div class="hero-xp-text" id="hero-xp-text"></div>
               <div class="hero-xp" id="hero-xp" role="img" aria-label="Experience toward the next level"><div class="hero-xp-fill" id="hero-xp-fill"></div></div>
+              <!-- Add XP: what was earned goes on top. The number above stays for corrections. -->
+              <div class="xp-add-pop" id="xp-add-pop" role="dialog" aria-label="Add XP" hidden>
+                <label class="xp-add-label" for="xp-add-amount">XP earned</label>
+                <div class="xp-add-row"><input type="number" id="xp-add-amount" min="1" step="1" inputmode="numeric" placeholder="0" autocomplete="off"><button type="button" class="btn btn-sm xp-add-go" id="xp-add-go">Add</button></div>
+                <p class="xp-add-note" id="xp-add-note" aria-live="polite"></p>
+              </div>
             </div>
           </div>
         </div>

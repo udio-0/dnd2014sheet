@@ -311,6 +311,8 @@ window.LevelUp = {
         Sheet.sv('charXP', this._xpBeforeLevelUp);
       }
       this._xpBeforeLevelUp = undefined;
+      // The XP bar slides back with it.
+      window.FX?._levelReady?.();
     }
     document.getElementById('levelup-backdrop').style.display = 'none';
   },
@@ -3740,17 +3742,6 @@ window.LevelUp = {
       Sheet.sv('charLevel', newLevel);
       const display = document.getElementById('charLevel-display');
       if (display) display.textContent = (typeof Multiclass !== 'undefined') ? Multiclass.getTotalLevel() : newLevel;
-
-      // Auto-populate XP to match the new level
-      const xpEl = document.getElementById('charXP');
-      if (xpEl && Sheet.XP_THRESHOLDS) {
-        const minXP = Sheet.XP_THRESHOLDS[newLevel - 1] || 0;
-        const currentXP = parseInt(xpEl.value) || 0;
-        if (currentXP < minXP) {
-          xpEl.value = minXP;
-          Sheet.sv('charXP', minXP);
-        }
-      }
     } else {
       // Multiclass tab — update that class's level in the multiclasses array
       if (typeof Multiclass !== 'undefined') Multiclass._applyLevelDirect(className, newLevel);
@@ -3795,6 +3786,8 @@ window.LevelUp = {
     if (btn) btn.disabled = totalLevel >= 20;
     const lvDisplay = document.getElementById('charLevel-display');
     if (lvDisplay) lvDisplay.textContent = totalLevel;
+    // XP comes up to the new level (all classes together): a milestone level-up leaves it behind.
+    Sheet.syncXPToLevel();
     Sheet.recalcAll();
     Sheet.restoreSpells();
     Sheet.renderInventory();
