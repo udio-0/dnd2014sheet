@@ -1903,6 +1903,16 @@
     & .roll-row-total { font-size: 1.5rem; color: var(--text-accent); text-shadow: 0 0 12px var(--fx-glow); }
     & .roll-row.is-total { border-color: var(--gold); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 40%, transparent), 0 0 14px -6px var(--fx-glow); }
     & .sp-roll-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+    /* Spell slots open the box: a gilded heading for each group, like the inventory's. */
+    & .res-group-title {
+      display: flex; align-items: center; gap: 8px; margin: 4px 0 8px;
+      font: 700 0.6rem/1.2 var(--font-ui); letter-spacing: 0.16em; color: var(--text-accent);
+    }
+    & .res-group-title::before { content: ''; flex: none; width: 6px; height: 6px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
+    & .res-group-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
+    & .res-slots .char-slots { gap: 6px; }
+    & .res-slots .char-slot-actions { margin: 10px 0 2px; }
+    & .res-uses-title { margin-top: 16px; }
 
     /* ---------- Spell slots and charges: mana crystals ---------- */
     & :is(.slot-pip, .resource-pip) {

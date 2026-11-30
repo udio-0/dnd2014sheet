@@ -468,9 +468,20 @@
               <button id="btn-divine-smite" class="btn btn-sm" hidden>Divine Smite</button>
             </div>
 
-            <!-- Limited Resources — full width -->
+            <!-- Limited Resources: spell slots, then what features and items can do so many times -->
             <div class="sheet-box" id="resources-box">
               <div class="box-title">Limited Resources</div>
+              <!-- Spell slots are a limited resource too: they come first, with the ways to cast. -->
+              <div class="res-group res-slots" id="char-spells-box" style="display:none">
+                <div class="res-group-title">Spell slots</div>
+                <div class="char-slots" id="char-slots"></div>
+                <div class="char-slot-actions">
+                  <button class="btn btn-sm" id="btn-cast-spell">Cast a Spell</button>
+                  <button class="btn btn-sm scroll-btn" id="btn-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
+                  <button class="btn btn-sm scroll-btn" id="btn-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
+                </div>
+                <div class="res-group-title res-uses-title">Features &amp; items</div>
+              </div>
               <div id="resources-list"></div>
               <button type="button" id="btn-res-add-open" class="btn btn-sm res-add-open">+ Add a resource</button>
               <div class="resource-add-row" id="resource-add-row" hidden>
@@ -484,18 +495,6 @@
                 </select>
                 <button id="btn-add-resource" class="btn btn-sm">Add</button>
                 <button type="button" id="btn-res-add-cancel" class="btn btn-sm res-add-cancel" title="Close" aria-label="Close">✕</button>
-              </div>
-            </div>
-
-            <div class="sheet-box" id="char-spells-box" style="display:none">
-              <div class="box-title">Spell Slots</div>
-              <div class="char-slots-row">
-                <div class="char-slots" id="char-slots"></div>
-                <div class="char-slot-actions">
-                  <button class="btn btn-sm" id="btn-cast-spell">Cast a Spell</button>
-                  <button class="btn btn-sm scroll-btn" id="btn-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
-                  <button class="btn btn-sm scroll-btn" id="btn-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
-                </div>
               </div>
             </div>
 

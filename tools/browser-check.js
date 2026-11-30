@@ -798,6 +798,15 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('#spell-slots-bar .slot-pip.is-full[data-lvl="3"]').click()`); await sleep(30);
     check('a pip spends a slot, and both pages agree', /3rd level: 1 of 2 left/.test(await tiles()) && await b.evaluate(`Sheet._slotsLeft(3) === 1 && /1\\/2/.test(document.querySelector('#char-slots').textContent)`), await tiles());
     await b.evaluate(`document.querySelector('#spell-slots-bar .slot-pip:not(.is-full)[data-lvl="3"]').click()`); await sleep(30);
+    // On the Character page they are the first group in Limited Resources, a row per level like the others.
+    check('spell slots head Limited Resources, a row per level with a Long Rest mark, then features and items', await b.evaluate(`(() => {
+      const box = document.getElementById('resources-box'), rows = [...box.querySelectorAll('#char-slots .slot-row')];
+      const titles = [...box.querySelectorAll('.res-group-title')].filter(t => t.offsetParent).map(t => t.textContent).join(' / ');
+      return box.firstElementChild.nextElementSibling.id === 'char-spells-box' && rows.length === 3 && rows.every(r => r.matches('.resource-row') && r.querySelector('.resource-refresh-badge.lr'))
+        && titles === 'Spell slots / Features & items' && !!box.querySelector('.char-slot-actions #btn-cast-spell') && !document.getElementById('char-spells-box').matches('.sheet-box'); })()`));
+    await b.evaluate(`document.querySelector('#char-slots .slot-pip.is-full[data-lvl="1"]').click()`); await sleep(30);
+    check('a crystal there spends a slot too, and the Spells tab agrees', await b.evaluate(`Sheet._slotsLeft(1) === 3 && document.querySelectorAll('#spell-slots-bar .slot-pip:not(.is-full)[data-lvl="1"]').length === 1 && document.querySelector('.slot-row[data-lvl="1"] .slot-count').textContent === '3/4'`));
+    await b.evaluate(`document.querySelector('#char-slots .slot-pip:not(.is-full)[data-lvl="1"]').click()`); await sleep(30);
     check('an empty pip gets it back', /3rd level: 2 of 2 left/.test(await tiles()));
     check('levels with no spells are hidden', await b.evaluate(`getComputedStyle(document.getElementById('spell-section-2')).display === 'none' && getComputedStyle(document.getElementById('spell-section-1')).display !== 'none'`));
     check('a cantrip has no prepared circle, and is not dimmed', await b.evaluate(`(() => { const c = [...document.querySelectorAll('.spell-card')].find(x => x.dataset.spellName === 'Fire Bolt'); return getComputedStyle(c.querySelector('input')).display === 'none' && getComputedStyle(c).opacity === '1'; })()`));
@@ -842,7 +851,7 @@ async function mainProfile() {
     // Most used at the top: saves over the abilities; skills, then features, in the middle; attacks on the right.
     check('saving throws head the left column, above the abilities', await b.evaluate(`(() => { const first = ${qs('.col-left')}.firstElementChild; return first.matches('.saves-box') && first.contains(document.getElementById('save-list')) && first.getBoundingClientRect().bottom <= document.getElementById('ability-column').getBoundingClientRect().top && !${qs('.col-left #skill-list')}; })()`));
     check('skills head the right column, with class features under them', await b.evaluate(`(() => { const kids = [...${qs('.col-right')}.children]; return kids[0].matches('.skills-box') && kids[0].contains(document.getElementById('skill-list')) && kids[1].id === 'class-features-box'; })()`));
-    check('the middle column holds attacks, resources, spell slots and inventory, in that order', await b.evaluate(`(() => { const kids = [...${qs('.col-center')}.children]; return kids[0].id === 'attacks-box' && kids[1].id === 'resources-box' && kids[2].id === 'char-spells-box' && !!kids[3].querySelector('#inv-weapons') && kids.length === 4; })()`));
+    check('the middle column holds attacks, limited resources (spell slots among them) and inventory', await b.evaluate(`(() => { const kids = [...${qs('.col-center')}.children]; return kids[0].id === 'attacks-box' && kids[1].id === 'resources-box' && kids[1].contains(document.getElementById('char-slots')) && !!kids[2].querySelector('#inv-weapons') && kids.length === 3; })()`));
     check('the two side columns are as wide as each other, and the middle takes the rest', await b.evaluate(`(() => { const w = s => document.querySelector(s).getBoundingClientRect().width; return Math.abs(w('.col-left') - w('.col-right')) < 1 && w('.col-center') > w('.col-right'); })()`));
     // Narrower laptops: three columns would squeeze the attack table, so the right one goes under the left.
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
@@ -1614,21 +1623,21 @@ async function mainProfile() {
 
     console.log('\n-- The spell pop-up');
     const ways = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .sp-way')].map(w => w.textContent.trim().replace(/\\s+/g, ' ') + (w.disabled ? ' (off)' : '')).join(' | ')`);
-    const pips = () => b.evaluate(`[...document.querySelectorAll('.char-slot-level')].map(r => r.querySelector('.char-slot-name').textContent + ' ' + r.querySelector('.char-slot-count').textContent).join(', ')`);
+    const pips = () => b.evaluate(`[...document.querySelectorAll('.slot-row')].map(r => r.querySelector('.slot-name').textContent + ' ' + r.querySelector('.slot-count').textContent).join(', ')`);
     const way = n => `document.querySelector('.spell-popup [data-cast="${n}"]').click()`;
     await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', spellcastingAbility: 'wis', wis: 14, charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Hail of Thorns', level: 1, prepared: true }, { name: 'Lesser Restoration', level: 2, prepared: true }, { name: 'Speak with Animals', level: 1, prepared: true }, { name: 'Guidance', level: 0, prepared: true }] });
-    check('the Character page shows the slots left', (await pips()) === '1st 4/4, 2nd 2/2', await pips());
+    check('the Character page shows the slots left', (await pips()) === '1st level 4/4, 2nd level 2/2', await pips());
     await b.evaluate(`${card('Cure Wounds')}.querySelector('.spell-card-name').click()`); await sleep(80);
     check('a click opens the pop-up, which stays open', await b.evaluate(`/Cure Wounds/.test(document.querySelector('.spell-popup').textContent) && !document.getElementById('spell-hover-active')`));
     check('At Higher Levels is shown once', await b.evaluate(`(document.querySelector('.sp-details').textContent.match(/At Higher Levels/g) || []).length === 1`));
     let w = await ways();
     check('a spell offers each slot level it can use', w === '1st level4 left | 2nd level2 left', w);
     await b.evaluate(way(2)); await sleep(50);
-    check('casting spends a slot of the level chosen', (await pips()) === '1st 4/4, 2nd 1/2', await pips());
+    check('casting spends a slot of the level chosen', (await pips()) === '1st level 4/4, 2nd level 1/2', await pips());
     check('the spell tab agrees', await b.evaluate(`document.querySelectorAll('#spell-slots-bar .slot-pip:not(.is-full)[data-lvl="2"]').length === 1`));
     check('the pop-up says what happened', await b.evaluate(`/2nd-level slot\\. 1 left/.test(document.querySelector('.sp-status').textContent)`));
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(50);
-    check('Undo gives the slot back', (await pips()) === '1st 4/4, 2nd 2/2' && await b.evaluate(`!document.querySelector('.sp-status')`), await pips());
+    check('Undo gives the slot back', (await pips()) === '1st level 4/4, 2nd level 2/2' && await b.evaluate(`!document.querySelector('.sp-status')`), await pips());
     await b.evaluate(`${way(2)}; ${way(2)};`); await sleep(50);
     check('a level with no slots left is off', /2nd level\s*0 left \(off\)/.test(await ways()), await ways());
     await b.evaluate(`document.querySelector('.spell-popup .sp-add-attack').click()`); await sleep(100);
@@ -1650,13 +1659,13 @@ async function mainProfile() {
     check('a cantrip needs no slot', /don't use a spell slot/.test(await b.evaluate(`document.querySelector('.sp-cast').textContent`)));
     await b.evaluate(`SpellPopup.close()`);
     await b.evaluate(`document.querySelector('.slot-pip.is-full[data-lvl="1"]').click()`); await sleep(30);
-    check('a pip on the Character page spends a slot', (await pips()) === '1st 3/4, 2nd 0/2', await pips());
+    check('a pip on the Character page spends a slot', (await pips()) === '1st level 3/4, 2nd level 0/2', await pips());
     await b.evaluate(`document.querySelector('.slot-pip:not(.is-full)[data-lvl="2"]').click()`); await sleep(30);
-    check('and an empty pip gets one back', (await pips()) === '1st 3/4, 2nd 1/2', await pips());
+    check('and an empty pip gets one back', (await pips()) === '1st level 3/4, 2nd level 1/2', await pips());
     await b.evaluate(`document.querySelector('#spell-slots-bar .slot-pip.is-full[data-lvl="1"]').click()`); await sleep(30);
-    check('ticking a slot on the Spells tab updates the Character page', (await pips()) === '1st 2/4, 2nd 1/2', await pips());
+    check('ticking a slot on the Spells tab updates the Character page', (await pips()) === '1st level 2/4, 2nd level 1/2', await pips());
     await b.evaluate(`Combat._doLongRest(null)`); await sleep(100);
-    check('a long rest fills them', (await pips()) === '1st 4/4, 2nd 2/2', await pips());
+    check('a long rest fills them', (await pips()) === '1st level 4/4, 2nd level 2/2', await pips());
     await b.evaluate(`document.querySelector('.atk-spell-open').click()`); await sleep(50);
     check('a spell in the attack table opens the pop-up', await b.evaluate(`/Cure Wounds/.test(document.querySelector('.spell-popup')?.textContent || '')`));
     await b.evaluate(`SpellPopup.close()`);
@@ -1681,8 +1690,11 @@ async function mainProfile() {
     check('Cast a Spell leaves out what is not prepared', !/Sleep/.test(await b.evaluate(`document.querySelector('.sp-list').textContent`)));
     await b.evaluate(`SpellPopup.close()`);
 
+    await openFixture(b, { charClass: 'Warlock', charLevel: '3', charSubclass: 'The Fiend', spellcastingAbility: 'cha', cha: 16, charSpells: [{ name: 'Hex', level: 1, prepared: true }] });
+    check('a Warlock\'s pact slots show they come back on a Short Rest', await b.evaluate(`[...document.querySelectorAll('.slot-row')].map(r => r.querySelector('.slot-name').textContent + ' ' + r.querySelector('.resource-refresh-badge').classList.contains('sr')).join()`) === '2nd level true',
+      await b.evaluate(`[...document.querySelectorAll('.slot-row')].map(r => r.textContent).join()`));
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Champion' });
-    check('a character with no magic has no Spell Slots box', await b.evaluate(`getComputedStyle(document.getElementById('char-spells-box')).display === 'none'`));
+    check('a character with no magic has no spell slots in Limited Resources, and no headings', await b.evaluate(`getComputedStyle(document.getElementById('char-spells-box')).display === 'none' && !document.getElementById('resources-box').classList.contains('has-slots') && ![...document.querySelectorAll('#resources-box .res-group-title')].some(t => t.offsetParent)`));
 
     console.log('\n-- Rolls follow the level cast');
     const rolls = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .spell-detail-dice-btn')].map(x => x.textContent.replace('Roll ', '')).join()`);

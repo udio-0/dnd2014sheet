@@ -3228,6 +3228,15 @@ textarea::placeholder { color: var(--ink-faint); }
 .char-slot-count { font-size: 0.8rem; color: var(--ink-faint); }
 .char-slot-level.is-empty .char-slot-name, .char-slot-level.is-empty .char-slot-count { opacity: 0.6; }
 .char-slot-none { font-size: 0.85rem; color: var(--ink-faint); }
+/* Spell slots open Limited Resources: a heading, a row per level like the other resources, and the
+   ways to cast. "Features & items" heads the rest when there are some. */
+.res-group-title { margin: 2px 0 6px; font-family: var(--font-title); font-size: 0.62rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--gold-dark); }
+.res-slots .char-slots { display: flex; flex-direction: column; gap: 0; }
+.res-slots .char-slot-actions { margin: 8px 0 4px; }
+.res-uses-title { margin-top: 12px; }
+#resources-box:not(.has-uses) .res-uses-title { display: none; }
+#resources-box.has-slots .res-none { display: none; }
+.res-del-gap { visibility: hidden; pointer-events: none; }
 .slot-pip { width: 14px; height: 14px; padding: 0; border: 2px solid var(--gold); border-radius: 50%; background: transparent; cursor: pointer; }
 .slot-pip.is-full { background: var(--gold); }
 .slot-pip:hover { box-shadow: 0 0 0 2px var(--gold-dark); }
@@ -5050,7 +5059,6 @@ textarea::placeholder { color: var(--ink-faint); }
   .sheet-body .col > .skills-box { order: 4; }
   .sheet-body .col > .col-left-b { order: 5; min-width: 0; }
   #resources-box { order: 6; }
-  #char-spells-box { order: 7; }
   .sheet-body .col-left > .col-left-full:not(.saves-box) { order: 9; }
   .ability-column { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .inventory-grid { grid-template-columns: 1fr; }
@@ -8472,7 +8480,12 @@ textarea::placeholder { color: var(--ink-faint); }
   /* --- Hide sections not needed in PDF --- */
   #class-features-box,
   .ds-box,
-  #resources-box,
+  #resources-box:not(.has-slots),
+  #resources-list,
+  #btn-res-add-open,
+  #resource-add-row,
+  .res-uses-title,
+  .char-slot-actions,
   .sheet-box:has(.attack-table),
   #conditions-box,
   #char-conc-box,

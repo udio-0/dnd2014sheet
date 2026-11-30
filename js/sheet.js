@@ -4531,22 +4531,29 @@ window.Sheet = {
     this._wireSlotPips(host);
   },
 
-  // The slots left, on the Character page. A filled pip is a slot you still have.
+  // The slots left, on the Character page: the first group in Limited Resources, a row per level like
+  // the other resources. A filled crystal is a slot you still have. Pact Magic's come back on a Short Rest.
   renderCharSlots() {
     const host = this.$('char-slots');
     const box = this.$('char-spells-box');
     if (!host || !box) return;
+    const pact = typeof getPactSlots === 'function' ? getPactSlots(this._characterClasses()) : [];
     const rows = [];
     for (let lvl = 1; lvl <= 9; lvl++) {
       const max = this.lv(`slotMax_${lvl}`, 0);
       if (!max) continue;
       const left = this._slotsLeft(lvl);
       const pips = this._slotPipsHtml(lvl);
-      rows.push(`<div class="char-slot-level${left ? '' : ' is-empty'}"><span class="char-slot-name">${SpellPopup.ORDINALS[lvl]}</span><span class="char-slot-pips">${pips}</span><span class="char-slot-count">${left}/${max}</span></div>`);
+      const fromPact = Math.min(max, pact[lvl - 1] || 0);
+      const back = !fromPact ? { cls: 'lr', text: 'Comes back on a Long Rest' }
+        : fromPact >= max ? { cls: 'sr', text: 'Pact Magic: comes back on a Short Rest' }
+        : { cls: 'sr', text: `${fromPact} (Pact Magic) come back on a Short Rest, the rest on a Long Rest` };
+      rows.push(`<div class="resource-row slot-row${left ? '' : ' is-spent'}" data-lvl="${lvl}"><span class="resource-name slot-name">${SpellPopup.ORDINALS[lvl]} level</span><div class="resource-pips">${pips}</div><span class="resource-count slot-count" title="${left} of ${max} left"><b>${left}</b>/${max}</span><span class="resource-refresh-badge ${back.cls}" title="${back.text}">${back.cls.toUpperCase()}</span><span class="resource-del res-del-gap" aria-hidden="true">✕</span></div>`);
     }
     host.innerHTML = rows.join('') || '<span class="char-slot-none">No spell slots</span>';
     const casts = rows.length || (this.lv('charSpells', []) || []).length;
     box.style.display = casts ? '' : 'none';
+    this.$('resources-box')?.classList.toggle('has-slots', !!casts);
     // Characters with no magic don't need these on their main page.
     const concBox = this.$('char-conc-box');
     if (concBox) concBox.style.display = casts || this.lv('combat_concentrating', false) ? '' : 'none';
@@ -6818,8 +6825,10 @@ window.Sheet = {
     list.innerHTML = '';
     const resources = this.lv('resources', []);
     const LABELS = { lr: 'LR', sr: 'SR', dawn: 'DN', manual: 'MR' };
+    // With spell slots above, "Features & items" heads these only when there are some.
+    this.$('resources-box')?.classList.toggle('has-uses', resources.length > 0);
     if (!resources.length) {
-      list.innerHTML = '<div style="color:var(--ink-faint);font-size:0.75rem;padding:4px 0 2px">No resources yet — add class features, spells, or items with limited uses.</div>';
+      list.innerHTML = '<div class="res-none" style="color:var(--ink-faint);font-size:0.75rem;padding:4px 0 2px">No resources yet — add class features, spells, or items with limited uses.</div>';
       return;
     }
     resources.forEach((res, idx) => {
