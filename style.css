@@ -8919,6 +8919,17 @@ textarea::placeholder { color: var(--ink-faint); }
 .hp-action-input:focus { outline: none; border-color: var(--gold); }
 .hp-action-input::placeholder { color: var(--ink-faint); font-size: 0.85rem; font-weight: 400; }
 .hp-action-input:focus::placeholder { color: transparent; }
+/* Damage, Heal or Temp HP pressed with no amount: the field takes that button's colour and names
+   what it's waiting for, the button gets a ring, and Enter applies it. */
+#hp-actions-box { --armed-damage: #e0564f; --armed-heal: #3fc477; --armed-temp: #4aa3f0; }
+.hp-action-input[data-armed="damage"], .hp-action-btn.damage-btn.is-armed { --armed-c: var(--armed-damage); }
+.hp-action-input[data-armed="heal"], .hp-action-btn.heal-btn.is-armed { --armed-c: var(--armed-heal); }
+.hp-action-input[data-armed="temp"], .hp-action-btn.temp-btn.is-armed { --armed-c: var(--armed-temp); }
+.hp-action-input[data-armed], .hp-action-input[data-armed]:focus { border-color: var(--armed-c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--armed-c) 30%, transparent); }
+.hp-action-input[data-armed]::placeholder, .hp-action-input[data-armed]:focus::placeholder { color: var(--armed-c); font-weight: 700; }
+.hp-action-btn.is-armed { outline: 2px solid color-mix(in srgb, var(--armed-c) 70%, #fff); outline-offset: 2px; }
+.hp-action-input.is-nudged { animation: hp-amount-nudge 0.35s ease-in-out; }
+@keyframes hp-amount-nudge { 0%, 100% { translate: 0 0; } 25% { translate: -4px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
 
 .damage-btn {
   background: var(--parchment);

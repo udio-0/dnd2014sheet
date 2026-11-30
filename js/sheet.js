@@ -9880,23 +9880,28 @@ window.Sheet = {
     this._buildDamageTypeGrid();
     this._updateResistSummary();
 
-    this.$('btn-do-heal')?.addEventListener('click', () => {
-      const amt = parseInt(this.$('hp-action-amount')?.value) || 0;
-      if (amt <= 0) { this._flashInput(); return; }
-      this._applyHeal(amt);
+    // Damage, Heal and Temp HP. Pressed with no amount, the button waits for one: the field takes
+    // its colour, and typing a number then Enter does what it was pressed for.
+    const input = this.$('hp-action-amount');
+    const ACTIONS = {
+      damage: amt => this._openDamageTypeModal(amt),
+      heal: amt => this._applyHeal(amt),
+      temp: amt => this._applyTempHP(amt),
+    };
+    const act = kind => {
+      const amt = parseInt(input?.value) || 0;
+      if (amt <= 0) { this._armHpAction(kind); return; }
+      this._armHpAction(null);
+      ACTIONS[kind](amt);
+    };
+    Object.keys(ACTIONS).forEach(kind => this.$(`btn-do-${kind}`)?.addEventListener('click', () => act(kind)));
+    input?.addEventListener('keydown', e => {
+      if (!this._hpArmed) return;
+      if (e.key === 'Enter') { e.preventDefault(); act(this._hpArmed); }
+      else if (e.key === 'Escape') { e.stopPropagation(); this._armHpAction(null); }
     });
-
-    this.$('btn-do-temp')?.addEventListener('click', () => {
-      const amt = parseInt(this.$('hp-action-amount')?.value) || 0;
-      if (amt <= 0) { this._flashInput(); return; }
-      this._applyTempHP(amt);
-    });
-
-    this.$('btn-do-damage')?.addEventListener('click', () => {
-      const amt = parseInt(this.$('hp-action-amount')?.value) || 0;
-      if (amt <= 0) { this._flashInput(); return; }
-      this._openDamageTypeModal(amt);
-    });
+    // Leaving the field stops the wait, unless it's to press one of the buttons.
+    input?.addEventListener('blur', e => { if (!e.relatedTarget?.closest?.('#hp-actions-box .hp-action-btn')) this._armHpAction(null); });
 
     // Open resistance editor
     this.$('btn-edit-resistances')?.addEventListener('click', () => this._openResistEditor());
@@ -9923,12 +9928,22 @@ window.Sheet = {
     });
   },
 
-  _flashInput() {
-    const el = this.$('hp-action-amount');
-    if (!el) return;
-    el.style.borderColor = 'var(--red)';
-    el.focus();
-    setTimeout(() => { el.style.borderColor = ''; }, 800);
+  // The button waiting for an amount ('damage', 'heal' or 'temp'), or none. The field and that
+  // button take its colour and the field says what it's for; pressing the same button again, still
+  // with no amount, nudges the field.
+  _armHpAction(kind) {
+    const input = this.$('hp-action-amount');
+    if (!input) return;
+    const again = !!kind && kind === this._hpArmed;
+    this._hpArmed = kind || null;
+    const LABELS = { damage: 'Damage', heal: 'Heal', temp: 'Temp HP' };
+    if (kind) input.dataset.armed = kind; else delete input.dataset.armed;
+    input.placeholder = kind ? `${LABELS[kind]}…` : 'Amount';
+    input.setAttribute('aria-label', kind ? `How much ${LABELS[kind]}? Press Enter to apply` : 'Amount of damage or healing');
+    document.querySelectorAll('#hp-actions-box .hp-action-btn').forEach(b => b.classList.toggle('is-armed', !!kind && b.id === `btn-do-${kind}`));
+    if (!kind) return;
+    if (again) { input.classList.remove('is-nudged'); void input.offsetWidth; input.classList.add('is-nudged'); }
+    input.focus();
   },
 
   // ---- Resistance Editor ----

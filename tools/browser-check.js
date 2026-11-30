@@ -818,7 +818,9 @@ async function mainProfile() {
     console.log('\n-- Buttons on a light page');
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', combat_concentrating: true, combat_concSpell: 'Bless' });
     await b.evaluate(`document.querySelector('.theme-swatch[data-theme="parchment"]').click()`); await sleep(400);
-    const buttonContrast = await b.evaluate(`(() => {
+    // The colours fade into the new theme; measure once they have finished, not mid-fade.
+    await b.waitFor(`['#char-conc-bar .conc-end', '#char-conc-bar .conc-roll', '#btn-add-attack', '#btn-cast-spell', '#btn-edit-spells'].every(s => !document.querySelector(s)?.getAnimations().length)`, 5000);
+    const buttonContrast =await b.evaluate(`(() => {
       const lum = c => { const [r, g, bl] = c.match(/[\\d.]+/g).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
       const page = lum(getComputedStyle(document.documentElement).getPropertyValue('--parchment').trim().replace(/^#(..)(..)(..)$/, (_, r, g, bl) => 'rgb(' + parseInt(r, 16) + ',' + parseInt(g, 16) + ',' + parseInt(bl, 16) + ')'));
       return ['#char-conc-bar .conc-end', '#char-conc-bar .conc-roll', '#btn-add-attack', '#btn-cast-spell', '#btn-edit-spells'].map(sel => {
@@ -838,6 +840,25 @@ async function mainProfile() {
     check('half hit points fill half the bar, in the warning colour', await b.evaluate(`(() => { const f = document.getElementById('hp-bar-fill'); return f.style.width === '50%' && f.classList.contains('is-hurt'); })()`));
     await b.evaluate(`document.getElementById('hp-action-amount').value = 12; CharStore.sv('hpCurrent', 4)`); await sleep(20);
     check('the bar follows hit points as they change', await b.evaluate(`(() => { const f = document.getElementById('hp-bar-fill'); return f.style.width === '12.5%' && f.classList.contains('is-low'); })()`));
+    // Damage, Heal or Temp HP pressed with no amount waits for one; Enter then does what was pressed.
+    const amountField = `document.getElementById('hp-action-amount')`;
+    const armedState = () => b.evaluate(`(i => (i.dataset.armed || '-') + '|' + (document.activeElement === i) + '|' + i.placeholder + '|' + ([...document.querySelectorAll('#hp-actions-box .is-armed')].map(x => x.id).join() || '-'))(${amountField})`);
+    const pressEnter = n => b.evaluate(`(i => { i.value = ${n}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })(${amountField})`);
+    await b.evaluate(`${amountField}.value = ''; document.getElementById('btn-do-heal').click()`); await sleep(20);
+    const healArmed = await armedState();
+    const healColour = await b.evaluate(`getComputedStyle(${amountField}).getPropertyValue('--armed-c').trim()`);
+    await pressEnter(3); await sleep(30);
+    check('a button pressed with no amount waits for one in its colour, and Enter applies it', healArmed === 'heal|true|Heal…|btn-do-heal' && healColour === '#3fc477',`${healArmed} ${healColour}`);
+    check('and the healing is done, and the wait is over', Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 7 &&(await armedState()).startsWith('-|'), await armedState());
+    await b.evaluate(`document.getElementById('btn-do-damage').click(); document.getElementById('btn-do-temp').click()`); await sleep(20);
+    const switched = await armedState();
+    await b.evaluate(`${amountField}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(20);
+    check('another button takes over the wait, and Escape ends it', switched === 'temp|true|Temp HP…|btn-do-temp' && (await armedState()).startsWith('-|'), switched);
+    await b.evaluate(`document.getElementById('btn-do-damage').click()`); await sleep(20);
+    await pressEnter(2); await sleep(30);
+    check('Enter after Damage asks for the damage type', await b.evaluate(`getComputedStyle(document.getElementById('damage-type-modal')).display !== 'none' && !${amountField}.dataset.armed`));
+    // Back to 4, which the character card check further on expects.
+    await b.evaluate(`Sheet._closeDamageTypeModal(); ${amountField}.value = ''; CharStore.sv('hpCurrent', 4)`); await sleep(20);
     check('the picker is closed until asked for', await b.evaluate(`document.getElementById('conditions-picker').hidden`));
     check('an active condition shows as a chip, and says what it does', await b.evaluate(`${qs('.cond-chip')}.dataset.chipName === 'Poisoned' && /Disadvantage on attack rolls and ability checks \\(Poisoned\\)/.test(document.getElementById('conditions-effects').textContent)`));
     check('a rolled stat under disadvantage is tagged DIS', await b.evaluate(`document.getElementById('initiative').dataset.condTag === 'DIS' && getComputedStyle(document.getElementById('initiative')).animationName === 'none'`));
@@ -957,7 +978,23 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="5"]').click()`); await sleep(30);
     const base = parseInt(acBefore.split('/')[0]);
     check('cover adds to the AC shown, but not to the AC saved', acHalf === `${base + 2}/${base}` && acThree === `${base + 5}/${base}` && await acShown() === acBefore, [acBefore, acHalf, acThree].join(' '));
-    check('Armor Class sits on its shield, with the cover pies in a row under it', await b.evaluate(`(() => { const num = document.getElementById('armorClass').getBoundingClientRect(); const pies = [...document.querySelectorAll('.ac-cover-box .cover-btn')].map(b => b.getBoundingClientRect()); return pies.every(p => p.top > num.bottom - 4 && Math.abs(p.top - pies[0].top) < 2 && p.width < 30); })()`));
+    // Cover is a stair of stones under the shield, and the shield takes cover behind a rampart that rises with it.
+    const coverAt = c => b.evaluate(`(() => { document.querySelector('.cover-btn[data-cover="${c}"]').click(); const box = getComputedStyle(document.querySelector('.ac-cover-box')); return ['--wall-h', '--wall-tag', '--tower-h'].map(v => box.getPropertyValue(v).trim()).join(' '); })()`);
+    const steps = await b.evaluate(`[...document.querySelectorAll('.ac-cover-box .cover-btn')].map(b => getComputedStyle(b).getPropertyValue('--blk').trim() + (getComputedStyle(b).borderTopLeftRadius === '0px' ? '' : ' round')).join()`);
+    await b.evaluate(`document.querySelector('.cover-btn[data-cover="0"]').click()`);
+    const walls = [await coverAt('2'), await coverAt('5'), await coverAt('total'), await coverAt('0')];
+    check('cover is a stair of stones, low to high, each saying its bonus, and none of it round', steps === '5px,14px,20px,26px', steps);
+    check('the shield takes cover: a rampart marked +2 or +5 rises before it, and at total cover a tower hides it', walls.join(' | ') === "18px '+2' 0px | 30px '+5' 0px | 0px '' 84px | 0px '' 0px", walls.join(' | '));
+    const coverFonts = () => b.evaluate(`[getComputedStyle(document.querySelector('.cover-btn[data-cover="2"]'), '::after').fontFamily, getComputedStyle(document.querySelector('.ac-cover-layout'), '::before').fontFamily, getComputedStyle(document.querySelector('.cover-btn[data-cover="5"]'), '::after').content].join(' | ')`);
+    const fontsBefore = await coverFonts();
+    const fontWas = await b.evaluate(`(() => { const was = document.querySelector('.font-btn.active'); [...document.querySelectorAll('.font-btn')].find(x => x !== was)?.click(); return was?.dataset.font || ''; })()`); await sleep(30);
+    const fontsAfter = await coverFonts();
+    await b.evaluate(`document.querySelector('.font-btn[data-font="${fontWas}"]')?.click()`); await sleep(30);
+    const stairTop = c => b.evaluate(`(() => { document.querySelector('.cover-btn[data-cover="${c}"]').click(); return Math.round(document.querySelector('.cover-btn[data-cover="0"]').getBoundingClientRect().top); })()`);
+    const stairAt = [await stairTop('0'), await stairTop('total')]; await stairTop('0');
+    check('the tower rises past the shield without pushing the stair down', stairAt[0] === stairAt[1], stairAt.join(' → '));
+    check('the cover numbers keep the interface font, whatever font is picked', !!fontWas && fontsBefore === fontsAfter && /system-ui/.test(fontsBefore) && fontsBefore.endsWith('"+5"'), `${fontsBefore} → ${fontsAfter}`);
+    check('Armor Class sits on its shield, with the cover buttons in a row under it',await b.evaluate(`(() => { const num = document.getElementById('armorClass').getBoundingClientRect(); const pies = [...document.querySelectorAll('.ac-cover-box .cover-btn')].map(b => b.getBoundingClientRect()); return pies.every(p => p.top > num.bottom - 4 && Math.abs(p.top - pies[0].top) < 2 && p.width < 30); })()`));
     await b.evaluate(`document.querySelector('.insp-tile').click()`); await sleep(30);
     check('the Inspiration tile toggles inspiration', await b.evaluate(`CharStore.lv('inspiration') === true && document.querySelector('.insp-tile input').checked`));
     check('with two DCs, the title is a button like Hit Points', await b.evaluate(`(() => { const t = document.getElementById('dc-tile-btn'); return t.classList.contains('combat-label') && t.classList.contains('hp-recalc-label') && !t.disabled; })()`));

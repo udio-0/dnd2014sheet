@@ -35,6 +35,7 @@
   45% { translate: -4px 0; } 60% { translate: 3px 0; } 75% { translate: -2px 0; }
 }
 @keyframes fx-flash { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+@keyframes fx-armed { 0%, 100% { outline-color: color-mix(in srgb, var(--armed-c) 70%, #fff); } 50% { outline-color: color-mix(in srgb, var(--armed-c) 30%, transparent); } }
 @keyframes fx-lift { 0%, 100% { translate: 0 0; } 35% { translate: 0 -3px; } }
 @keyframes fx-temp-flow { to { background-position: 20px 0; } }
 @keyframes fx-float {
@@ -494,7 +495,7 @@
     & .combat-grid > .insp-tile:has(input:checked) .insp-mark { color: var(--gold); animation: fx-twinkle 2.4s ease-in-out infinite; text-shadow: 0 0 12px var(--gold), 0 0 2px #fff; }
     & .combat-grid > .insp-tile:has(input:checked) .insp-state::after { color: var(--text-accent); }
 
-    /* ---- Armor class: a shield beside the health bar, cover as four little pies ---- */
+    /* ---- Armor class: a shield beside the health bar, taking cover behind a rampart ---- */
     & .combat-grid > .ac-cover-box {
       display: grid; grid-template-columns: repeat(4, 22px); grid-template-rows: auto auto auto;
       justify-content: center; align-content: center; justify-items: center; column-gap: 4px; row-gap: 7px;
@@ -513,23 +514,58 @@
     & .ac-cover-box .ac-center { grid-column: 1 / -1; grid-row: 1; justify-self: center; align-self: center; width: 60px; position: relative; z-index: 1; }
     & .ac-cover-box .ac-center .spin-btn { display: none; }
     & .combat-grid .ac-cover-box #armorClass { width: 100%; padding: 0 0 6px; font-size: 1.7rem; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
+    /* Cover: the armor class shield takes cover. A cartoon rampart rises in front of it with a gold plaque
+       saying what it adds (half and three-quarters). At total cover a big tower rises in front of it and hides it whole. The
+       buttons are a stair of stones, low to high: open ground, a low wall, a tall wall, a gated tower. The numbers
+       use the interface font, which the font picker leaves alone, so they read the same in every font. */
+    & .ac-cover-box { --wall-h: 0px; --wall-tag: ''; --tower-h: 0px; }
+    & .ac-cover-box:has(.cover-btn[data-cover="2"].active) { --wall-h: 18px; --wall-tag: '+2'; --wall-pad: 6px; --wall-plaque: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2215%22%20viewBox%3D%220%200%2026%2015%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23fbe7a8%22%2F%3E%3Cstop%20offset%3D%220.55%22%20stop-color%3D%22%23e0b75a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23b8862e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2224%22%20height%3D%2213%22%20rx%3D%223.5%22%20fill%3D%22url%28%23g%29%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.6%22%2F%3E%3Cpath%20d%3D%22M4%203.3h18%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.6%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+    & .ac-cover-box:has(.cover-btn[data-cover="5"].active) { --wall-h: 30px; --wall-tag: '+5'; --wall-pad: 6px; --wall-plaque: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2215%22%20viewBox%3D%220%200%2026%2015%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23fbe7a8%22%2F%3E%3Cstop%20offset%3D%220.55%22%20stop-color%3D%22%23e0b75a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23b8862e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%221%22%20y%3D%221%22%20width%3D%2224%22%20height%3D%2213%22%20rx%3D%223.5%22%20fill%3D%22url%28%23g%29%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.6%22%2F%3E%3Cpath%20d%3D%22M4%203.3h18%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.6%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+    & .ac-cover-box:has(.cover-btn[data-cover="total"].active) { --tower-h: 84px; }
+    & .combat-grid > .ac-cover-box .ac-cover-layout::before {
+      content: var(--wall-tag); grid-column: 1 / -1; grid-row: 1; align-self: end; justify-self: center; z-index: 1;
+      width: 90px; height: var(--wall-h); overflow: hidden; box-sizing: border-box; padding-top: var(--wall-pad, 0px);
+      display: flex; align-items: center; justify-content: center;
+      font: 800 0.74rem/1 var(--font-ui); color: #2b1d08; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+      background: var(--wall-plaque, none) 50% calc(50% + 3px) / 26px 15px no-repeat, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2290%22%20height%3D%2230%22%20viewBox%3D%220%200%2090%2030%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22s%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23e6d8ba%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a8916c%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M1.5%2030V2.5Q1.5%201%203%201h6.5Q11%201%2011%202.5V6.5h6V2.5Q17%201%2018.5%201h7Q27%201%2027%202.5V6.5h6V2.5Q33%201%2034.5%201h7Q43%201%2043%202.5V6.5h6V2.5Q49%201%2050.5%201h7Q59%201%2059%202.5V6.5h6V2.5Q65%201%2066.5%201h7Q75%201%2075%202.5V6.5h6V2.5Q81%201%2082.5%201h5Q89%201%2089%202.5V30%22%20fill%3D%22url%28%23s%29%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M2.5%2018h85M16%206.5v11.5M34%206.5v11.5M52%206.5v11.5M70%206.5v11.5M25%2018v12M43%2018v12M61%2018v12M79%2018v12%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M3.5%203h5M19%203h6M35%203h6M51%203h6M67%203h6M83.5%203h3.5M3.5%208.5h10.5M18%208.5h14M36%208.5h14M54%208.5h14M72%208.5h15M3.5%2020h19.5M27%2020h14M45%2020h14M63%2020h14M81%2020h6%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.55%22%20stroke-width%3D%221.2%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E") 50% 0 / 90px 30px no-repeat;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
+      transition: height 0.5s var(--fx-spring);
+    }
+    /* Total cover: the big tower, rising from the ground over the whole shield, its battlements above it. */
+    & .combat-grid > .ac-cover-box .ac-cover-layout::after {
+      content: ''; grid-column: 1 / -1; grid-row: 1; align-self: end; justify-self: center; z-index: 2; pointer-events: none;
+      /* Taller than the shield: it rises past the top instead of pushing the stair down. */
+      width: 76px; height: var(--tower-h); margin-top: -8px; overflow: hidden;
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2276%22%20height%3D%2284%22%20viewBox%3D%220%200%2076%2084%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23e6d8ba%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a8916c%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M7%2084V22H2V3.5Q2%202%203.5%202h9Q14%202%2014%203.5V12h8V3.5Q22%202%2023.5%202h9Q34%202%2034%203.5V12h8V3.5Q42%202%2043.5%202h9Q54%202%2054%203.5V12h8V3.5Q62%202%2063.5%202h9Q74%202%2074%203.5V22h-5v62%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%222.2%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M3%2022h70M8%2034h60M8%2046h60M8%2058h18M50%2058h18M8%2070h18M50%2070h18M8%2082h60M24%2022v12M52%2022v12M16%2034v12M38%2034v2M60%2034v12M24%2046v12M52%2046v12M16%2058v12M60%2058v12M24%2070v12M52%2070v12%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20fill%3D%22none%22%2F%3E%3Cpath%20d%3D%22M4%204.5h8M24%204.5h8M44%204.5h8M64%204.5h8M4%2014.5h68M9.5%2024.5h12M26.5%2024.5h23M54.5%2024.5h12M9.5%2036.5h4M18.5%2036.5h17M40.5%2036.5h17M62.5%2036.5h4M9.5%2048.5h12M26.5%2048.5h23M54.5%2048.5h12M9.5%2060.5h4M18.5%2060.5h5M52.5%2060.5h5M62.5%2060.5h4M9.5%2072.5h12M54.5%2072.5h12%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.55%22%20stroke-width%3D%221.3%22%20stroke-linecap%3D%22round%22%2F%3E%3Crect%20x%3D%2235.5%22%20y%3D%2231%22%20width%3D%225%22%20height%3D%2213%22%20rx%3D%222.5%22%20fill%3D%22%232b2118%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.4%22%2F%3E%3Cpath%20d%3D%22M26%2084V64a12%2012%200%200%201%2024%200v20z%22%20fill%3D%22%232b2118%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%222%22%2F%3E%3Cpath%20d%3D%22M31%2059.5V84M36%2055.6V84M40%2055.6V84M45%2059.5V84%22%20stroke%3D%22%238a7a62%22%20stroke-width%3D%221.6%22%2F%3E%3Cpath%20d%3D%22M27%2070h22%22%20stroke%3D%22%238a7a62%22%20stroke-width%3D%221.4%22%2F%3E%3C%2Fsvg%3E") 50% 0 / 76px 84px no-repeat;
+      filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45));
+      transition: height 0.55s var(--fx-spring);
+    }
     & .combat-grid .ac-cover-box .cover-btn {
-      --fill: 0%; grid-row: 2; align-self: center; justify-self: center;
-      width: 22px; height: 22px; min-height: 0; padding: 3px; border-radius: 50%;
+      --blk: 4px; grid-row: 2; align-self: end; justify-self: center;
+      width: 22px; height: 26px; min-height: 0; padding: 0; border: none; border-radius: 0; background: none; box-shadow: none;
       font-size: 0; line-height: 0; color: transparent;
-      border: 1.5px solid color-mix(in srgb, var(--gold) 55%, var(--border));
-      background: conic-gradient(color-mix(in srgb, var(--red) 65%, var(--ink-light)) var(--fill), transparent 0) content-box;
-      box-shadow: none; transition: transform 0.2s var(--fx-spring), box-shadow 0.2s, border-color 0.2s;
+      transition: transform 0.2s var(--fx-spring), filter 0.2s;
     }
-    & .combat-grid .ac-cover-box .cover-btn[data-cover="2"] { --fill: 50%; }
-    & .combat-grid .ac-cover-box .cover-btn[data-cover="5"] { --fill: 75%; }
-    & .combat-grid .ac-cover-box .cover-btn[data-cover="total"] { --fill: 100%; }
-    & .combat-grid .ac-cover-box .cover-btn:hover { transform: scale(1.15); border-color: var(--gold); }
-    & .combat-grid .ac-cover-box .cover-btn.active {
-      border-color: var(--gold);
-      background: conic-gradient(var(--gold) var(--fill), transparent 0) content-box;
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 30%, transparent), 0 0 10px var(--fx-glow);
+    /* The steps: rounded, outlined stones like the rampart. Each says the bonus it gives. */
+    & .combat-grid .ac-cover-box .cover-btn::before {
+      content: ''; position: absolute; left: 1px; right: 1px; bottom: 0; height: var(--blk); border-radius: 3px;
+      background: linear-gradient(180deg, #e6d8ba 0%, #a8916c 100%); box-shadow: inset 0 0 0 1.5px #3b2c1c, inset 0 3px 0 rgba(255, 255, 255, 0.4);
+      filter: saturate(0.6) brightness(0.88); transition: filter 0.2s;
     }
+    & .combat-grid .ac-cover-box .cover-btn::after {
+      content: var(--lbl, none); position: absolute; left: 0; right: 0; bottom: calc((var(--blk) - 0.72rem) / 2); text-align: center;
+      font: 800 0.72rem/1 var(--font-ui); color: #2b1d08; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    & .combat-grid .ac-cover-box .cover-btn[data-cover="0"] { --blk: 5px; }
+    & .combat-grid .ac-cover-box .cover-btn[data-cover="2"] { --blk: 14px; --lbl: '+2'; }
+    & .combat-grid .ac-cover-box .cover-btn[data-cover="5"] { --blk: 20px; --lbl: '+5'; }
+    & .combat-grid .ac-cover-box .cover-btn[data-cover="total"] { --blk: 26px; }
+    & .combat-grid .ac-cover-box .cover-btn[data-cover="total"]::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2226%22%20viewBox%3D%220%200%2020%2026%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23e6d8ba%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a8916c%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M1.2%2025V2.3Q1.2%201%202.5%201h2.6Q6.4%201%206.4%202.3V5h2V2.3Q8.4%201%209.7%201h.6Q11.6%201%2011.6%202.3V5h2V2.3Q13.6%201%2014.9%201h2.6Q18.8%201%2018.8%202.3V25z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.6%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M6.5%2025v-6.5a3.5%203.5%200%200%201%207%200V25z%22%20fill%3D%22%232b2118%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M8.4%2018.6V25M10%2016.4V25M11.6%2018.6V25%22%20stroke%3D%22%238a7a62%22%20stroke-width%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M2.6%2011.5h14.8%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M2.8%206.7h14.4M2.8%2013h3M14.2%2013h3%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.55%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat; box-shadow: none; border-radius: 0; }
+    & .combat-grid .ac-cover-box .cover-btn:hover { transform: translateY(-1px); }
+    & .combat-grid .ac-cover-box .cover-btn:is(:hover, .active)::before { filter: none; }
+    & .combat-grid .ac-cover-box .cover-btn.active { filter: drop-shadow(0 0 4px var(--fx-glow)); }
+    & .combat-grid .ac-cover-box .cover-btn.active::before { background: linear-gradient(180deg, #fbe7a8 0%, #e0b75a 55%, #b8862e 100%); }
+    & .combat-grid .ac-cover-box .cover-btn[data-cover="total"].active::before { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2220%22%20height%3D%2226%22%20viewBox%3D%220%200%2020%2026%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23fbe7a8%22%2F%3E%3Cstop%20offset%3D%220.55%22%20stop-color%3D%22%23e0b75a%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23b8862e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M1.2%2025V2.3Q1.2%201%202.5%201h2.6Q6.4%201%206.4%202.3V5h2V2.3Q8.4%201%209.7%201h.6Q11.6%201%2011.6%202.3V5h2V2.3Q13.6%201%2014.9%201h2.6Q18.8%201%2018.8%202.3V25z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.6%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M6.5%2025v-6.5a3.5%203.5%200%200%201%207%200V25z%22%20fill%3D%22%232b2118%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M8.4%2018.6V25M10%2016.4V25M11.6%2018.6V25%22%20stroke%3D%22%238a7a62%22%20stroke-width%3D%22.9%22%2F%3E%3Cpath%20d%3D%22M2.6%2011.5h14.8%22%20stroke%3D%22%233b2c1c%22%20stroke-width%3D%221.2%22%2F%3E%3Cpath%20d%3D%22M2.8%206.7h14.4M2.8%2013h3M14.2%2013h3%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.55%22%20stroke-width%3D%221%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E") center / 100% 100% no-repeat; }
     & .combat-grid > .ac-cover-box > .combat-label { grid-column: 1 / -1; grid-row: 3; justify-self: center; text-align: center; white-space: normal; line-height: 1.25; }
     & .combat-grid > .ac-cover-box > .combat-label::after { content: var(--fx-cover-name, ''); display: block; color: var(--text-accent); letter-spacing: 0.08em; }
     & .ac-cover-box:has(.cover-btn[data-cover="2"].active) { --fx-cover-name: 'half cover'; }
@@ -678,6 +714,13 @@
       height: 34px; border-radius: 8px; font-size: 0.95rem;
       border-color: color-mix(in srgb, var(--fx-frame) 60%, var(--border)); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.15);
     }
+    /* Waiting for an amount: the field glows in the colour of the button pressed, and that button pulses. */
+    & .combat-grid #hp-actions-box .hp-action-input[data-armed] {
+      border-color: var(--armed-c);
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.15), 0 0 0 2px color-mix(in srgb, var(--armed-c) 45%, transparent), 0 0 14px color-mix(in srgb, var(--armed-c) 55%, transparent);
+    }
+    & .combat-grid #hp-actions-box .hp-action-btn.is-armed { animation: fx-armed 1.4s ease-in-out infinite; }
+    & .combat-grid #hp-actions-box .hp-action-input[data-armed]::placeholder { font-size: 0.7rem; letter-spacing: 0.02em; }
 
     /* Death saves: a race to three. Successes run left from the middle toward the ankh (stable),
        failures run right toward the gravestone (dead). Whichever end fills first lights up, and the other side fades. */
@@ -914,7 +957,7 @@
       & .combat-grid > .play-status { flex-direction: column; margin-top: 10px; }
       & .play-status > #char-conc-box { padding-left: 0; border-left: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--fx-frame) 35%, transparent); }
       & .combat-grid > .ac-cover-box { margin: 10px 0 0 4px; grid-template-columns: repeat(4, 21px); column-gap: 3px; }
-      & .combat-grid .ac-cover-box .cover-btn { width: 21px; height: 21px; }
+      & .combat-grid .ac-cover-box .cover-btn { width: 20px; height: 26px; }
       /* On a phone the bar comes first, with Max and Temp under it. */
       & .combat-grid > .hp-box { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "label label" "bar bar" "max temp"; padding: 4px 8px 2px; column-gap: 8px; row-gap: 6px; }
       & .hp-box .hp-sub-field { justify-content: center; }
