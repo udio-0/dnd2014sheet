@@ -68,6 +68,7 @@
   0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold-dark) 80%, #000), 0 0 10px var(--fx-glow); }
   50% { box-shadow: 0 0 0 3px #fff8dc, 0 0 24px 5px var(--gold); }
 }
+@keyframes fx-save-edit { 0%, 100% { scale: 1; } 50% { scale: 1.3; } }
 @keyframes fx-xp-ready { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.45); } }
 /* XP: the typed stretch's stripes march; on Enter a spark rides the fill's edge with a shine behind it. */
 @keyframes fx-xp-march { to { background-position: 11.3px 0; } }
@@ -1360,6 +1361,18 @@
       border-color: var(--gold-dark); background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
       background-image: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
     }
+
+    /* Saving throws: the whole tile rolls. While editing, the tiles wait in gold dashes, the gems pulse,
+       and the numbers step back (a click marks proficiency then, not a roll). */
+    & #save-list .save-tile:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & #save-list.is-editing .save-tile { outline: none; border-color: color-mix(in srgb, var(--gold) 75%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+    & #save-list.is-editing .save-prof {
+      width: 12px; height: 12px; border-color: var(--gold);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent), 0 0 10px -2px var(--fx-glow);
+      animation: fx-save-edit 1.6s ease-in-out infinite;
+    }
+    & #save-list.is-editing .stat-val-btn { opacity: 0.5; }
+    & #save-list.is-editing .stat-val-btn:hover { transform: none; background: none; }
 
     /* ---------- Skills: a ledger. A gem marks proficiency (two rings for expertise),
        the ability sits beside the name, and the bonus is a pill that rolls. ---------- */

@@ -472,20 +472,64 @@ window.Sheet = {
     const SAVES = this.ABILITIES.map(a => ({ key: a, label: this.ABILITY_NAMES[a] }));
     SAVES.forEach(s => {
       const row = document.createElement('div');
-      row.className = 'stat-row';
+      row.className = 'stat-row save-tile';
+      row.dataset.saveAb = s.key;
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
       row.innerHTML = `
-        <input type="checkbox" class="save-prof" data-save-ab="${s.key}">
-        <span class="stat-val stat-val-btn" id="save-${s.key}" title="Roll ${s.label} save">+0</span>
+        <input type="checkbox" class="save-prof" data-save-ab="${s.key}" tabindex="-1" aria-hidden="true">
+        <span class="stat-val stat-val-btn" id="save-${s.key}">+0</span>
         <span class="stat-label">${s.label}</span>`;
       container.appendChild(row);
       const cb = row.querySelector('.save-prof');
       cb.checked = this.lv(`saveProf_${s.key}`, false);
-      cb.addEventListener('change', () => { this.sv(`saveProf_${s.key}`, cb.checked); this.recalcAll(); });
-      row.querySelector('.stat-val').addEventListener('click', () => {
+      cb.addEventListener('change', () => { this.sv(`saveProf_${s.key}`, cb.checked); this.recalcAll(); this._labelSave(row); });
+      // The whole tile rolls the save. While editing, a click marks proficiency instead, so it
+      // can't be changed by a roll that missed the number.
+      const act = () => {
+        if (container.classList.contains('is-editing')) {
+          cb.checked = !cb.checked;
+          cb.dispatchEvent(new Event('change'));
+          return;
+        }
         const mod = parseInt(this.$(`save-${s.key}`)?.textContent) || 0;
         this._conditionRollD20(`${s.label} Save`, mod, 'save', s.key);
-      });
+      };
+      row.addEventListener('click', act);
+      row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
     });
+    const edit = this.$('btn-save-edit');
+    if (edit && !edit.dataset.wired) {
+      edit.dataset.wired = '1';
+      edit.addEventListener('click', () => this._setSaveEditing(!this.$('save-list')?.classList.contains('is-editing')));
+    }
+    this._setSaveEditing(false);
+  },
+
+  // Edit (in the Saving Throws title): a click on a save marks proficiency instead of rolling.
+  _setSaveEditing(on) {
+    const list = this.$('save-list');
+    if (!list) return;
+    list.classList.toggle('is-editing', on);
+    const btn = this.$('btn-save-edit');
+    if (btn) {
+      btn.textContent = on ? 'Done' : 'Edit';
+      btn.classList.toggle('carry-toggle-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    list.querySelectorAll('.save-tile').forEach(row => this._labelSave(row));
+  },
+
+  _labelSave(row) {
+    const name = this.ABILITY_NAMES[row.dataset.saveAb];
+    const prof = row.querySelector('.save-prof').checked;
+    if (this.$('save-list')?.classList.contains('is-editing')) {
+      row.setAttribute('aria-pressed', String(prof));
+      row.title = `${prof ? 'Proficient' : 'Not proficient'} in ${name} saves: click to change`;
+    } else {
+      row.removeAttribute('aria-pressed');
+      row.title = `Roll a ${name} save`;
+    }
   },
 
   // ---- BUILD TOOL PROFICIENCIES (appended to skill-list) ----
@@ -876,6 +920,7 @@ window.Sheet = {
       }
       list.appendChild(row);
     });
+    list.querySelectorAll('.tool-prof-row').forEach(row => list.appendChild(row));
     list.classList.toggle('is-by-ability', order === 'ability');
     document.querySelectorAll('.skill-order-btn').forEach(btn => {
       const on = btn.dataset.order === order;

@@ -869,6 +869,11 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.skill-order-btn[data-order="alpha"]').click()`); await sleep(30);
     const byName = await skillSeq();
     check('A–Z puts them back in alphabetical order, tags and all', byName.startsWith('acrobatics animalHandling arcana athletics deception') && !byName.includes('[') && await b.evaluate(`getComputedStyle(document.querySelector('#skill-list .stat-tag')).display !== 'none' && localStorage.getItem('dnd14_skillOrder') === 'alpha'`), byName);
+    // Tool proficiencies are rows under the skills; switching the order keeps them there.
+    const toolsWere = await b.evaluate(`JSON.stringify(CharStore.lv('toolProficiencies', []))`);
+    await b.evaluate(`CharStore.sv('toolProficiencies', ["Thieves' Tools"]); Sheet.buildToolProficiencies(); document.querySelector('.skill-order-btn[data-order="ability"]').click(); document.querySelector('.skill-order-btn[data-order="alpha"]').click(); document.querySelector('.skill-order-btn[data-order="ability"]').click()`); await sleep(30);
+    check('tool rows stay under the skills whichever the order', await b.evaluate(`(() => { const kids = [...document.getElementById('skill-list').children]; const tool = kids.findIndex(k => k.classList.contains('tool-prof-row')); return tool > 0 && tool > kids.map(k => !!k.dataset.skill).lastIndexOf(true); })()`));
+    await b.evaluate(`CharStore.sv('toolProficiencies', ${toolsWere}); Sheet.buildToolProficiencies(); document.querySelector('.skill-order-btn[data-order="alpha"]').click()`); await sleep(30);
     check('the attack table needs no scrollbar at laptop width', await b.evaluate(`(() => { const box = document.getElementById('attacks-box'); return box.scrollWidth <= box.clientWidth + 1; })()`));
     check('half hit points fill half the bar, in the warning colour', await b.evaluate(`(() => { const f = document.getElementById('hp-bar-fill'); return f.style.width === '50%' && f.classList.contains('is-hurt'); })()`));
     await b.evaluate(`document.getElementById('hp-action-amount').value = 12; CharStore.sv('hpCurrent', 4)`); await sleep(20);
@@ -1298,6 +1303,16 @@ async function mainProfile() {
       const style = ab => getComputedStyle(document.querySelector('.save-prof[data-save-ab="' + ab + '"]').closest('.stat-row')).borderTopStyle;
       return rows.length === 6 && tops[0] === tops[2] && tops[3] > tops[0] && style('str') === 'solid' && style('con') === 'solid' && style('dex') === 'dashed';
     })()`));
+    // The whole tile rolls; proficiency changes only after Edit, so a roll that misses the number can't change it.
+    const saveToast = () => b.evaluate(`document.querySelector('.roll-toast')?.textContent.replace(/\\s+/g, ' ') || ''`);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.querySelector('.save-tile[data-save-ab="dex"] .stat-label').click()`); await sleep(150);
+    const dexRoll = await saveToast();
+    check('a click anywhere on a saving throw rolls it, and the gem can\'t be ticked by mistake', /Dexterity Save/.test(dexRoll) && await b.evaluate(`CharStore.lv('saveProf_dex') !== true && getComputedStyle(document.querySelector('.save-prof[data-save-ab="dex"]')).pointerEvents === 'none' && document.querySelector('.save-tile[data-save-ab="dex"]').tabIndex === 0`), dexRoll);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.getElementById('btn-save-edit').click(); document.querySelector('.save-tile[data-save-ab="dex"]').click()`); await sleep(80);
+    check('Edit makes a click mark proficiency instead, with no roll', await b.evaluate(`CharStore.lv('saveProf_dex') === true && !document.querySelector('.roll-toast') && document.getElementById('btn-save-edit').textContent === 'Done' && document.querySelector('.save-tile[data-save-ab="dex"]').getAttribute('aria-pressed') === 'true'`));
+    await b.evaluate(`document.querySelector('.save-tile[data-save-ab="dex"]').click(); document.getElementById('btn-save-edit').click()`); await sleep(80);
+    check('Done goes back to rolling', await b.evaluate(`CharStore.lv('saveProf_dex') === false && document.getElementById('btn-save-edit').textContent === 'Edit' && !document.getElementById('save-list').classList.contains('is-editing')`));
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`);
     check('each skill shows its ability, and a proficient one stands out', await b.evaluate(`(() => {
       const row = document.getElementById('skill-athletics').closest('.stat-row'), tag = row.querySelector('.stat-tag');
       const plain = document.getElementById('skill-arcana').closest('.stat-row');
