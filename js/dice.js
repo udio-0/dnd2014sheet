@@ -113,28 +113,61 @@ window.Dice = {
     return overlay;
   },
 
-  // Asks for the number the player rolled. cb gets it.
+  // Asks for the number the player rolled. cb gets it. Each face of the die is a button, so one
+  // click uses it; typing the number picks it too (two digits for 10 and up), and the arrows move
+  // between faces. A die with more than 20 faces gets a box to type in instead.
   askNumber({ title, text, max }, cb) {
+    const faces = Array.from({ length: max }, (_, i) => i + 1);
+    const typedOnly = max > 20;
+    const cols = max <= 6 ? max : max <= 12 ? Math.ceil(max / 2) : 5;
     const overlay = this._ask(`
+      <div class="dice-ask-die" aria-hidden="true">d${max}</div>
       <h3 class="choice-title">${title}</h3>
       <p class="sp-note">${text}</p>
-      <label class="dice-ask-field">You rolled
+      ${typedOnly ? `<label class="dice-ask-field">You rolled
         <input type="number" class="dice-ask-input" min="1" max="${max}" inputmode="numeric">
       </label>
-      <p class="sp-note sp-problem dice-ask-error" hidden>Enter a number from 1 to ${max}.</p>
+      <p class="sp-note sp-problem dice-ask-error" hidden>Enter a number from 1 to ${max}.</p>`
+      : `<div class="dice-ask-faces" role="group" aria-label="You rolled" style="--faces:${cols}">${faces.map(n => `<button type="button" class="dice-face" data-n="${n}">${n}</button>`).join('')}</div>`}
       <div class="choice-actions">
         <button type="button" class="feat-opts-btn cancel dice-ask-cancel">Cancel</button>
-        <button type="button" class="feat-opts-btn confirm dice-ask-ok">Use this roll</button>
+        ${typedOnly ? '<button type="button" class="feat-opts-btn confirm dice-ask-ok">Use this roll</button>' : ''}
       </div>`, (e, close, el) => {
+      const face = e.target.closest('.dice-face');
+      if (face) { close(); cb(parseInt(face.dataset.n)); return; }
       if (!e.target.closest('.dice-ask-ok')) return;
       const n = parseInt(el.querySelector('.dice-ask-input').value);
       if (!(n >= 1 && n <= max)) { el.querySelector('.dice-ask-error').hidden = false; return; }
       close();
       cb(n);
     });
-    overlay.querySelector('.dice-ask-input').addEventListener('keydown', e => {
-      if (e.key === 'Enter') overlay.querySelector('.dice-ask-ok').click();
+    if (typedOnly) {
+      overlay.querySelector('.dice-ask-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') overlay.querySelector('.dice-ask-ok').click();
+      });
+      return;
+    }
+    // Typing picks a face: at once when no bigger face starts with what was typed, otherwise after a
+    // moment, in case a second digit is coming (1, then 2, for 12).
+    let typed = '', timer;
+    const pick = n => overlay.querySelector(`.dice-face[data-n="${n}"]`)?.click();
+    overlay.addEventListener('keydown', e => {
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault();
+        clearTimeout(timer);
+        typed += e.key;
+        const n = parseInt(typed);
+        const more = faces.some(f => f > n && String(f).startsWith(typed));
+        if (!more) { typed = ''; if (n >= 1 && n <= max) pick(n); return; }
+        timer = setTimeout(() => { typed = ''; if (n >= 1 && n <= max) pick(n); }, 700);
+        return;
+      }
+      const btns = [...overlay.querySelectorAll('.dice-face')];
+      const at = btns.indexOf(document.activeElement);
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (step) { e.preventDefault(); btns[(Math.max(at, 0) + step + btns.length) % btns.length].focus(); }
     });
+    overlay.querySelector('.dice-face').focus();
   },
 
   // Asks whether the roll worked. cb gets true or false.

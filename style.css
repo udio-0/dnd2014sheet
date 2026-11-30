@@ -7683,7 +7683,14 @@ textarea::placeholder { color: var(--ink-faint); }
 .roll-toast-parts { margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid rgba(201,173,106,0.35); list-style: none; }
 .roll-toast-parts li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8rem; color: var(--gold-light); }
 .dice-ask-overlay { z-index: 10002; }
-.dice-ask { width: min(420px, 100%); }
+/* Asking for a manual roll: a small card, the die named on top and each of its faces a button. */
+.choice-modal.dice-ask { width: min(340px, 100%); text-align: center; }
+.dice-ask .choice-title { margin-bottom: 6px; }
+.dice-ask-die { display: inline-grid; place-items: center; align-self: center; min-width: 40px; height: 40px; margin: 0 auto 8px; padding: 0 6px; border: 1px solid var(--gold-dark); border-radius: 8px; font: 700 0.92rem/1 var(--font-ui); color: var(--ink); }
+.dice-ask-faces { display: grid; grid-template-columns: repeat(var(--faces, 4), 46px); justify-content: center; gap: 8px; margin: 12px 0 6px; }
+.dice-face { height: 46px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--parchment-dk, var(--parchment)); color: var(--ink); font: 700 1.15rem/1 var(--font-ui); cursor: pointer; }
+.dice-face:hover, .dice-face:focus-visible { border-color: var(--gold); background: var(--gold-light); color: #2b1d08; outline: none; }
+.dice-ask .choice-actions { justify-content: center; }
 .dice-ask:focus { outline: none; }
 .dice-ask-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 0.85rem; font-weight: 600; color: var(--ink-light); }
 .dice-ask-input { width: 120px; height: 32px; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--input-bg, var(--white)); color: var(--ink); font-family: inherit; font-size: 1rem; }

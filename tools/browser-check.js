@@ -737,11 +737,12 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.dice-ask-no').click()`); await sleep(20);
     check('losing it ends it', await b.evaluate(`CharStore.lv('combat_concentrating') === false`));
     await b.evaluate(`Sheet._rollHitDie(0)`); await sleep(30);
-    check('a hit die asks for the roll', await b.evaluate(`!!document.querySelector('.dice-ask-input')`));
-    await b.evaluate(`(() => { document.querySelector('.dice-ask-input').value = 99; document.querySelector('.dice-ask-ok').click(); })()`); await sleep(20);
-    check('and refuses a number the die cannot roll', await b.evaluate(`!document.querySelector('.dice-ask-error').hidden && parseInt(CharStore.lv('hpCurrent')) === 20`));
-    await b.evaluate(`(() => { document.querySelector('.dice-ask-input').value = 4; document.querySelector('.dice-ask-ok').click(); })()`); await sleep(30);
-    check('then heals by the roll plus Constitution', await b.evaluate(`parseInt(CharStore.lv('hpCurrent')) === 26`), await b.evaluate(`CharStore.lv('hpCurrent')`));
+    const askFaces = await b.evaluate(`[...document.querySelectorAll('.dice-ask .dice-face')].map(f => f.textContent).join()`);
+    check('a hit die asks for the roll in a small card, offering just the faces of the die', askFaces === '1,2,3,4,5,6' && await b.evaluate(`document.querySelector('.dice-ask-die')?.textContent === 'd6' && document.activeElement?.classList.contains('dice-face') && document.querySelector('.dice-ask').getBoundingClientRect().width <= 360`), askFaces);
+    await b.evaluate(`document.querySelector('.dice-ask').dispatchEvent(new KeyboardEvent('keydown', { key: '7', bubbles: true }))`); await sleep(20);
+    check('a number the die cannot roll picks nothing', await b.evaluate(`!!document.querySelector('.dice-ask') && parseInt(CharStore.lv('hpCurrent')) === 20`));
+    await b.evaluate(`document.querySelector('.dice-ask').dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }))`); await sleep(30);
+    check('typing a face picks it, and heals by the roll plus Constitution', await b.evaluate(`!document.querySelector('.dice-ask') && parseInt(CharStore.lv('hpCurrent')) === 26`), await b.evaluate(`CharStore.lv('hpCurrent')`));
     await b.evaluate(`Sheet._rollDeathSave()`); await sleep(20);
     check('above 0 hit points a death save is not rolled, and says why', await b.evaluate(`![0,1,2].some(i => CharStore.lv('ds' + i) || CharStore.lv('df' + i)) && /only rolled at 0 hit points/.test([...document.querySelectorAll('.hp-toast')].map(t => t.textContent).join())`));
     await b.evaluate(`document.querySelectorAll('.hp-toast').forEach(t => t.remove()); CharStore.sv('hpCurrent', 0); Sheet._rollDeathSave()`); await sleep(20);
