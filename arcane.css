@@ -822,6 +822,14 @@
     & .combat-grid > .ds-box.is-alive .death-saves-grid { opacity: 0.45; filter: saturate(0.5); transition: opacity 0.3s, filter 0.3s; }
     & .combat-grid > .ds-box.is-alive .ds-roll-label { opacity: 0.6; filter: saturate(0.4); }
     & .ds-roll-label.is-nudged { animation: fx-shake 0.35s ease-in-out; }
+    /* Resolved: the plaque names the next step in that state's colour and calls for it. Stable reads
+       Wake up, with a sunrise; dead reads Revive, with a spark of magic. */
+    & .combat-grid > .ds-box.is-stable > .ds-roll-label::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 48%, rgba(0, 0, 0, 0.18)), linear-gradient(180deg, #62d896, #2e9d5f 50%, #1d6a40); }
+    & .combat-grid > .ds-box.is-dead > .ds-roll-label::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), transparent 48%, rgba(0, 0, 0, 0.18)), linear-gradient(180deg, #ad8ee6, #6a46b0 50%, #3f2a70); }
+    & .ds-box.is-stable #btn-death-save-roll { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%2018.5h18M7%2018.5a5%205%200%200%201%2010%200M12%205v3.6M5.2%209.2l2.5%202.5M18.8%209.2l-2.5%202.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E"); }
+    & .ds-box.is-dead #btn-death-save-roll { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11%203l2.3%206.4%206.4%202.4-6.4%202.4L11%2020.6l-2.3-6.4-6.4-2.4%206.4-2.4z%22%2F%3E%3Cpath%20d%3D%22M19%202.5l.8%202%202%20.8-2%20.8-.8%202-.8-2-2-.8%202-.8z%22%2F%3E%3C%2Fsvg%3E"); }
+    & .ds-box:is(.is-stable, .is-dead) .ds-roll-label { color: #fff8e6; animation: fx-plaque-call 1.6s ease-in-out infinite; }
+    & .ds-box:is(.is-stable, .is-dead) #btn-death-save-roll:hover::after { transform: scale(1.25); }
 
     /* Rests along the bottom of the frame */
     & .combat-grid > .rest-col { display: flex; flex-direction: row; gap: 8px; margin: 2px 10px 10px; }

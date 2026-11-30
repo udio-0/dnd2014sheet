@@ -1991,6 +1991,9 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   transition: background 0.15s;
 }
 .ds-roll-label:hover { background: var(--red-accent); }
+/* Once the death saves resolve, the button names the next step: Wake up (stable) or Revive (dead). */
+.ds-box.is-stable .ds-roll-label { background: #2e7d4f; }
+.ds-box.is-dead .ds-roll-label { background: #5e3f9c; }
 
 /* HP recalc button — same visual treatment as Death Saves label */
 .combat-box > .combat-label.hp-recalc-label {

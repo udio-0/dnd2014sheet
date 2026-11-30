@@ -1251,6 +1251,7 @@ async function mainProfile() {
     await hpTo(0);
     await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.6; for (let i = 0; i < 3; i++) Sheet._rollDeathSave(); Math.random = r; document.querySelectorAll('.roll-toast').forEach(t => t.remove()); })()`); await sleep(50);
     check('three rolled successes say the character is stable', (await marks()) === '3/0' && await b.evaluate(`!!document.getElementById('stable-modal')`));
+    check('and the roll plaque now says Wake up', await b.evaluate(`document.getElementById('btn-death-save-roll').textContent === 'Wake up'`));
     await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.3; document.querySelector('#stable-modal [data-act="roll"]').click(); Math.random = r; document.querySelector('.roll-toast')?.remove(); })()`); await sleep(30);
     check('the stable pop-up rolls the hours until waking', await b.evaluate(`/You wake up in 2 hours, with 1 hit point/.test(document.getElementById('stable-result').textContent)`),
       await b.evaluate(`document.getElementById('stable-result')?.textContent`));
@@ -1303,8 +1304,9 @@ async function mainProfile() {
     check('the dead are not healed, rested or given temporary hit points', deadHeal.hp === 0 && deadHeal.temp === 0 && deadHeal.rest === 'none' && /can't help the dead/.test(deadHeal.msg), deadHeal);
     await b.evaluate(`document.querySelector('.hp-toast .hp-toast-action').click()`); await sleep(40);
     check('the death pop-up wears the Arcane frame: a plaque for its title and a medallion', await b.evaluate(`document.documentElement.dataset.skin !== 'arcane' || (getComputedStyle(document.querySelector('#death-modal .levelup-title')).clipPath.startsWith('polygon') && getComputedStyle(document.querySelector('#death-modal .death-emblem')).borderRadius === '50%')`));
+    check('dead, the roll plaque says Revive', await b.evaluate(`document.getElementById('btn-death-save-roll').textContent === 'Revive'`));
     await b.evaluate(`document.querySelector('#death-modal [data-act="revive"]').click()`); await sleep(30);
-    check('only being brought back revives them, with 1 hit point', Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 1 && (await marks()) === '0/0');
+    check('only being brought back revives them, with 1 hit point', Number(await b.evaluate(`CharStore.lv('hpCurrent')`)) === 1 && (await marks()) === '0/0' && await b.evaluate(`document.getElementById('btn-death-save-roll').textContent === 'Death Saves'`));
     await clearToasts(); await hpTo(1);
 
     console.log('\n-- Damage modifiers');

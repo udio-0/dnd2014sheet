@@ -7345,12 +7345,15 @@ window.Sheet = {
     const box = document.querySelector('.ds-box'), hpBox = document.querySelector('.hp-box');
     [box, hpBox].forEach(el => { el?.classList.toggle('is-dead', dead); el?.classList.toggle('is-stable', stable); });
     box?.classList.toggle('is-alive', hp > 0 && !dead);
+    // Once the saves resolve, the plaque names the next step, even after its pop-up was closed:
+    // Wake up when stable, Revive when dead. It opens that pop-up again.
     const roll = document.getElementById('btn-death-save-roll');
     if (roll) {
       const idle = hp > 0 && !dead && !stable;
       roll.setAttribute('aria-disabled', idle ? 'true' : 'false');
-      roll.title = dead ? 'Dead: see what can bring you back'
-        : stable ? 'Stable: see when you wake up'
+      roll.textContent = dead ? 'Revive' : stable ? 'Wake up' : 'Death Saves';
+      roll.title = dead ? 'Dead. Revive: what can bring you back, with 1 hit point'
+        : stable ? 'Stable. Wake up with 1 hit point, now or after 1d4 hours'
         : idle ? 'Death saves are rolled only at 0 hit points'
         : 'Roll a death saving throw (DC 10)';
     }
