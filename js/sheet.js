@@ -7294,6 +7294,8 @@ window.Sheet = {
       this.sv(`${prefix}${n}`, on);
       document.querySelector(`.death-icon[data-save="${prefix}${n}"]`)?.classList.toggle('filled', on);
     }
+    // No longer stable (woken, healed, hit, reset): the hours until waking go too.
+    if (prefix === 'ds' && count < 3 && this.lv('stableWakeHours', null)) this.sv('stableWakeHours', null);
     this._drawDeathState();
     if (quiet || count < 3 || before >= 3) return;
     if (prefix === 'ds') this._openStableModal();
@@ -7328,11 +7330,16 @@ window.Sheet = {
       gem?.classList.remove('is-nudged'); void gem?.offsetWidth; gem?.classList.add('is-nudged');
       return;
     }
+    const hours = this.lv('stableWakeHours', null);
     this._clearDeathSaves();
     gem?.classList.remove('is-spun'); void gem?.offsetWidth; gem?.classList.add('is-spun');
     this._showHpToast(`Death saves reset (were ${s} success${s === 1 ? '' : 'es'}, ${f} failure${f === 1 ? '' : 's'})`, 'info', {
       label: 'Undo',
-      run: () => { this._setDeathSaves('ds', s, { quiet: true }); this._setDeathSaves('df', f, { quiet: true }); },
+      run: () => {
+        this._setDeathSaves('ds', s, { quiet: true });
+        this._setDeathSaves('df', f, { quiet: true });
+        if (hours) { this.sv('stableWakeHours', hours); this._drawDeathState(); }
+      },
     });
   },
 
@@ -7351,11 +7358,22 @@ window.Sheet = {
     if (roll) {
       const idle = hp > 0 && !dead && !stable;
       roll.setAttribute('aria-disabled', idle ? 'true' : 'false');
-      roll.textContent = dead ? 'Revive' : stable ? 'Wake up' : 'Death Saves';
+      const hours = stable ? parseInt(this.lv('stableWakeHours', 0)) || 0 : 0;
+      roll.textContent = dead ? 'Revive' : stable ? (hours ? 'Wake up now' : 'Wake up') : 'Death Saves';
       roll.title = dead ? 'Dead. Revive: what can bring you back, with 1 hit point'
+        : hours ? `Stable and unconscious. You wake with 1 hit point in ${hours} hour${hours === 1 ? '' : 's'}; wake up now when they have passed`
         : stable ? 'Stable. Wake up with 1 hit point, now or after 1d4 hours'
         : idle ? 'Death saves are rolled only at 0 hit points'
         : 'Roll a death saving throw (DC 10)';
+      // Beside the plaque, how long until waking.
+      const wake = document.getElementById('ds-wake-in');
+      if (wake) {
+        // Short, beside the hourglass, so the track keeps its room; the full sentence is its title.
+        wake.hidden = !hours;
+        wake.textContent = hours ? `${hours} h` : '';
+        wake.title = hours ? `Unconscious: you regain 1 hit point and wake up in ${hours} hour${hours === 1 ? '' : 's'}` : '';
+        if (hours) wake.setAttribute('aria-label', wake.title); else wake.removeAttribute('aria-label');
+      }
     }
     const gem = document.getElementById('btn-death-save-reset');
     if (gem) {
@@ -7451,15 +7469,20 @@ window.Sheet = {
       </div>`;
     document.body.appendChild(modal);
     const close = () => modal.remove();
+    // The hours rolled are kept, so closing this to look at the sheet doesn't lose them: the plaque
+    // says how long is left, and opening this again shows them instead of rolling anew.
     const showHours = hours => {
+      if (this.lv('stableWakeHours', null) !== hours) { this.sv('stableWakeHours', hours); this._drawDeathState(); }
       const out = modal.querySelector('#stable-result');
       out.hidden = false;
       out.innerHTML = `You wake up in <strong>${hours} hour${hours === 1 ? '' : 's'}</strong>, with 1 hit point.`;
-      const btn = modal.querySelector('[data-act="roll"]');
+      const btn = modal.querySelector('.levelup-btn-confirm');
       btn.dataset.act = 'wake';
       btn.textContent = 'Wake up now (1 HP)';
       modal.querySelector('.levelup-btn-cancel').textContent = 'Close';
     };
+    const known = parseInt(this.lv('stableWakeHours', 0)) || 0;
+    if (known) showHours(known);
     modal.addEventListener('click', e => {
       if (e.target === modal) { close(); return; }
       const act = e.target.closest('[data-act]')?.dataset.act;
@@ -7478,7 +7501,7 @@ window.Sheet = {
       }
     });
     modal.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-    modal.querySelector('[data-act="roll"]').focus();
+    modal.querySelector('.levelup-btn-confirm').focus();
   },
 
   _rollDeathSave() {

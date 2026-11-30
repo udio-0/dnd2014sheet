@@ -830,6 +830,18 @@
     & .ds-box.is-dead #btn-death-save-roll { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M11%203l2.3%206.4%206.4%202.4-6.4%202.4L11%2020.6l-2.3-6.4-6.4-2.4%206.4-2.4z%22%2F%3E%3Cpath%20d%3D%22M19%202.5l.8%202%202%20.8-2%20.8-.8%202-.8-2-2-.8%202-.8z%22%2F%3E%3C%2Fsvg%3E"); }
     & .ds-box:is(.is-stable, .is-dead) .ds-roll-label { color: #fff8e6; animation: fx-plaque-call 1.6s ease-in-out infinite; }
     & .ds-box:is(.is-stable, .is-dead) #btn-death-save-roll:hover::after { transform: scale(1.25); }
+    /* Stable, with the hours rolled: an hourglass pill beside the plaque says how long until waking. */
+    & .combat-grid > .ds-box > .ds-wake-in {
+      order: -1; flex: none; margin-left: -6px; gap: 5px; padding: 3px 10px 3px 8px;
+      border-color: rgba(98, 216, 150, 0.55); color: #a9f0c8; background: rgba(46, 157, 95, 0.16);
+      box-shadow: 0 0 12px -4px rgba(63, 196, 119, 0.7); font: 700 0.66rem/1.2 var(--font-ui); letter-spacing: 0.04em;
+      animation: fx-rise 0.35s var(--fx-spring) both;
+    }
+    & .combat-grid > .ds-box > .ds-wake-in::before {
+      content: ''; flex: none; width: 11px; height: 12px; background: currentColor;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M6%202.5h12M6%2021.5h12M7.5%202.5c0%205%203%206.5%204.5%209.5-1.5%203-4.5%204.5-4.5%209.5M16.5%202.5c0%205-3%206.5-4.5%209.5%201.5%203%204.5%204.5%204.5%209.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M9.2%2019.6h5.6L12%2016z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M6%202.5h12M6%2021.5h12M7.5%202.5c0%205%203%206.5%204.5%209.5-1.5%203-4.5%204.5-4.5%209.5M16.5%202.5c0%205-3%206.5-4.5%209.5%201.5%203%204.5%204.5%204.5%209.5%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M9.2%2019.6h5.6L12%2016z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    }
+    &[data-theme="light"] .combat-grid > .ds-box > .ds-wake-in { color: #1f6d42; }
 
     /* Rests along the bottom of the frame */
     & .combat-grid > .rest-col { display: flex; flex-direction: row; gap: 8px; margin: 2px 10px 10px; }
@@ -1013,6 +1025,9 @@
       & .combat-grid #hp-actions-box .hp-quick > * { height: 40px; }
       & .combat-grid > .ds-box { margin: 0 6px; padding: 6px 8px; gap: 10px; }
       & .combat-grid > .ds-box .death-saves-grid { --ds-end: 20px; }
+      /* With the hourglass showing, the plaque and it take the first line and the track the next. */
+      & .combat-grid > .ds-box:has(.ds-wake-in:not([hidden])) { flex-wrap: wrap; row-gap: 8px; }
+      & .combat-grid > .ds-box:has(.ds-wake-in:not([hidden])) .ds-inner { flex: 1 1 100%; }
       & .combat-grid > .rest-col { gap: 6px; margin: 2px 6px 10px; }
       & .combat-grid > .rest-col .rest-btn { font-size: 0.58rem; letter-spacing: 0.04em; min-height: 40px; }
       & #btn-short-rest-main > .rest-hd-display { padding: 0 8px; }

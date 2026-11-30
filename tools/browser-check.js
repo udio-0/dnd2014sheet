@@ -1256,8 +1256,14 @@ async function mainProfile() {
     await b.evaluate(`(() => { const r = Math.random; Math.random = () => 0.3; document.querySelector('#stable-modal [data-act="roll"]').click(); Math.random = r; document.querySelector('.roll-toast')?.remove(); })()`); await sleep(30);
     check('the stable pop-up rolls the hours until waking', await b.evaluate(`/You wake up in 2 hours, with 1 hit point/.test(document.getElementById('stable-result').textContent)`),
       await b.evaluate(`document.getElementById('stable-result')?.textContent`));
+    // Closed to look at the sheet, the hours are kept: the plaque says Wake up now, with an hourglass beside it.
+    await b.evaluate(`document.querySelector('#stable-modal [data-act="close"]').click()`); await sleep(30);
+    const waiting = await b.evaluate(`(() => { const w = document.getElementById('ds-wake-in'); return document.getElementById('btn-death-save-roll').textContent + ' | ' + (w.hidden ? '-' : w.textContent) + ' | ' + CharStore.lv('stableWakeHours'); })()`);
+    check('closed, the hours are kept: the plaque says Wake up now, with the hours beside it', waiting === 'Wake up now | 2 h | 2', waiting);
+    await b.evaluate(`document.getElementById('btn-death-save-roll').click()`); await sleep(30);
+    check('and opening it again shows those hours instead of rolling anew', await b.evaluate(`/in 2 hours/.test(document.getElementById('stable-result').textContent) && !document.getElementById('stable-result').hidden && !!document.querySelector('#stable-modal [data-act="wake"]')`));
     await b.evaluate(`document.querySelector('#stable-modal [data-act="wake"]').click()`); await sleep(30);
-    check('and waking up gives 1 hit point and clears the saves', (await marks()) === '0/0' && (await b.evaluate(`CharStore.lv('hpCurrent')`)) == 1 && await b.evaluate(`!document.getElementById('stable-modal')`));
+    check('and waking up gives 1 hit point and clears the saves', (await marks()) === '0/0' && (await b.evaluate(`CharStore.lv('hpCurrent')`)) == 1 && await b.evaluate(`!document.getElementById('stable-modal') && !CharStore.lv('stableWakeHours') && document.getElementById('ds-wake-in').hidden`));
     const clearToasts = () => b.evaluate(`document.querySelectorAll('.hp-toast, .roll-toast').forEach(t => t.remove())`);
     // Death saves belong to 0 hit points.
     await hpTo(5);
