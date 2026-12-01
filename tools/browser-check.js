@@ -1913,6 +1913,49 @@ async function mainProfile() {
     check('a finger can drag one too', await resOrder() === 'Delta,Bravo,Alpha,Charlie', await resOrder());
     await b.evaluate(`document.querySelector('#resources-list .resource-row .resource-pip:last-child').click()`); await sleep(60);
     check('and after moving, each row keeps its own charges', await b.evaluate(`(() => { const r = CharStore.lv('resources'); return r[0].name === 'Delta' && r[0].used === 5 && r[1].name === 'Bravo' && r[1].used === 1; })()`));
+    // Removing: no ✕ on the rows; drag one onto the add button (which says so), or press Delete. Undo brings it back.
+    check('resource rows end with the mark for when they come back, with nothing after it', await b.evaluate(`[...document.querySelectorAll('#resources-list .resource-row, #char-slots .resource-row')].every(r => r.lastElementChild.matches('.resource-refresh-badge') && r.getBoundingClientRect().right - r.lastElementChild.getBoundingClientRect().right < 16) && !document.querySelector('.resource-del')`));
+    rh = await resHandle(1);
+    const resZoneY = await b.evaluate(`(() => { const z = document.getElementById('btn-res-add-open').getBoundingClientRect(); return z.top + z.height / 2; })()`);
+    await resMouse('mousePressed', rh.x, rh.y);
+    for (let k = 1; k <= 12; k++) { await resMouse('mouseMoved', rh.x, rh.y + (resZoneY - rh.y) * k / 12); await sleep(15); }
+    const resZone = await b.evaluate(`(() => { const z = document.getElementById('btn-res-add-open'); return [getComputedStyle(z.querySelector('.res-drop-word')).display !== 'none' && getComputedStyle(z.querySelector('.res-add-word')).display === 'none', z.classList.contains('is-armed'), !!document.querySelector('#resources-list .resource-row.is-doomed')].join(); })()`);
+    await resMouse('mouseReleased', rh.x, resZoneY); await sleep(300);
+    const resGone = await b.evaluate(`[CharStore.lv('resources').map(r => r.name).join(','), document.querySelector('#undo-toast .undo-toast-text')?.textContent, getComputedStyle(document.querySelector('#btn-res-add-open .res-add-word')).display].join(' | ')`);
+    check('dragging one onto the add button, which now says to drop it there, removes it with a note', resZone === 'true,true,true' && /^Delta,Alpha,Charlie,Arcane Recovery \| Removed Bravo \| (inline|block)/.test(resGone), resZone + ' / ' + resGone);
+    await sleep(900);
+    await b.evaluate(`document.querySelector('#undo-toast .undo-toast-btn').click()`); await sleep(300);
+    check('and its Undo puts it back, on the page too', await resOrder() === 'Delta,Bravo,Alpha,Charlie' && await resShown() === 'Delta,Bravo,Alpha,Charlie', await resOrder() + ' / ' + await resShown());
+    await b.evaluate(`document.querySelectorAll('#resources-list .res-drag')[2].focus()`);
+    await resKey('Delete'); await sleep(150);
+    check('Delete on a focused handle removes it too, and the next handle takes the focus', await resOrder() === 'Delta,Bravo,Charlie,Arcane Recovery' && await b.evaluate(`document.activeElement.closest('.resource-row')?.querySelector('.resource-name').textContent === 'Charlie'`), await resOrder());
+    await b.evaluate(`(() => { const r = [...CharStore.lv('resources')]; r[0] = { ...r[0], used: 4 }; CharStore.sv('resources', r); Sheet.renderResources(); })()`); await sleep(40);
+    await b.evaluate(`document.querySelector('#resources-list .resource-row button.resource-refresh-badge.manual').click()`); await sleep(60);
+    check('a resource refreshed by hand: its badge is the button that refreshes it', await b.evaluate(`CharStore.lv('resources')[0].used === 0 && !document.querySelector('.resource-manual-refresh:not(.resource-refresh-badge)')`));
+    // The inventory: an item's actions sit in a toolbar on its top edge, clear of the amount.
+    await b.evaluate(`(() => {
+      const find = n => DndData.allItems.find(i => i.name === n);
+      ['Dagger', 'Torch'].forEach(n => Sheet.addItemToInventory({ ...find(n) }));
+      const inv = [...CharStore.lv('inventory')];
+      const dag = inv.find(i => i.name === 'Dagger');
+      inv.splice(inv.indexOf(dag), 1, { ...dag, qty: 3 }, { ...dag, itemId: 'check-dagger-2', qty: 1 });
+      CharStore.sv('inventory', inv); Sheet.renderInventory();
+    })()`); await sleep(150);
+    await b.evaluate(`document.getElementById('inv-weapons').scrollIntoView({ block: 'center' })`); await sleep(200);
+    const invCard = i => b.evaluate(`(() => { const c = document.querySelectorAll('#inv-weapons .inv-card, #inv-gear .inv-card')[${i}].getBoundingClientRect(); return { x: c.left + c.width * 0.4, y: c.top + c.height / 2 }; })()`);
+    let ic = await invCard(0);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ic.x, y: ic.y }); await sleep(250);
+    const invTools = await b.evaluate(`(() => {
+      const card = document.querySelector('#inv-weapons .inv-card'), tools = card.querySelector('.inv-tools'), qty = card.querySelector('.qty-controls');
+      const t = tools.getBoundingClientRect(), q = qty.getBoundingClientRect();
+      const shown = [...tools.querySelectorAll('.inv-tool')].filter(x => !x.hidden).map(x => x.className.match(/inv-(\\w+)-btn/)[1]).join();
+      return { visible: getComputedStyle(tools).opacity === '1', clear: t.bottom <= q.top, shown, old: !!card.querySelector(':scope > .inv-del-btn, :scope > .inv-merge-btn') };
+    })()`);
+    check('pointing at an item shows its toolbar on the card\'s top edge, clear of the amount', invTools.visible && invTools.clear && invTools.shown === 'split,merge,del' && !invTools.old, JSON.stringify(invTools));
+    const torchTools = await b.evaluate(`(() => { const torch = [...document.querySelectorAll('#inv-gear .inv-card')].find(c => /Torch/.test(c.textContent)); return [...torch.querySelectorAll('.inv-tool')].filter(x => !x.hidden).map(x => x.className.match(/inv-(\\w+)-btn/)[1]).join(); })()`);
+    check('split and merge show only when they can do something', torchTools === 'del', torchTools);
+    await b.evaluate(`document.querySelector('#inv-weapons .inv-card .inv-merge-btn').click()`); await sleep(150);
+    check('merge joins the stacks', await b.evaluate(`(() => { const d = CharStore.lv('inventory').filter(i => i.name === 'Dagger'); return d.length === 1 && d[0].qty === 4; })()`));
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
     console.log('\n-- The level-up window');

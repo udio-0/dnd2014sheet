@@ -162,7 +162,8 @@ window.CharStore = {
     Sheet.restoreSpells();
     Sheet.restoreInventory();
     if (typeof Sheet.restoreCharOptions === 'function') Sheet.restoreCharOptions();
-    if (typeof Sheet.restoreResources === 'function') Sheet.restoreResources();
+    // Limited resources (there was no restoreResources: the list stayed as it was after an undo).
+    Sheet.renderResources?.();
     if (typeof Sheet._renderConditions === 'function') Sheet._renderConditions();
     Sheet._refreshHpBar?.();
 

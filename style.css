@@ -1959,18 +1959,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .resource-refresh-badge.sr  { background: #1a2a3a; color: #7db8ca; }
 .resource-refresh-badge.dawn { background: #3a2810; color: #e8c070; }
 .resource-refresh-badge.manual { background: var(--parchment-dk); color: var(--ink-faint); }
-.resource-reset, .resource-del {
-  background: none; border: none; cursor: pointer;
-  font-size: 0.78rem; padding: 1px 3px;
-  color: var(--ink-faint); line-height: 1;
-}
-.resource-reset:hover { color: var(--gold-dark); }
-.resource-del {
-  opacity: 0;
-  transition: opacity 0.15s, color 0.15s;
-}
-.resource-row:hover .resource-del { opacity: 1; }
-.resource-del:hover { color: #c0392b; }
 
 .death-saves-grid {
   display: flex;
@@ -3926,7 +3914,7 @@ textarea::placeholder { color: var(--ink-faint); }
   background: var(--white);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 10px 22px 6px 8px;
+  padding: 10px 10px 6px 8px;
   font-size: 0.8rem;
   display: flex;
   justify-content: space-between;
@@ -4023,42 +4011,21 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 .inv-card-qty input:focus { outline: none; border-color: var(--gold); }
 
-.inv-del-btn {
-  position: absolute; top: 2px; right: 3px;
-  background: none; border: none;
-  color: var(--ink-faint);
-  font-size: 0.68rem; font-weight: 700; line-height: 1;
-  cursor: pointer; padding: 1px 2px;
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.15s, color 0.15s;
+/* An item's actions: a small toolbar on the card's top edge, shown when the card is pointed at or focused. */
+.inv-tools {
+  position: absolute; top: -13px; right: 10px; z-index: 3; display: flex; gap: 1px; padding: 1px 2px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--white); box-shadow: var(--shadow-sm);
+  opacity: 0; translate: 0 3px; pointer-events: none; transition: opacity 0.15s, translate 0.15s;
 }
-.inv-card:hover .inv-del-btn { opacity: 1; }
-.inv-del-btn:hover { color: #c0392b; }
-.inv-merge-btn {
-  position: absolute; top: 50%; right: 3px; transform: translateY(-50%);
-  background: none; border: none;
-  color: var(--ink-faint);
-  font-size: 0.72rem; line-height: 1;
-  cursor: pointer; padding: 1px 2px;
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.15s, color 0.15s;
-}
-.inv-card:hover .inv-merge-btn { opacity: 1; }
-.inv-merge-btn:hover { color: var(--green, #3a7a3a); }
-.inv-split-btn {
-  position: absolute; bottom: 2px; right: 3px;
-  background: none; border: none;
-  color: var(--ink-faint);
-  font-size: 0.72rem; line-height: 1;
-  cursor: pointer; padding: 1px 2px;
-  border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.15s, color 0.15s;
-}
-.inv-card:hover .inv-split-btn { opacity: 1; }
-.inv-split-btn:hover { color: var(--gold-dark); }
+.inv-card:hover > .inv-tools, .inv-card:focus-within > .inv-tools { opacity: 1; translate: 0 0; pointer-events: auto; }
+.inv-tool { display: inline-grid; place-items: center; width: 24px; height: 20px; padding: 0; border: none; border-radius: 999px; background: none; color: var(--ink-faint); cursor: pointer; }
+.inv-tool[hidden] { display: none; }
+.inv-tool::before { content: ''; width: 13px; height: 13px; background: currentColor; -webkit-mask: var(--tool-ic) center / contain no-repeat; mask: var(--tool-ic) center / contain no-repeat; }
+.inv-tool:hover, .inv-tool:focus-visible { color: var(--ink); background: var(--parchment-dk); outline: none; }
+.inv-del-btn:hover, .inv-del-btn:focus-visible { color: #c0392b; }
+.inv-split-btn { --tool-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2021v-7M12%2014L6%208M12%2014l6-6M6%2013V8h5M18%2013V8h-5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+.inv-merge-btn { --tool-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%203v5l6%206M18%203v5l-6%206M12%2014v7M8.5%2017.5L12%2021l3.5-3.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+.inv-del-btn { --tool-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%207h16M9.5%207V4.5h5V7M6.5%207l1%2013h9l1-13M10%2011v5.5M14%2011v5.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
 .inv-pints-row { display: flex; align-items: center; gap: 3px; }
 .inv-pints-val { font-weight: 700; font-size: 0.78rem; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .inv-pints-val.inv-pints-empty { color: var(--text-accent); }
@@ -10654,7 +10621,30 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .res-drag:hover, .res-drag:focus-visible { color: var(--gold-dark, #b8860b); }
 .res-drag:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .res-drag-gap { visibility: hidden; pointer-events: none; }
-#resources-list > .resource-row:only-child .res-drag { visibility: hidden; }
 #resources-list.is-sorting, #resources-list.is-sorting .res-drag { cursor: grabbing; }
 #resources-list .resource-row.is-dragging { position: relative; z-index: 2; background: var(--parchment); box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.55); }
 @media print { .res-drag { display: none; } }
+
+/* A manual-refresh resource: its badge is the button that refreshes it. */
+button.resource-refresh-badge { border: none; cursor: pointer; font-family: var(--font-title); }
+button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible { outline: 1px solid var(--gold); color: var(--ink); }
+
+/* While a resource is dragged, the add button becomes the place to drop it to remove it. */
+.res-add-open .res-drop-word { display: none; }
+#resources-box.res-dragging .res-add-open { display: flex !important; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; border: 1px dashed #c0392b; background: transparent; color: #c0392b; }
+#resources-box.res-dragging .res-add-open .res-add-word { display: none; }
+#resources-box.res-dragging .res-add-open .res-drop-word { display: inline; }
+#resources-box.res-dragging .res-add-open::before { content: ''; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%207h16M9.5%207V4.5h5V7M6.5%207l1%2013h9l1-13M10%2011v5.5M14%2011v5.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%207h16M9.5%207V4.5h5V7M6.5%207l1%2013h9l1-13M10%2011v5.5M14%2011v5.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+#resources-box.res-dragging .res-add-open.is-armed { border-style: solid; background: rgba(192, 57, 43, 0.15); }
+#resources-list .resource-row.is-doomed { opacity: 0.45; outline: 1px solid #c0392b; }
+
+/* A note at the foot of the screen with a way back. */
+.undo-toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 9999; display: flex; align-items: center; gap: 12px;
+  padding: 8px 8px 8px 16px; border: 1px solid var(--gold-dark); border-radius: 999px; background: var(--ink); color: var(--gold-light);
+  font: 600 0.84rem var(--font-ui); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: translate(-50%, 20px); transition: opacity 0.25s, transform 0.25s;
+}
+.undo-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.undo-toast-btn { padding: 4px 14px; border: 1px solid var(--gold); border-radius: 999px; background: transparent; color: var(--gold-light); font: 700 0.76rem var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
+.undo-toast-btn:hover { background: var(--gold); color: #1A1208; }

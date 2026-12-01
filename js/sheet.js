@@ -4621,7 +4621,7 @@ window.Sheet = {
       const back = !fromPact ? { cls: 'lr', text: 'Comes back on a Long Rest' }
         : fromPact >= max ? { cls: 'sr', text: 'Pact Magic: comes back on a Short Rest' }
         : { cls: 'sr', text: `${fromPact} (Pact Magic) come back on a Short Rest, the rest on a Long Rest` };
-      rows.push(`<div class="resource-row slot-row${left ? '' : ' is-spent'}" data-lvl="${lvl}"><span class="res-drag res-drag-gap" aria-hidden="true">⠿</span><span class="resource-name slot-name">${SpellPopup.ORDINALS[lvl]} level</span><div class="resource-pips">${pips}</div><span class="resource-count slot-count" title="${left} of ${max} left"><b>${left}</b>/${max}</span><span class="resource-refresh-badge ${back.cls}" title="${back.text}">${back.cls.toUpperCase()}</span><span class="resource-del res-del-gap" aria-hidden="true">✕</span></div>`);
+      rows.push(`<div class="resource-row slot-row${left ? '' : ' is-spent'}" data-lvl="${lvl}"><span class="res-drag res-drag-gap" aria-hidden="true">⠿</span><span class="resource-name slot-name">${SpellPopup.ORDINALS[lvl]} level</span><div class="resource-pips">${pips}</div><span class="resource-count slot-count" title="${left} of ${max} left"><b>${left}</b>/${max}</span><span class="resource-refresh-badge ${back.cls}" title="${back.text}">${back.cls.toUpperCase()}</span></div>`);
     }
     host.innerHTML = rows.join('') || '<span class="char-slot-none">No spell slots</span>';
     const casts = rows.length || (this.lv('charSpells', []) || []).length;
@@ -6014,6 +6014,15 @@ window.Sheet = {
 
     const isLiquid = this._isLiquidContainer(item.name);
     const totalWeight = item.weight ? item.weight * (item.qty || 1) : 0;
+    // Its actions sit in a small toolbar on the card's top edge, shown when the card is pointed at or
+    // focused: split (more than one), merge (another stack of it in the same place) and remove.
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const otherStacks = (this.lv('inventory', []) || []).some(i => i.name === item.name && (i.containerId ?? null) === (item.containerId ?? null) && i.itemId !== item.itemId && !i.isContainer);
+    const tools = ({ split, merge }) => `<div class="inv-tools" role="group" aria-label="${esc(item.name)}">
+        <button type="button" class="inv-tool inv-split-btn" title="Split this stack" aria-label="Split stack"${split ? '' : ' hidden'}></button>
+        <button type="button" class="inv-tool inv-merge-btn" title="Merge the other ${esc(item.name)} stacks into this one" aria-label="Merge stacks"${merge && otherStacks ? '' : ' hidden'}></button>
+        <button type="button" class="inv-tool inv-del-btn" title="Remove" aria-label="Remove ${esc(item.name)}"></button>
+      </div>`;
     const totalWStr = (!isLiquid && totalWeight) ? `${Number.isInteger(totalWeight) ? totalWeight : totalWeight.toFixed(2)} lb.` : '';
 
     const card = document.createElement('div');
@@ -6025,7 +6034,7 @@ window.Sheet = {
     if (isLiquid) {
       // Liquid containers: no qty controls, only pint tracker
       card.innerHTML = `
-        <button class="inv-del-btn" title="Remove">✕</button>
+        ${tools({ split: false, merge: false })}
         <div class="inv-card-info">
           <div class="inv-card-name">${item.name}</div>
           ${detail ? `<div class="inv-card-detail">${detail}</div>` : ''}
@@ -6083,9 +6092,7 @@ window.Sheet = {
         ? `<span class="coin-icon coin-${item.coinKey}" aria-hidden="true"></span>`
         : '';
       card.innerHTML = `
-        <button class="inv-del-btn" title="Remove">✕</button>
-        <button class="inv-merge-btn" title="Merge stacks">⊕</button>
-        <button class="inv-split-btn" title="Split stack" style="${item.qty > 1 ? '' : 'display:none;'}">⇄</button>
+        ${tools({ split: item.qty > 1, merge: true })}
         <div class="inv-card-info">
           <div class="inv-card-name">${nameIcon}${item.name}</div>
           ${detail ? `<div class="inv-card-detail">${detail}</div>` : ''}
@@ -6108,7 +6115,7 @@ window.Sheet = {
         const tw = card.querySelector('.inv-card-total-weight');
         if (tw && item.weight) { const t = item.weight * qty; tw.textContent = `${Number.isInteger(t) ? t : t.toFixed(2)} lb.`; }
         const splitBtn = card.querySelector('.inv-split-btn');
-        if (splitBtn) splitBtn.style.display = qty > 1 ? '' : 'none';
+        if (splitBtn) splitBtn.hidden = qty <= 1;
         this._saveInvQty(item.itemId, qty);
       };
       input.addEventListener('change', e => applyQty(parseInt(e.target.value) || 1));
@@ -6125,7 +6132,7 @@ window.Sheet = {
     // which also re-shows the tooltip so it comes back as soon as the cursor moves.
     card.querySelector('.qty-controls')?.addEventListener('mousedown', () => { this._invQtyActive = true; });
 
-    const _qtySelectors = '.qty-btn, .qty-controls input, .inv-split-btn, .inv-merge-btn';
+    const _qtySelectors = '.qty-btn, .qty-controls input, .inv-tools';
     const _showTooltip = (e) => {
       const found = this._findDndItem(item.name);
       const descHtml = (found?.entries && typeof entriesToHtml === 'function')
@@ -6911,20 +6918,17 @@ window.Sheet = {
       const pipsHtml = Array.from({ length: Math.min(res.max, 20) }, (_, i) =>
         `<span class="resource-pip${i < res.used ? ' used' : ''}" data-pip="${i}"></span>`
       ).join('');
-      const manualRefreshBtn = res.refresh === 'manual'
-        ? `<button class="resource-reset resource-manual-refresh" title="Manually refresh this resource">↺</button>`
-        : '';
       // The count is what's left to use, the way the filled pips read.
       const left = Math.max(0, res.max - res.used);
       row.classList.toggle('is-spent', left === 0);
       row.innerHTML = `
-        <button type="button" class="res-drag" title="Drag to reorder" aria-label="Move ${String(res.name).replace(/"/g, '&quot;')}: drag, or use the up and down arrow keys">⠿</button>
+        <button type="button" class="res-drag" title="Drag to reorder, or onto the button below to remove" aria-label="Move ${String(res.name).replace(/"/g, '&quot;')}: drag, or use the up and down arrow keys. Delete removes it.">⠿</button>
         <span class="resource-name">${res.name}</span>
         <div class="resource-pips">${pipsHtml}</div>
         <span class="resource-count" title="${left} of ${res.max} left"><b>${left}</b>/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
-        <span class="resource-refresh-badge ${res.refresh}" title="Comes back on a ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : res.refresh === 'dawn' ? 'new dawn' : 'manual refresh'}">${LABELS[res.refresh] || res.refresh}</span>
-        ${manualRefreshBtn}
-        <button class="resource-del" title="Remove">✕</button>`;
+        ${res.refresh === 'manual'
+          ? `<button type="button" class="resource-refresh-badge manual resource-manual-refresh" title="Refresh: get every use back" aria-label="Refresh ${String(res.name).replace(/"/g, '&quot;')}">${LABELS.manual}</button>`
+          : `<span class="resource-refresh-badge ${res.refresh}" title="Comes back on a ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : 'new dawn'}">${LABELS[res.refresh] || res.refresh}</span>`}`;
       row.querySelectorAll('.resource-pip').forEach((pip, i) => {
         pip.addEventListener('click', () => {
           const r = this.lv('resources', []);
@@ -6943,11 +6947,6 @@ window.Sheet = {
           this.renderResources();
         });
       }
-      row.querySelector('.resource-del').addEventListener('click', () => {
-        const r = this.lv('resources', []).filter((_, i) => i !== idx);
-        this.sv('resources', r);
-        this.renderResources();
-      });
       // Tooltip on hover over resource name
       const nameEl = row.querySelector('.resource-name');
       if (nameEl) {
@@ -6991,6 +6990,8 @@ window.Sheet = {
   // Limited resources go in any order. Drag a row by its handle (mouse, pen or touch): the others
   // slide aside as it passes them, and the list scrolls near the screen's edge. Or focus the handle
   // and press the up and down arrows. Escape puts a row being dragged back. Spell slots stay above.
+  // While a row is dragged, the add button below becomes the place to drop it to remove it; Delete on
+  // a focused handle removes one too. Either way a note offers Undo.
   _initResourceSort(list) {
     if (list._sortWired) return;
     list._sortWired = true;
@@ -6999,7 +7000,8 @@ window.Sheet = {
     // Saves the new order and draws the list again; the moved row eases in from where it was let go.
     const save = (from, to, { focus = false, fromY = 0 } = {}) => {
       if (from !== to) {
-        const r = this.lv('resources', []);
+        // A copy: the sheet's undo keeps the list as it was before this change.
+        const r = [...this.lv('resources', [])];
         const [moved] = r.splice(from, 1);
         r.splice(to, 0, moved);
         this.sv('resources', r);
@@ -7010,8 +7012,33 @@ window.Sheet = {
       if (focus) row?.querySelector('.res-drag')?.focus();
     };
 
+    // Takes a resource off the list, and says so with a way back. Its Undo puts back just that
+    // resource where it was; the sheet's own Undo takes back just the removal too (the changes
+    // before it are kept as a step of their own).
+    const remove = (at, { focus = false } = {}) => {
+      const r = [...this.lv('resources', [])];
+      const [gone] = r.splice(at, 1);
+      if (!gone) return;
+      CharStore._flushPendingSnapshot?.();
+      this.sv('resources', r);
+      this.renderResources();
+      this._showUndoToast(`Removed ${gone.name}`, () => {
+        const now = [...this.lv('resources', [])];
+        if (now.some(x => x.name === gone.name)) return;
+        now.splice(Math.min(at, now.length), 0, gone);
+        this.sv('resources', now);
+        this.renderResources();
+      });
+      if (focus) (list.querySelectorAll('.res-drag')[Math.min(at, r.length - 1)] || this.$('btn-res-add-open'))?.focus();
+    };
+
     list.addEventListener('keydown', e => {
       const handle = e.target.closest('.res-drag');
+      if (handle && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault();
+        remove(rows().indexOf(handle.closest('.resource-row')), { focus: true });
+        return;
+      }
       if (!handle || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
       e.preventDefault();
       const all = rows(), from = all.indexOf(handle.closest('.resource-row'));
@@ -7021,7 +7048,7 @@ window.Sheet = {
 
     list.addEventListener('pointerdown', e => {
       const handle = e.target.closest('.res-drag');
-      if (!handle || e.button > 0 || rows().length < 2) return;
+      if (!handle || e.button > 0) return;
       e.preventDefault();
       handle.focus({ preventScroll: true });
       const row = handle.closest('.resource-row');
@@ -7032,6 +7059,16 @@ window.Sheet = {
       document.getElementById('resource-tooltip')?.style.setProperty('display', 'none');
       row.classList.add('is-dragging');
       list.classList.add('is-sorting');
+      // The add button turns into the place to drop a row to remove it.
+      const box = this.$('resources-box'), zone = this.$('btn-res-add-open');
+      box?.classList.add('res-dragging');
+      let armed = false;
+      const arm = () => {
+        const z = zone?.getBoundingClientRect();
+        armed = !!z && z.width > 0 && y > z.top - 8 && y < z.bottom + 8;
+        zone?.classList.toggle('is-armed', armed);
+        row.classList.toggle('is-doomed', armed);
+      };
       try { handle.setPointerCapture(e.pointerId); } catch (_) {}
 
       // The row follows the pointer. A neighbour steps aside once the row's edge passes its middle.
@@ -7056,6 +7093,7 @@ window.Sheet = {
         }
         ty = y - top() - grab - row.offsetTop;
         row.style.transform = `translateY(${ty}px)`;
+        arm();
       };
       // Near the top or bottom of the screen, the page scrolls on its own while the row is held there.
       const edge = () => {
@@ -7076,9 +7114,12 @@ window.Sheet = {
         document.removeEventListener('pointerup', onUp);
         document.removeEventListener('pointercancel', onUp);
         document.removeEventListener('keydown', onKey, true);
-        row.classList.remove('is-dragging');
+        row.classList.remove('is-dragging', 'is-doomed');
         list.classList.remove('is-sorting');
+        box?.classList.remove('res-dragging');
+        zone?.classList.remove('is-armed');
         row.style.transform = '';
+        if (keep && armed) { remove(from); return; }
         save(from, keep ? rows().indexOf(row) : from, { focus: true, fromY: keep ? ty : 0 });
       };
       const onUp = ev => { if (ev.pointerId === id) finish(true); };
@@ -7088,6 +7129,22 @@ window.Sheet = {
       document.addEventListener('pointercancel', onUp);
       document.addEventListener('keydown', onKey, true);
     });
+  },
+
+  // A short note at the foot of the screen, with Undo: undo() if given, else the sheet's own undo.
+  _showUndoToast(msg, undo) {
+    document.getElementById('undo-toast')?.remove();
+    const el = document.createElement('div');
+    el.id = 'undo-toast';
+    el.className = 'undo-toast';
+    el.setAttribute('role', 'status');
+    el.innerHTML = '<span class="undo-toast-text"></span><button type="button" class="undo-toast-btn">Undo</button>';
+    el.querySelector('.undo-toast-text').textContent = msg;
+    el.querySelector('.undo-toast-btn').addEventListener('click', () => { (undo || (() => CharStore.undo()))(); el.remove(); });
+    document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    clearTimeout(this._undoToastTimer);
+    this._undoToastTimer = setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 6000);
   },
 
   // Called by rest buttons to refresh resources
