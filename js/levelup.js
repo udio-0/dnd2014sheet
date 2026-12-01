@@ -1020,8 +1020,8 @@ window.LevelUp = {
     const isSame    = nl === cl;
 
     // Update title bar with pending total character level
-    const totalLvlEl = document.getElementById('levelup-total-level');
-    if (totalLvlEl) totalLvlEl.textContent = `Character Level ${this._getPendingTotalLevel()}`;
+    this._drawTitleLevel();
+    document.getElementById('lu-need')?.remove();
 
     // Render tab bar into the modal header slot
     const tabsSlot = document.getElementById('levelup-tabs');
@@ -1040,6 +1040,7 @@ window.LevelUp = {
           <button class="lu-level-btn" id="lu-lvl-inc" ${nl >= maxLvl ? 'disabled' : ''}>+</button>
           <div class="lu-level-note" id="lu-level-note">${this._levelNote(cl, nl)}</div>
         </div>
+        <div class="lu-level-track" id="lu-level-track" aria-hidden="true">${this._levelTrackHtml(cl, nl, maxLvl)}</div>
       </div>`);
 
     body.querySelector('#lu-lvl-dec').addEventListener('click', () => this._decLevel());
@@ -1061,6 +1062,52 @@ window.LevelUp = {
     }
   },
 
+  // "Character level 3 → 4" (total level, across classes), or just the level when nothing changes.
+  _drawTitleLevel() {
+    const el = document.getElementById('levelup-total-level');
+    if (!el) return;
+    const before = (typeof Multiclass !== 'undefined') ? Multiclass.getTotalLevel() : this._startLevel;
+    const after = this._getPendingTotalLevel();
+    el.innerHTML = after === before ? `Character level <b>${after}</b>`
+      : `Character level <b class="lu-lvl-from">${before}</b><span class="lu-lvl-arrow" aria-label="to">→</span><b>${after}</b>`;
+  },
+
+  // The class's levels as a row of gems: held, gained now (or given up), and beyond what it can reach.
+  _levelTrackHtml(cl, nl, maxLvl) {
+    let html = '';
+    for (let i = 1; i <= 20; i++) {
+      const state = i <= Math.min(cl, nl) ? 'is-have' : i <= nl ? 'is-new' : i <= cl ? 'is-lost' : i > maxLvl ? 'is-out' : '';
+      html += `<i class="${state}"${i === nl ? ' data-now' : ''}></i>`;
+    }
+    return html;
+  },
+
+  // A choice still to make, said in the window above its buttons (not a browser alert); the Confirm
+  // button shakes. It goes once something in the window changes.
+  _needChoice(msg) {
+    const footer = document.querySelector('#levelup-backdrop .levelup-footer');
+    if (!footer) return;
+    let note = document.getElementById('lu-need');
+    if (!note) {
+      note = document.createElement('div');
+      note.id = 'lu-need';
+      note.className = 'lu-need';
+      note.setAttribute('role', 'alert');
+      footer.before(note);
+    }
+    note.textContent = msg;
+    note.classList.remove('is-shown');
+    void note.offsetWidth;
+    note.classList.add('is-shown');
+    const btn = document.getElementById('levelup-confirm');
+    if (btn) {
+      btn.classList.remove('is-refused');
+      void btn.offsetWidth;
+      btn.classList.add('is-refused');
+    }
+    document.getElementById('levelup-body')?.addEventListener('change', () => note.remove(), { once: true });
+  },
+
   _levelNote(cl, nl) {
     if (nl < cl) return `<span style="color:var(--red)">⚠ Reducing from ${cl}</span>`;
     if (nl === cl) return `<span style="color:var(--ink-faint)">Same as current</span>`;
@@ -1075,8 +1122,9 @@ window.LevelUp = {
     document.getElementById('lu-lvl-dec').disabled = nl <= 1;
     document.getElementById('lu-lvl-inc').disabled = nl >= maxLvl;
     document.getElementById('lu-level-note').innerHTML = this._levelNote(cl, nl);
-    const totalLvlEl = document.getElementById('levelup-total-level');
-    if (totalLvlEl) totalLvlEl.textContent = `Character Level ${this._getPendingTotalLevel()}`;
+    this._drawTitleLevel();
+    const track = document.getElementById('lu-level-track');
+    if (track) track.innerHTML = this._levelTrackHtml(cl, nl, maxLvl);
     const addBtn = document.getElementById('lu-tab-add');
     if (addBtn) addBtn.disabled = this._getPendingTotalLevel() >= 20;
   },
@@ -3080,7 +3128,51 @@ window.LevelUp = {
         subclasses.map(sc =>
           `<option value="${sc.name}"${sc.name === current ? ' selected' : ''}>${sc.name}${sc.src ? '  [' + sc.src + ']' : ''}</option>`
         ).join('');
+      drawCards(subclasses);
     };
+
+    // The same choice as cards: the name, its book, and the first line of what it is.
+    const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const blurb = name => {
+      // The subclass's own intro feature, wherever it sits (Sorcerer origins open at 1st level, say).
+      const levels = [this.SUBCLASS_LEVELS[className] || 3, ...Array.from({ length: 20 }, (_, i) => i + 1)];
+      let intro = null;
+      for (const l of levels) {
+        const feats = this._getSubclassFeaturesAtLevel(name, className, l) || [];
+        intro = feats.find(f => f.name === name) || (l === levels[0] ? null : feats[0]) || null;
+        if (intro) break;
+      }
+      const text = String(intro?.text || intro?.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const first = (text.match(/^.*?[.!?](\s|$)/) || [text])[0].trim();
+      return first.length > 150 ? first.slice(0, 147).replace(/\s+\S*$/, '') + '…' : first;
+    };
+    const drawCards = list => {
+      let grid = sectionEl.querySelector(`#lu-sc-cards-${level}`);
+      if (!grid) {
+        grid = document.createElement('div');
+        grid.id = `lu-sc-cards-${level}`;
+        grid.className = 'lu-sc-cards';
+        grid.setAttribute('role', 'radiogroup');
+        grid.setAttribute('aria-label', 'Subclass');
+        sel.after(grid);
+        grid.addEventListener('click', e => {
+          const card = e.target.closest('.lu-sc-card');
+          if (!card || sel.value === card.dataset.sc) return;
+          sel.value = card.dataset.sc;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      }
+      const current = sel.value || existingSubclass || '';
+      grid.innerHTML = list.map(sc => `<button type="button" class="lu-sc-card${sc.name === current ? ' is-on' : ''}" role="radio" aria-checked="${sc.name === current}" data-sc="${esc(sc.name)}">
+          <span class="lu-sc-name">${esc(sc.name)}</span>${sc.src ? `<span class="lu-sc-src">${esc(sc.src)}</span>` : ''}
+          <span class="lu-sc-blurb">${esc(blurb(sc.name))}</span></button>`).join('');
+    };
+    const markCards = () => sectionEl.querySelectorAll(`#lu-sc-cards-${level} .lu-sc-card`).forEach(card => {
+      const on = card.dataset.sc === sel.value;
+      card.classList.toggle('is-on', on);
+      card.setAttribute('aria-checked', String(on));
+    });
+    sel.addEventListener('change', markCards);
 
     // Initial population
     buildOptions();
@@ -3320,7 +3412,7 @@ window.LevelUp = {
     if (isLevelDown) {
       const downExpert = this._pending._downExpert;
       if (downExpert && downExpert.picked.length < downExpert.need) {
-        alert(`Please choose ${downExpert.need} skill${downExpert.need > 1 ? 's' : ''} to give up Expertise in.`);
+        this._needChoice(`Please choose ${downExpert.need} skill${downExpert.need > 1 ? 's' : ''} to give up Expertise in.`);
         return;
       }
       const down = this._pending._down;
@@ -3378,25 +3470,25 @@ window.LevelUp = {
         const showsSubclass = this._showsSubclassPicker(lvl, subclassLevel, (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()) && classInfo?.subclasses?.length > 0;
         const existingSubclass = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
         if (showsSubclass && !p.subclass && !existingSubclass) {
-          alert(`Please choose a subclass at level ${lvl} before confirming.`); return;
+          this._needChoice(`Please choose a subclass at level ${lvl} before confirming.`); return;
         }
         if (this._isAsiLevel(lvl, className)) {
-          if (!p.asi?.type) { alert(`Please make an ASI choice for level ${lvl}.`); return; }
+          if (!p.asi?.type) { this._needChoice(`Please make an ASI choice for level ${lvl}.`); return; }
           if (p.asi.type === 'asi') {
             const total = Object.values(p.asi.deltas || {}).reduce((s, v) => s + v, 0);
-            if (total < 2) { alert(`Please spend all 2 ASI points at level ${lvl}.`); return; }
+            if (total < 2) { this._needChoice(`Please spend all 2 ASI points at level ${lvl}.`); return; }
           }
-          if (p.asi.type === 'feat' && !p.asi.feat) { alert(`Please select a feat for level ${lvl}.`); return; }
+          if (p.asi.type === 'feat' && !p.asi.feat) { this._needChoice(`Please select a feat for level ${lvl}.`); return; }
           if (p.asi.type === 'feat' && p.asi.feat) {
             const feat = FeatRules.find(p.asi.feat);
             const char = this._featCharacterAt(lvl);
             const pr = FeatRules.checkPrereqs(feat, char);
             if (!pr.met && !p.asi.prereqOverride) {
-              alert(`"${p.asi.feat}": ${pr.text}.`);
+              this._needChoice(`"${p.asi.feat}": ${pr.text}.`);
               return;
             }
             if (!FeatRules.isComplete(feat, p.asi.featChoices || {}, char)) {
-              alert(`Please finish the choices for ${p.asi.feat} at level ${lvl}.`);
+              this._needChoice(`Please finish the choices for ${p.asi.feat} at level ${lvl}.`);
               return;
             }
           }
@@ -3404,7 +3496,7 @@ window.LevelUp = {
         if (this._isExpertiseLevel(lvl, className)) {
           const needed = this._expertiseCount(className);
           if (!p.expertise || p.expertise.length < needed) {
-            alert(`Please select ${needed} skill${needed > 1 ? 's' : ''} for Expertise at level ${lvl}.`); return;
+            this._needChoice(`Please select ${needed} skill${needed > 1 ? 's' : ''} for Expertise at level ${lvl}.`); return;
           }
         }
         // Spellbook spells — must pick the required number
@@ -3412,24 +3504,24 @@ window.LevelUp = {
         if (_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
           const needed = _classInfoLu.spellbookSpellsPerLevel;
           if (!p.newSpells || p.newSpells.length < needed) {
-            alert(`Please choose ${needed} new spellbook spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
+            this._needChoice(`Please choose ${needed} new spellbook spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
         }
         // Additional Fighting Style — must pick one if section was shown
         if (p.additionalFightingStyle === null && document.getElementById(`lu-add-fs-section-${lvl}`)) {
-          alert(`Please choose an Additional Fighting Style at level ${lvl}.`); return;
+          this._needChoice(`Please choose an Additional Fighting Style at level ${lvl}.`); return;
         }
         // Base Fighting Style — must pick one if section was shown
         if (!p.fightingStyle && document.getElementById(`lu-base-fs-section-${lvl}`)) {
-          alert(`Please choose a Fighting Style at level ${lvl}.`); return;
+          this._needChoice(`Please choose a Fighting Style at level ${lvl}.`); return;
         }
         // Favored Enemy — must pick one (or enter custom) if section was shown
         if (!p.favoredEnemy && document.getElementById(`lu-fav-enemy-section-${lvl}`)) {
-          alert(`Please choose a Favored Enemy at level ${lvl}.`); return;
+          this._needChoice(`Please choose a Favored Enemy at level ${lvl}.`); return;
         }
         // Favored Terrain — must pick one (or enter custom) if section was shown
         if (!p.favoredTerrain && document.getElementById(`lu-fav-terrain-section-${lvl}`)) {
-          alert(`Please choose a Favored Terrain at level ${lvl}.`); return;
+          this._needChoice(`Please choose a Favored Terrain at level ${lvl}.`); return;
         }
         // Cantrip gain — must pick the required number
         if (_classInfoLu?.cantripProgression && lvl > 1) {
@@ -3437,23 +3529,23 @@ window.LevelUp = {
           const newC = _classInfoLu.cantripProgression[lvl - 1] ?? 0;
           const gain = newC - prevC;
           if (gain > 0 && (!p.newCantrips || p.newCantrips.length < gain)) {
-            alert(`Please choose ${gain} new cantrip${gain > 1 ? 's' : ''} at level ${lvl}.`); return;
+            this._needChoice(`Please choose ${gain} new cantrip${gain > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
         }
         // Cantrip swap — if one side is set, both must be
         if (_classInfoLu?.cantripSwapAllowed && lvl > 1) {
           if (p.cantripSwapOut && !p.cantripSwapIn) {
-            alert(`Please choose a replacement cantrip at level ${lvl}.`); return;
+            this._needChoice(`Please choose a replacement cantrip at level ${lvl}.`); return;
           }
         }
         // Metamagic gain — must pick required number
         const mmGainNeeded = className === 'Sorcerer' ? this._metamagicGain(lvl) : 0;
         if (mmGainNeeded > 0 && (!p.newMetamagic || p.newMetamagic.length < mmGainNeeded)) {
-          alert(`Please choose ${mmGainNeeded} Metamagic option${mmGainNeeded > 1 ? 's' : ''} at level ${lvl}.`); return;
+          this._needChoice(`Please choose ${mmGainNeeded} Metamagic option${mmGainNeeded > 1 ? 's' : ''} at level ${lvl}.`); return;
         }
         // Metamagic swap — if one side is set, both must be
         if (className === 'Sorcerer' && lvl >= 2 && p.mmSwapOut && !p.mmSwapIn) {
-          alert(`Please choose a replacement Metamagic option at level ${lvl}.`); return;
+          this._needChoice(`Please choose a replacement Metamagic option at level ${lvl}.`); return;
         }
         // Prepared/known spell gain — must pick the required number
         const _spellProg = _classInfoLu?.preparedSpellsProgression || _classInfoLu?.spellsKnownProgression;
@@ -3463,11 +3555,11 @@ window.LevelUp = {
           const gain = Math.max(0, newMax - prevMax);
           const _isKnown = !_classInfoLu?.preparedSpellsProgression && !!_classInfoLu?.spellsKnownProgression;
           if (gain > 0 && (!p.newPreparedSpells || p.newPreparedSpells.length < gain)) {
-            alert(`Please choose ${gain} new ${_isKnown ? 'known' : 'prepared'} spell${gain > 1 ? 's' : ''} at level ${lvl}.`); return;
+            this._needChoice(`Please choose ${gain} new ${_isKnown ? 'known' : 'prepared'} spell${gain > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
           // Validate swap: if one is set, both must be
           if ((p.swapOut && !p.swapIn) || (!p.swapOut && p.swapIn)) {
-            alert(`Please complete the spell swap (select both a spell to replace and its replacement) or leave both empty.`); return;
+            this._needChoice(`Please complete the spell swap (select both a spell to replace and its replacement) or leave both empty.`); return;
           }
         }
         // Subclass spell picks (e.g. Illusion Savant)
@@ -3477,19 +3569,19 @@ window.LevelUp = {
           const needed = _scGrantsVal.spellPicks.count || 1;
           if (!p.subclassSpellPicks || p.subclassSpellPicks.length < needed) {
             const lbl = _scGrantsVal.spellPicks.label || 'subclass';
-            alert(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
+            this._needChoice(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
         }
         // Conditional cantrip (e.g. Improved Illusions)
         if (_scGrantsVal.conditionalCantrip && 'conditionalCantrip' in p && !p.conditionalCantrip) {
-          alert(`Please choose a bonus cantrip from Improved Illusions at level ${lvl}.`); return;
+          this._needChoice(`Please choose a bonus cantrip from Improved Illusions at level ${lvl}.`); return;
         }
         // Subclass skill proficiency picks (e.g. College of Lore)
         if (_scGrantsVal.skillProficiencyChoices) {
           const needed = typeof _scGrantsVal.skillProficiencyChoices === 'number'
             ? _scGrantsVal.skillProficiencyChoices : (_scGrantsVal.skillProficiencyChoices.count || 3);
           if (!p.subclassSkillPicks || p.subclassSkillPicks.length < needed) {
-            alert(`Please choose ${needed} skill proficienc${needed > 1 ? 'ies' : 'y'} at level ${lvl}.`); return;
+            this._needChoice(`Please choose ${needed} skill proficienc${needed > 1 ? 'ies' : 'y'} at level ${lvl}.`); return;
           }
         }
         // Magical Discoveries spell picks (e.g. College of Lore level 6)
@@ -3497,14 +3589,14 @@ window.LevelUp = {
           const needed = _scGrantsVal.magicalDiscoveries.count || 2;
           if (!p.magicalDiscoveries || p.magicalDiscoveries.length < needed) {
             const lbl = _scGrantsVal.magicalDiscoveries.label || 'Magical Discoveries';
-            alert(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
+            this._needChoice(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
         }
       }
 
       // Validate HP
       if (this._hp.choice === 'roll' && this._hp.rolls.length < this._numLevels()) {
-        alert(`Please roll HP for all ${this._numLevels()} level${this._numLevels() !== 1 ? 's' : ''} before confirming.`); return;
+        this._needChoice(`Please roll HP for all ${this._numLevels()} level${this._numLevels() !== 1 ? 's' : ''} before confirming.`); return;
       }
 
       // Apply per-level choices

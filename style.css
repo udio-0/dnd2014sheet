@@ -2089,6 +2089,18 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .col-atk-bonus   { width: 8%; }
 .col-atk-dice    { width: 12%; }
 .col-atk-type    { width: 26%; }
+/* A wide table: the small columns take what their contents need and the name takes the rest
+   (shared out by percentage, Type and Damage grew far past their words). */
+#attacks-box { container-type: inline-size; }
+@container (min-width: 600px) {
+  .attack-table .col-atk-name { width: auto; }
+  .attack-table .col-atk-ability { width: 80px; }
+  .attack-table .col-atk-prof { width: 44px; }
+  .attack-table .col-atk-bonus { width: 62px; }
+  .attack-table .col-atk-dice { width: 100px; }
+  .attack-table .col-atk-type { width: 96px; }
+  .attack-table .col-atk-actions { width: 0; }
+}
 .attack-table th:nth-child(3),
 .attack-table th:nth-child(4),
 .attack-table th:nth-child(5) { text-align: center; }
@@ -10585,3 +10597,21 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .portrait-turn { flex: none; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 50%; background: transparent; color: var(--ink); font-size: 1.15rem; line-height: 1; cursor: pointer; }
 .portrait-turn:hover { border-color: var(--gold); }
 
+/* ---- Level up: the level track, subclass cards and the "still to choose" note (Classic look) ---- */
+.levelup-total-level b { font-weight: 700; }
+.lu-lvl-arrow { margin: 0 4px; }
+.lu-level-track { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.lu-level-track i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); }
+.lu-level-track i.is-have { background: var(--gold-dark); border-color: var(--gold-dark); }
+.lu-level-track i.is-new { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 6px var(--gold); }
+.lu-level-track i.is-lost { background: var(--red); border-color: var(--red); }
+.lu-level-track i.is-out { opacity: 0.3; }
+[id^="lu-subclass-section-"]:has(.lu-sc-cards) .lu-subclass-select { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.lu-sc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.lu-sc-card { display: grid; align-content: start; gap: 3px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.lu-sc-card:hover { border-color: var(--gold-dark); }
+.lu-sc-card.is-on { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+.lu-sc-name { font-weight: 700; }
+.lu-sc-src { font-size: 0.65rem; color: var(--ink-faint); }
+.lu-sc-blurb { font-size: 0.75rem; line-height: 1.4; color: var(--ink-light); }
+.lu-need { margin: 0 14px; padding: 8px 12px; border: 1px solid var(--red); border-radius: 6px; background: rgba(139, 26, 26, 0.1); color: var(--ink); font-family: var(--font-ui); font-size: 0.84rem; }

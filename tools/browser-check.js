@@ -859,6 +859,9 @@ async function mainProfile() {
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
     check('the skills stay in one column, even on a wide screen, every name whole', await b.evaluate(`(() => { const rows = [...document.querySelectorAll('#skill-list .stat-row')]; return rows.length === 18 && rows.every(r => Math.abs(r.getBoundingClientRect().left - rows[0].getBoundingClientRect().left) < 1) && [...document.querySelectorAll('#skill-list .stat-label')].every(e => e.scrollWidth <= e.clientWidth + 1); })()`));
+    // A wide attack table: Type and Damage keep to their words, and the name takes the rest.
+    const atkCols = await b.evaluate(`(() => { const w = i => Math.round(document.querySelector('.attack-table thead th:nth-child(' + i + ')').getBoundingClientRect().width); return { name: w(2), dmg: w(6), type: w(7), table: Math.round(document.querySelector('.attack-table').getBoundingClientRect().width) }; })()`);
+    check('a wide attack table leaves no gap after Type: the name column takes the room', atkCols.type <= 100 && atkCols.dmg <= 104 && atkCols.name > atkCols.table * 0.4, JSON.stringify(atkCols));
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
     // A–Z, or grouped by ability under headings; the choice is kept on this device.
     const skillSeq = () => b.evaluate(`[...document.getElementById('skill-list').children].map(e => e.dataset.skill || '[' + e.textContent + ']').join(' ')`);
@@ -1868,6 +1871,25 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Fighter', charLevel: '4', multiclasses: [{ className: 'Rogue', level: 1 }], charRace: "Triton — Volo's (VGM)" });
     check('the character level counts, not one class', /Wall of Water/.test(await racial()), await racial());
 
+    console.log('\n-- The level-up window');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(500);
+    const luHead = await b.evaluate(`(() => { const gems = [...document.querySelectorAll('#lu-level-track i')]; return [document.getElementById('levelup-total-level').textContent.replace(/\\s+/g, ' ').trim(), gems.length, gems.filter(g => g.classList.contains('is-have')).length, gems.filter(g => g.classList.contains('is-new')).length, gems.findIndex(g => g.hasAttribute('data-now'))].join(' | '); })()`);
+    check('the title says the level it goes to, over a track of the class\'s twenty levels', luHead === 'Character level 2→3 | 20 | 2 | 1 | 2', luHead);
+    const scCards = await b.evaluate(`(() => { const cards = [...document.querySelectorAll('.lu-sc-card')], sel = document.querySelector('.lu-subclass-select'); return { n: cards.length, options: sel.options.length - 1, blurbs: cards.filter(c => c.querySelector('.lu-sc-blurb').textContent.trim().length > 10).length, champ: !!cards.find(c => c.dataset.sc === 'Champion' && /PHB/.test(c.textContent)) }; })()`);
+    check('subclasses are cards to choose from, each with its book and what it is', scCards.n > 0 && scCards.n === scCards.options && scCards.blurbs === scCards.n && scCards.champ, JSON.stringify(scCards));
+    // A choice still missing is said in the window, not by a browser alert.
+    await b.evaluate(`window.__alerts = []; window.__realAlert = window.alert; window.alert = m => window.__alerts.push(m); document.getElementById('levelup-confirm').click()`); await sleep(200);
+    const luNeed = await b.evaluate(`[document.getElementById('lu-need')?.textContent || '', window.__alerts.length, document.getElementById('levelup-backdrop').style.display, Sheet.getLevel()].join(' | ')`);
+    check('confirming with a choice missing says so in the window, with no browser alert', /^Please choose a subclass at level 3/.test(luNeed) && luNeed.endsWith(' | 0 | flex | 2'), luNeed);
+    await b.evaluate(`document.querySelector('.lu-sc-card[data-sc="Champion"]').click()`); await sleep(150);
+    check('choosing a card picks the subclass, and the note goes', await b.evaluate(`document.querySelector('.lu-subclass-select').value === 'Champion' && LevelUp._pending[3].subclass === 'Champion' && document.querySelector('.lu-sc-card[data-sc="Champion"]').getAttribute('aria-checked') === 'true' && !document.getElementById('lu-need')`));
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    await dismissPrompts(b);
+    check('and the level-up goes through', await b.evaluate(`Sheet.getLevel() === 3 && CharStore.lv('charSubclass') === 'Champion' && window.__alerts.length === 0`));
+    await b.evaluate(`window.alert = window.__realAlert`);
+
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, charRace: 'Tiefling', charSubrace: 'Zariel' });
     check('a Tiefling starts with only the cantrip', (await racial()) === 'Thaumaturgy:0', await racial());
     await b.evaluate('LevelUp.open()'); await sleep(800);
@@ -2007,7 +2029,9 @@ async function mainProfile() {
     check('with no record, it offers the skills to give up, without feat ones', offered === 'arcana,history,nature,stealth', offered);
     b.dialogs.length = 0;
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(400);
-    check('it asks for the choice first', b.dialogs.some(d => /choose 2 skills/.test(d)) && (await expertOn()).includes('stealth'), b.dialogs.join(' | '));
+    // Asked in the window, above its buttons (no browser alert).
+    const askedFor = await b.evaluate(`document.getElementById('lu-need')?.textContent || ''`);
+    check('it asks for the choice first, in the window', /choose 2 skills/.test(askedFor) && !b.dialogs.length && (await expertOn()).includes('stealth'), askedFor + ' | ' + b.dialogs.join(' | '));
     await b.evaluate(`['nature', 'stealth', 'arcana'].forEach(k => document.querySelector('[data-down-expert-pick="' + k + '"]').click())`); await sleep(50);
     check('it stops at the number owed', await b.evaluate(`document.querySelectorAll('[data-down-expert-pick]:checked').length === 2`));
     b.dialogs.length = 0;
