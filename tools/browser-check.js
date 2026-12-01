@@ -1056,6 +1056,47 @@ async function mainProfile() {
     check('exhaustion does the same', await passives() === '11!,14!,6!', await passives());
     await b.evaluate(`CharStore.sv('combat_exhaustion', 0); Sheet.recalcAll()`); await sleep(40);
     check('and they come back when it ends', await passives() === '16,19,11', await passives());
+    // The window showing where a number comes from opens anywhere over its button, not only over the number.
+    const tipAt = async (sel, where = 'center') => {
+      await b.evaluate(`document.querySelector('${sel}').scrollIntoView({ block: 'center' })`); await sleep(150);
+      const pt = await b.evaluate(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return '${where}' === 'corner' ? { x: r.left + 5, y: r.bottom - 5 } : { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await sleep(60);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y }); await sleep(120);
+      return { pt, title: await b.evaluate(`document.querySelector('#calc-tip-active .calc-tip-title')?.textContent || ''`) };
+    };
+    const tipTitles = [(await tipAt('.save-tile[data-save-ab="wis"]', 'corner')).title, (await tipAt('.passive-row[data-passive="insight"] label')).title, (await tipAt('#btn-init-misc')).title];
+    check('the window opens over the whole button: a save\'s corner, a passive\'s name, a stat\'s caption', tipTitles.join('|') === 'Wisdom Save|Passive Insight|Initiative', tipTitles.join('|'));
+    const { pt: insightPt } = await tipAt('.passive-row[data-passive="insight"] label');
+    check('the window wears the Arcane card: rounded, a pill for each source, the total on a gilded band', await b.evaluate(`(() => {
+      const t = document.getElementById('calc-tip-active'); if (!t) return false;
+      return getComputedStyle(t).borderTopLeftRadius === '12px' && getComputedStyle(t.querySelector('.calc-tip-val')).borderTopLeftRadius === '999px'
+        && getComputedStyle(t.querySelector('.calc-tip-total')).borderTopStyle === 'solid' && getComputedStyle(t.querySelector('.calc-tip-title'), '::before').rotate === '45deg';
+    })()`));
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: insightPt.x, y: insightPt.y, button: 'left', clickCount: 1 });
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: insightPt.x + 3, y: insightPt.y }); await sleep(120);
+    const tipAfterClick = await b.evaluate(`!!document.getElementById('calc-tip-active')`);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await sleep(60);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: insightPt.x, y: insightPt.y }); await sleep(120);
+    check('a click puts the window away until the pointer leaves', !tipAfterClick && await b.evaluate(`!!document.getElementById('calc-tip-active')`));
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await sleep(60);
+    const tipTap = await b.evaluate(`(() => {
+      const row = document.querySelector('.passive-row[data-passive="insight"]'), name = row.querySelector('label');
+      name.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', bubbles: true }));
+      name.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      const onName = !!document.getElementById('calc-tip-active');
+      row.querySelector('.badge').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      const onNumber = !!document.getElementById('calc-tip-active');
+      row.querySelector('.badge').dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+      return [onName, onNumber].join();
+    })()`);
+    check('a tap on a phone keeps to the number, as before', tipTap === 'false,true', tipTap);
+    const passiveCentres = await b.evaluate(`[...document.querySelectorAll('.passives-box .passive-row')].map(r => {
+      const box = r.getBoundingClientRect(), mid = box.left + box.width / 2, v = r.querySelector('.badge').getBoundingClientRect();
+      const icon = parseFloat(getComputedStyle(r, '::before').width), gap = parseFloat(getComputedStyle(r).columnGap);
+      const rg = document.createRange(); rg.selectNodeContents(r.querySelector('label')); const t = rg.getBoundingClientRect();
+      return Math.round(Math.max(Math.abs(t.left + t.width / 2 - mid), Math.abs((v.left - gap - icon + v.right) / 2 - mid)) * 10) / 10;
+    })`);
+    check('each passive sits centred in its tile, sigil and number together, the name under them', passiveCentres.length === 3 && passiveCentres.every(d => d < 2.5), JSON.stringify(passiveCentres));
     // Every stat row opens a card from a plain caption (it used to be plaques, a menu and a browser prompt).
     check('each stat row opens its card from a plain caption button', await b.evaluate(`(() => { const label = document.querySelector('.combat-box:has(#initiative) .combat-label'); return label.id === 'btn-init-misc' && label.tagName === 'BUTTON' && label.textContent === 'Initiative' && label.getAttribute('aria-haspopup') === 'dialog' && !label.classList.contains('hp-recalc-label') && ['init', 'speed', 'prof', 'dc'].every(s => document.querySelector('.stat-row[data-stat="' + s + '"] > .stat-open')); })()`));
     await b.evaluate(`document.getElementById('btn-init-misc').click()`); await sleep(40);

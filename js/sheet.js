@@ -9375,21 +9375,45 @@ window.Sheet = {
   },
 
   /* ---- CALC TOOLTIP: shows origin of calculated numbers on hover ---- */
+  // Buttons whose number is only part of them: the window opens anywhere over the button.
+  CALC_TIP_HOSTS: '.save-tile, .passive-row, .combat-box.stat-row',
+
+  // What a hover over this node is a hover over: the button holding a number, or the number itself.
+  // A tap on a phone keeps to the number, as before, so tapping a tile's name doesn't cover its card.
+  _calcTipHostOf(node, touch = false) {
+    if (!node || !node.closest) return null;
+    const host = touch ? null : node.closest(this.CALC_TIP_HOSTS);
+    if (host && host.querySelector('[data-has-calc="1"]')) return host;
+    return node.closest('[data-has-calc="1"]');
+  },
+
   _initCalcTooltip() {
     if (this._calcTipInited) return;
     this._calcTipInited = true;
+    // A touch is followed by made-up mouse events; those keep to the number.
+    let lastTouch = 0;
+    const touchNow = () => Date.now() - lastTouch < 1000;
+    document.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') { lastTouch = Date.now(); return; }
+      // A click hides the window until the pointer leaves: it would cover the roll, or the card a tile opens.
+      const host = this._calcTipHostOf(e.target);
+      if (!host) return;
+      this._calcTipMuted = host;
+      this._calcTipEl = null;
+      this._hideCalcTip();
+    }, true);
     document.addEventListener('mouseover', (e) => {
-      const el = e.target && e.target.closest ? e.target.closest('[data-has-calc="1"]') : null;
-      if (!el) return;
-      if (this._calcTipEl === el) return;
-      this._calcTipEl = el;
-      this._showCalcTip(el, e);
+      const host = this._calcTipHostOf(e.target, touchNow());
+      if (!host || this._calcTipEl === host || this._calcTipMuted === host) return;
+      this._calcTipEl = host;
+      this._showCalcTip(host.matches('[data-has-calc="1"]') ? host : host.querySelector('[data-has-calc="1"]'), e);
     });
     document.addEventListener('mouseout', (e) => {
-      const el = e.target && e.target.closest ? e.target.closest('[data-has-calc="1"]') : null;
-      if (!el) return;
-      const to = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-has-calc="1"]') : null;
-      if (to === el) return;
+      const host = this._calcTipHostOf(e.target, touchNow());
+      if (!host) return;
+      if (this._calcTipHostOf(e.relatedTarget, touchNow()) === host) return;
+      if (this._calcTipMuted === host) this._calcTipMuted = null;
+      if (this._calcTipEl !== host) return;
       this._calcTipEl = null;
       this._hideCalcTip();
     });

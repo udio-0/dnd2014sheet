@@ -1115,12 +1115,12 @@
       & .col-left-a .ability-column { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
       & .col-left-a .ability-block { flex: none; }
     }
-    /* Passives: three sigils, each with what it watches for. */
+    /* Passives: three sigils, each with what it watches for, centred in its tile. */
     & .passives-box { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     & .passives-box > .box-title { grid-column: 1 / -1; }
     & .passives-box .passive-row {
-      display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon value" "label label";
-      align-items: center; column-gap: 9px; row-gap: 5px; margin: 0; padding: 9px 10px 8px 11px; border-radius: 10px; text-align: left;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr); grid-template-areas: ". icon value ." "label label label label";
+      align-items: center; column-gap: 9px; row-gap: 5px; margin: 0; padding: 9px 10px 8px; border-radius: 10px; text-align: center;
       border: 1px solid color-mix(in srgb, var(--fx-frame) 45%, transparent);
       background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 62%),
         linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white));
@@ -2312,6 +2312,70 @@
     & .condition-tooltip .cond-line::before { top: 3px; }
     & .condition-tooltip .ct-none { color: var(--ink-light); }
     & .condition-tooltip .ct-rule { margin-top: 9px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); color: var(--ink-light); }
+
+    /* ---------- Where a number comes from: the hover window as an Arcane card ----------
+       A gem by the name, the formula on a rune chip, each source with its bonus as a pill
+       (green adds, red takes away, gold just counts), and the total on a gilded band. */
+    & .calc-tip {
+      min-width: 236px; max-width: min(310px, calc(100vw - 16px)); border-radius: 12px; overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+      background: radial-gradient(120% 70px at 0 0, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%), var(--fx-panel);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 36px -14px rgba(0, 0, 0, 0.75), 0 0 22px -10px var(--fx-glow);
+      color: var(--ink); font: 500 0.78rem/1.35 var(--font-ui);
+      transform: translateY(5px) scale(0.97); transform-origin: 0 0;
+      transition: opacity 0.14s ease, transform 0.24s var(--fx-spring);
+    }
+    & .calc-tip.show { transform: none; }
+    & .calc-tip::before {
+      content: ''; position: absolute; inset: 0 0 auto; height: 2px; pointer-events: none;
+      background: linear-gradient(90deg, transparent, var(--gold) 28%, var(--gold-light) 50%, var(--gold) 72%, transparent);
+    }
+    & .calc-tip-header { position: relative; padding: 12px 14px 9px; background: none; border-bottom: none; }
+    & .calc-tip-header::after {
+      content: ''; position: absolute; left: 14px; right: 14px; bottom: 0; height: 1px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 60%, transparent), transparent);
+    }
+    & .calc-tip-title { display: flex; align-items: center; gap: 8px; font: 700 0.98rem/1.2 var(--font-title); letter-spacing: 0.02em; color: var(--text-accent); }
+    & .calc-tip-title::before {
+      content: ''; flex: none; width: 8px; height: 8px; border-radius: 1px; rotate: 45deg;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
+    }
+    & .calc-tip-subtitle {
+      display: inline-block; margin: 6px 0 0 16px; padding: 2px 9px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent);
+      font: 600 0.64rem/1.35 var(--font-ui); font-style: normal; letter-spacing: 0.03em; color: var(--ink-light);
+    }
+    & .calc-tip-body { padding: 9px 14px 10px; gap: 6px; }
+    & .calc-tip-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 9px; }
+    & .calc-tip-row::before { content: ''; align-self: start; width: 5px; height: 5px; margin-top: 7px; rotate: 45deg; background: color-mix(in srgb, var(--gold) 70%, transparent); }
+    & .calc-tip-label { color: var(--ink); font-weight: 600; }
+    & .calc-tip-note { margin-top: 1px; font: italic 500 0.68rem/1.3 var(--font-ui); color: var(--ink-light); }
+    & .calc-tip-val {
+      min-width: 36px; padding: 2px 7px; border-radius: 999px; text-align: center;
+      font: 700 0.88rem/1.1 var(--font-title); font-variant-numeric: tabular-nums;
+    }
+    & .calc-tip-val.pos { color: color-mix(in srgb, #3fc477 78%, var(--ink)); background: color-mix(in srgb, #3fc477 14%, transparent); }
+    & .calc-tip-val.neg { color: color-mix(in srgb, #ff5a4f 82%, var(--ink)); background: color-mix(in srgb, #ff5a4f 14%, transparent); }
+    & .calc-tip-val.neu { color: color-mix(in srgb, var(--gold) 72%, var(--ink)); background: color-mix(in srgb, var(--gold) 14%, transparent); }
+    & .calc-tip-empty { color: var(--ink-light); }
+    & .calc-tip-total {
+      align-items: center; margin: 0 10px 10px; padding: 7px 12px 7px 14px; border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+      background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 22%, transparent), color-mix(in srgb, var(--gold) 5%, transparent));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    & .calc-tip-total > span:first-child { font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.18em; color: color-mix(in srgb, var(--gold) 75%, var(--ink)); }
+    & .calc-tip-total-val { font: 700 1.4rem/1 var(--font-title); color: var(--text-accent); text-shadow: 0 0 12px var(--fx-accent-glow); }
+    /* A condition at work: the same strip as on the conditions' own cards. */
+    & .calc-tip-cond {
+      --ce: #f0a040; margin: 0 10px 10px; padding: 6px 10px; border: none; border-left: 3px solid color-mix(in srgb, var(--ce) 75%, transparent); border-radius: 8px;
+      background: color-mix(in srgb, var(--ce) 12%, transparent); color: var(--ink); font: 500 0.74rem/1.4 var(--font-ui);
+    }
+    & .calc-tip-cond.type-fail { --ce: #ff5a4f; }
+    & .calc-tip-cond.type-pen { --ce: #e8c14e; }
+    & .calc-tip-cond.type-adv { --ce: #3fc477; }
+    & .calc-tip-cond .calc-tip-cond-kw { font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.12em; color: color-mix(in srgb, var(--ce) 80%, var(--ink)); }
+    & .calc-tip-footer { padding: 8px 14px 10px; border-top: 1px dashed color-mix(in srgb, var(--gold) 35%, transparent); background: none; color: var(--ink-light); font: 500 0.7rem/1.4 var(--font-ui); }
 
     /* ---------- Conditions on the stats: a soft aura in the effect's colour and a small pill badge
        saying what it does, in place of square rings and stickers. ---------- */
