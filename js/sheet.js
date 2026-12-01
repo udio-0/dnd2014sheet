@@ -4621,7 +4621,7 @@ window.Sheet = {
       const back = !fromPact ? { cls: 'lr', text: 'Comes back on a Long Rest' }
         : fromPact >= max ? { cls: 'sr', text: 'Pact Magic: comes back on a Short Rest' }
         : { cls: 'sr', text: `${fromPact} (Pact Magic) come back on a Short Rest, the rest on a Long Rest` };
-      rows.push(`<div class="resource-row slot-row${left ? '' : ' is-spent'}" data-lvl="${lvl}"><span class="resource-name slot-name">${SpellPopup.ORDINALS[lvl]} level</span><div class="resource-pips">${pips}</div><span class="resource-count slot-count" title="${left} of ${max} left"><b>${left}</b>/${max}</span><span class="resource-refresh-badge ${back.cls}" title="${back.text}">${back.cls.toUpperCase()}</span><span class="resource-del res-del-gap" aria-hidden="true">✕</span></div>`);
+      rows.push(`<div class="resource-row slot-row${left ? '' : ' is-spent'}" data-lvl="${lvl}"><span class="res-drag res-drag-gap" aria-hidden="true">⠿</span><span class="resource-name slot-name">${SpellPopup.ORDINALS[lvl]} level</span><div class="resource-pips">${pips}</div><span class="resource-count slot-count" title="${left} of ${max} left"><b>${left}</b>/${max}</span><span class="resource-refresh-badge ${back.cls}" title="${back.text}">${back.cls.toUpperCase()}</span><span class="resource-del res-del-gap" aria-hidden="true">✕</span></div>`);
     }
     host.innerHTML = rows.join('') || '<span class="char-slot-none">No spell slots</span>';
     const casts = rows.length || (this.lv('charSpells', []) || []).length;
@@ -6895,6 +6895,7 @@ window.Sheet = {
   renderResources() {
     const list = this.$('resources-list');
     if (!list) return;
+    this._initResourceSort(list);
     list.innerHTML = '';
     const resources = this.lv('resources', []);
     const LABELS = { lr: 'LR', sr: 'SR', dawn: 'DN', manual: 'MR' };
@@ -6917,6 +6918,7 @@ window.Sheet = {
       const left = Math.max(0, res.max - res.used);
       row.classList.toggle('is-spent', left === 0);
       row.innerHTML = `
+        <button type="button" class="res-drag" title="Drag to reorder" aria-label="Move ${String(res.name).replace(/"/g, '&quot;')}: drag, or use the up and down arrow keys">⠿</button>
         <span class="resource-name">${res.name}</span>
         <div class="resource-pips">${pipsHtml}</div>
         <span class="resource-count" title="${left} of ${res.max} left"><b>${left}</b>/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
@@ -6983,6 +6985,108 @@ window.Sheet = {
       }
 
       list.appendChild(row);
+    });
+  },
+
+  // Limited resources go in any order. Drag a row by its handle (mouse, pen or touch): the others
+  // slide aside as it passes them, and the list scrolls near the screen's edge. Or focus the handle
+  // and press the up and down arrows. Escape puts a row being dragged back. Spell slots stay above.
+  _initResourceSort(list) {
+    if (list._sortWired) return;
+    list._sortWired = true;
+    const rows = () => [...list.querySelectorAll(':scope > .resource-row')];
+    const quick = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 170);
+    // Saves the new order and draws the list again; the moved row eases in from where it was let go.
+    const save = (from, to, { focus = false, fromY = 0 } = {}) => {
+      if (from !== to) {
+        const r = this.lv('resources', []);
+        const [moved] = r.splice(from, 1);
+        r.splice(to, 0, moved);
+        this.sv('resources', r);
+      }
+      this.renderResources();
+      const row = rows()[to];
+      if (fromY && quick()) row?.animate([{ transform: `translateY(${fromY}px)` }, { transform: 'none' }], { duration: quick(), easing: 'ease-out' });
+      if (focus) row?.querySelector('.res-drag')?.focus();
+    };
+
+    list.addEventListener('keydown', e => {
+      const handle = e.target.closest('.res-drag');
+      if (!handle || !['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      const all = rows(), from = all.indexOf(handle.closest('.resource-row'));
+      const to = Math.max(0, Math.min(all.length - 1, from + (e.key === 'ArrowUp' ? -1 : 1)));
+      if (to !== from) save(from, to, { focus: true });
+    });
+
+    list.addEventListener('pointerdown', e => {
+      const handle = e.target.closest('.res-drag');
+      if (!handle || e.button > 0 || rows().length < 2) return;
+      e.preventDefault();
+      handle.focus({ preventScroll: true });
+      const row = handle.closest('.resource-row');
+      const from = rows().indexOf(row);
+      const top = () => list.getBoundingClientRect().top;
+      const grab = e.clientY - top() - row.offsetTop;
+      let y = e.clientY, ty = 0, frame = 0, done = false;
+      document.getElementById('resource-tooltip')?.style.setProperty('display', 'none');
+      row.classList.add('is-dragging');
+      list.classList.add('is-sorting');
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+
+      // The row follows the pointer. A neighbour steps aside once the row's edge passes its middle.
+      // The neighbours are the ones moved in the page, so the row keeps hold of the pointer (a touch
+      // loses it if the row it started on is taken out and put back).
+      const mid = r => r.offsetTop + r.offsetHeight / 2;
+      const follow = () => {
+        const all = rows();
+        const i = all.indexOf(row);
+        const others = all.filter(r => r !== row);
+        const dragTop = y - top() - grab, dragBottom = dragTop + row.offsetHeight;
+        let j = i;
+        while (j > 0 && dragTop < mid(all[j - 1])) j--;
+        if (j === i) while (j < all.length - 1 && dragBottom > mid(all[j + 1])) j++;
+        const target = j < i ? all[j] : j > i ? (all[j + 1] || null) : (all[i + 1] || null);
+        if (target !== (all[i + 1] || null)) {
+          const was = new Map(others.map(r => [r, r.offsetTop]));
+          const j = target ? all.indexOf(target) : all.length;
+          if (j > i) all.slice(i + 1, j).forEach(r => list.insertBefore(r, row));
+          else all.slice(j, i).reverse().forEach(r => list.insertBefore(r, row.nextSibling));
+          if (quick()) others.forEach(r => { const d = was.get(r) - r.offsetTop; if (d) r.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: quick(), easing: 'ease-out' }); });
+        }
+        ty = y - top() - grab - row.offsetTop;
+        row.style.transform = `translateY(${ty}px)`;
+      };
+      // Near the top or bottom of the screen, the page scrolls on its own while the row is held there.
+      const edge = () => {
+        if (done) return;
+        const pad = 56, speed = y < pad ? -(pad - y) / 4 : y > innerHeight - pad ? (y - (innerHeight - pad)) / 4 : 0;
+        if (speed) { scrollBy(0, speed); follow(); }
+        frame = requestAnimationFrame(edge);
+      };
+      frame = requestAnimationFrame(edge);
+
+      const id = e.pointerId;
+      const onMove = ev => { if (ev.pointerId !== id) return; y = ev.clientY; follow(); };
+      const finish = keep => {
+        if (done) return;
+        done = true;
+        cancelAnimationFrame(frame);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onUp);
+        document.removeEventListener('keydown', onKey, true);
+        row.classList.remove('is-dragging');
+        list.classList.remove('is-sorting');
+        row.style.transform = '';
+        save(from, keep ? rows().indexOf(row) : from, { focus: true, fromY: keep ? ty : 0 });
+      };
+      const onUp = ev => { if (ev.pointerId === id) finish(true); };
+      const onKey = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onUp);
+      document.addEventListener('keydown', onKey, true);
     });
   },
 

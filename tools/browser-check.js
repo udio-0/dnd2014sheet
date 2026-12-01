@@ -1881,6 +1881,40 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Fighter', charLevel: '4', multiclasses: [{ className: 'Rogue', level: 1 }], charRace: "Triton — Volo's (VGM)" });
     check('the character level counts, not one class', /Wall of Water/.test(await racial()), await racial());
 
+    console.log('\n-- Reordering limited resources');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int',
+      resources: ['Alpha', 'Bravo', 'Charlie', 'Delta'].map((name, i) => ({ name, max: i + 2, used: i % 2, refresh: ['lr', 'sr', 'dawn', 'manual'][i] })) });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    const resOrder = () => b.evaluate(`CharStore.lv('resources').map(r => r.name).slice(0, 4).join(',')`);
+    const resShown = () => b.evaluate(`[...document.querySelectorAll('#resources-list .resource-name')].slice(0, 4).map(e => e.textContent).join(',')`);
+    await b.evaluate(`document.getElementById('resources-box').scrollIntoView({ block: 'center' })`); await sleep(200);
+    const resHandle = i => b.evaluate(`(() => { const h = document.querySelectorAll('#resources-list .res-drag')[${i}].getBoundingClientRect(); return { x: h.left + h.width / 2, y: h.top + h.height / 2, row: document.querySelector('#resources-list .resource-row').getBoundingClientRect().height + 6 }; })()`);
+    const resMouse = (type, x, y) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const resKey = async key => { for (const type of ['rawKeyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: { ArrowUp: 38, ArrowDown: 40, Escape: 27 }[key] }); };
+    check('each resource has a handle to drag it by, and the spell slots keep a space so the names line up', await b.evaluate(`(() => { const handles = document.querySelectorAll('#resources-list .resource-row > .res-drag:first-child'); const a = document.querySelector('#char-slots .resource-name').getBoundingClientRect().left, c = document.querySelector('#resources-list .resource-name').getBoundingClientRect().left; return handles.length === document.querySelectorAll('#resources-list .resource-row').length && handles[0].tagName === 'BUTTON' && !document.querySelector('#char-slots button.res-drag') && Math.abs(a - c) < 1; })()`));
+    let rh = await resHandle(0);
+    await resMouse('mousePressed', rh.x, rh.y);
+    for (let k = 1; k <= 10; k++) { await resMouse('mouseMoved', rh.x, rh.y + rh.row * 2.3 * k / 10); await sleep(15); }
+    const resMid = await b.evaluate(`document.querySelector('#resources-list .resource-row.is-dragging .resource-name')?.textContent`) + ' | ' + await resShown();
+    await resMouse('mouseReleased', rh.x, rh.y + rh.row * 2.3); await sleep(300);
+    check('dragging a row moves the others aside as it goes, and dropping it keeps the order', resMid === 'Alpha | Bravo,Charlie,Alpha,Delta' && await resOrder() === 'Bravo,Charlie,Alpha,Delta', resMid + ' → ' + await resOrder());
+    await resKey('ArrowUp'); await sleep(150);
+    check('its handle keeps focus, and the arrow keys move it too', await resOrder() === 'Bravo,Alpha,Charlie,Delta' && await b.evaluate(`document.activeElement.closest('.resource-row')?.querySelector('.resource-name').textContent === 'Alpha'`), await resOrder());
+    rh = await resHandle(3);
+    await resMouse('mousePressed', rh.x, rh.y);
+    for (let k = 1; k <= 8; k++) { await resMouse('mouseMoved', rh.x, rh.y - rh.row * 2.5 * k / 8); await sleep(15); }
+    await resKey('Escape'); await sleep(200);
+    await resMouse('mouseReleased', rh.x, rh.y - rh.row * 2.5); await sleep(200);
+    check('Escape while dragging puts the row back', await resOrder() === 'Bravo,Alpha,Charlie,Delta' && await resShown() === 'Bravo,Alpha,Charlie,Delta' && await b.evaluate(`!document.querySelector('.resource-row.is-dragging')`), await resOrder());
+    rh = await resHandle(3);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: rh.x, y: rh.y }] });
+    for (let k = 1; k <= 10; k++) { await b.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: rh.x, y: rh.y - rh.row * 3.4 * k / 10 }] }); await sleep(15); }
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300);
+    check('a finger can drag one too', await resOrder() === 'Delta,Bravo,Alpha,Charlie', await resOrder());
+    await b.evaluate(`document.querySelector('#resources-list .resource-row .resource-pip:last-child').click()`); await sleep(60);
+    check('and after moving, each row keeps its own charges', await b.evaluate(`(() => { const r = CharStore.lv('resources'); return r[0].name === 'Delta' && r[0].used === 5 && r[1].name === 'Bravo' && r[1].used === 1; })()`));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

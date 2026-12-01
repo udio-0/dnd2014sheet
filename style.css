@@ -10642,3 +10642,19 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 /* Nothing would change: just the maximum. */
 .hp-set-result.is-same :is(.hp-set-arrow, #hp-recalc-new) { display: none; }
 .hp-set-result.is-same .hp-set-from { font-size: 1.3rem; color: var(--ink); }
+
+/* Limited resources go in any order: a handle to drag them by, as attacks have. Spell slot rows keep
+   the same space, so the names line up. */
+#resources-list { position: relative; }
+.res-drag {
+  flex: none; display: inline-grid; place-items: center; width: 16px; height: 24px; margin: 0 -2px 0 -4px; padding: 0;
+  border: none; border-radius: 4px; background: none; color: var(--ink-faint); font-size: 0.85rem; letter-spacing: -1px; line-height: 1;
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none;
+}
+.res-drag:hover, .res-drag:focus-visible { color: var(--gold-dark, #b8860b); }
+.res-drag:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.res-drag-gap { visibility: hidden; pointer-events: none; }
+#resources-list > .resource-row:only-child .res-drag { visibility: hidden; }
+#resources-list.is-sorting, #resources-list.is-sorting .res-drag { cursor: grabbing; }
+#resources-list .resource-row.is-dragging { position: relative; z-index: 2; background: var(--parchment); box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.55); }
+@media print { .res-drag { display: none; } }

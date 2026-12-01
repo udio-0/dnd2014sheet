@@ -1611,6 +1611,15 @@
     & .resource-row:last-of-type { border-bottom: 1px solid color-mix(in srgb, var(--fx-frame) 45%, transparent); }
     & .resource-row:hover { border-color: var(--gold); box-shadow: 0 8px 16px -12px var(--fx-glow); }
     & .resource-row.is-spent { opacity: 0.72; }
+    /* The handle to drag a resource by, faint until the row is pointed at; the row being dragged lifts. */
+    & #resources-list .res-drag { opacity: 0.4; color: var(--ink-light); transition: opacity 0.2s, color 0.2s; }
+    & #resources-list .resource-row:hover .res-drag, & #resources-list .res-drag:focus-visible { opacity: 1; color: var(--gold-light); }
+    & #resources-list .resource-row.is-dragging {
+      border-color: var(--gold); scale: 1.015; opacity: 1;
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--white) 80%, #fff), var(--white));
+      box-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.8), 0 0 22px -8px var(--fx-glow);
+    }
+    & #resources-list .resource-row.is-dragging .res-drag { opacity: 1; color: var(--gold-light); }
     & .resource-row.is-spent .resource-name { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--ink-faint) 60%, transparent); }
     & .resource-name { flex: 1 1 auto; min-width: 0; font: 600 0.95rem var(--font-body); }
     & .resource-pips { gap: 5px; }
