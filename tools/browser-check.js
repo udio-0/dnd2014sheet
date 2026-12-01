@@ -1958,6 +1958,46 @@ async function mainProfile() {
     check('merge joins the stacks', await b.evaluate(`(() => { const d = CharStore.lv('inventory').filter(i => i.name === 'Dagger'); return d.length === 1 && d[0].qty === 4; })()`));
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
+    console.log('\n-- Spells, Features, Chronicle and Notes');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', charSubclass: 'School of Evocation', spellcastingAbility: 'int', int: 18, charBackground: 'Sage',
+      feats: [{ name: 'War Caster', choices: {} }], spellPreparedMax: 4,
+      charSpells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }, { name: 'Shield', level: 1, prepared: true }, { name: 'Sleep', level: 1, prepared: false }] });
+    await b.evaluate(`document.querySelector('.tab[data-tab="spells"]').click()`); await sleep(300);
+    const spellLook = await b.evaluate(`(() => {
+      const field = document.querySelector('.spell-prepared-count');
+      const card = document.querySelector('#spell-cards-1 .spell-card');
+      const want = +document.getElementById('spellPreparedCount').textContent / +document.getElementById('spellPreparedMax').value;
+      return { prep: getComputedStyle(field).getPropertyValue('--prep').trim(), want, pick: getComputedStyle(card.querySelector('.spell-card-select')).display,
+        gem: getComputedStyle(document.querySelector('#spell-section-1 .spell-level-heading'), '::before').content };
+    })()`);
+    check('the prepared count carries how full the list is, the level heading its number, and the pick box waits for editing', spellLook.want > 0 && Math.abs(+spellLook.prep - spellLook.want) < 1e-9 && spellLook.pick === 'none' && spellLook.gem === '"1"', JSON.stringify(spellLook));
+    await b.evaluate(`document.querySelector('.tab[data-tab="features"]').click()`); await sleep(300);
+    const featLook = await b.evaluate(`(() => {
+      const gems = [...document.querySelectorAll('#full-class-features .feature-entry')].map(e => e.querySelector('.feature-entry-gem')?.textContent + '|' + e.querySelector('.feature-entry-level')?.textContent);
+      const bg = [...document.querySelectorAll('#full-background-text details.bg-entry')];
+      return { gems: gems.slice(0, 2), allGems: gems.every(g => /^(\\d+)\\|Level \\1$/.test(g)), feat: document.getElementById('full-feats-list').textContent.includes('undefined'),
+        bg: bg.map(d => d.open).join(), tables: document.querySelectorAll('#full-background-text table').length };
+    })()`);
+    check('each class feature wears a gem with its level', featLook.allGems && featLook.gems.length === 2, JSON.stringify(featLook.gems));
+    check('a feat with no category says nothing about one ("undefined" was shown)', !featLook.feat);
+    check('the background\'s parts fold, the feature open, and its tables are tables', /^true(,false)+$/.test(featLook.bg) && featLook.tables > 0, JSON.stringify(featLook));
+    await b.evaluate(`document.querySelector('.tab[data-tab="chronicle"]').click()`); await sleep(300);
+    const chron = await b.evaluate(`(() => {
+      const box = document.getElementById('bg-flavor-box'), right = document.querySelector('.chronicle-right');
+      const r = s => document.querySelector(s).closest('.sheet-box').getBoundingClientRect();
+      return { shown: getComputedStyle(box).display !== 'none', story: document.getElementById('bg-flavor-text').textContent.trim().length,
+        side: Math.abs(r('#personalityTraits').top - r('#ideals').top) < 2 && r('#ideals').left > r('#personalityTraits').right, round: getComputedStyle(document.getElementById('chronicle-portrait')).borderRadius };
+    })()`);
+    check('the Chronicle tells the background\'s story (its text was nested and came out empty)', chron.shown && chron.story > 40, JSON.stringify(chron));
+    check('the traits sit two by two, and the portrait is a medallion', chron.side && chron.round === '50%', JSON.stringify(chron));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+    await b.evaluate(`document.querySelector('.tab[data-tab="notes"]').click()`); await sleep(300);
+    await b.evaluate(`document.getElementById('notes-btn-new').click()`); await sleep(400);
+    check('on a phone a note fits the screen, its title too', await b.evaluate(`(() => { const ed = document.querySelector('.notes-editor'); return ed.scrollWidth <= ed.clientWidth + 1 && ed.scrollLeft === 0; })()`));
+    await b.evaluate(`document.getElementById('notes-btn-back')?.click()`); await sleep(200);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(200);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

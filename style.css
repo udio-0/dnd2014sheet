@@ -10648,3 +10648,17 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .undo-toast.show { opacity: 1; transform: translate(-50%, 0); }
 .undo-toast-btn { padding: 4px 14px; border: 1px solid var(--gold); border-radius: 999px; background: transparent; color: var(--gold-light); font: 700 0.76rem var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; }
 .undo-toast-btn:hover { background: var(--gold); color: #1A1208; }
+
+/* The level gem on class features belongs to the Arcane look. */
+.feature-entry-gem { display: none; }
+:root[data-skin="arcane"] .feature-entry-gem { display: grid; }
+/* The background's parts fold, its feature open. */
+.bg-entry { margin: 0 0 6px; }
+.bg-entry > summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.bg-entry-text { padding: 4px 0 4px 14px; }
+.bg-entry-text table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 0.78rem; }
+.bg-entry-text th { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); }
+.bg-entry-text td { padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+
+/* The box for picking spells shows only while the list is being edited (on a phone it wrapped to an empty second line). */
+#tab-spells:not(.spell-editing) .spell-card-select { display: none; }

@@ -2568,6 +2568,7 @@ window.Sheet = {
       if (entryLevel > level) entry.classList.add('feature-entry--later');
       else if (dimmed) entry.classList.add('feature-entry--off');
       const header = entry.querySelector('.feature-entry-header');
+      if (!header.querySelector('.feature-entry-gem')) header.insertAdjacentHTML('afterbegin', `<span class="feature-entry-gem" aria-hidden="true">${entryLevel || ''}</span>`);
       header.setAttribute('role', 'button');
       header.tabIndex = 0;
       const open = this._openFeatures.has(this._featureKey(entry));
@@ -3120,17 +3121,18 @@ window.Sheet = {
     const fluff = (DndData.backgroundFluff || []).find(f =>
       f.name === bgBaseName && f.source === rawBg?.source
     );
-    const flavorHtml = (fluff?.entries || [])
-      .map(e => typeof e === 'string' ? `<p>${stripTags(e)}</p>` : '')
-      .join('');
+    const flavorHtml = typeof entriesToHtml === 'function'
+      ? entriesToHtml(fluff?.entries || [])
+      : (fluff?.entries || []).map(e => typeof e === 'string' ? `<p>${stripTags(e)}</p>` : '').join('');
 
     // Chronicle tab: flavor text only
     const box = this.$('bg-flavor-box');
     const textEl = this.$('bg-flavor-text');
     const titleEl = this.$('bg-flavor-title');
     if (box && textEl) {
-      box.style.display = 'block';
-      if (titleEl) titleEl.textContent = `Background - ${name}`;
+      // Shown only with a story to tell.
+      box.style.display = flavorHtml ? 'block' : 'none';
+      if (titleEl) titleEl.textContent = `Background: ${name}`;
       textEl.innerHTML = flavorHtml;
     }
 
@@ -3140,7 +3142,8 @@ window.Sheet = {
     if (featuresBox && featuresEl) {
       const named = (rawBg?.entries || []).filter(e => e && typeof e === 'object' && e.name);
       featuresBox.style.display = rawBg ? '' : 'none';
-      featuresEl.innerHTML = named.map(e => `<p><strong>${stripTags(e.name)}.</strong> ${entriesToText(e.entries)}</p>`).join('');
+      featuresEl.innerHTML = named.map((e, i) => `<details class="bg-entry"${i === 0 ? ' open' : ''}><summary class="bg-entry-name">${stripTags(e.name)}</summary>`
+        + `<div class="bg-entry-text">${typeof entriesToHtml === 'function' ? entriesToHtml(e.entries) : `<p>${entriesToText(e.entries)}</p>`}</div></details>`).join('');
     }
 
     this.recalcAll();
@@ -3587,7 +3590,7 @@ window.Sheet = {
         entry2.innerHTML = `
           <div class="feature-entry-header">
             <span class="feature-entry-name">${info.name}</span>
-            <span class="feature-entry-level">${info.category}</span>
+            ${info.category ? `<span class="feature-entry-level">${info.category}</span>` : ''}
           </div>
           <div class="feature-entry-text">${this._highlightSpellText(info.description || '')}</div>`;
         fullList.appendChild(entry2);
@@ -3969,6 +3972,12 @@ window.Sheet = {
     if (display && maxEl) {
       const max = parseInt(maxEl.value);
       display.classList.toggle('over-limit', !isNaN(max) && max > 0 && count > max);
+      // How full the prepared list is, drawn as a bar under the count.
+      const field = display.closest('.spell-prepared-count');
+      if (field) {
+        field.style.setProperty('--prep', !isNaN(max) && max > 0 ? Math.min(1, count / max) : 0);
+        field.classList.toggle('is-full', !isNaN(max) && max > 0 && count >= max);
+      }
     }
 
     // Grey out unprepared spell cards
