@@ -98,7 +98,7 @@ window.LevelUp = {
   // Per-level choices: subclass, asi, expertise
   _pending: {},
   // Shared HP state
-  _hp: { choice: 'avg', rolls: [], manualValue: null },
+  _hp: { rolls: [] },
 
   _newLevel: 1,
   _startLevel: 1,
@@ -165,8 +165,7 @@ window.LevelUp = {
     this._statsByClass = {};
     this._cantripRenderers = [];
     this._preparedRenderers = [];
-    const savedHpMethod = Sheet.lv('hpMethod', null);
-    this._hp = { choice: savedHpMethod || 'avg', rolls: [], manualValue: null };
+    this._hp = { rolls: [] };
     this._buildModal();
     document.getElementById('levelup-backdrop').style.display = 'flex';
     const levelupBody = document.getElementById('levelup-body');
@@ -199,14 +198,12 @@ window.LevelUp = {
     } else if (isNew) {
       // Brand-new multiclass: show level 1 features from scratch
       this._pending    = {};
-      const savedHpMethod = Sheet.lv('hpMethod', null);
-      this._hp         = { choice: savedHpMethod || 'avg', rolls: [], manualValue: null };
+      this._hp         = { rolls: [] };
       this._startLevel = 0;
       this._newLevel   = 1;
     } else {
       this._pending    = {};
-      const savedHpMethod = Sheet.lv('hpMethod', null);
-      this._hp         = { choice: savedHpMethod || 'avg', rolls: [], manualValue: null };
+      this._hp         = { rolls: [] };
       this._startLevel = this._getClassCurrentLevel(className);
       // Default the target to the current level — no auto-increment when just
       // switching to an existing class tab; the user chooses whether to level it.
@@ -296,7 +293,7 @@ window.LevelUp = {
     this._startLevel = this._getClassCurrentLevel(this._getActiveClass());
     this._newLevel   = this._startLevel; // no auto-increment after removing a tab
     this._pending    = {};
-    this._hp         = { choice: Sheet.lv('hpMethod', null) || 'avg', rolls: [], manualValue: null };
+    this._hp         = { rolls: [] };
     this._buildModal();
     const body = document.getElementById('levelup-body');
     if (body) body.scrollTop = 0;
@@ -862,22 +859,79 @@ window.LevelUp = {
     return { hitDieFaces, conMod };
   },
 
+  // How hit points grow, as Maximum HP's settings on the sheet say: the fixed value, half the
+  // hit die, the whole die, a roll for each new level, or left to the player ('manual').
+  _hpMethod() {
+    return Sheet.hpMethod();
+  },
+
+  // The hit die's share of a level for a way (a roll counts as the fixed value until it is rolled).
+  _hpDieShare(method, faces) {
+    return { max: faces, avg: Math.floor(faces / 2 + 0.5) }[method] ?? Math.floor(faces / 2) + 1;
+  },
+
   _calcHpGain() {
     const n = this._numLevels();
     if (n <= 0) return 0;
+    const method = this._hpMethod();
+    if (method === 'manual') return 0;
     const { hitDieFaces, conMod } = this._getHpStats();
-    const avgRoll  = hitDieFaces / 2 + 0.5;
-    const avgHp    = Math.floor(avgRoll) + conMod;
-    const fixedHp  = Math.floor(hitDieFaces / 2) + 1 + conMod;
-    const maxHp    = hitDieFaces + conMod;
-    switch (this._hp.choice) {
-      case 'max':    return n * Math.max(1, maxHp);
-      case 'avg':    return n * Math.max(1, avgHp);
-      case 'fixed':  return n * Math.max(1, fixedHp);
-      case 'roll':   return this._hp.rolls.reduce((s, r) => s + r.gain, 0);
-      case 'manual': return this._hp.manualValue ?? Math.max(1, avgHp) * n;
-      default:       return 0;
+    if (method === 'roll') return this._hp.rolls.slice(0, n).reduce((sum, r) => sum + Math.max(1, r.roll + conMod), 0);
+    return n * Math.max(1, this._hpDieShare(method, hitDieFaces) + conMod);
+  },
+
+  // What the level change does to the hit point maximum. Going down takes off what a level gives
+  // (the fixed value, for rolled hit points). Tough's share comes and goes with the levels too.
+  _hpPlan() {
+    const n = this._newLevel - this._startLevel;
+    if (!n) return null;
+    const method = this._hpMethod();
+    const { hitDieFaces: faces, conMod } = this._getHpStats();
+    const share = this._hpDieShare(method, faces);
+    const before = parseInt(Sheet.lv('hpMax', 0)) || 0;
+    const plan = { n, method, faces, conMod, share, before, change: 0, after: before };
+    if (method === 'manual') return plan;
+    const tough = (Sheet.lv('feats', []) || []).reduce((sum, ft) => sum + (FeatRules.table[FeatRules.nameOf(ft)]?.hpPerLevel || 0), 0) * n;
+    if (n > 0 && method === 'roll' && this._hp.rolls.length < n) return { ...plan, change: null, after: null };
+    plan.change = n > 0 ? this._calcHpGain() : n * Math.max(1, share + conMod);
+    plan.after = Math.max(1, before + plan.change + tough);
+    return plan;
+  },
+
+  // The hit point line under the level track: the maximum now and after, and how it grows.
+  _hpLineHtml() {
+    const p = this._hpPlan();
+    if (!p) return '';
+    const con = p.conMod ? ` ${p.conMod < 0 ? '−' : '+'} ${Math.abs(p.conMod)}` : '';
+    const how = p.method === 'manual' ? 'stays as it is: you change it yourself'
+      : p.method === 'roll' && p.n > 0 ? `roll 1d${p.faces}${con} for each level when you confirm`
+      : `${{ fixed: 'fixed value', avg: 'half the hit die', max: 'whole hit die', roll: 'fixed value' }[p.method]}, ${p.share}${con} a level`;
+    const delta = p.after === null || p.method === 'manual' ? '' : `<span class="lu-hp-delta">${p.after >= p.before ? '+' : '−'}${Math.abs(p.after - p.before)}</span>`;
+    const to = p.method === 'manual' ? '' : `<span class="lu-hp-arrow" aria-label="to">→</span><b class="lu-hp-to">${p.after ?? '?'}</b>`;
+    return `<span class="lu-hp-k">Max HP</span><b class="lu-hp-from">${p.before}</b>${to}${delta}<span class="lu-hp-how">${how}</span>`
+      + `<button type="button" class="lu-hp-set" title="How hit points grow (Maximum HP settings)" aria-label="How hit points grow"></button>`;
+  },
+
+  // Hit points by roll: each new level's hit die is rolled when the level-up is confirmed, or the
+  // player gives their own rolls (with their own dice). done() carries the level-up on.
+  _rollHitPoints(tabs, done) {
+    const queue = [];
+    tabs.forEach(([cls, st]) => {
+      const faces = (cls ? getClassInfo(cls) : null)?.hitDieFaces || 8;
+      for (let i = st.hp.rolls.length; i < st.newLevel - st.startLevel; i++) queue.push({ st, faces, cls, level: st.startLevel + 1 + i });
+    });
+    if (!Dice.manual) {
+      queue.forEach(q => q.st.hp.rolls.push({ roll: Dice.roll(q.faces), faces: q.faces }));
+      done();
+      return;
     }
+    const next = () => {
+      const q = queue.shift();
+      if (!q) { done(); return; }
+      Dice.askNumber({ title: `Hit points: ${q.cls || 'level'} ${q.level}`, text: `Roll a d${q.faces} for this level's hit points. Your Constitution modifier is added for you.`, max: q.faces },
+        roll => { q.st.hp.rolls.push({ roll, faces: q.faces, own: true }); next(); });
+    };
+    next();
   },
 
   // The character as they stand at this level of the level up.
@@ -1041,10 +1095,16 @@ window.LevelUp = {
           <div class="lu-level-note" id="lu-level-note">${this._levelNote(cl, nl)}</div>
         </div>
         <div class="lu-level-track" id="lu-level-track" aria-hidden="true">${this._levelTrackHtml(cl, nl, maxLvl)}</div>
+        <div class="lu-hp-line" id="lu-hp-line">${this._hpLineHtml()}</div>
       </div>`);
 
     body.querySelector('#lu-lvl-dec').addEventListener('click', () => this._decLevel());
     body.querySelector('#lu-lvl-inc').addEventListener('click', () => this._incLevel());
+    // The gear opens Maximum HP's settings over the window; the line follows what is chosen.
+    body.querySelector('#lu-hp-line').addEventListener('click', e => {
+      if (!e.target.closest('.lu-hp-set')) return;
+      Sheet._openHpRecalcModal({ onSave: () => { this._hp.rolls = []; this._updateHpSection(); } });
+    });
 
     if (isSame) return;
 
@@ -1054,9 +1114,6 @@ window.LevelUp = {
       for (let lvl = cl + 1; lvl <= nl; lvl++) {
         this._appendLevelSection(lvl);
       }
-      // Single shared HP section at the bottom
-      body.insertAdjacentHTML('beforeend', `<div id="lu-hp-section-wrapper"></div>`);
-      this._renderHpSection();
     } else {
       this._renderLevelDownSection(body);
     }
@@ -1125,6 +1182,7 @@ window.LevelUp = {
     this._drawTitleLevel();
     const track = document.getElementById('lu-level-track');
     if (track) track.innerHTML = this._levelTrackHtml(cl, nl, maxLvl);
+    this._updateHpSection();
     const addBtn = document.getElementById('lu-tab-add');
     if (addBtn) addBtn.disabled = this._getPendingTotalLevel() >= 20;
   },
@@ -2811,189 +2869,17 @@ window.LevelUp = {
     searchEl?.addEventListener('input', () => renderList(searchEl.value));
   },
 
-  // ---- Single shared HP section ----
-  _renderHpSection() {
-    const wrapper = document.getElementById('lu-hp-section-wrapper');
-    if (!wrapper) return;
-
-    const n = this._numLevels();
-    const { hitDieFaces, conMod } = this._getHpStats();
-    const avgRoll = hitDieFaces / 2 + 0.5;
-    const avgHp   = Math.max(1, Math.floor(avgRoll) + conMod);
-    const fixedHp = Math.max(1, Math.floor(hitDieFaces / 2) + 1 + conMod);
-    const maxHp   = Math.max(1, hitDieFaces + conMod);
-    const conStr  = conMod >= 0 ? `+${conMod}` : `${conMod}`;
-    const currentMax = parseInt(Sheet.lv('hpMax', 0)) || 0;
-    const manualMax  = n * maxHp;
-    const manualDef  = this._hp.manualValue ?? (n * avgHp);
-
-    // Ensure manualValue is set
-    if (this._hp.manualValue === null) this._hp.manualValue = n * avgHp;
-
-    wrapper.innerHTML = `
-      <div class="lu-section lu-hp-shared-section">
-        <div class="lu-section-title">Hit Points</div>
-        <div class="lu-hp-method-options">
-          <label class="lu-asi-choice${this._hp.choice === 'max'    ? ' selected' : ''}" id="lu-hp-max">
-            <input type="radio" name="lu-hp-method" value="max"   ${this._hp.choice === 'max'    ? 'checked' : ''}>
-            <div class="lu-asi-label"><strong>Maximum</strong> — ${n} × ${maxHp} = <strong>${n * maxHp}</strong></div>
-          </label>
-          <label class="lu-asi-choice${this._hp.choice === 'avg'    ? ' selected' : ''}" id="lu-hp-avg">
-            <input type="radio" name="lu-hp-method" value="avg"   ${this._hp.choice === 'avg'    ? 'checked' : ''}>
-            <div class="lu-asi-label"><strong>Average</strong> — ${n} × ${avgHp} = <strong>${n * avgHp}</strong></div>
-          </label>
-          <label class="lu-asi-choice${this._hp.choice === 'fixed'  ? ' selected' : ''}" id="lu-hp-fixed">
-            <input type="radio" name="lu-hp-method" value="fixed" ${this._hp.choice === 'fixed'  ? 'checked' : ''}>
-            <div class="lu-asi-label"><strong>Fixed Average</strong> — ${n} × ${fixedHp} = <strong>${n * fixedHp}</strong></div>
-          </label>
-          <label class="lu-asi-choice${this._hp.choice === 'roll'   ? ' selected' : ''}" id="lu-hp-roll">
-            <input type="radio" name="lu-hp-method" value="roll"  ${this._hp.choice === 'roll'   ? 'checked' : ''}>
-            <div class="lu-asi-label"><strong>Roll</strong> — 1d${hitDieFaces}${conStr} per level</div>
-          </label>
-          <label class="lu-asi-choice${this._hp.choice === 'manual' ? ' selected' : ''}" id="lu-hp-manual">
-            <input type="radio" name="lu-hp-method" value="manual"${this._hp.choice === 'manual' ? 'checked' : ''}>
-            <div class="lu-asi-label"><strong>Manual</strong> — enter total HP gain
-              <input type="number" id="lu-manual-hp-total"
-                min="${n}" max="${manualMax}" value="${Math.min(manualMax, Math.max(n, manualDef))}"
-                ${this._hp.choice !== 'manual' ? 'disabled' : ''}
-                style="width:70px;margin-left:8px;padding:2px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input,var(--parchment));color:var(--ink)">
-              <span style="font-size:0.78rem;color:var(--ink-faint);margin-left:4px">(${n}–${manualMax})</span>
-            </div>
-          </label>
-        </div>
-
-        <div id="lu-hp-roll-panel" style="display:${this._hp.choice === 'roll' ? 'block' : 'none'};margin-top:0.75rem;">
-          <div id="lu-hp-rolls-list" class="lu-hp-rolls-list"></div>
-          <div style="margin-top:0.5rem;display:flex;align-items:center;gap:10px;">
-            <button type="button" class="btn btn-sm" id="lu-roll-hp-btn">Roll</button>
-            <span id="lu-roll-progress" style="font-size:0.82rem;color:var(--ink-faint)"></span>
-            <button type="button" class="btn btn-sm" id="lu-roll-reset-btn" style="margin-left:auto;font-size:0.78rem;opacity:0.7">↺ Reset</button>
-          </div>
-        </div>
-
-        <div class="lu-hp-gain" style="margin-top:10px">
-          Max HP: ${currentMax} → <strong id="lu-hp-new-total">${currentMax + this._calcHpGain()}</strong>
-          <span id="lu-hp-gain-detail" style="font-size:0.8rem;color:var(--ink-faint);margin-left:6px">(+${this._calcHpGain()})</span>
-        </div>
-      </div>`;
-
-    this._bindHpSection(wrapper, hitDieFaces, conMod, currentMax, n, maxHp, manualMax);
-    this._refreshHpRollList(wrapper);
-    this._refreshHpProgress(wrapper, n);
-  },
-
-  _bindHpSection(wrapper, hitDieFaces, conMod, currentMax, n, maxHp, manualMax) {
-    wrapper.querySelectorAll('input[name="lu-hp-method"]').forEach(radio => {
-      radio.addEventListener('change', () => {
-        wrapper.querySelectorAll('.lu-hp-method-options .lu-asi-choice').forEach(el => el.classList.remove('selected'));
-        radio.closest('.lu-asi-choice').classList.add('selected');
-        this._hp.choice = radio.value;
-        const manualInput = wrapper.querySelector('#lu-manual-hp-total');
-        if (manualInput) manualInput.disabled = radio.value !== 'manual';
-        const rollPanel = wrapper.querySelector('#lu-hp-roll-panel');
-        if (rollPanel) rollPanel.style.display = radio.value === 'roll' ? 'block' : 'none';
-        this._refreshHpTotal(wrapper, currentMax);
-      });
-    });
-
-    // Manual input
-    wrapper.querySelector('#lu-manual-hp-total')?.addEventListener('input', e => {
-      const val = parseInt(e.target.value) || n;
-      const clamped = Math.max(n, Math.min(manualMax, val));
-      this._hp.manualValue = clamped;
-      this._refreshHpTotal(wrapper, currentMax);
-    });
-
-    // Roll button
-    wrapper.querySelector('#lu-roll-hp-btn')?.addEventListener('click', () => {
-      const needed = this._numLevels();
-      if (this._hp.rolls.length >= needed) return;
-      const addRoll = roll => {
-        const gain = Math.max(1, roll + conMod);
-        this._hp.rolls.push({ roll, gain, conMod });
-        this._refreshHpRollList(wrapper);
-        this._refreshHpProgress(wrapper, needed);
-        this._refreshHpTotal(wrapper, currentMax);
-      };
-      if (!Dice.manual) { addRoll(Math.floor(Math.random() * hitDieFaces) + 1); return; }
-      Dice.askNumber({ title: `Hit points (d${hitDieFaces})`, text: `Roll a d${hitDieFaces}. Your Constitution modifier (${conMod >= 0 ? '+' : ''}${conMod}) is added for you.`, max: hitDieFaces }, addRoll);
-    });
-
-    // Reset rolls
-    wrapper.querySelector('#lu-roll-reset-btn')?.addEventListener('click', () => {
-      this._hp.rolls = [];
-      this._refreshHpRollList(wrapper);
-      this._refreshHpProgress(wrapper, this._numLevels());
-      this._refreshHpTotal(wrapper, currentMax);
-    });
-  },
-
-  _refreshHpRollList(wrapper) {
-    const list = wrapper.querySelector('#lu-hp-rolls-list');
-    if (!list) return;
-    if (this._hp.rolls.length === 0) {
-      list.innerHTML = '';
-      return;
-    }
-    const conStr = r => r.conMod === 0 ? '' : (r.conMod > 0 ? ` +${r.conMod}` : ` ${r.conMod}`);
-    list.innerHTML = this._hp.rolls.map((r, i) => `
-      <div class="lu-roll-entry">
-        <span class="lu-roll-num">Level ${this._startLevel + 1 + i}</span>
-        <span class="lu-roll-die">d${r.roll + Math.abs(r.conMod) === r.gain ? '' : ''}${r.roll}</span>
-        <span class="lu-roll-con">${conStr(r)}</span>
-        <span class="lu-roll-eq">=</span>
-        <span class="lu-roll-gain">+${r.gain} HP</span>
-      </div>`).join('');
-  },
-
-  _refreshHpProgress(wrapper, needed) {
-    const done = this._hp.rolls.length;
-    const btn  = wrapper.querySelector('#lu-roll-hp-btn');
-    const prog = wrapper.querySelector('#lu-roll-progress');
-    if (btn)  btn.disabled = done >= needed;
-    if (btn)  btn.textContent = done >= needed ? '✓ Done' : `Roll (${done + 1}/${needed})`;
-    if (prog) prog.textContent = done >= needed
-      ? `All ${needed} roll${needed !== 1 ? 's' : ''} complete`
-      : `${needed - done} roll${needed - done !== 1 ? 's' : ''} remaining`;
-  },
-
-  _refreshHpTotal(wrapper, currentMax) {
-    const gain = this._calcHpGain();
-    const newEl = wrapper.querySelector('#lu-hp-new-total');
-    const detEl = wrapper.querySelector('#lu-hp-gain-detail');
-    if (newEl) newEl.textContent = gain > 0 ? currentMax + gain : '?';
-    if (detEl) detEl.textContent = gain > 0 ? `(+${gain})` : '';
-  },
-
-  // Called when levels change without a full modal rebuild
+  // The hit point line follows the levels, and any Constitution raised on the way.
   _updateHpSection() {
-    const wrapper = document.getElementById('lu-hp-section-wrapper');
-    if (!wrapper) return;
-    // Re-render the HP section with updated level count
-    this._hp.manualValue = null; // reset so it recalculates default
-    this._renderHpSection();
+    const line = document.getElementById('lu-hp-line');
+    if (line) line.innerHTML = this._hpLineHtml();
   },
 
   // ---- Level-down section ----
   _renderLevelDownSection(body) {
     const className = this._getActiveClass();
-    const classInfo = className ? getClassInfo(className) : null;
-    const hitDieFaces = classInfo?.hitDieFaces || 8;
-    const conMod = Sheet.getModFromScore(Sheet.getAbilityScore('con'));
-    const currentMax = parseInt(Sheet.lv('hpMax', 0)) || 0;
     const nl = this._newLevel;
     const cl = this._startLevel;
-
-    // Level 1 HP = max hit die + CON mod; levels 2+ = floor(die/2) + 1 + CON mod
-    const level1Hp  = Math.max(1, hitDieFaces + conMod);
-    const perLevel  = Math.max(1, Math.floor(hitDieFaces / 2) + 1 + conMod);
-    // Items stay. Tough loses 2 per level dropped, which is taken off when the level changes.
-    const toughRate = (Sheet.lv('feats', []) || []).reduce((sum, f) => sum + (FeatRules.table[FeatRules.nameOf(f)]?.hpPerLevel || 0), 0);
-    const toughDrop = toughRate * Math.max(0, this._startLevel - nl);
-    const recalcTotal = level1Hp + (nl - 1) * perLevel + Sheet._hpBonuses() - toughDrop;
-    const recalcDelta = recalcTotal + toughDrop - currentMax;
-
-    this._hp = { choice: 'recalc', rolls: [], manualValue: recalcDelta };
 
     // Build summary of features being lost
     const lostItems = [];
@@ -3020,45 +2906,10 @@ window.LevelUp = {
         </div>`
       : '';
 
-    body.insertAdjacentHTML('beforeend', lostHtml + this._expertiseSectionHtml() + this._levelDownSpellsHtml(className, nl) + `
-      <div class="lu-section">
-        <div class="lu-section-title">Hit Points</div>
-        <div class="lu-hp-method-options">
-          <label class="lu-asi-choice" id="lu-hp-none">
-            <input type="radio" name="lu-hp-method-down" value="none">
-            <div class="lu-asi-label">Don't adjust HP (manual)</div>
-          </label>
-          <label class="lu-asi-choice selected" id="lu-hp-recalc">
-            <input type="radio" name="lu-hp-method-down" value="recalc" checked>
-            <div class="lu-asi-label">Recalculate HP for new level</div>
-          </label>
-        </div>
-        <div style="font-size:0.8rem;color:var(--ink-faint);margin-bottom:0.4rem;">
-          d${hitDieFaces} hit die, ${conMod >= 0 ? '+' : ''}${conMod} CON mod &mdash;
-          Level 1: ${level1Hp} HP, Levels 2+: ${perLevel} HP each
-        </div>
-        <div class="lu-hp-gain" style="margin-top:8px">
-          Max HP: ${currentMax}<span id="lu-hp-arrow-down"> &rarr; <strong>${recalcTotal}</strong></span>
-        </div>
-      </div>`);
+    body.insertAdjacentHTML('beforeend', lostHtml + this._expertiseSectionHtml() + this._levelDownSpellsHtml(className, nl));
 
     this._bindLevelDownSpells(body, className, nl);
     this._bindLevelDownExpertise(body);
-    body.querySelectorAll('input[name="lu-hp-method-down"]').forEach(radio => {
-      radio.addEventListener('change', () => {
-        body.querySelectorAll('.lu-hp-method-options .lu-asi-choice').forEach(el => el.classList.remove('selected'));
-        radio.closest('.lu-asi-choice').classList.add('selected');
-        this._hp.choice = radio.value;
-        const arrowEl = body.querySelector('#lu-hp-arrow-down');
-        if (radio.value === 'none') {
-          this._hp.manualValue = 0;
-          if (arrowEl) arrowEl.innerHTML = '';
-        } else if (radio.value === 'recalc') {
-          this._hp.manualValue = recalcDelta;
-          if (arrowEl) arrowEl.innerHTML = ` &rarr; <strong>${recalcTotal}</strong>`;
-        }
-      });
-    });
   },
 
   // ---- Refresh the consolidated subclass feature desc when level range changes ----
@@ -3394,6 +3245,13 @@ window.LevelUp = {
     };
     const tabs = Object.entries(this._statsByClass).filter(([, s]) => s.newLevel !== s.startLevel);
     if (tabs.length === 0) { this.close(); return; }
+    // Rolled hit points are rolled now, before anything changes; then the level-up carries on.
+    if (this._hpMethod() === 'roll') {
+      const toRoll = tabs.filter(([, st]) => st.newLevel > st.startLevel && st.hp.rolls.length < st.newLevel - st.startLevel);
+      // The open tab's rolls go back into its live state, which confirm() saves again.
+      if (toRoll.length) { this._rollHitPoints(toRoll, () => { this._hp.rolls = [...this._statsByClass[_activeNow].hp.rolls]; this._updateHpSection(); this.confirm(); }); return; }
+    }
+    const hpRolled = { rolls: [], modifier: 0, total: 0 };
     const primaryClass = CharStore.lv('charClass', '');
 
     for (const [cls, tabState] of tabs) {
@@ -3417,9 +3275,11 @@ window.LevelUp = {
       }
       const down = this._pending._down;
       if (down) this._applySpellLoss(className, newLevel, down.lose.filter(s => s.ticked).map(s => s.name), down.restore);
-      if (this._hp.choice !== 'none' && this._hp.manualValue) {
+      // Hit points go down by what the levels gave (Tough's share is taken off with the level).
+      const hpDown = this._hpPlan()?.change || 0;
+      if (hpDown) {
         const currentMax = parseInt(Sheet.lv('hpMax', 0)) || 0;
-        const newMax = Math.max(1, currentMax + this._hp.manualValue);
+        const newMax = Math.max(1, currentMax + hpDown);
         const hpMaxEl = document.getElementById('hpMax');
         if (hpMaxEl) hpMaxEl.value = newMax;
         Sheet.sv('hpMax', newMax);
@@ -3592,11 +3452,6 @@ window.LevelUp = {
             this._needChoice(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
           }
         }
-      }
-
-      // Validate HP
-      if (this._hp.choice === 'roll' && this._hp.rolls.length < this._numLevels()) {
-        this._needChoice(`Please roll HP for all ${this._numLevels()} level${this._numLevels() !== 1 ? 's' : ''} before confirming.`); return;
       }
 
       // Apply per-level choices
@@ -3810,11 +3665,13 @@ window.LevelUp = {
         this._logSpellChanges(className, lvl, spellsBefore);
       }
 
-      // Save HP method preference for future level-ups
-      Sheet.sv('hpMethod', this._hp.choice);
-
-      // Apply HP (single total gain)
+      // Hit points, by the way Maximum HP's settings say (rolled ones were rolled above).
       const hpGain = this._calcHpGain();
+      if (this._hpMethod() === 'roll') {
+        const n = this._numLevels();
+        this._hp.rolls.slice(0, n).forEach(r => { if (!r.own) hpRolled.rolls.push(r.roll); });
+        if (!this._hp.rolls[0]?.own) { hpRolled.modifier += n * this._getHpStats().conMod; hpRolled.total += hpGain; }
+      }
       if (hpGain > 0) {
         const currentMax = parseInt(Sheet.lv('hpMax', 0)) || 0;
         const newMax = Math.max(1, currentMax + hpGain);
@@ -3889,6 +3746,8 @@ window.LevelUp = {
     // Apply long rest effects on level up
     if (typeof Combat !== 'undefined') Combat._doLongRest(null);
     this.close();
+    // The hit dice rolled for the new levels, shown like any other roll.
+    if (hpRolled.rolls.length) Dice.showResult('Hit points', { rolls: hpRolled.rolls, kept: hpRolled.rolls, dropped: [], modifier: hpRolled.modifier, total: hpRolled.total, expr: '' }, null, { always: true });
   },
 
   init() {

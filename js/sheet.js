@@ -1580,6 +1580,7 @@ window.Sheet = {
     this.$('attacks-body')?.replaceChildren();
     const saved = this.lv('attacks', []);
     saved.forEach(a => this.addAttackRow(a));
+    this._fitAttackTypeCol();
     this._initAttackDragDrop();
     this._initAttackFeatTips();
     this._refreshFeatTip?.();
@@ -2035,6 +2036,33 @@ window.Sheet = {
     });
     this.sv('attacks', rows);
     this.refreshAttackList();
+    this._fitAttackTypeCol();
+  },
+
+  // The Type column takes the width of its longest damage type (or a row's placeholder), measured in
+  // the field's own font, and no more: a fixed width left a gap after short words like "Piercing".
+  // It is measured again when the look, theme or font changes, and once the fonts have loaded.
+  _fitAttackTypeCol() {
+    const table = this.$('attacks-body')?.closest('table');
+    if (!table) return;
+    const fields = [...table.querySelectorAll('#attacks-body .atk-type')];
+    if (!fields.length) { table.style.removeProperty('--atk-type-w'); return; }
+    const cs = getComputedStyle(fields[0]);
+    const cell = getComputedStyle(fields[0].closest('td'));
+    const ctx = (this._atkMeasure ||= document.createElement('canvas').getContext('2d'));
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const shown = { capitalize: v => v.replace(/(^|\s)(\S)/g, (m, sp, c) => sp + c.toUpperCase()), uppercase: v => v.toUpperCase(), lowercase: v => v.toLowerCase() }[cs.textTransform] || (v => v);
+    const spacing = parseFloat(cs.letterSpacing) || 0;
+    const widest = Math.max(...fields.map(i => { const v = shown(i.value || i.placeholder || ''); return ctx.measureText(v).width + spacing * v.length; }));
+    const px = v => parseFloat(v) || 0;
+    const room = px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth) + px(cell.paddingLeft) + px(cell.paddingRight);
+    table.style.setProperty('--atk-type-w', `${Math.min(150, Math.max(56, Math.ceil(widest + room + 2)))}px`);
+    if (!this._atkTypeFitWired) {
+      this._atkTypeFitWired = true;
+      const again = () => requestAnimationFrame(() => this._fitAttackTypeCol());
+      document.fonts?.ready.then(again);
+      new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ['data-skin', 'data-theme', 'class', 'style'] });
+    }
   },
 
   // Feats that give an attack a choice the player makes each time (2014 rules). Each one shows
@@ -7735,169 +7763,158 @@ window.Sheet = {
     if (btn) btn.addEventListener('click', () => this._openHpRecalcModal());
   },
 
-  _openHpRecalcModal() {
+  // The hit points this character has under each way they can grow: level 1 takes the whole hit
+  // die, each later level its own class's die, and feats and items add theirs.
+  _hpTotals() {
     const className = this.lv('charClass', '');
-    const classInfo = className ? getClassInfo(className) : null;
-    const hitDieFaces = classInfo?.hitDieFaces || 8;
+    const hitDieFaces = (className ? getClassInfo(className) : null)?.hitDieFaces || 8;
     const conMod = this.getEffectiveMod('con');
-    const conStr = conMod >= 0 ? `+${conMod}` : `${conMod}`;
-    const currentMax = parseInt(this.lv('hpMax', 0)) || 0;
-
-    // Build the full list of class segments (primary + multiclasses) so HP
-    // accounts for every class's own hit die and level count — not just the
-    // primary class. Each segment is { faces, levels }.
+    const bonus = this._hpBonuses();
     const primaryLevel = Math.max(1, parseInt(this.lv('charLevel', 1)) || 1);
     const multiclasses = (typeof Multiclass !== 'undefined') ? Multiclass.getMulticlasses() : [];
-    const segments = [{ faces: hitDieFaces, levels: primaryLevel }];
+    const segments = [{ faces: hitDieFaces, levels: primaryLevel, name: className }];
     multiclasses.forEach(mc => {
       const info = getClassInfo(mc.className);
-      segments.push({ faces: info?.hitDieFaces || 8, levels: Math.max(1, parseInt(mc.level) || 1) });
+      segments.push({ faces: info?.hitDieFaces || 8, levels: Math.max(1, parseInt(mc.level) || 1), name: mc.className });
     });
-    const isMulti = segments.length > 1;
-    const level = segments.reduce((s, seg) => s + seg.levels, 0);
-
-    // The very first character level always uses the max of the primary class hit die.
-    const level1Hp  = Math.max(1, hitDieFaces + conMod);
-
-    // Per-level HP for a given hit-die size under each method.
-    const perMax   = f => Math.max(1, f + conMod);
-    const perAvg   = f => Math.max(1, Math.floor(f / 2 + 0.5) + conMod);
-    const perFixed = f => Math.max(1, Math.floor(f / 2) + 1 + conMod);
-
-    // Kept for the single-class formula display (e.g. "8 + 4 × 5").
-    const perLevelMax   = perMax(hitDieFaces);
-    const perLevelAvg   = perAvg(hitDieFaces);
-    const perLevelFixed = perFixed(hitDieFaces);
-
-    // Sum every class level beyond the character's first level (which is
-    // already counted by level1Hp), using each segment's own hit die.
-    const sumBeyondFirst = perFn => {
-      let total = 0, firstSkipped = false;
-      for (const seg of segments) {
-        let lvls = seg.levels;
-        if (!firstSkipped) { lvls -= 1; firstSkipped = true; }
-        total += lvls * perFn(seg.faces);
-      }
-      return total;
+    const level1Hp = Math.max(1, hitDieFaces + conMod);
+    const per = {
+      fixed: fc => Math.max(1, Math.floor(fc / 2) + 1 + conMod),
+      avg:   fc => Math.max(1, Math.floor(fc / 2 + 0.5) + conMod),
+      max:   fc => Math.max(1, fc + conMod),
     };
+    const total = way => segments.reduce((sum, seg, i) => sum + (i ? seg.levels : seg.levels - 1) * per[way](seg.faces), level1Hp) + bonus;
+    return {
+      className, hitDieFaces, conMod, bonus, segments, level1Hp, per,
+      level: segments.reduce((sum, seg) => sum + seg.levels, 0), isMulti: segments.length > 1,
+      fixed: total('fixed'), avg: total('avg'), max: total('max'),
+    };
+  },
 
-    const totalMax   = level1Hp + sumBeyondFirst(perMax);
-    const totalAvg   = level1Hp + sumBeyondFirst(perAvg);
-    const totalFixed = level1Hp + sumBeyondFirst(perFixed);
+  // How hit points grow: the way picked in Maximum HP's settings. Before one is picked, the way
+  // the maximum already matches (the fixed value first, as a new character's always does), or
+  // else the Player's Handbook's fixed value.
+  hpMethod() {
+    const stored = this.lv('hpMethod', null);
+    if (['fixed', 'avg', 'max', 'roll', 'manual'].includes(stored)) return stored;
+    const t = this._hpTotals();
+    const max = parseInt(this.lv('hpMax', 0)) || 0;
+    return ['fixed', 'avg', 'max'].find(w => t[w] === max) || 'fixed';
+  },
 
-    const savedMethod = this.lv('hpMethod', 'avg');
+  // Maximum HP's settings: how hit points grow each level (the level-up window follows this), and
+  // the maximum worked out again from it. onSave runs after a change is kept (the level-up window
+  // redraws its hit point line).
+  _openHpRecalcModal({ onSave } = {}) {
+    const t = this._hpTotals();
+    const { className, hitDieFaces, conMod, bonus, segments, isMulti, level, level1Hp, per } = t;
+    const conStr = conMod >= 0 ? `+${conMod}` : `−${Math.abs(conMod)}`;
+    const currentMax = parseInt(this.lv('hpMax', 0)) || 0;
+    const total = way => t[way];
+    const perText = way => isMulti
+      ? segments.map(seg => `${per[way](seg.faces)} as ${seg.name || 'd' + seg.faces}`).join(', ')
+      : `${per[way](hitDieFaces)}`;
+    const dieText = isMulti ? segments.map(seg => `d${seg.faces}`).join(' / ') : `d${hitDieFaces}`;
 
-    const existing = document.getElementById('hp-recalc-modal');
-    if (existing) existing.remove();
+    const ways = [
+      { key: 'fixed', name: 'Fixed value', what: `${perText('fixed')} a level: half the die + 1, and Constitution. The Player's Handbook's choice.`, hp: total('fixed') },
+      { key: 'avg', name: 'Half the die', what: `${perText('avg')} a level: half the die, and Constitution.`, hp: total('avg') },
+      { key: 'max', name: 'Maximum', what: `${perText('max')} a level: the whole die, and Constitution. A house rule some tables use.`, hp: total('max') },
+      { key: 'roll', name: 'Roll', what: `Roll the ${dieText}${conMod ? ' ' + conStr : ''} for each new level when you level up. What you have now stays.`, hp: currentMax },
+      { key: 'manual', name: 'Manual', what: 'You set it yourself; level-ups leave it alone.', hp: currentMax },
+    ];
+    const savedMethod = this.hpMethod();
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+    document.getElementById('hp-recalc-modal')?.remove();
     const modal = document.createElement('div');
     modal.id = 'hp-recalc-modal';
     modal.className = 'levelup-backdrop';
     modal.style.display = 'flex';
-
     modal.innerHTML = `
-      <div class="levelup-modal" style="max-width:420px;height:auto">
-        <div class="levelup-header">
-          <h2 class="levelup-title">Recalculate Hit Points</h2>
-          <button class="levelup-close" id="hp-recalc-close">&times;</button>
+      <div class="levelup-modal hp-set-modal" role="dialog" aria-modal="true" aria-labelledby="hp-set-title">
+        <div class="levelup-title-bar">
+          <span class="levelup-title-label" id="hp-set-title">Maximum HP</span>
+          <span class="levelup-total-level">Level ${level} ${esc(isMulti ? 'multiclass' : className || 'character')} · ${dieText} hit die · Con ${conStr}</span>
+          <button type="button" class="levelup-close" id="hp-recalc-close" title="Close" aria-label="Close">&times;</button>
         </div>
         <div class="levelup-body">
-          <p style="margin-bottom:0.5rem;font-size:0.85rem;color:var(--ink-faint)">
-            Level ${level} ${isMulti ? 'multiclass character' : (className || 'character')} &mdash; ${isMulti ? segments.map(s => `d${s.faces}&times;${s.levels}`).join(' + ') : `d${hitDieFaces} hit die`}, ${conStr} CON mod
-          </p>
-          <p style="margin-bottom:0.8rem;font-size:0.8rem;color:var(--ink-faint)">
-            Level 1: max die (${level1Hp} HP), Levels 2+: chosen method per level
-          </p>
-          <div class="lu-hp-method-options">
-            <label class="lu-asi-choice${savedMethod === 'max' ? ' selected' : ''}" data-hp-val="${totalMax + this._hpBonuses()}">
-              <input type="radio" name="hp-recalc-method" value="max" ${savedMethod === 'max' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Maximum</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelMax} = ` : ''}<strong>${totalMax}</strong></div>
-            </label>
-            <label class="lu-asi-choice${savedMethod === 'avg' ? ' selected' : ''}" data-hp-val="${totalAvg + this._hpBonuses()}">
-              <input type="radio" name="hp-recalc-method" value="avg" ${savedMethod === 'avg' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelAvg} = ` : ''}<strong>${totalAvg}</strong></div>
-            </label>
-            <label class="lu-asi-choice${savedMethod === 'fixed' ? ' selected' : ''}" data-hp-val="${totalFixed + this._hpBonuses()}">
-              <input type="radio" name="hp-recalc-method" value="fixed" ${savedMethod === 'fixed' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Fixed Average</strong> &mdash; ${(!isMulti && level > 1) ? `${level1Hp} + ${level - 1} &times; ${perLevelFixed} = ` : ''}<strong>${totalFixed}</strong></div>
-            </label>
-            <label class="lu-asi-choice${savedMethod === 'manual' ? ' selected' : ''}" data-hp-val="${currentMax}">
-              <input type="radio" name="hp-recalc-method" value="manual" ${savedMethod === 'manual' ? 'checked' : ''}>
-              <div class="lu-asi-label"><strong>Manual</strong> &mdash;
-                <input type="number" id="hp-recalc-manual" min="1" max="999" value="${currentMax}"
-                  ${savedMethod !== 'manual' ? 'disabled' : ''}
-                  style="width:70px;margin-left:8px;padding:2px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input,var(--parchment));color:var(--ink)">
-              </div>
-            </label>
+          <div class="lu-section-title">How hit points grow</div>
+          <p class="hp-set-note">Level 1 always takes the whole hit die: <b>${level1Hp}</b>. Each level after it adds the way you pick here, and level-ups use it too.${bonus ? ` Feats and items add <b>${bonus > 0 ? '+' : ''}${bonus}</b>.` : ''}</p>
+          <div class="lu-hp-method-options hp-set-ways" role="radiogroup" aria-labelledby="hp-set-title">
+            ${ways.map(w => `<label class="lu-asi-choice hp-way${w.key === savedMethod ? ' selected' : ''}" data-way="${w.key}" data-hp-val="${w.hp}">
+              <input type="radio" name="hp-recalc-method" value="${w.key}"${w.key === savedMethod ? ' checked' : ''}>
+              <span class="lu-asi-label"><strong>${w.name}</strong><span class="hp-way-what">${w.what}</span></span>
+              ${w.key === 'manual'
+                ? `<input type="number" id="hp-recalc-manual" class="hp-way-input" min="1" max="999" value="${currentMax}" aria-label="Maximum HP"${savedMethod !== 'manual' ? ' disabled' : ''}>`
+                : `<b class="hp-way-total">${w.hp}</b>`}
+            </label>`).join('')}
           </div>
-          <div class="lu-hp-gain" style="margin-top:10px">
-            Max HP: ${currentMax} &rarr; <strong id="hp-recalc-new">${savedMethod === 'manual' ? currentMax : (savedMethod === 'max' ? totalMax : (savedMethod === 'fixed' ? totalFixed : totalAvg))}</strong>
-          </div>
+          <div class="lu-hp-gain hp-set-result" aria-live="polite">Max HP <b class="hp-set-from">${currentMax}</b><span class="hp-set-arrow" aria-hidden="true">→</span><strong id="hp-recalc-new">${currentMax}</strong></div>
         </div>
         <div class="levelup-footer">
-          <button class="btn levelup-btn-cancel" id="hp-recalc-cancel">Cancel</button>
-          <button class="btn levelup-btn-confirm" id="hp-recalc-confirm">Apply</button>
+          <button type="button" class="btn levelup-btn-cancel" id="hp-recalc-cancel">Cancel</button>
+          <button type="button" class="btn levelup-btn-confirm" id="hp-recalc-confirm">Save</button>
         </div>
       </div>`;
-
     document.body.appendChild(modal);
 
     const newTotalEl = modal.querySelector('#hp-recalc-new');
     const manualInput = modal.querySelector('#hp-recalc-manual');
-
+    const resultEl = modal.querySelector('.hp-set-result');
+    const chosen = () => modal.querySelector('input[name="hp-recalc-method"]:checked');
+    const valueOf = radio => radio.value === 'manual'
+      ? Math.max(1, Math.min(999, parseInt(manualInput.value) || currentMax || 1))
+      : parseInt(radio.closest('label').dataset.hpVal) || currentMax;
     const updatePreview = () => {
-      const checked = modal.querySelector('input[name="hp-recalc-method"]:checked');
-      if (!checked) return;
-      if (checked.value === 'manual') {
-        newTotalEl.textContent = manualInput.value || currentMax;
-      } else {
-        newTotalEl.textContent = checked.closest('label').dataset.hpVal;
-      }
+      const radio = chosen();
+      if (!radio) return;
+      const v = valueOf(radio);
+      newTotalEl.textContent = v;
+      resultEl.classList.toggle('is-same', v === currentMax);
+      resultEl.classList.toggle('is-down', v < currentMax);
     };
-
     modal.querySelectorAll('input[name="hp-recalc-method"]').forEach(radio => {
       radio.addEventListener('change', () => {
-        modal.querySelectorAll('.lu-hp-method-options .lu-asi-choice').forEach(el => el.classList.remove('selected'));
-        radio.closest('.lu-asi-choice').classList.add('selected');
+        modal.querySelectorAll('.hp-way').forEach(el => el.classList.toggle('selected', el.contains(radio)));
         manualInput.disabled = radio.value !== 'manual';
+        if (radio.value === 'manual') manualInput.focus();
         updatePreview();
       });
     });
+    manualInput.addEventListener('input', updatePreview);
+    updatePreview();
 
-    manualInput.addEventListener('input', () => {
-      const v = Math.max(1, Math.min(999, parseInt(manualInput.value) || 1));
-      newTotalEl.textContent = v;
-    });
-
-    modal.querySelector('#hp-recalc-close').addEventListener('click', () => modal.remove());
-    modal.querySelector('#hp-recalc-cancel').addEventListener('click', () => modal.remove());
-    modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+    const close = () => { modal.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    modal.querySelector('#hp-recalc-close').addEventListener('click', close);
+    modal.querySelector('#hp-recalc-cancel').addEventListener('click', close);
+    modal.addEventListener('click', e => { if (e.target === modal) close(); });
 
     modal.querySelector('#hp-recalc-confirm').addEventListener('click', () => {
-      const checked = modal.querySelector('input[name="hp-recalc-method"]:checked');
-      if (!checked) return;
-      let newMax;
-      if (checked.value === 'manual') {
-        newMax = Math.max(1, Math.min(999, parseInt(manualInput.value) || 1));
-      } else {
-        newMax = parseInt(checked.closest('label').dataset.hpVal) || currentMax;
+      const radio = chosen();
+      if (!radio) return;
+      const newMax = valueOf(radio);
+      this.sv('hpMethod', radio.value);
+      if (newMax !== currentMax) {
+        const hpMaxEl = document.getElementById('hpMax');
+        if (hpMaxEl) hpMaxEl.value = newMax;
+        this.sv('hpMax', newMax);
+        // Current hit points never sit above the maximum.
+        const curHp = parseInt(this.lv('hpCurrent', 0)) || 0;
+        if (curHp > newMax) {
+          const hpCurEl = document.getElementById('hpCurrent');
+          if (hpCurEl) hpCurEl.value = newMax;
+          this.sv('hpCurrent', newMax);
+        }
+        this._refreshHpBar?.();
       }
-      const hpMaxEl = document.getElementById('hpMax');
-      if (hpMaxEl) hpMaxEl.value = newMax;
-      this.sv('hpMax', newMax);
-      // Also cap current HP if it exceeds new max
-      const curHp = parseInt(this.lv('hpCurrent', 0)) || 0;
-      if (curHp > newMax) {
-        const hpCurEl = document.getElementById('hpCurrent');
-        if (hpCurEl) hpCurEl.value = newMax;
-        this.sv('hpCurrent', newMax);
-      }
-      // Save the chosen method
-      if (checked.value !== 'manual') this.sv('hpMethod', checked.value);
-      modal.remove();
+      close();
+      onSave?.();
     });
+    (chosen() || modal.querySelector('input[name="hp-recalc-method"]')).focus();
   },
-
 
   /* ---- HIT DICE ---- */
   getHitDice() {

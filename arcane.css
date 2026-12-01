@@ -536,14 +536,15 @@
       filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); transition: transform 0.45s var(--fx-spring);
     }
     & #btn-death-save-roll { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%202.5v4.7M3.7%207.3l3.7%207.9M20.3%207.3l-3.7%207.9M7.4%2015.2L12%2021.5l4.6-6.3%27%20fill%3D%27none%27%20stroke-width%3D%271.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
-    & #btn-hp-recalc { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M19.5%2012.5a7.5%207.5%200%201%201-2.4-6%27%20fill%3D%27none%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3Cpath%20d%3D%27M18.5%202.8v4.6h-4.6%27%20fill%3D%27none%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+    & #btn-hp-recalc { --fx-act: var(--hp-gear); }
     & #btn-init-misc { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%204.5v15M4.5%2012h15%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
     & #dc-tile-btn { --fx-act: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%209l7%207%207-7%27%20fill%3D%27none%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%20stroke%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
     & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):hover:not(:disabled) { filter: brightness(1.16) saturate(1.1); transform: translateY(-1px); }
     & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):active:not(:disabled) { filter: brightness(0.94); transform: translateY(1px); }
     & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):focus-visible { outline: none; }
     & .combat-grid > .combat-box > .combat-label:is(.hp-recalc-label, .ds-roll-label):focus-visible::before { box-shadow: inset 0 0 0 1.5px #fff; }
-    & #btn-death-save-roll:hover::after, & #btn-hp-recalc:hover::after { transform: rotate(180deg); }
+    & #btn-death-save-roll:hover::after { transform: rotate(180deg); }
+    & #btn-hp-recalc:hover::after { transform: rotate(90deg); }
     & #btn-init-misc:hover::after { transform: rotate(90deg); }
     & #dc-tile-btn:hover::after { transform: translateY(2px); }
 
@@ -1458,11 +1459,11 @@
     & #attacks-body tr[data-dmg="force"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.5l2.4%208.1L22.5%2012l-8.1%202.4L12%2022.5l-2.4-8.1L1.5%2012l8.1-2.4z%27%2F%3E%3C%2Fsvg%3E"); --atk-c: #d46bd6; }
     & #attacks-body tr[data-dmg="psychic"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%205C6.5%205%202.6%209.4%201.5%2012c1.1%202.6%205%207%2010.5%207s9.4-4.4%2010.5-7C21.4%209.4%2017.5%205%2012%205zm0%203.2a3.8%203.8%200%201%201%200%207.6%203.8%203.8%200%200%201%200-7.6z%27%2F%3E%3C%2Fsvg%3E"); --atk-c: #f06bb0; }
     & .attack-table .col-atk-drag { width: 18px; }
-    & .attack-table .col-atk-name { width: 41%; } & .attack-table .col-atk-ability { width: 11%; } & .attack-table .col-atk-prof { width: 7%; }
-    & .attack-table .col-atk-bonus { width: 9%; } & .attack-table .col-atk-dice { width: 16%; } & .attack-table .col-atk-type { width: 16%; } & .attack-table .col-atk-actions { width: 0; }
+    & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 11%; } & .attack-table .col-atk-prof { width: 7%; }
+    & .attack-table .col-atk-bonus { width: 9%; } & .attack-table .col-atk-dice { width: 16%; } & .attack-table .col-atk-type { width: var(--atk-type-w, 16%); } & .attack-table .col-atk-actions { width: 0; }
     @container (min-width: 600px) {
       & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 80px; } & .attack-table .col-atk-prof { width: 44px; }
-      & .attack-table .col-atk-bonus { width: 62px; } & .attack-table .col-atk-dice { width: 100px; } & .attack-table .col-atk-type { width: 96px; }
+      & .attack-table .col-atk-bonus { width: 62px; } & .attack-table .col-atk-dice { width: 100px; } & .attack-table .col-atk-type { width: var(--atk-type-w, 96px); }
     }
     /* Each attack's mark: drawn from its damage type, or picked by the player. Click it to choose. */
     & #attacks-body .atk-name-cell { display: flex; align-items: center; gap: 6px; }
@@ -2307,11 +2308,11 @@
        the class's twenty levels, a gilded banner for each level gained, feature cards, choice cards
        with gem radios, ability tiles, a spell ledger, subclass cards and a gold Confirm.
        ========================================================= */
-    & #levelup-backdrop {
+    & :is(#levelup-backdrop, #hp-recalc-modal) {
       background: radial-gradient(120% 90% at 50% 8%, color-mix(in srgb, var(--gold) 16%, transparent), rgba(6, 4, 3, 0.8) 62%);
       -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
     }
-    & #levelup-backdrop .levelup-modal {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal {
       position: relative; width: min(760px, calc(100vw - 24px)); height: min(88vh, 940px); overflow: hidden;
       border: none; border-radius: 18px; color: var(--ink);
       background:
@@ -2323,87 +2324,87 @@
     }
 
     /* Title: the medallion, "Level Up" in gold, and the character level going up beneath. */
-    & #levelup-backdrop .levelup-modal .levelup-title-bar {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar {
       position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "med title close" "med sub close";
       align-items: center; column-gap: 16px; row-gap: 2px; padding: 20px 22px 14px; border: none; background: none;
     }
-    & #levelup-backdrop .levelup-modal .levelup-title-bar::before {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar::before {
       content: ''; grid-area: med; width: 58px; height: 58px; border-radius: 50%;
       background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l7-7%207%207M5%2019.5l7-7%207%207%27%20fill%3D%27none%27%20stroke%3D%27%233a2410%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / 28px no-repeat,
         radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold-light) 70%, #fff), var(--gold) 52%, var(--gold-dark));
       box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35), 0 0 0 4px color-mix(in srgb, var(--gold) 16%, transparent), 0 0 26px -2px var(--fx-glow), 0 6px 14px -6px rgba(0, 0, 0, 0.7);
       animation: fx-lu-medal 3s ease-in-out infinite;
     }
-    & #levelup-backdrop .levelup-modal .levelup-title-bar::after {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar::after {
       content: ''; position: absolute; z-index: -1; left: 51px; top: 49px; width: 150px; height: 150px; translate: -50% -50%; pointer-events: none;
       background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--gold) 30%, transparent) 0 6deg, transparent 6deg 24deg);
       -webkit-mask: radial-gradient(circle, #000 22%, transparent 66%); mask: radial-gradient(circle, #000 22%, transparent 66%);
       opacity: 0.6; animation: fx-spin 30s linear infinite;
     }
-    & #levelup-backdrop .levelup-modal .levelup-title-label {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-label {
       grid-area: title; align-self: end; font: 700 1.5rem/1.1 var(--font-title); letter-spacing: 0.16em; text-transform: uppercase;
       background: linear-gradient(180deg, #fff3d6, var(--gold-light) 45%, var(--gold) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
       filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
     }
-    & #levelup-backdrop .levelup-modal .levelup-total-level {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-total-level {
       grid-area: sub; align-self: start; justify-self: start; display: inline-flex; align-items: baseline; gap: 6px; padding: 0; border-radius: 0; background: none;
       font: 600 0.74rem/1.4 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-light);
     }
-    & #levelup-backdrop .levelup-modal .levelup-total-level b { font: 700 1.05rem/1 var(--font-title); letter-spacing: 0; color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .levelup-total-level .lu-lvl-from { color: var(--ink-faint); }
-    & #levelup-backdrop .levelup-modal .lu-lvl-arrow { color: var(--gold); font-weight: 700; }
-    & #levelup-backdrop .levelup-modal .levelup-close {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-total-level b { font: 700 1.05rem/1 var(--font-title); letter-spacing: 0; color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-total-level .lu-lvl-from { color: var(--ink-faint); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-lvl-arrow { color: var(--gold); font-weight: 700; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-close {
       grid-area: close; align-self: start; display: grid; place-items: center; width: 32px; height: 32px; margin: 0; padding: 0;
       border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: 50%;
       background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-light); font-size: 1rem; line-height: 1;
       transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.25s var(--fx-spring);
     }
-    & #levelup-backdrop .levelup-modal .levelup-close:hover { color: var(--text-accent); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); transform: rotate(90deg); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-close:hover { color: var(--text-accent); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); transform: rotate(90deg); }
 
     /* Classes: pills, the one being levelled in gold. Multiclass waits in a dashed pill at the end. */
-    & #levelup-backdrop .levelup-modal .levelup-header { padding: 0 22px 12px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: none; }
-    & #levelup-backdrop .levelup-modal .levelup-tabs-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
-    & #levelup-backdrop .levelup-modal .lu-tab {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-header { padding: 0 22px 12px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-tabs-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab {
       height: 32px; margin: 0; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent); border-radius: 999px;
       background: transparent; color: var(--ink-light); font: 700 0.7rem/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; box-shadow: none;
       transition: border-color 0.2s, color 0.2s, background 0.2s, transform 0.2s var(--fx-spring);
     }
-    & #levelup-backdrop .levelup-modal .lu-tab:hover:not(:disabled):not(.lu-tab-active) { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
-    & #levelup-backdrop .levelup-modal .lu-tab.lu-tab-active {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab:hover:not(:disabled):not(.lu-tab-active) { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab.lu-tab-active {
       border-color: var(--gold-light); color: #2a1a05; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
       background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 72%, #000));
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 16px -6px var(--fx-glow);
     }
-    & #levelup-backdrop .levelup-modal .lu-tab-wrap { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 0; border: none; background: none; }
-    & #levelup-backdrop .levelup-modal .lu-tab-wrap .lu-tab { padding-right: 30px; }
-    & #levelup-backdrop .levelup-modal .lu-tab-remove {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab-wrap { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 0; border: none; background: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab-wrap .lu-tab { padding-right: 30px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab-remove {
       position: relative; margin-left: -28px; width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%;
       background: transparent; color: inherit; opacity: 0.6; font-size: 0.9rem; line-height: 1; cursor: pointer;
     }
-    & #levelup-backdrop .levelup-modal .lu-tab-wrap-active .lu-tab-remove { color: #2a1a05; }
-    & #levelup-backdrop .levelup-modal .lu-tab-remove:hover { opacity: 1; background: rgba(0, 0, 0, 0.18); }
-    & #levelup-backdrop .levelup-modal .lu-tab.lu-tab-add { margin-left: auto; border-style: dashed; color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .lu-tab.lu-tab-add:disabled { opacity: 0.4; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab-wrap-active .lu-tab-remove { color: #2a1a05; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab-remove:hover { opacity: 1; background: rgba(0, 0, 0, 0.18); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab.lu-tab-add { margin-left: auto; border-style: dashed; color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-tab.lu-tab-add:disabled { opacity: 0.4; }
 
     /* The body scrolls between the header and the buttons, with a slim gold scrollbar. */
-    & #levelup-backdrop .levelup-modal .levelup-body { padding: 18px 24px 26px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 55%, transparent) transparent; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-body { padding: 18px 24px 26px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 55%, transparent) transparent; }
 
     /* The level dial: the level reached in a medallion, − and + either side, and the class's levels
        beneath as gems (held in gold, gained now glowing, given up in red). */
-    & #levelup-backdrop .levelup-modal .lu-level-picker { display: grid; justify-items: center; gap: 10px; margin: 0 0 6px; padding: 4px 0 18px; border: none; text-align: center; }
-    & #levelup-backdrop .levelup-modal .lu-level-picker > .lu-section-title { justify-content: center; width: 100%; margin: 0; }
-    & #levelup-backdrop .levelup-modal .lu-level-picker > .lu-section-title::after { display: none; }
-    & #levelup-backdrop .levelup-modal .lu-level-row { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "dec val inc" "note note note"; align-items: center; justify-items: center; column-gap: 20px; row-gap: 8px; }
-    & #levelup-backdrop .levelup-modal .lu-level-btn {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-picker { display: grid; justify-items: center; gap: 10px; margin: 0 0 6px; padding: 4px 0 18px; border: none; text-align: center; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-picker > .lu-section-title { justify-content: center; width: 100%; margin: 0; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-picker > .lu-section-title::after { display: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-row { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "dec val inc" "note note note"; align-items: center; justify-items: center; column-gap: 20px; row-gap: 8px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-btn {
       grid-area: inc; width: 42px; height: 42px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
       background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--gold-light); font: 700 1.4rem/1 var(--font-ui); cursor: pointer;
       transition: transform 0.2s var(--fx-spring), background 0.2s, border-color 0.2s, box-shadow 0.2s;
     }
-    & #levelup-backdrop .levelup-modal #lu-lvl-dec { grid-area: dec; }
-    & #levelup-backdrop .levelup-modal .lu-level-btn:hover:not(:disabled) { border-color: var(--gold-light); background: color-mix(in srgb, var(--gold) 20%, transparent); box-shadow: 0 0 14px -4px var(--fx-glow); transform: scale(1.06); }
-    & #levelup-backdrop .levelup-modal .lu-level-btn:active:not(:disabled) { transform: scale(0.92); }
-    & #levelup-backdrop .levelup-modal .lu-level-btn:disabled { opacity: 0.3; }
-    & #levelup-backdrop .levelup-modal .lu-level-value {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal #lu-lvl-dec { grid-area: dec; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-btn:hover:not(:disabled) { border-color: var(--gold-light); background: color-mix(in srgb, var(--gold) 20%, transparent); box-shadow: 0 0 14px -4px var(--fx-glow); transform: scale(1.06); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-btn:active:not(:disabled) { transform: scale(0.92); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-btn:disabled { opacity: 0.3; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-value {
       grid-area: val; display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%;
       font: 700 2.8rem/1 var(--font-title); font-variant-numeric: lining-nums; color: var(--text-accent);
       background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--white) 70%, var(--gold) 30%), var(--white) 62%);
@@ -2411,324 +2412,300 @@
         0 0 0 6px color-mix(in srgb, var(--gold) 12%, transparent), 0 0 34px -6px var(--fx-glow);
       text-shadow: 0 0 18px color-mix(in srgb, var(--red) 35%, transparent);
     }
-    & #levelup-backdrop .levelup-modal .lu-level-note { grid-area: note; font: 600 0.72rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; }
-    & #levelup-backdrop .levelup-modal .lu-level-track { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
-    & #levelup-backdrop .levelup-modal .lu-level-track i {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-note { grid-area: note; font: 600 0.72rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i {
       width: 9px; height: 9px; rotate: 45deg; border-radius: 2px;
       border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); background: color-mix(in srgb, var(--ink) 8%, transparent);
     }
-    & #levelup-backdrop .levelup-modal .lu-level-track i.is-have { border-color: var(--gold-dark); background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); }
-    & #levelup-backdrop .levelup-modal .lu-level-track i.is-new {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-have { border-color: var(--gold-dark); background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-new {
       border-color: #fff3c4; background: linear-gradient(135deg, #fffbe8, #ffd66e); box-shadow: 0 0 10px 1px rgba(255, 214, 120, 0.8);
       animation: fx-lu-gem 1.6s ease-in-out infinite;
     }
-    & #levelup-backdrop .levelup-modal .lu-level-track i.is-lost { border-color: #ff8a80; background: color-mix(in srgb, #e0564f 55%, transparent); }
-    & #levelup-backdrop .levelup-modal .lu-level-track i.is-out { opacity: 0.25; }
-    & #levelup-backdrop .levelup-modal .lu-level-track i[data-now] { scale: 1.35; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-lost { border-color: #ff8a80; background: color-mix(in srgb, #e0564f 55%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-out { opacity: 0.25; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i[data-now] { scale: 1.35; }
 
     /* Section headings: a gem, the name in gold small capitals, and a fading gilt line. */
-    & #levelup-backdrop .levelup-modal .lu-section { margin: 0 0 18px; padding: 0; border: none; }
-    & #levelup-backdrop .levelup-modal .lu-section-title {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-section { margin: 0 0 18px; padding: 0; border: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-section-title {
       display: flex; align-items: center; gap: 9px; margin: 0 0 10px; padding: 0; border: none;
       font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-accent);
     }
-    & #levelup-backdrop .levelup-modal .lu-section-title::before { content: ''; flex: none; width: 7px; height: 7px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
-    & #levelup-backdrop .levelup-modal .lu-section-title::after { content: ''; flex: 1; min-width: 20px; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
-    & #levelup-backdrop .levelup-modal .lu-section-title span { letter-spacing: 0.04em; text-transform: none; font-weight: 500; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-section-title::before { content: ''; flex: none; width: 7px; height: 7px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-section-title::after { content: ''; flex: 1; min-width: 20px; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-section-title span { letter-spacing: 0.04em; text-transform: none; font-weight: 500; }
 
     /* Each level gained opens under a gilded banner. */
-    & #levelup-backdrop .levelup-modal .lu-level-section { margin: 8px 0 0; }
-    & #levelup-backdrop .levelup-modal .lu-level-section-header {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-section { margin: 8px 0 0; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-section-header {
       display: flex; align-items: center; gap: 14px; margin: 22px 0 16px; padding: 0; border: none; background: none;
       font: 700 1.05rem/1 var(--font-title); letter-spacing: 0.28em; text-transform: uppercase; color: var(--gold-light);
       text-shadow: 0 0 14px color-mix(in srgb, var(--gold) 55%, transparent), 0 1px 0 rgba(0, 0, 0, 0.5);
     }
-    & #levelup-backdrop .levelup-modal .lu-level-section-header::before, & #levelup-backdrop .levelup-modal .lu-level-section-header::after {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-section-header::before, & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-section-header::after {
       content: ''; flex: 1; height: 2px; border-radius: 2px;
       background: linear-gradient(90deg, transparent, var(--gold) 70%, var(--gold-light));
     }
-    & #levelup-backdrop .levelup-modal .lu-level-section-header::after { background: linear-gradient(270deg, transparent, var(--gold) 70%, var(--gold-light)); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-section-header::after { background: linear-gradient(270deg, transparent, var(--gold) 70%, var(--gold-light)); }
 
     /* Features: a card each, the name in the title face, the rules in the reading face. */
-    & #levelup-backdrop .levelup-modal .lu-features-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-    & #levelup-backdrop .levelup-modal .lu-features-list > li {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-features-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-features-list > li {
       margin: 0; padding: 12px 16px 12px 18px; border: 1px solid color-mix(in srgb, var(--fx-frame) 42%, transparent); border-radius: 12px;
       background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 9%, transparent), transparent 40%), color-mix(in srgb, var(--ink) 4%, transparent);
       box-shadow: inset 3px 0 0 color-mix(in srgb, var(--gold) 70%, transparent);
     }
-    & #levelup-backdrop .levelup-modal .lu-feature-name { margin: 0 0 4px; font: 700 1rem/1.3 var(--font-title); letter-spacing: 0.02em; color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .lu-feature-desc { font: 400 0.86rem/1.55 var(--font-body); color: var(--ink-light); }
-    & #levelup-backdrop .levelup-modal .lu-feature-desc p { margin: 0 0 6px; }
-    & #levelup-backdrop .levelup-modal .lu-feature-desc p:last-child { margin-bottom: 0; }
-    & #levelup-backdrop .levelup-modal .lu-feature-desc ul { margin: 6px 0 0; padding: 0; list-style: none; }
-    & #levelup-backdrop .levelup-modal .lu-feature-desc ul li { position: relative; margin: 0; padding: 4px 0 4px 18px; border: none; }
-    & #levelup-backdrop .levelup-modal .lu-feature-desc ul li::before { content: ''; position: absolute; left: 3px; top: 0.9em; width: 5px; height: 5px; rotate: 45deg; background: var(--gold); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-name { margin: 0 0 4px; font: 700 1rem/1.3 var(--font-title); letter-spacing: 0.02em; color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-desc { font: 400 0.86rem/1.55 var(--font-body); color: var(--ink-light); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-desc p { margin: 0 0 6px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-desc p:last-child { margin-bottom: 0; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-desc ul { margin: 6px 0 0; padding: 0; list-style: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-desc ul li { position: relative; margin: 0; padding: 4px 0 4px 18px; border: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-feature-desc ul li::before { content: ''; position: absolute; left: 3px; top: 0.9em; width: 5px; height: 5px; rotate: 45deg; background: var(--gold); }
     /* Optional features: a dashed card, a switch to take them, and a violet tag. */
-    & #levelup-backdrop .levelup-modal .lu-features-list > li.lu-optional-feature { border-style: dashed; box-shadow: inset 3px 0 0 color-mix(in srgb, #a07ad8 70%, transparent); background: color-mix(in srgb, #a07ad8 6%, transparent); }
-    & #levelup-backdrop .levelup-modal .lu-opt-toggle { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; cursor: pointer; }
-    & #levelup-backdrop .levelup-modal .lu-opt-toggle .lu-feature-name { margin: 0; }
-    & #levelup-backdrop .levelup-modal .lu-opt-badge {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-features-list > li.lu-optional-feature { border-style: dashed; box-shadow: inset 3px 0 0 color-mix(in srgb, #a07ad8 70%, transparent); background: color-mix(in srgb, #a07ad8 6%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-opt-toggle { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; cursor: pointer; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-opt-toggle .lu-feature-name { margin: 0; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-opt-badge {
       display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; vertical-align: 2px;
       border: 1px solid color-mix(in srgb, #a07ad8 60%, transparent); background: color-mix(in srgb, #a07ad8 16%, transparent);
       font: 700 0.56rem/1.4 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: #cdb4ff;
     }
-    & #levelup-backdrop .levelup-modal .lu-opt-toggle input[type="checkbox"] {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-opt-toggle input[type="checkbox"] {
       width: 36px; height: 20px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
       background: radial-gradient(circle at 10px 50%, var(--ink-light) 0 5px, transparent 6px), rgba(0, 0, 0, 0.25);
     }
-    & #levelup-backdrop .levelup-modal .lu-opt-toggle input[type="checkbox"]:checked {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-opt-toggle input[type="checkbox"]:checked {
       border-color: var(--gold-light);
       background: radial-gradient(circle at 26px 50%, #fff 0 5.5px, transparent 6.5px), linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
       box-shadow: 0 0 10px -2px var(--fx-glow);
     }
 
     /* Gem radios and gem ticks for every choice in the window. */
-    & #levelup-backdrop .levelup-modal :is(input[type="radio"], input[type="checkbox"]) {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(input[type="radio"], input[type="checkbox"]) {
       -webkit-appearance: none; appearance: none; flex: none; display: inline-block; width: 18px; height: 18px; margin: 0; vertical-align: middle; cursor: pointer;
       border: 1.5px solid color-mix(in srgb, var(--gold) 55%, transparent); background: rgba(0, 0, 0, 0.18); accent-color: auto;
       transition: border-color 0.2s, background 0.2s, box-shadow 0.2s, transform 0.2s var(--fx-spring);
     }
-    & #levelup-backdrop .levelup-modal input[type="radio"] { border-radius: 50%; }
-    & #levelup-backdrop .levelup-modal input[type="checkbox"] { border-radius: 5px; }
-    & #levelup-backdrop .levelup-modal :is(input[type="radio"], input[type="checkbox"]):hover:not(:disabled) { border-color: var(--gold-light); transform: scale(1.08); }
-    & #levelup-backdrop .levelup-modal input[type="radio"]:checked {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal input[type="radio"] { border-radius: 50%; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal input[type="checkbox"] { border-radius: 5px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(input[type="radio"], input[type="checkbox"]):hover:not(:disabled) { border-color: var(--gold-light); transform: scale(1.08); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal input[type="radio"]:checked {
       border-color: var(--gold-light); background: radial-gradient(circle, var(--gold-light) 0 34%, color-mix(in srgb, var(--gold) 16%, transparent) 40%);
       box-shadow: 0 0 10px -2px var(--fx-glow);
     }
-    & #levelup-backdrop .levelup-modal input[type="checkbox"]:not(.lu-opt-feat-check):checked {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal input[type="checkbox"]:not(.lu-opt-feat-check):checked {
       border-color: var(--gold-light);
       background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27%232a1a05%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / 13px no-repeat, linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
       box-shadow: 0 0 10px -2px var(--fx-glow);
     }
-    & #levelup-backdrop .levelup-modal :is(input[type="radio"], input[type="checkbox"]):disabled { opacity: 0.35; cursor: not-allowed; }
-    & #levelup-backdrop .levelup-modal :is(input[type="radio"], input[type="checkbox"]):focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(input[type="radio"], input[type="checkbox"]):disabled { opacity: 0.35; cursor: not-allowed; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(input[type="radio"], input[type="checkbox"]):focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
 
-    /* Choice cards (ability score or feat, fighting styles, how to gain hit points). */
-    & #levelup-backdrop .levelup-modal .lu-asi-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-    & #levelup-backdrop .levelup-modal .lu-fs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
-    & #levelup-backdrop .levelup-modal .lu-hp-method-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-    & #levelup-backdrop .levelup-modal #lu-hp-manual { grid-column: 1 / -1; }
-    & #levelup-backdrop .levelup-modal .lu-asi-choice {
+    /* Choice cards (ability score or feat, fighting styles, and how hit points grow). */
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-fs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-hp-method-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-choice {
       display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 14px; border-radius: 12px; cursor: pointer !important;
       border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent);
       transition: border-color 0.2s, background 0.2s, box-shadow 0.2s, transform 0.2s var(--fx-spring);
     }
-    & #levelup-backdrop .levelup-modal .lu-asi-choice:hover { border-color: color-mix(in srgb, var(--gold) 65%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); transform: translateY(-1px); }
-    & #levelup-backdrop .levelup-modal .lu-asi-choice:is(.selected, :has(input:checked)) {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-choice:hover { border-color: color-mix(in srgb, var(--gold) 65%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); transform: translateY(-1px); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-choice:is(.selected, :has(input:checked)) {
       border-color: var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 20%, transparent), color-mix(in srgb, var(--gold) 6%, transparent));
       box-shadow: 0 0 18px -7px var(--fx-glow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    & #levelup-backdrop .levelup-modal .lu-asi-label { flex: 1 1 auto; min-width: 0; font: 600 0.88rem/1.35 var(--font-ui); color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .lu-asi-label strong { font-family: var(--font-title); font-weight: 700; color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .lu-asi-label strong ~ strong { color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .lu-asi-label span { font-weight: 500; }
-    & #levelup-backdrop .levelup-modal #lu-manual-hp-total {
-      width: 64px !important; height: 30px; margin-left: 8px !important; padding: 0 8px !important; border-radius: 999px !important;
-      border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent) !important; background: rgba(0, 0, 0, 0.22) !important; color: var(--ink) !important;
-      font: 700 0.95rem/30px var(--font-title); text-align: center;
-    }
-    & #levelup-backdrop .levelup-modal #lu-manual-hp-total:disabled { opacity: 0.45; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-label { flex: 1 1 auto; min-width: 0; font: 600 0.88rem/1.35 var(--font-ui); color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-label strong { font-family: var(--font-title); font-weight: 700; color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-label strong ~ strong { color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-label span { font-weight: 500; }
 
-    /* Hit points gained: a heart and the new maximum, large. */
-    & #levelup-backdrop .levelup-modal .lu-hp-gain {
+    /* Hit points: a heart and the new maximum, large (the Maximum HP window). */
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-hp-gain {
       display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 12px !important; padding: 12px 16px; border-radius: 12px;
       border: 1px solid color-mix(in srgb, #3fc477 45%, transparent);
       background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, #3fc477 18%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 4%, transparent);
       font: 600 0.8rem/1.3 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-light);
     }
-    & #levelup-backdrop .levelup-modal .lu-hp-gain::before {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-hp-gain::before {
       content: ''; width: 20px; height: 20px; margin-right: 4px; background: #3fc477; filter: drop-shadow(0 0 6px rgba(63, 196, 119, 0.6));
       -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.5s-7.6-4.6-9.3-9.3C1.5%208%203.6%204.5%207%204.5c2%200%203.6%201.1%205%203%201.4-1.9%203-3%205-3%203.4%200%205.5%203.5%204.3%206.7-1.7%204.7-9.3%209.3-9.3%209.3z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.5s-7.6-4.6-9.3-9.3C1.5%208%203.6%204.5%207%204.5c2%200%203.6%201.1%205%203%201.4-1.9%203-3%205-3%203.4%200%205.5%203.5%204.3%206.7-1.7%204.7-9.3%209.3-9.3%209.3z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
     }
-    & #levelup-backdrop .levelup-modal #lu-hp-new-total { font: 700 1.5rem/1 var(--font-title); letter-spacing: 0; color: #5fd892; text-shadow: 0 0 14px rgba(63, 196, 119, 0.45); }
-    & #levelup-backdrop .levelup-modal #lu-hp-gain-detail { letter-spacing: 0.04em; }
-    & #levelup-backdrop .levelup-modal:has(.lu-level-track i.is-lost) .lu-hp-gain { border-color: color-mix(in srgb, #e0564f 50%, transparent); background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, #e0564f 18%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 4%, transparent); }
-    & #levelup-backdrop .levelup-modal:has(.lu-level-track i.is-lost) .lu-hp-gain::before { background: #ff8a80; filter: drop-shadow(0 0 6px rgba(224, 86, 79, 0.6)); }
-    & #levelup-backdrop .levelup-modal:has(.lu-level-track i.is-lost) .lu-hp-gain strong { color: #ff8a80; }
-    /* Rolled hit points: a chip for each level's roll. */
-    & #levelup-backdrop .levelup-modal .lu-hp-rolls-list { display: flex; flex-wrap: wrap; gap: 6px; }
-    & #levelup-backdrop .levelup-modal .lu-roll-entry {
-      display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
-      border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent);
-      font: 600 0.78rem/1.2 var(--font-ui); color: var(--ink-light); animation: fx-rise 0.35s var(--fx-spring) both;
-    }
-    & #levelup-backdrop .levelup-modal .lu-roll-num { font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.66rem; color: var(--gold); }
-    & #levelup-backdrop .levelup-modal .lu-roll-die { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 5px; border-radius: 6px; background: linear-gradient(135deg, var(--gold-light), var(--gold)); color: #2a1a05; font: 700 0.84rem/1 var(--font-ui); }
-    & #levelup-backdrop .levelup-modal .lu-roll-gain { font: 700 0.95rem/1 var(--font-title); color: #5fd892; }
-    & #levelup-backdrop .levelup-modal #lu-roll-hp-btn::before { content: ''; display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2l8.5%204.9v9.8L12%2021.8l-8.5-4.9V7.1z%20M12%206.8l4.8%208.3H7.2z%20M12%202.2v4.6%20M20.5%207.1l-3.7%208%20M3.5%207.1l3.7%208%20M7.2%2015.1l-3.7%201.8%20M16.8%2015.1l3.7%201.8%20M7.2%2015.1L12%2021.8l4.8-6.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linejoin%3D%27round%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2l8.5%204.9v9.8L12%2021.8l-8.5-4.9V7.1z%20M12%206.8l4.8%208.3H7.2z%20M12%202.2v4.6%20M20.5%207.1l-3.7%208%20M3.5%207.1l3.7%208%20M7.2%2015.1l-3.7%201.8%20M16.8%2015.1l3.7%201.8%20M7.2%2015.1L12%2021.8l4.8-6.7%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linejoin%3D%27round%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
-    & #levelup-backdrop .levelup-modal #lu-roll-hp-btn:disabled::before { display: none; }
 
     /* Raising abilities: points as crystals, then a tile for each ability with − and + under its score. */
-    & #levelup-backdrop .levelup-modal .lu-asi-point-bar {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-point-bar {
       display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0; padding: 10px 14px; border-radius: 12px;
       border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent);
     }
-    & #levelup-backdrop .levelup-modal .lu-asi-point-label { font: 700 0.64rem/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .lu-asi-point-pips { display: inline-flex; gap: 7px; }
-    & #levelup-backdrop .levelup-modal .lu-pip {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-point-label { font: 700 0.64rem/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-point-pips { display: inline-flex; gap: 7px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-pip {
       width: 12px; height: 12px; rotate: 45deg; border-radius: 2px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
       background: color-mix(in srgb, var(--ink) 10%, transparent); transition: background 0.25s, box-shadow 0.25s;
     }
-    & #levelup-backdrop .levelup-modal .lu-pip--full { border-color: #fff3c4; background: linear-gradient(135deg, #fffbe8, var(--gold-light) 40%, var(--gold)); box-shadow: 0 0 10px rgba(255, 214, 120, 0.7); }
-    & #levelup-backdrop .levelup-modal .lu-asi-point-hint { margin-left: auto; font: italic 500 0.74rem/1.3 var(--font-ui); color: var(--ink-faint); }
-    & #levelup-backdrop .levelup-modal .lu-ab-card-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-    & #levelup-backdrop .levelup-modal .lu-ab-card {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-pip--full { border-color: #fff3c4; background: linear-gradient(135deg, #fffbe8, var(--gold-light) 40%, var(--gold)); box-shadow: 0 0 10px rgba(255, 214, 120, 0.7); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-asi-point-hint { margin-left: auto; font: italic 500 0.74rem/1.3 var(--font-ui); color: var(--ink-faint); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card {
       position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "label label" "val val" "dec inc";
       justify-items: center; align-items: center; gap: 6px 4px; padding: 10px 6px 10px; border-radius: 12px;
       border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent);
       transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
     }
-    & #levelup-backdrop .levelup-modal .lu-ab-card-label { grid-area: label; font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.16em; color: var(--gold); }
-    & #levelup-backdrop .levelup-modal .lu-ab-stepper-val { grid-area: val; font: 700 1.6rem/1 var(--font-title); font-variant-numeric: lining-nums; color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .lu-ab-stepper-btn[data-dir="1"] { grid-area: inc; }
-    & #levelup-backdrop .levelup-modal .lu-ab-stepper-btn[data-dir="-1"] { grid-area: dec; }
-    & #levelup-backdrop .levelup-modal .lu-ab-stepper-btn {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card-label { grid-area: label; font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.16em; color: var(--gold); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-stepper-val { grid-area: val; font: 700 1.6rem/1 var(--font-title); font-variant-numeric: lining-nums; color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-stepper-btn[data-dir="1"] { grid-area: inc; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-stepper-btn[data-dir="-1"] { grid-area: dec; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-stepper-btn {
       width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
       background: transparent; color: var(--gold-light); font: 700 1rem/1 var(--font-ui); cursor: pointer;
       transition: background 0.15s, transform 0.15s var(--fx-spring), opacity 0.2s;
     }
-    & #levelup-backdrop .levelup-modal .lu-ab-stepper-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--gold) 24%, transparent); transform: scale(1.08); }
-    & #levelup-backdrop .levelup-modal .lu-ab-stepper-btn:disabled { opacity: 0.25; cursor: not-allowed; }
-    & #levelup-backdrop .levelup-modal .lu-ab-card-delta { position: absolute; top: -8px; right: -6px; font: 700 0.72rem/1 var(--font-ui); }
-    & #levelup-backdrop .levelup-modal .lu-ab-card-delta:not(:empty) { padding: 4px 7px; border-radius: 999px; color: #0f2e1c; background: linear-gradient(180deg, #8ee8b0, #3fc477); box-shadow: 0 0 10px -2px rgba(63, 196, 119, 0.8); }
-    & #levelup-backdrop .levelup-modal .lu-ab-card:is(.lu-ab-card--raised, :has(.lu-ab-card-delta:not(:empty))) {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-stepper-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--gold) 24%, transparent); transform: scale(1.08); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-stepper-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card-delta { position: absolute; top: -8px; right: -6px; font: 700 0.72rem/1 var(--font-ui); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card-delta:not(:empty) { padding: 4px 7px; border-radius: 999px; color: #0f2e1c; background: linear-gradient(180deg, #8ee8b0, #3fc477); box-shadow: 0 0 10px -2px rgba(63, 196, 119, 0.8); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card:is(.lu-ab-card--raised, :has(.lu-ab-card-delta:not(:empty))) {
       border-color: var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 18%, transparent), transparent);
       box-shadow: 0 0 16px -7px var(--fx-glow);
     }
-    & #levelup-backdrop .levelup-modal .lu-ab-card:is(.lu-ab-card--raised, :has(.lu-ab-card-delta:not(:empty))) .lu-ab-stepper-val { color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card:is(.lu-ab-card--raised, :has(.lu-ab-card-delta:not(:empty))) .lu-ab-stepper-val { color: var(--text-accent); }
 
     /* Expertise: chips with a gem tick. */
-    & #levelup-backdrop .levelup-modal .lu-expertise-grid { display: flex; flex-wrap: wrap; gap: 8px; }
-    & #levelup-backdrop .levelup-modal .lu-expertise-choice {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-expertise-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-expertise-choice {
       display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 8px 14px; border-radius: 999px; cursor: pointer;
       border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent);
       font: 600 0.86rem/1.2 var(--font-ui); color: var(--ink); transition: border-color 0.2s, background 0.2s;
     }
-    & #levelup-backdrop .levelup-modal .lu-expertise-choice:has(input:checked) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: 0 0 12px -6px var(--fx-glow); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-expertise-choice:has(input:checked) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: 0 0 12px -6px var(--fx-glow); }
 
     /* Spells: level pills, a search field, and a ledger of rows that light up when taken. */
-    & #levelup-backdrop .levelup-modal .lu-spell-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-    & #levelup-backdrop .levelup-modal .lu-spell-tab {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-spell-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-spell-tab {
       height: 30px; padding: 0 14px; border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent); border-radius: 999px;
       background: transparent; color: var(--ink-light); font: 700 0.72rem/1 var(--font-ui); letter-spacing: 0.08em; cursor: pointer;
       transition: border-color 0.2s, background 0.2s, color 0.2s;
     }
-    & #levelup-backdrop .levelup-modal .lu-spell-tab:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
-    & #levelup-backdrop .levelup-modal .lu-spell-tab.active { border-color: var(--gold-light); color: #2a1a05; background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 72%, #000)); box-shadow: 0 0 14px -6px var(--fx-glow); }
-    & #levelup-backdrop .levelup-modal :is(input[type="text"], input[type="search"]):is(.wiz-search, .lu-spell-search, .lu-cantrip-search, .lu-custom-input, [placeholder]) {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-spell-tab:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-spell-tab.active { border-color: var(--gold-light); color: #2a1a05; background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 72%, #000)); box-shadow: 0 0 14px -6px var(--fx-glow); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(input[type="text"], input[type="search"]):is(.wiz-search, .lu-spell-search, .lu-cantrip-search, .lu-custom-input, [placeholder]) {
       width: 100%; height: 38px; margin: 0 0 8px !important; padding: 0 14px 0 38px; border-radius: 999px;
       border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2710.5%27%20cy%3D%2710.5%27%20r%3D%276%27%20fill%3D%27none%27%20stroke%3D%27%23b89a62%27%20stroke-width%3D%272.2%27%2F%3E%3Cpath%20d%3D%27M15%2015l5%205%27%20stroke%3D%27%23b89a62%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") 13px center / 15px no-repeat, rgba(0, 0, 0, 0.2);
       color: var(--ink); font: 500 0.9rem var(--font-ui); box-shadow: none;
     }
-    & #levelup-backdrop .levelup-modal :is(input[type="text"], input[type="search"]):focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent); }
-    & #levelup-backdrop .levelup-modal :is(.lu-spellbook-list, .lu-cantrip-list) {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(input[type="text"], input[type="search"]):focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal :is(.lu-spellbook-list, .lu-cantrip-list) {
       border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent) !important; border-radius: 12px !important;
       background: color-mix(in srgb, var(--ink) 4%, transparent); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 50%, transparent) transparent;
     }
-    & #levelup-backdrop .levelup-modal .wiz-spell-row {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row {
       grid-template-columns: 28px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1fr); gap: 8px;
       min-height: 40px; padding: 6px 12px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 12%, transparent);
       font: 500 0.76rem/1.3 var(--font-ui); color: var(--ink-light); transition: background 0.15s;
     }
-    & #levelup-backdrop .levelup-modal .wiz-spell-row .wiz-spell-col-comp { display: none; }
-    & #levelup-backdrop .levelup-modal .wiz-spell-row:not(.wiz-spell-header):hover { background: color-mix(in srgb, var(--gold) 9%, transparent); }
-    & #levelup-backdrop .levelup-modal .wiz-spell-row:has(input:checked) { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 20%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); box-shadow: inset 3px 0 0 var(--gold); }
-    & #levelup-backdrop .levelup-modal .wiz-spell-row:has(input:checked) .wiz-spell-col-name-text { color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .wiz-spell-col-name-text { font: 700 0.92rem/1.25 var(--font-title); color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .lu-points-left {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row .wiz-spell-col-comp { display: none; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row:not(.wiz-spell-header):hover { background: color-mix(in srgb, var(--gold) 9%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row:has(input:checked) { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 20%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); box-shadow: inset 3px 0 0 var(--gold); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row:has(input:checked) .wiz-spell-col-name-text { color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-col-name-text { font: 700 0.92rem/1.25 var(--font-title); color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-points-left {
       display: inline-block; margin-top: 8px; padding: 5px 12px; border-radius: 999px;
       border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); background: color-mix(in srgb, var(--gold) 9%, transparent);
       font: 600 0.74rem/1.2 var(--font-ui); color: var(--ink-light);
     }
-    & #levelup-backdrop .levelup-modal .lu-points-left span { font: 700 0.9rem/1 var(--font-title); color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-points-left span { font: 700 0.9rem/1 var(--font-title); color: var(--text-accent); }
 
     /* Feats: a ledger like the spells', the chosen one lit, the ones not yet open dimmed. */
-    & #levelup-backdrop .levelup-modal .feat-picker-list { border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); overflow: hidden; }
-    & #levelup-backdrop .levelup-modal .feat-row {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-picker-list { border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); overflow: hidden; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row {
       display: grid; gap: 2px 12px; width: 100%; padding: 10px 14px; border: none; border-bottom: 1px solid color-mix(in srgb, var(--gold) 12%, transparent);
       background: transparent; color: var(--ink); text-align: left; cursor: pointer; transition: background 0.15s;
     }
-    & #levelup-backdrop .levelup-modal .feat-row:hover:not(.is-locked) { background: color-mix(in srgb, var(--gold) 9%, transparent); }
-    & #levelup-backdrop .levelup-modal .feat-row.is-selected { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 22%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); box-shadow: inset 3px 0 0 var(--gold); }
-    & #levelup-backdrop .levelup-modal .feat-row.is-locked { opacity: 0.5; cursor: not-allowed; }
-    & #levelup-backdrop .levelup-modal .feat-row-name { font: 700 0.95rem/1.25 var(--font-title); color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .feat-row.is-selected .feat-row-name { color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .feat-row-src { margin-left: 8px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); font: 700 0.54rem/1.4 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); vertical-align: 2px; }
-    & #levelup-backdrop .levelup-modal .feat-row-tags { font: 600 0.72rem/1.3 var(--font-ui); color: var(--ink-light); }
-    & #levelup-backdrop .levelup-modal .feat-row-req { font: 600 0.72rem/1.3 var(--font-ui); color: #ff9d92; }
-    & #levelup-backdrop .levelup-modal .feat-row-note { font: 500 0.72rem/1.3 var(--font-ui); color: var(--ink-faint); }
-    & #levelup-backdrop .levelup-modal .feat-picker-override { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 8px; font: 500 0.8rem/1.3 var(--font-ui); color: var(--ink-light); }
-    & #levelup-backdrop .levelup-modal .feat-detail { margin-top: 10px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 14%, transparent), transparent); }
-    & #levelup-backdrop .levelup-modal .feat-detail-name { font: 700 1.05rem/1.3 var(--font-title); color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .feat-detail-text { font: 400 0.84rem/1.55 var(--font-body); color: var(--ink-light); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row:hover:not(.is-locked) { background: color-mix(in srgb, var(--gold) 9%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row.is-selected { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 22%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); box-shadow: inset 3px 0 0 var(--gold); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row.is-locked { opacity: 0.5; cursor: not-allowed; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row-name { font: 700 0.95rem/1.25 var(--font-title); color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row.is-selected .feat-row-name { color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row-src { margin-left: 8px; padding: 1px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); font: 700 0.54rem/1.4 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); vertical-align: 2px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row-tags { font: 600 0.72rem/1.3 var(--font-ui); color: var(--ink-light); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row-req { font: 600 0.72rem/1.3 var(--font-ui); color: #ff9d92; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-row-note { font: 500 0.72rem/1.3 var(--font-ui); color: var(--ink-faint); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-picker-override { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 8px; font: 500 0.8rem/1.3 var(--font-ui); color: var(--ink-light); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-detail { margin-top: 10px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 14%, transparent), transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-detail-name { font: 700 1.05rem/1.3 var(--font-title); color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .feat-detail-text { font: 400 0.84rem/1.55 var(--font-body); color: var(--ink-light); }
     /* Picks with a description (Metamagic): a card each, lit when taken. */
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] { display: grid; gap: 6px; }
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] > div {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] { display: grid; gap: 6px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] > div {
       gap: 12px !important; padding: 10px 14px !important; border-radius: 12px !important;
       border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent);
       transition: border-color 0.2s, background 0.2s;
     }
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] > div:hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); }
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] > div:has(input:checked) { border-color: var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 18%, transparent), color-mix(in srgb, var(--gold) 5%, transparent)); box-shadow: 0 0 14px -7px var(--fx-glow); }
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] > div > input { margin-top: 2px !important; }
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] > div > div > div:first-child { font: 700 0.95rem/1.3 var(--font-title) !important; color: var(--ink); }
-    & #levelup-backdrop .levelup-modal [id^="lu-mm-pick-list-"] > div > div > div + div { margin-top: 2px; font: 400 0.8rem/1.5 var(--font-body) !important; color: var(--ink-light) !important; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] > div:hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] > div:has(input:checked) { border-color: var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 18%, transparent), color-mix(in srgb, var(--gold) 5%, transparent)); box-shadow: 0 0 14px -7px var(--fx-glow); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] > div > input { margin-top: 2px !important; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] > div > div > div:first-child { font: 700 0.95rem/1.3 var(--font-title) !important; color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal [id^="lu-mm-pick-list-"] > div > div > div + div { margin-top: 2px; font: 400 0.8rem/1.5 var(--font-body) !important; color: var(--ink-light) !important; }
 
     /* Selects: gold-rimmed pills with a gold caret. */
-    & #levelup-backdrop .levelup-modal select {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal select {
       -webkit-appearance: none; appearance: none; height: 38px; padding: 0 40px 0 14px; border-radius: 999px;
       border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%209.5l6%206%206-6%27%20fill%3D%27none%27%20stroke%3D%27%23c9a35f%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") right 14px center / 16px no-repeat, rgba(0, 0, 0, 0.2);
       color: var(--ink); font: 600 0.88rem var(--font-ui); cursor: pointer;
     }
-    & #levelup-backdrop .levelup-modal select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent); }
-    & #levelup-backdrop .levelup-modal select option { background: var(--white); color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal select option { background: var(--white); color: var(--ink); }
 
     /* Subclasses: cards to choose from, each with its book and the first line of what it is. */
-    & #levelup-backdrop .levelup-modal .lu-subclass-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-    & #levelup-backdrop .levelup-modal .lu-subclass-title-row .lu-section-title { flex: 1; margin: 0 !important; }
-    & #levelup-backdrop .levelup-modal .lu-ua-toggle-btn {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-subclass-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-subclass-title-row .lu-section-title { flex: 1; margin: 0 !important; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ua-toggle-btn {
       flex: none; height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
       background: transparent; color: var(--ink-light); font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.12em; cursor: pointer;
     }
-    & #levelup-backdrop .levelup-modal .lu-ua-toggle-btn.active { border-color: var(--gold-light); color: #2a1a05; background: linear-gradient(180deg, var(--gold-light), var(--gold)); }
-    & #levelup-backdrop .levelup-modal .lu-sc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 8px; }
-    & #levelup-backdrop .levelup-modal .lu-sc-card {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ua-toggle-btn.active { border-color: var(--gold-light); color: #2a1a05; background: linear-gradient(180deg, var(--gold-light), var(--gold)); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 8px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-card {
       position: relative; display: grid; align-content: start; gap: 5px; min-height: 92px; margin: 0; padding: 12px 14px 12px; text-align: left; cursor: pointer;
       border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); border-radius: 12px;
       background: radial-gradient(100% 70px at 0 0, color-mix(in srgb, var(--gold) 9%, transparent), transparent), color-mix(in srgb, var(--ink) 5%, transparent);
       color: var(--ink); transition: border-color 0.2s, background 0.2s, box-shadow 0.2s, transform 0.2s var(--fx-spring);
     }
-    & #levelup-backdrop .levelup-modal .lu-sc-card:hover { border-color: color-mix(in srgb, var(--gold) 70%, transparent); transform: translateY(-2px); box-shadow: 0 10px 20px -14px var(--fx-glow); }
-    & #levelup-backdrop .levelup-modal .lu-sc-card:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
-    & #levelup-backdrop .levelup-modal .lu-sc-name { font: 700 1rem/1.25 var(--font-title); color: var(--ink); }
-    & #levelup-backdrop .levelup-modal .lu-sc-src {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-card:hover { border-color: color-mix(in srgb, var(--gold) 70%, transparent); transform: translateY(-2px); box-shadow: 0 10px 20px -14px var(--fx-glow); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-card:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-name { font: 700 1rem/1.25 var(--font-title); color: var(--ink); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-src {
       justify-self: start; padding: 2px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
       font: 700 0.54rem/1.4 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold);
     }
-    & #levelup-backdrop .levelup-modal .lu-sc-blurb { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: 400 0.78rem/1.45 var(--font-body); color: var(--ink-light); }
-    & #levelup-backdrop .levelup-modal .lu-sc-card.is-on {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-blurb { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: 400 0.78rem/1.45 var(--font-body); color: var(--ink-light); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-card.is-on {
       border-color: var(--gold); background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 22%, transparent), color-mix(in srgb, var(--gold) 6%, transparent));
       box-shadow: 0 0 22px -8px var(--fx-glow), inset 0 1px 0 rgba(255, 255, 255, 0.1);
     }
-    & #levelup-backdrop .levelup-modal .lu-sc-card.is-on .lu-sc-name { color: var(--text-accent); }
-    & #levelup-backdrop .levelup-modal .lu-sc-card.is-on::after {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-card.is-on .lu-sc-name { color: var(--text-accent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-sc-card.is-on::after {
       content: ''; position: absolute; left: -7px; top: -7px; width: 20px; height: 20px; border-radius: 50%;
       background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27%232a1a05%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / 12px no-repeat, linear-gradient(135deg, var(--gold-light), var(--gold));
       box-shadow: 0 0 10px -1px var(--fx-glow), 0 0 0 2px var(--white);
     }
-    & #levelup-backdrop .levelup-modal .lu-subclass-desc:not(:empty) { margin-top: 10px; font: 400 0.84rem/1.5 var(--font-body); color: var(--ink-light); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-subclass-desc:not(:empty) { margin-top: 10px; font: 400 0.84rem/1.5 var(--font-body); color: var(--ink-light); }
 
     /* Footer: what's still to choose (if anything), then Cancel and a gold Confirm. */
-    & #levelup-backdrop .levelup-modal .levelup-footer {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-footer {
       gap: 10px; padding: 14px 22px 18px; border-top: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
       background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ink) 5%, transparent));
     }
-    & #levelup-backdrop .levelup-modal .levelup-btn-cancel {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-cancel {
       height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
       background: transparent; color: var(--ink-light); box-shadow: none; font: 600 0.86rem/1 var(--font-ui);
     }
-    & #levelup-backdrop .levelup-modal .levelup-btn-cancel:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-cancel:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm {
       position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 24px 0 20px; border-radius: 999px;
       border: 1px solid var(--gold-light); color: #2a1a05; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
       font: 700 0.78rem/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
@@ -2736,28 +2713,28 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 0 rgba(0, 0, 0, 0.25), 0 0 22px -6px var(--fx-glow);
       transition: transform 0.15s var(--fx-spring), filter 0.2s, box-shadow 0.2s;
     }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm::before {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm::before {
       content: ''; width: 16px; height: 16px; background: currentColor;
       -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l7-7%207%207M5%2019.5l7-7%207%207%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l7-7%207%207M5%2019.5l7-7%207%207%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
     }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm::after {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm::after {
       content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-130%);
       background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
     }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm:hover { transform: translateY(-1px); filter: brightness(1.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 0 rgba(0, 0, 0, 0.25), 0 0 28px -4px var(--fx-glow); }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm:hover::after { transform: translateX(130%); transition: transform 0.8s var(--fx-ease); }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm:active { transform: translateY(1px); }
-    & #levelup-backdrop .levelup-modal .levelup-btn-confirm.is-refused { animation: fx-lu-refuse 0.45s ease both; }
-    & #levelup-backdrop .levelup-modal .lu-need {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm:hover { transform: translateY(-1px); filter: brightness(1.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 0 rgba(0, 0, 0, 0.25), 0 0 28px -4px var(--fx-glow); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm:hover::after { transform: translateX(130%); transition: transform 0.8s var(--fx-ease); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm:active { transform: translateY(1px); }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-btn-confirm.is-refused { animation: fx-lu-refuse 0.45s ease both; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-need {
       display: flex; align-items: center; gap: 10px; margin: 0 22px; padding: 10px 14px; border-radius: 12px;
       border: 1px solid color-mix(in srgb, #e0564f 55%, transparent); background: color-mix(in srgb, #e0564f 13%, transparent);
       font: 600 0.84rem/1.35 var(--font-ui); color: var(--ink);
     }
-    & #levelup-backdrop .levelup-modal .lu-need::before {
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-need::before {
       content: ''; flex: none; width: 18px; height: 18px; background: #ff8a80;
       -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203.2L2.6%2020h18.8z%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%209.5v5M12%2017.2v.3%27%20stroke%3D%27white%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%203.2L2.6%2020h18.8z%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%209.5v5M12%2017.2v.3%27%20stroke%3D%27white%27%20stroke-width%3D%272.4%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
     }
-    & #levelup-backdrop .levelup-modal .lu-need.is-shown { animation: fx-rise 0.3s var(--fx-spring) both; }
+    & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-need.is-shown { animation: fx-rise 0.3s var(--fx-spring) both; }
 
     /* The multiclass picker that + Multiclass opens, in the same frame. */
     & .mc-picker-modal {
@@ -2789,19 +2766,91 @@
 
     /* Phones: the window fills the screen; abilities three across. */
     @media (max-width: 700px) {
-      & #levelup-backdrop .levelup-modal { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
-      & #levelup-backdrop .levelup-modal .levelup-title-bar { column-gap: 12px; padding: 14px 14px 10px; }
-      & #levelup-backdrop .levelup-modal .levelup-title-bar::before { width: 46px; height: 46px; background-size: 22px, auto; }
-      & #levelup-backdrop .levelup-modal .levelup-title-bar::after { left: 37px; top: 37px; width: 120px; height: 120px; }
-      & #levelup-backdrop .levelup-modal .levelup-title-label { font-size: 1.2rem; }
-      & #levelup-backdrop .levelup-modal .levelup-header { padding: 0 14px 10px; }
-      & #levelup-backdrop .levelup-modal .levelup-body { padding: 14px 14px 22px; }
-      & #levelup-backdrop .levelup-modal .levelup-footer { padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); }
-      & #levelup-backdrop .levelup-modal .lu-need { margin: 0 14px; }
-      & #levelup-backdrop .levelup-modal .lu-ab-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-      & #levelup-backdrop .levelup-modal .lu-level-value { width: 78px; height: 78px; font-size: 2.3rem; }
-      & #levelup-backdrop .levelup-modal .wiz-spell-row { grid-template-columns: 26px minmax(0, 1fr) minmax(0, 0.8fr); }
-      & #levelup-backdrop .levelup-modal .wiz-spell-row :is(.wiz-spell-col-cast, .wiz-spell-col-range, .wiz-spell-col-dur) { display: none; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar { column-gap: 12px; padding: 14px 14px 10px; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar::before { width: 46px; height: 46px; background-size: 22px, auto; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar::after { left: 37px; top: 37px; width: 120px; height: 120px; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-label { font-size: 1.2rem; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-header { padding: 0 14px 10px; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-body { padding: 14px 14px 22px; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-footer { padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-need { margin: 0 14px; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-ab-card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-value { width: 78px; height: 78px; font-size: 2.3rem; }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row { grid-template-columns: 26px minmax(0, 1fr) minmax(0, 0.8fr); }
+      & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .wiz-spell-row :is(.wiz-spell-col-cast, .wiz-spell-col-range, .wiz-spell-col-dur) { display: none; }
+    }
+
+
+    /* The hit point line under the level track: a heart, the maximum now and after, how it grows,
+       and a gear for Maximum HP's settings. Red when levels are given up. */
+    & #levelup-backdrop .levelup-modal .lu-hp-line {
+      --hp-c: #3fc477; --hp-t: #5fd892;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 9px; margin-top: 8px; padding: 8px 10px 9px 14px; border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--hp-c) 40%, transparent);
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--hp-c) 16%, transparent), transparent 62%), color-mix(in srgb, var(--ink) 4%, transparent);
+      font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-light);
+      animation: fx-rise 0.35s var(--fx-spring) both;
+    }
+    & #levelup-backdrop .levelup-modal:has(.lu-level-track i.is-lost) .lu-hp-line { --hp-c: #e0564f; --hp-t: #ff8a80; }
+    & #levelup-backdrop .levelup-modal .lu-hp-line:empty { display: none; }
+    & #levelup-backdrop .levelup-modal .lu-hp-line::before {
+      content: ''; width: 16px; height: 16px; background: var(--hp-c); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hp-c) 70%, transparent));
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.5s-7.6-4.6-9.3-9.3C1.5%208%203.6%204.5%207%204.5c2%200%203.6%201.1%205%203%201.4-1.9%203-3%205-3%203.4%200%205.5%203.5%204.3%206.7-1.7%204.7-9.3%209.3-9.3%209.3z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.5s-7.6-4.6-9.3-9.3C1.5%208%203.6%204.5%207%204.5c2%200%203.6%201.1%205%203%201.4-1.9%203-3%205-3%203.4%200%205.5%203.5%204.3%206.7-1.7%204.7-9.3%209.3-9.3%209.3z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+    }
+    & #levelup-backdrop .levelup-modal .lu-hp-line b { font: 700 1.05rem/1 var(--font-title); letter-spacing: 0; color: var(--ink-light); }
+    & #levelup-backdrop .levelup-modal .lu-hp-line .lu-hp-to { font-size: 1.35rem; color: var(--hp-t); text-shadow: 0 0 12px color-mix(in srgb, var(--hp-c) 45%, transparent); }
+    & #levelup-backdrop .levelup-modal .lu-hp-arrow { color: var(--gold); font-size: 0.9rem; letter-spacing: 0; }
+    & #levelup-backdrop .levelup-modal .lu-hp-delta {
+      padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--hp-c) 20%, transparent); color: var(--hp-t); letter-spacing: 0.04em;
+    }
+    & #levelup-backdrop .levelup-modal .lu-hp-how { order: 2; flex-basis: 100%; text-align: center; font: 500 0.74rem/1.35 var(--font-ui); letter-spacing: 0.01em; text-transform: none; color: var(--ink-faint); }
+    & #levelup-backdrop .levelup-modal .lu-hp-set {
+      order: 1; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 2px; padding: 0; border-radius: 50%; cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--gold-light);
+      transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    & #levelup-backdrop .levelup-modal .lu-hp-set::before { width: 15px; height: 15px; transition: transform 0.45s var(--fx-spring); }
+    & #levelup-backdrop .levelup-modal .lu-hp-set:hover { border-color: var(--gold-light); background: color-mix(in srgb, var(--gold) 18%, transparent); box-shadow: 0 0 12px -4px var(--fx-glow); }
+    & #levelup-backdrop .levelup-modal .lu-hp-set:hover::before { transform: rotate(90deg); }
+    & #levelup-backdrop .levelup-modal .lu-hp-set:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+
+    /* Maximum HP: the same frame, a heart in the medallion, one card for each way hit points grow,
+       and the maximum they come to. */
+    & #hp-recalc-modal .levelup-modal { width: min(560px, calc(100vw - 24px)); height: auto; max-height: min(92vh, 860px); }
+    & #hp-recalc-modal .levelup-modal .levelup-title-bar { border-bottom: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); }
+    & #hp-recalc-modal .levelup-modal .levelup-title-bar::before {
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%2020.5s-7.6-4.6-9.3-9.3C1.5%208%203.6%204.5%207%204.5c2%200%203.6%201.1%205%203%201.4-1.9%203-3%205-3%203.4%200%205.5%203.5%204.3%206.7-1.7%204.7-9.3%209.3-9.3%209.3z%27%20fill%3D%27%233a2410%27%2F%3E%3C%2Fsvg%3E") center / 28px no-repeat, radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold-light) 70%, #fff), var(--gold) 52%, var(--gold-dark));
+    }
+    & #hp-recalc-modal .levelup-modal .levelup-total-level { text-transform: none; letter-spacing: 0.02em; font-size: 0.8rem; }
+    & #hp-recalc-modal .hp-set-note { margin: 0 0 14px; font: 500 0.84rem/1.5 var(--font-ui); color: var(--ink-light); }
+    & #hp-recalc-modal .hp-set-note b { font-family: var(--font-title); color: var(--text-accent); }
+    & #hp-recalc-modal .levelup-modal .hp-set-ways { grid-template-columns: minmax(0, 1fr); }
+    & #hp-recalc-modal .levelup-modal .hp-way { padding: 11px 14px; }
+    & #hp-recalc-modal .hp-way .lu-asi-label { display: grid; gap: 3px; }
+    & #hp-recalc-modal .hp-way .lu-asi-label strong { font-size: 0.98rem; }
+    & #hp-recalc-modal .hp-way .hp-way-what { font: 500 0.78rem/1.4 var(--font-ui); color: var(--ink-light); }
+    & #hp-recalc-modal .hp-way-total { flex: none; min-width: 2.5ch; text-align: right; font: 700 1.4rem/1 var(--font-title); color: var(--ink-faint); transition: color 0.2s, text-shadow 0.2s; }
+    & #hp-recalc-modal .hp-way.selected .hp-way-total { color: var(--text-accent); text-shadow: 0 0 14px color-mix(in srgb, var(--gold) 45%, transparent); }
+    & #hp-recalc-modal .hp-way-input {
+      flex: none; width: 70px; height: 34px; padding: 0 8px; border-radius: 999px; text-align: center;
+      border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: rgba(0, 0, 0, 0.22); color: var(--ink);
+      font: 700 1.05rem/34px var(--font-title);
+    }
+    & #hp-recalc-modal .hp-way-input:focus { outline: none; border-color: var(--gold-light); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 25%, transparent); }
+    & #hp-recalc-modal .hp-way-input:disabled { opacity: 0.4; }
+    & #hp-recalc-modal .hp-set-result { gap: 6px 10px; }
+    & #hp-recalc-modal .hp-set-result b { font: 700 1.05rem/1 var(--font-title); letter-spacing: 0; color: var(--ink-light); }
+    & #hp-recalc-modal .hp-set-arrow { color: var(--gold); letter-spacing: 0; }
+    & #hp-recalc-modal #hp-recalc-new { font: 700 1.5rem/1 var(--font-title); letter-spacing: 0; color: #5fd892; text-shadow: 0 0 14px rgba(63, 196, 119, 0.45); }
+    & #hp-recalc-modal .hp-set-result.is-same :is(.hp-set-arrow, #hp-recalc-new) { display: none; }
+    & #hp-recalc-modal .hp-set-result.is-same .hp-set-from { font-size: 1.5rem; color: var(--ink); }
+    & #hp-recalc-modal .hp-set-result.is-down { border-color: color-mix(in srgb, #e0564f 50%, transparent); background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, #e0564f 18%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 4%, transparent); }
+    & #hp-recalc-modal .hp-set-result.is-down::before { background: #ff8a80; filter: drop-shadow(0 0 6px rgba(224, 86, 79, 0.6)); }
+    & #hp-recalc-modal .hp-set-result.is-down #hp-recalc-new { color: #ff8a80; text-shadow: 0 0 14px rgba(224, 86, 79, 0.45); }
+    & #hp-recalc-modal .levelup-modal .levelup-btn-confirm::before { -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+    @media (max-width: 700px) {
+      & #hp-recalc-modal .levelup-modal { height: auto; max-height: 100dvh; }
     }
 
     /* ---------- Pop-ups ---------- */

@@ -862,7 +862,17 @@ async function mainProfile() {
     // A wide attack table: Type and Damage keep to their words, and the name takes the rest.
     const atkCols = await b.evaluate(`(() => { const w = i => Math.round(document.querySelector('.attack-table thead th:nth-child(' + i + ')').getBoundingClientRect().width); return { name: w(2), dmg: w(6), type: w(7), table: Math.round(document.querySelector('.attack-table').getBoundingClientRect().width) }; })()`);
     check('a wide attack table leaves no gap after Type: the name column takes the room', atkCols.type <= 100 && atkCols.dmg <= 104 && atkCols.name > atkCols.table * 0.4, JSON.stringify(atkCols));
+    // Type is as wide as its longest word at any width: nothing empty after it, nothing cut off.
+    const typeFit = () => b.evaluate(`(() => { const th = document.querySelector('.attack-table thead th:nth-child(7)'); const fields = [...document.querySelectorAll('#attacks-body .atk-type')]; const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(fields[0]); c.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const words = Math.max(...fields.map(f => c.measureText(f.value || f.placeholder).width)); return { col: Math.round(th.getBoundingClientRect().width), words: Math.round(words), fits: fields.every(f => f.scrollWidth <= f.clientWidth) }; })()`);
+    const typeFitOk = t => t.fits && t.col >= t.words && t.col - t.words <= 30;
+    const typeShort = await typeFit();
+    await b.evaluate(`Sheet.addAttackRow({ name: 'Mace', ability: 'str', prof: true, damageDice: '1d6', damageType: 'Bludgeoning' }); Sheet.saveAttacks()`); await sleep(60);
+    const typeLong = await typeFit();
+    check('the Type column is as wide as its longest word, and grows for a longer one', typeFitOk(typeShort) && typeFitOk(typeLong) && typeLong.col > typeShort.col, JSON.stringify([typeShort, typeLong]));
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    const typeNarrow = await typeFit();
+    check('on a narrower screen too: the word fits, with no room left after it', typeFitOk(typeNarrow) && typeNarrow.col === typeLong.col, JSON.stringify(typeNarrow));
+    await b.evaluate(`document.querySelector('#attacks-body tr:last-child').remove(); Sheet.saveAttacks()`); await sleep(60);
     // A–Z, or grouped by ability under headings; the choice is kept on this device.
     const skillSeq = () => b.evaluate(`[...document.getElementById('skill-list').children].map(e => e.dataset.skill || '[' + e.textContent + ']').join(' ')`);
     await b.evaluate(`document.querySelector('.skill-order-btn[data-order="ability"]').click()`); await sleep(30);
@@ -1889,6 +1899,47 @@ async function mainProfile() {
     await dismissPrompts(b);
     check('and the level-up goes through', await b.evaluate(`Sheet.getLevel() === 3 && CharStore.lv('charSubclass') === 'Champion' && window.__alerts.length === 0`));
     await b.evaluate(`window.alert = window.__realAlert`);
+    check('hit points went up by the fixed value, with no question asked', await b.evaluate(`+CharStore.lv('hpMax') === 28`), await b.evaluate(`CharStore.lv('hpMax')`));
+
+    // Hit points: no section in the window, a line of what they become, and a gear for how they grow.
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
+    const hpLine = await b.evaluate(`(() => { const t = s => document.querySelector('#lu-hp-line ' + s)?.textContent.trim(); return { section: !!document.querySelector('.lu-hp-shared-section, #lu-hp-section-wrapper, input[name="lu-hp-method"]'), from: +t('.lu-hp-from'), to: +t('.lu-hp-to'), delta: t('.lu-hp-delta'), how: t('.lu-hp-how'), max: +CharStore.lv('hpMax') }; })()`);
+    check('the level-up window asks nothing about hit points: a line says what they become', !hpLine.section && hpLine.from === 28 && hpLine.to === 36 && hpLine.delta === '+8' && /^fixed value, 6 \+ 2 a level$/.test(hpLine.how), JSON.stringify(hpLine));
+    await b.evaluate(`document.querySelector('#lu-hp-line .lu-hp-set').click()`); await sleep(300);
+    check('its gear opens Maximum HP over the window', await b.evaluate(`(() => { const m = document.getElementById('hp-recalc-modal'); return !!m && document.getElementById('levelup-backdrop').style.display === 'flex' && m.compareDocumentPosition(document.getElementById('levelup-backdrop')) & Node.DOCUMENT_POSITION_PRECEDING && m.querySelectorAll('.hp-way').length === 5 && m.querySelector('.hp-way.selected').dataset.way === 'fixed'; })()`));
+    await b.evaluate(`document.querySelector('#hp-recalc-modal input[value="roll"]').click(); document.getElementById('hp-recalc-confirm').click()`); await sleep(200);
+    const rollLine = await b.evaluate(`[CharStore.lv('hpMethod'), CharStore.lv('hpMax'), document.querySelector('#lu-hp-line .lu-hp-to')?.textContent, document.querySelector('#lu-hp-line .lu-hp-how')?.textContent].join(' | ')`);
+    check('choosing Roll there keeps the maximum, and the line says the die is rolled on confirming', rollLine === 'roll | 28 | ? | roll 1d10 + 2 for each level when you confirm', rollLine);
+    await b.evaluate(`document.querySelector('.lu-asi-choice input[value="asi"]').click()`); await sleep(100);
+    await b.evaluate(`document.querySelector('.lu-ab-stepper-btn[data-ab="str"][data-dir="1"]').click(); document.querySelector('.lu-ab-stepper-btn[data-ab="str"][data-dir="1"]').click()`); await sleep(100);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    await dismissPrompts(b);
+    const rolledHp = await b.evaluate(`({ level: Sheet.getLevel(), max: +CharStore.lv('hpMax'), toast: document.querySelector('.roll-toast .roll-toast-label')?.textContent, total: +document.querySelector('.roll-toast .roll-toast-total')?.textContent })`);
+    check('confirming rolls the hit die for the new level, and shows the roll', rolledHp.level === 4 && rolledHp.max >= 31 && rolledHp.max <= 40 && rolledHp.toast === 'Hit points' && rolledHp.max - 28 === rolledHp.total, JSON.stringify(rolledHp));
+
+    // Maximum HP on the sheet: a gear, and the way picked before any was saved is the one the maximum matches.
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', hpMax: 44, hpCurrent: 44 });
+    check('the hit point title is Maximum HP, with a gear for its settings', await b.evaluate(`(() => { const btn = document.getElementById('btn-hp-recalc'); return btn.textContent.trim() === 'Maximum HP' && getComputedStyle(btn, '::after').maskImage.includes('svg'); })()`));
+    await b.evaluate(`document.getElementById('btn-hp-recalc').click()`); await sleep(300);
+    const hpSet = await b.evaluate(`(() => { const m = document.getElementById('hp-recalc-modal'); const way = k => m.querySelector('.hp-way[data-way="' + k + '"]'); return { picked: m.querySelector('.hp-way.selected').dataset.way, same: m.querySelector('.hp-set-result').classList.contains('is-same'), totals: ['fixed', 'avg', 'max'].map(k => way(k).querySelector('.hp-way-total').textContent).join(), title: m.querySelector('.levelup-total-level').textContent }; })()`);
+    check('its window opens on the way the maximum already matches, so nothing changes by itself', hpSet.picked === 'fixed' && hpSet.same && hpSet.totals === '44,40,60' && hpSet.title === 'Level 5 Fighter · d10 hit die · Con +2', JSON.stringify(hpSet));
+    await b.evaluate(`document.querySelector('#hp-recalc-modal input[value="max"]').click()`); await sleep(60);
+    const hpMaxWay = await b.evaluate(`[document.getElementById('hp-recalc-new').textContent, document.querySelector('.hp-set-result').classList.contains('is-same')].join()`);
+    await b.evaluate(`document.getElementById('hp-recalc-confirm').click()`); await sleep(150);
+    check('picking Maximum and saving sets the maximum by it, for this and later levels', hpMaxWay === '60,false' && await b.evaluate(`+CharStore.lv('hpMax') === 60 && CharStore.lv('hpMethod') === 'max' && +document.getElementById('hpMax').value === 60 && !document.getElementById('hp-recalc-modal')`), hpMaxWay);
+    await b.evaluate(`document.getElementById('btn-hp-recalc').click()`); await sleep(300);
+    await b.evaluate(`document.querySelector('#hp-recalc-modal input[value="manual"]').click()`); await sleep(60);
+    const manualOn = await b.evaluate(`document.activeElement.id === 'hp-recalc-manual' && !document.getElementById('hp-recalc-manual').disabled`);
+    await b.evaluate(`const i = document.getElementById('hp-recalc-manual'); i.value = '52'; i.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('hp-recalc-confirm').click()`); await sleep(150);
+    check('Manual takes the number typed', manualOn && await b.evaluate(`+CharStore.lv('hpMax') === 52 && CharStore.lv('hpMethod') === 'manual'`));
+    await b.evaluate(`document.getElementById('btn-hp-recalc').click()`); await sleep(300);
+    await b.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(100);
+    check('and Escape closes the window without changing anything', await b.evaluate(`!document.getElementById('hp-recalc-modal') && +CharStore.lv('hpMax') === 52`));
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
+    check('with Manual, the level-up window says the maximum is left to the player', await b.evaluate(`(() => { const l = document.getElementById('lu-hp-line'); return !l.querySelector('.lu-hp-to') && l.querySelector('.lu-hp-from').textContent === '52' && /you change it yourself/.test(l.textContent); })()`));
+    await b.evaluate('LevelUp.close()');
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, charRace: 'Tiefling', charSubrace: 'Zariel' });
     check('a Tiefling starts with only the cantrip', (await racial()) === 'Thaumaturgy:0', await racial());
@@ -4174,7 +4225,7 @@ async function wizardEveryClass() {
       const before = CharStore.lv('hpMax');
       LevelUp.open(); await wait(400);
       document.getElementById('lu-lvl-dec').click(); await wait(500);
-      const preview = document.getElementById('lu-hp-arrow-down')?.textContent;
+      const preview = document.querySelector('#lu-hp-line .lu-hp-to')?.textContent;
       document.getElementById('levelup-confirm').click(); await wait(600);
       return { before, preview, after: CharStore.lv('hpMax'), level: CharStore.lv('charLevel'), tough: CharStore.lv('featHpBonus'), item: CharStore.lv('itemHpBonus') };
     })()`);
