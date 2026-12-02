@@ -4964,6 +4964,175 @@
        border too (after the background shorthands, which would set it back). */
     & :is(.wizard-body, .combo-pop, .feat-opts-modal.feat-picker-modal, #view-wizard :is(.wiz-spell-list, .wiz-opts-list, .wiz-opts-preview, .autocomplete-dropdown), :is(.feat-opts-modal, #view-wizard) .feat-picker-list) { background-origin: border-box; }
 
+    /* =========================================================
+       RESTS: the level-up window's gilt frame in the colour of the hour, an ember for a Short Rest,
+       moonlight for a Long Rest, sunrise for Dawn, with its sign in a medallion. Each part is a
+       section with a gem; what comes back is a row with a gem in that colour; hit dice are gems to
+       spend; attunement is violet, as in the inventory.
+       ========================================================= */
+    & .rest-modal-backdrop { --rest: var(--gold); --rest-ic: none; --rest-line: ''; }
+    & .rest-modal-backdrop[data-rest="short"] { --rest: #e8913a; --rest-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5c1.2%203.3%204.6%204.7%204.6%209a4.6%204.6%200%200%201-9.2%200c0-2%20.9-3.3%201.9-4.3.2%201.6.9%202.6%201.9%203-.5-3%20.1-5.6.8-7.7z%27%20fill%3D%27%232a1a05%27%2F%3E%3Cpath%20d%3D%27M4.5%2021.2l15-3.6M4.5%2017.6l15%203.6%27%20stroke%3D%27%232a1a05%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E"); --rest-line: 'An hour by the fire: spend hit dice to heal'; }
+    & .rest-modal-backdrop[data-rest="long"] { --rest: #7b93e8; --rest-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M15.2%203.2a8.8%208.8%200%201%200%205.6%2013.6A7.4%207.4%200%200%201%2015.2%203.2z%27%20fill%3D%27%232a1a05%27%2F%3E%3Cpath%20d%3D%27M18.5%204.5l.5%201.4%201.4.5-1.4.5-.5%201.4-.5-1.4-1.4-.5%201.4-.5z%27%20fill%3D%27%232a1a05%27%2F%3E%3C%2Fsvg%3E"); --rest-line: 'Eight hours of sleep and light activity'; }
+    & .rest-modal-backdrop[data-rest="dawn"] { --rest: #f0b95a; --rest-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5.5%2016.5a6.5%206.5%200%200%201%2013%200z%27%20fill%3D%27%232a1a05%27%2F%3E%3Cpath%20d%3D%27M3%2019.5h18M12%203.5v3M4.8%207.6l2%202M19.2%207.6l-2%202M2.5%2013.5h2.6M18.9%2013.5h2.6%27%20stroke%3D%27%232a1a05%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E"); --rest-line: 'The sun rises, and what recharges at dawn returns'; }
+    & .rest-modal-backdrop {
+      background: radial-gradient(120% 90% at 50% 8%, color-mix(in srgb, var(--rest) 16%, transparent), rgba(6, 4, 3, 0.8) 62%);
+      -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+    }
+    & .rest-modal {
+      position: relative; max-width: 580px; border: none; border-radius: 18px; color: var(--ink);
+      background:
+        linear-gradient(90deg, transparent, var(--gold) 22%, var(--gold-light) 50%, var(--gold) 78%, transparent) center top / 100% 2px no-repeat,
+        radial-gradient(70% 220px at 50% 0, color-mix(in srgb, var(--rest) 22%, transparent), transparent) center top / 100% 100% no-repeat,
+        linear-gradient(180deg, color-mix(in srgb, var(--white) 92%, #fff 8%), var(--white) 38%);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent), 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 70px -26px color-mix(in srgb, var(--rest) 75%, transparent);
+      animation: fx-modal 0.32s var(--fx-spring) both;
+    }
+    & .rest-modal-header {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "med title close" "med sub close"; align-items: center; column-gap: 14px; row-gap: 3px;
+      padding: 18px 20px 14px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: none;
+    }
+    & .rest-modal-header::before {
+      content: ''; grid-area: med; width: 52px; height: 52px; border-radius: 50%;
+      background: var(--rest-ic) center / 26px no-repeat, radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--rest) 45%, #fff), var(--rest) 55%, color-mix(in srgb, var(--rest) 55%, #000));
+      box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35), 0 0 0 3px color-mix(in srgb, var(--rest) 22%, transparent), 0 0 26px -2px var(--rest);
+    }
+    & .rest-modal-header::after { content: var(--rest-line); grid-area: sub; align-self: start; font: 600 0.72rem/1.35 var(--font-ui); letter-spacing: 0.06em; color: var(--ink-faint); }
+    & .rest-modal-title {
+      grid-area: title; align-self: end; margin: 0; font: 700 1.4rem/1.1 var(--font-title); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-light);
+      text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5), 0 0 18px color-mix(in srgb, var(--rest) 45%, transparent);
+    }
+    &[data-theme="light"] .rest-modal-title { color: var(--gold-dark); text-shadow: none; }
+    & .rest-modal-close {
+      grid-area: close; align-self: start; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: transparent; color: var(--ink-light); font-size: 0.95rem;
+      transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.25s var(--fx-spring);
+    }
+    & .rest-modal-close:hover { color: var(--text-accent); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); transform: rotate(90deg); }
+    & .rest-modal-body { gap: 20px; padding: 18px 22px 22px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 55%, transparent) transparent; }
+    & .rest-modal-body > * { animation: fx-rise 0.35s var(--fx-ease) both; }
+    & .rest-modal-body > :nth-child(2) { animation-delay: 0.05s; }
+    & .rest-modal-body > :nth-child(3) { animation-delay: 0.1s; }
+    & .rest-modal-body > :nth-child(4) { animation-delay: 0.15s; }
+    & .rest-modal-section, & .rest-summary-section { padding: 0; border: none; border-radius: 0; background: none; }
+    & .rest-modal-section-title {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin: 0 0 10px; font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-accent);
+    }
+    & .rest-modal-section-title::before { content: ''; flex: none; width: 7px; height: 7px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
+    & .rest-modal-section-title::after { content: ''; flex: 1; min-width: 20px; height: 1px; order: 9; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
+    & .rest-modal-section-title span { padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor; font: 700 0.6rem/1.3 var(--font-ui) !important; letter-spacing: 0.08em; color: var(--ink-light) !important; }
+    & .rest-modal-desc { margin: 0 0 10px; font: 400 0.9rem/1.55 var(--font-body); color: var(--ink-light); }
+    & .rest-modal-desc strong { color: var(--ink); }
+    & .rest-modal-empty { font: italic 400 0.88rem/1.4 var(--font-body); color: var(--ink-faint); }
+
+    /* What comes back: a row each, with a gem in the hour's colour. */
+    & :is(.rest-summary-list, .rest-feature-list) { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font: 500 0.86rem/1.4 var(--font-ui); color: var(--ink-light); }
+    & .rest-summary-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+    & :is(.rest-summary-list, .rest-feature-list) > li {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--gold) 20%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent);
+    }
+    & :is(.rest-summary-list, .rest-feature-list) > li::before { content: ''; flex: none; width: 7px; height: 7px; rotate: 45deg; background: var(--rest); box-shadow: 0 0 6px var(--rest); }
+    & .rest-summary-list strong { color: var(--ink); }
+    /* A summary line is words: they wrap beside the gem, not under it. */
+    & .rest-summary-list > li { display: block; position: relative; padding-left: 30px; }
+    & .rest-summary-list > li::before { position: absolute; left: 12px; top: 50%; translate: 0 -50%; }
+    & .rest-feature-name { font: 700 0.95rem/1.3 var(--font-title); color: var(--ink); }
+    & .rest-feature-uses { font: 600 0.74rem/1.3 var(--font-ui); color: var(--ink-faint); }
+    & .rest-modal .rest-dawn-roll, & .rest-modal #rest-go-spells {
+      display: inline-flex; align-items: center; gap: 6px; height: 30px; margin-left: auto !important; padding: 0 14px 0 11px; border-radius: 999px;
+      border: 1px solid var(--gold-light); color: #2a1a05; font: 700 0.66rem/1 var(--font-ui) !important; letter-spacing: 0.1em; text-transform: uppercase;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 72%, #000)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 12px -5px var(--fx-glow);
+    }
+    & .rest-modal .rest-dawn-roll::before { content: ''; width: 13px; height: 13px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%273.5%27%20y%3D%273.5%27%20width%3D%2717%27%20height%3D%2717%27%20rx%3D%273.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%273.5%27%20y%3D%273.5%27%20width%3D%2717%27%20height%3D%2717%27%20rx%3D%273.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+    & .rest-modal #rest-go-spells { margin-left: 0 !important; }
+
+    /* Hit dice: the hit points, then a gem for each die (lit while it's there to spend), and a die to roll. */
+    & .sr-hd-status {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 10px 14px; border-radius: 12px;
+      border: 1px solid color-mix(in srgb, #3fc477 35%, transparent);
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, #3fc477 16%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 3%, transparent);
+    }
+    & .sr-hd-hp-label { font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.16em; color: var(--ink-faint); }
+    & .sr-hd-hp-val { font: 700 1.7rem/1 var(--font-title); color: #7ee2a8; text-shadow: 0 0 14px rgba(63, 196, 119, 0.45); }
+    & .sr-hd-hp-val.is-healed { animation: fx-bump 0.5s var(--fx-spring); }
+    & :is(.sr-hd-hp-sep, .sr-hd-hp-max) { font: 600 1rem/1 var(--font-title); color: var(--ink-light); }
+    &[data-theme="light"] .sr-hd-hp-val { color: #1c7a33; text-shadow: none; }
+    & .sr-hd-con { padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent); background: transparent; font: 700 0.66rem/1 var(--font-ui); letter-spacing: 0.1em; color: var(--ink-light); }
+    & .rest-hd-list { gap: 8px; }
+    & .sr-hd-entry { gap: 12px; padding: 8px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--rest) 30%, transparent); background: color-mix(in srgb, var(--rest) 6%, transparent); }
+    & .rest-modal .hd-die-btn.rest-hd-btn {
+      display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 16px 0 12px; border-radius: 999px; border: 1px solid var(--gold-light);
+      color: #2a1a05; font: 700 0.72rem/1 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 72%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 0 rgba(0, 0, 0, 0.25), 0 0 16px -6px var(--fx-glow);
+      transition: transform 0.15s var(--fx-spring), filter 0.2s;
+    }
+    & .rest-modal .hd-die-btn.rest-hd-btn::before { content: ''; width: 15px; height: 15px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%273.5%27%20y%3D%273.5%27%20width%3D%2717%27%20height%3D%2717%27%20rx%3D%273.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Crect%20x%3D%273.5%27%20y%3D%273.5%27%20width%3D%2717%27%20height%3D%2717%27%20rx%3D%273.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%278.3%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%278.3%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3Ccircle%20cx%3D%2715.7%27%20cy%3D%2715.7%27%20r%3D%271.6%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; transition: transform 0.4s var(--fx-spring); }
+    & .rest-modal .hd-die-btn.rest-hd-btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.07); }
+    & .rest-modal .hd-die-btn.rest-hd-btn:hover:not(:disabled)::before { transform: rotate(90deg); }
+    & .rest-modal .hd-die-btn.rest-hd-btn:disabled { opacity: 0.4; filter: grayscale(0.6); box-shadow: none; }
+    & .sr-hd-pips { gap: 6px; }
+    & .sr-hd-pip { width: 10px; height: 10px; border-radius: 2px; rotate: 45deg; }
+    & .sr-hd-pip.avail { border: 1px solid color-mix(in srgb, var(--rest) 60%, #fff); background: linear-gradient(135deg, color-mix(in srgb, var(--rest) 40%, #fff), var(--rest)); box-shadow: 0 0 6px var(--rest); }
+    & .sr-hd-pip.spent { border: 1px solid color-mix(in srgb, var(--rest) 40%, transparent); background: transparent; box-shadow: none; }
+    & .sr-hd-count { margin-left: auto; font: 700 0.95rem/1 var(--font-title); color: var(--ink); }
+    & .rest-roll-log { gap: 5px; max-height: 140px; scrollbar-width: thin; }
+    & .rest-roll-entry { padding: 6px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 4%, transparent); font: 500 0.82rem/1.4 var(--font-ui); color: var(--ink-light); animation: fx-rise 0.3s var(--fx-ease) both; }
+    & .rest-roll-die { font-family: var(--font-ui); color: var(--rest); }
+    & .rest-roll-heal { color: #7ee2a8; }
+    &[data-theme="light"] .rest-roll-heal { color: #1c7a33; }
+
+    /* Attunement: a violet card for each item, lit when attuned. */
+    & .rest-attune-list { gap: 6px; }
+    & .rest-attune-row {
+      gap: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, #a66ee0 28%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent);
+      font: 600 0.9rem/1.3 var(--font-ui); transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    & .rest-attune-row:hover { border-color: color-mix(in srgb, #a66ee0 65%, transparent); background: color-mix(in srgb, #a66ee0 9%, transparent); }
+    & .rest-attune-row:has(.rest-attune-cb.checked) { border-color: color-mix(in srgb, #a66ee0 70%, transparent); background: linear-gradient(90deg, color-mix(in srgb, #a66ee0 18%, transparent), color-mix(in srgb, #a66ee0 5%, transparent)); box-shadow: 0 0 16px -8px #a66ee0; }
+    & .rest-attune-cb { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid color-mix(in srgb, #c9a4ff 60%, transparent); background: rgba(0, 0, 0, 0.18); }
+    & .rest-attune-cb.checked { border-color: #e2d2ff; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27%232a1a05%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / 12px no-repeat, linear-gradient(180deg, #e2d2ff, #9b6fe0); box-shadow: 0 0 10px -2px #a66ee0; }
+    & .rest-attune-name { font: 700 0.95rem/1.3 var(--font-title); color: var(--ink); }
+    & .rest-attune-req:not(:empty) { padding: 2px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, #a66ee0 45%, transparent); font: 600 0.66rem/1.3 var(--font-ui); letter-spacing: 0.04em; color: #c9a4ff; }
+    &[data-theme="light"] .rest-attune-req:not(:empty) { color: #6b3fb0; }
+    & .rest-attune-warning { margin-top: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, #e0564f 55%, transparent); background: color-mix(in srgb, #e0564f 13%, transparent); font: 600 0.82rem/1.4 var(--font-ui); color: var(--ink); animation: fx-shake 0.4s ease-in-out; }
+
+    /* Choices (an Artificer's cantrip, Sorcerous Restoration): gilt fields. */
+    & .rest-label { font: 700 0.62rem/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-faint); }
+    & .rest-select {
+      height: 40px; padding: 0 40px 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%209.5l6%206%206-6%27%20fill%3D%27none%27%20stroke%3D%27%23c9a35f%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") right 14px center / 15px no-repeat, var(--fx-well); color: var(--ink); font: 600 0.9rem var(--font-ui); text-transform: none; letter-spacing: 0;
+    }
+    & .rest-select:focus { border-color: var(--gold-light); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
+    & .rest-sorcery-opt { gap: 10px; font: 600 0.88rem/1.3 var(--font-ui); }
+
+    /* Cancel, and a gold button to finish the rest. */
+    & .rest-modal-footer { gap: 10px; padding: 14px 22px 18px; border-top: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ink) 5%, transparent)); }
+    & #rest-modal-cancel { height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: transparent; color: var(--ink-light); box-shadow: none; font: 600 0.86rem/1 var(--font-ui); }
+    & #rest-modal-cancel:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 10%, transparent); font-weight: 600; }
+    & #rest-modal-confirm {
+      display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 24px 0 20px; border-radius: 999px; border: 1px solid var(--gold-light);
+      color: #2a1a05; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35); font: 700 0.76rem/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 72%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 0 rgba(0, 0, 0, 0.25), 0 0 22px -6px var(--fx-glow);
+    }
+    & #rest-modal-confirm::before { content: ''; width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+
+    @media (max-width: 700px) {
+      & .rest-modal-backdrop { padding: 10px; }
+      & .rest-modal { border-radius: 16px; }
+      & .rest-modal-header { column-gap: 12px; padding: 14px 14px 12px; }
+      & .rest-modal-header::before { width: 42px; height: 42px; background-size: 21px, auto; }
+      & .rest-modal-title { font-size: 1.15rem; }
+      & .rest-modal-body { padding: 14px 14px 18px; }
+      & .rest-modal-footer { padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); }
+      & .sr-hd-entry { flex-wrap: wrap; }
+    }
+
+    /* The charges' regain, like the damage: dice and a number, and what that means in words. */
+    & .ci-regain { gap: 8px; }
+    & .ci-regain-note { font: 500 0.76rem/1.4 var(--font-ui); color: var(--ink-faint); }
+
     /* ---------- Home: save slots ---------- */
     & .home-title {
       background: linear-gradient(100deg, var(--gold-dark) 0%, var(--gold-light) 32%, #fff 46%, var(--gold-light) 58%, var(--gold) 78%, var(--gold-dark) 100%) 0 0 / 300% 100%;

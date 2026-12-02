@@ -2789,6 +2789,46 @@ async function mainProfile() {
     check('the builder keeps what the charges are for', (await b.evaluate(`document.getElementById('custom-item-form').chargeNote.value`)) === 'Spend a charge to make the blade burst into flame.');
     await b.evaluate(`Sheet._closeCustomItemModal()`);
 
+    console.log('\n-- What charges regain, and the rest windows');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', con: 14, hpMax: 44, hpCurrent: 20, hitDice: [{ die: 10, total: 5, used: 1 }],
+      resources: [{ name: 'Second Wind', max: 1, used: 1, refresh: 'sr' }],
+      inventory: [{ itemId: 'rs1', name: 'Cloak of Protection', category: 'magic', rarity: 'uncommon', reqAttune: true, attuned: false, qty: 1 }] });
+    await dismissPrompts(b);
+    const rgBuilt = await b.evaluate(`(() => {
+      Sheet.openCustomItemModal(); const f = document.getElementById('custom-item-form');
+      f.name.value = 'Wand of Sparks'; f.charges.value = 7; f.dispatchEvent(new Event('input'));
+      const empty = [f.chargeRoll.value, document.getElementById('ci-regain-note').textContent].join(' / ');
+      document.querySelector('#ci-regain-dice .ci-die[data-sides="6"]').click();
+      const flat = document.getElementById('ci-regain-flat'); flat.value = 1; flat.dispatchEvent(new Event('input', { bubbles: true }));
+      f.chargeRefresh.value = 'lr'; f.chargeRefresh.dispatchEvent(new Event('change', { bubbles: true }));
+      return [empty, f.chargeRoll.value, document.getElementById('ci-regain-note').textContent].join(' | ');
+    })()`);
+    check('what charges regain is picked like damage: dice and a number, or nothing for all of them, said in words', rgBuilt === ' / It regains all its charges at dawn. | 1d6+1 | It regains 1d6+1 charges after a Long Rest.', rgBuilt);
+    await b.evaluate(`document.getElementById('custom-item-save-add').click()`); await sleep(200);
+    const rgKept = await b.evaluate(`(() => {
+      const res = CharStore.lv('resources').find(r => r.name === 'Wand of Sparks Charges');
+      Sheet.editCustomLibraryItem(CharStore.lv('customItems').find(d => d.name === 'Wand of Sparks').id);
+      const back = [document.querySelector('#ci-regain-dice').dataset.value, document.getElementById('ci-regain-flat').value].join('+');
+      Sheet._closeCustomItemModal();
+      return [res?.rechargeRoll, res?.refresh, back].join(' | ');
+    })()`);
+    check('the charges come back by that roll, and editing the item shows it again', rgKept === '1d6+1 | lr | 1d6+1', rgKept);
+    const restLooks = await b.evaluate(`(() => {
+      const out = [];
+      for (const type of ['short', 'long', 'dawn']) {
+        Sheet._openRestModal(type);
+        const back = document.getElementById('rest-modal-backdrop'), head = getComputedStyle(document.querySelector('.rest-modal-header'), '::before');
+        out.push([back.dataset.rest, getComputedStyle(back).getPropertyValue('--rest').trim(), head.backgroundImage.includes('data:image/svg'), getComputedStyle(document.querySelector('.rest-modal-header'), '::after').content.length > 10, getComputedStyle(document.getElementById('rest-modal-confirm')).borderTopLeftRadius].join(':'));
+        Sheet._closeRestModal();
+      }
+      return out.join(' | ');
+    })()`);
+    check('each rest window has its colour, its sign in a medallion and a line of what it is', restLooks === 'short:#e8913a:true:true:999px | long:#7b93e8:true:true:999px | dawn:#f0b95a:true:true:999px', restLooks);
+    await b.evaluate(`Sheet._openRestModal('short')`); await sleep(100);
+    const restRoll = await b.evaluate(`(() => { const pips = document.querySelectorAll('.sr-hd-pip.avail').length; document.querySelector('.rest-hd-btn').click(); const hp = document.getElementById('sr-hp-display'); return [hp.classList.contains('is-healed'), Number(hp.textContent) > 20, document.querySelectorAll('.sr-hd-pip.avail').length === pips - 1, document.querySelectorAll('.rest-attune-row').length, /Up to 3 items/.test(document.getElementById('rest-attune-section').textContent)].join(' | '); })()`);
+    check('a Short Rest still spends hit dice to heal, and lists attunement against the limit', restRoll === 'true | true | true | 1 | true', restRoll);
+    await b.evaluate(`Sheet._closeRestModal()`);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

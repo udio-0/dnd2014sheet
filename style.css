@@ -9648,6 +9648,9 @@ button.trait-stat:hover { border-color: var(--gold); }
 .ci-die { min-width: 34px; padding: 3px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--parchment-dk, var(--parchment)); color: var(--ink); font-size: 0.78rem; font-weight: 700; cursor: pointer; }
 .ci-die:hover { border-color: var(--gold); }
 .ci-weapon-extras { margin-top: 8px; }
+.ci-regain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ci-regain .ci-dice { flex: 1 1 280px; }
+.ci-regain-note { margin: 2px 0 0; font-size: 0.76rem; color: var(--ink-faint); }
 .ci-magic-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin-top: 10px; }
 .ci-magic-bonus { width: 120px; }
 .ci-magical { min-height: 30px; }

@@ -1141,7 +1141,15 @@
                   <option value="sr">Short rest</option>
                 </select>
               </label>
-              <label class="ci-field ci-col-2 ci-needs-charges" title="Leave it empty to regain them all"><span>Regains <span class="ci-hint">optional</span></span><input type="text" name="chargeRoll" maxlength="20" placeholder="All, or e.g. 1d6+1"></label>
+              <div class="ci-field ci-col-full ci-needs-charges ci-regain-field" title="Leave it empty to regain them all">
+                <span>Regains <span class="ci-hint">leave it empty to regain them all</span></span>
+                <div class="ci-regain">
+                  <div class="ci-dice" id="ci-regain-dice"></div>
+                  <label class="ci-damage-flat" title="A number added to the dice, or the charges on their own"><span aria-hidden="true">+</span><input type="number" class="ci-regain-flat" id="ci-regain-flat" min="0" max="99" placeholder="0" aria-label="A number added to the dice"></label>
+                </div>
+                <p class="ci-regain-note" id="ci-regain-note"></p>
+                <input type="hidden" name="chargeRoll">
+              </div>
               <label class="ci-field ci-col-full ci-needs-charges"><span>What the charges are for <span class="ci-hint">shown when you point at them in Limited Resources</span></span><textarea name="chargeNote" rows="2" maxlength="400" placeholder="e.g. Spend a charge to make the blade burst into flame for a minute."></textarea></label>
             </div>
 

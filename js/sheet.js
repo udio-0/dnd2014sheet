@@ -5252,10 +5252,13 @@ window.Sheet = {
     this.$('ci-add-power')?.addEventListener('click', () => { this._addCiPowerRow(); this._ciFocusLast('ci-power-rows'); });
     this.$('ci-add-damage')?.addEventListener('click', () => { this._addCiDamageRow({}, false)?.querySelector('.ci-die')?.focus(); });
     this._mountDicePicker(this.$('ci-versatile-dice'), '', text => { form.versatileDamage.value = text; });
+    // Regains: dice and a number, like the damage. Nothing picked: all of them.
+    this._mountDicePicker(this.$('ci-regain-dice'), '', () => this._ciSaveRegain());
+    this.$('ci-regain-flat')?.addEventListener('input', () => this._ciSaveRegain());
     const magical = form.magicalDamage;
     magical?.addEventListener('change', () => { magical.dataset.touched = '1'; });
     form.addEventListener('input', () => this._ciRefreshMagic());
-    form.addEventListener('change', () => this._ciRefreshMagic());
+    form.addEventListener('change', () => { this._ciRefreshMagic(); this._ciRegainNote(); });
 
     // Tab switching
     this.$('ci-tabs')?.querySelectorAll('.ci-tab').forEach(btn => {
@@ -5683,6 +5686,33 @@ window.Sheet = {
     }
   },
 
+  // The charges' regain, from the picker and the number to the field that's saved, and back.
+  _ciSaveRegain() {
+    const form = this.$('custom-item-form');
+    if (!form) return;
+    const dice = this.$('ci-regain-dice')?.dataset.value || '';
+    const flat = Math.max(0, parseInt(this.$('ci-regain-flat')?.value) || 0);
+    form.chargeRoll.value = dice ? dice + (flat ? `+${flat}` : '') : (flat ? String(flat) : '');
+    this._ciRegainNote();
+  },
+  _ciLoadRegain() {
+    const form = this.$('custom-item-form');
+    if (!form) return;
+    const saved = form.chargeRoll.value.trim();
+    const { dice, flat, ok } = this._splitDiceFlat(saved);
+    this.$('ci-regain-dice')?._setDice(ok ? dice : '');
+    const flatEl = this.$('ci-regain-flat');
+    if (flatEl) flatEl.value = ok && flat > 0 ? flat : '';
+    this._ciRegainNote();
+  },
+  _ciRegainNote() {
+    const form = this.$('custom-item-form'), note = this.$('ci-regain-note');
+    if (!form || !note) return;
+    const roll = form.chargeRoll.value.trim();
+    const when = { dawn: 'at dawn', lr: 'after a Long Rest', sr: 'after a Short or Long Rest' }[form.chargeRefresh.value] || 'at dawn';
+    note.textContent = roll ? `It regains ${roll} charges ${when}.` : `It regains all its charges ${when}.`;
+  },
+
   // What the builder's damage lines say: the weapon's own first, then each extra with something in it.
   _readCiDamageRows() {
     return [...(this.$('ci-damage-rows')?.querySelectorAll('.ci-damage-row') || [])].map(row => {
@@ -5697,6 +5727,9 @@ window.Sheet = {
     const form = this.$('custom-item-form');
     if (!modal || !form) return;
     form.reset();
+    // A reset leaves hidden fields as they were: these are emptied by hand, so a new item starts clean.
+    form.chargeRoll.value = '';
+    form.versatileDamage.value = '';
     form.name.classList.remove('is-invalid');
     this.$('ci-skills-rows').innerHTML = '';
     this.$('ci-adv-rows').innerHTML = '';
@@ -5720,6 +5753,7 @@ window.Sheet = {
     if (existing) this._populateCustomItemForm(existing);
     else this._addCiDamageRow({}, true);
     this.$('ci-versatile-dice')?._setDice(form.versatileDamage.value);
+    this._ciLoadRegain();
 
     this._ciSyncCategory();
     this._ciSyncRangeFields();
@@ -10348,6 +10382,7 @@ window.Sheet = {
       confirmBtn.onclick = () => { this._doDawn(); this._closeRestModal(); };
     }
 
+    backdrop.dataset.rest = type;
     const close = () => this._closeRestModal();
     cancelBtn.onclick = close;
     closeBtn.onclick = close;
@@ -10451,7 +10486,7 @@ window.Sheet = {
           if (hpInput) hpInput.value = currentHP;
           this.saveHitDice(liveDice);
           this.renderHitDice();
-          if (hpDisplay) hpDisplay.textContent = `${currentHP}`;
+          if (hpDisplay) { hpDisplay.textContent = `${currentHP}`; hpDisplay.classList.remove('is-healed'); void hpDisplay.offsetWidth; hpDisplay.classList.add('is-healed'); }
           const entry = document.createElement('div');
           entry.className = 'rest-roll-entry';
           entry.innerHTML = `<span class="rest-roll-die">d${hd.die}</span> rolled <strong>${roll}</strong> + ${conMod} CON = <strong class="rest-roll-heal">+${healing} HP</strong>`;
