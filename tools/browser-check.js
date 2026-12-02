@@ -2559,6 +2559,44 @@ async function mainProfile() {
     const told = await b.evaluate(`[[...document.querySelectorAll('#full-class-features .feature-entry-name')].some(n => n.textContent.trim() === 'Feat: Alert'), CharStore.lv('str'), CharStore.lv('levelLog').Fighter[4].feat].join()`);
     check('one from before the record can be told, and shows by name with the scores left alone', told === 'true,17,Alert', told);
 
+    console.log('\n-- Two hands: what fits, and what cares');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, dex: 14, armorClass: 12, feats: ['Dueling'],
+      inventory: [{ itemId: 'h-ls', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1 }, { itemId: 'h-sh', name: 'Shield', category: 'armor', typeCode: 'S', ac: 2, qty: 1 }, { itemId: 'h-gs', name: 'Greatsword', category: 'weapon', damage: '2d6 slashing', qty: 1 }, { itemId: 'h-dg', name: 'Dagger', category: 'weapon', damage: '1d4 piercing', qty: 2 }],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }, { name: 'Greatsword', ability: 'str', prof: true, damageDice: '2d6', damageType: 'Slashing' }, { name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }] });
+    await dismissPrompts(b);
+    const inHand = () => b.evaluate(`CharStore.lv('inventory').filter(i => i.equipped).map(i => i.name + (i.equippedQty === 2 ? '×2' : '')).join(',')`);
+    const equipIt = async id => { await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); Sheet.toggleEquipArmor('${id}')`); await sleep(80); return [await inHand(), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`)].join(' | '); };
+    const rowDmg = n => b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === '${n}').querySelector('.atk-dice-btn').textContent`);
+    await equipIt('h-ls'); await equipIt('h-sh');
+    const duelShield = await rowDmg('Longsword');
+    const big = await equipIt('h-gs');
+    check('a two-handed weapon takes both hands: the sword and shield are put away, and it says so', big === 'Greatsword | The Greatsword takes both hands: Longsword and Shield put away.', big);
+    await equipIt('h-dg');
+    const pair = await equipIt('h-dg');
+    check('two of a one-handed weapon can be held, one in each hand', pair.startsWith('Dagger×2'), pair);
+    const swap = await equipIt('h-ls');
+    check('a third weapon puts one of them away', swap === 'Longsword,Dagger | The Longsword takes a hand: one Dagger put away.', swap);
+    check('Dueling counts with a shield, but not with a second weapon in hand', duelShield === '1d8+5' && (await rowDmg('Longsword')) === '1d8+3', duelShield + ' / ' + await rowDmg('Longsword'));
+    await equipIt('h-dg');
+    const offOffered = await b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].map(tr => tr.querySelector('.atk-name').value + ':' + [...tr.querySelectorAll('.atk-feat')].map(x => x.dataset.feat).join('+')).join(' ')`);
+    const offBefore = await rowDmg('Dagger');
+    await b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === 'Dagger').querySelector('.atk-feat[data-feat="offhand"]').click()`); await sleep(60);
+    const offAfter = await rowDmg('Dagger');
+    await b.evaluate(`CharStore.sv('feats', ['Two-Weapon Fighting']); Sheet.recalcAll()`); await sleep(60);
+    check('with a light weapon in each hand, the off-hand attack leaves out the modifier, unless Two-Weapon Fighting', offOffered === 'Longsword: Greatsword: Dagger:offhand' && offBefore === '1d4+2' && offAfter === '1d4' && (await rowDmg('Dagger')) === '1d4+2', [offOffered, offBefore, offAfter, await rowDmg('Dagger')].join(' / '));
+    await b.evaluate(`CharStore.sv('feats', ['Great Weapon Fighting']); Sheet.recalcAll()`);
+    await equipIt('h-gs');
+    await b.evaluate(`(() => { const seq = [0, 0.99, 0.2, 0.99]; let i = 0; const orig = Math.random; Math.random = () => (i < seq.length ? seq[i++] : orig()); [...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === 'Greatsword').querySelector('.atk-dice-btn').click(); Math.random = orig; })()`); await sleep(200);
+    const gwfRoll = await b.evaluate(`document.querySelector('.roll-toast')?.textContent.replace(/\\s+/g, ' ') || ''`);
+    check('Great Weapon Fighting rolls a 1 or 2 again, with a weapon in both hands', /Great Weapon Fighting: 1 → 6, 2 → 6/.test(gwfRoll), gwfRoll.slice(0, 120));
+    await equipIt('h-sh');
+    await equipIt('h-sh');
+    check('taking the shield off brings the AC back to what it was', (await b.evaluate(`document.getElementById('armorClass').value`)) === '12', await b.evaluate(`document.getElementById('armorClass').value`));
+    await b.evaluate(`(() => { const inv = CharStore.lv('inventory'); inv.push({ itemId: 'h-ls2', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 2 }); CharStore.sv('inventory', inv); CharStore.sv('feats', ['Dual Wielder']); Sheet.renderInventory(); Sheet.recalcAll(); })()`);
+    await equipIt('h-ls2'); await equipIt('h-ls2');
+    const dual = await b.evaluate(`[document.getElementById('armorClass').value, [...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === 'Longsword').querySelector('.atk-feat[data-feat="offhand"]') ? 'offhand' : '-', [...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === 'Longsword').querySelector('.atk-hands').hidden].join(',')`);
+    check('Dual Wielder: +1 AC with a melee weapon in each hand, the off-hand with non-light ones; and no two-handed grip then', dual === '13,offhand,true', dual);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

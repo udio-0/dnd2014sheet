@@ -1866,6 +1866,13 @@
       transition: transform 0.2s var(--fx-spring), background 0.2s, color 0.2s, box-shadow 0.2s;
     }
     & .inv-equip-toggle:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+    /* A pair in hand: ×2 in a gem on the corner. */
+    & .inv-equip-toggle { position: relative; overflow: visible; }
+    & .inv-equip-pair {
+      position: absolute; top: -8px; right: -6px; display: grid; place-items: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px;
+      font: 800 0.62rem/1 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--gold-light);
+      background: linear-gradient(180deg, #3a2610, #1f1407); box-shadow: 0 0 0 1px var(--gold-light), 0 0 10px -2px var(--fx-glow);
+    }
     & .inv-equip-toggle.on, & .inv-equip-toggle.on:hover {
       display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: #1A1208;
       background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));

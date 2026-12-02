@@ -1256,6 +1256,15 @@ window.Sheet = {
     // equipped, fall back to subclass Unarmored Defense (or leave the manual value).
     const equippedBase = this._equippedACBase(mods);
     this._acArmorBreakdown = equippedBase;
+    // While armor or a shield sets the AC, the one that was there (typed in, or unarmored) is kept
+    // aside, and it comes back when they come off: before, the shield's 14 stayed after it was gone.
+    const before = this.lv('acBeforeArmor', null);
+    if (equippedBase && before == null) this.sv('acBeforeArmor', String(this.lv('armorClass', '') ?? ''));
+    if (!equippedBase && before != null) {
+      this.sv('armorClass', before);
+      this.sv('acBeforeArmor', null);
+      this._baseAC = parseInt(before) || 0;
+    }
     if (equippedBase) {
       this.sv('armorClass', equippedBase.ac);
       this._baseAC = equippedBase.ac;
@@ -1332,7 +1341,10 @@ window.Sheet = {
     if (!acEl) return;
     const fx = itemFx || this._itemEffectsCache || this._activeItemEffects();
     const cover = this._getCoverBonus();
-    const bonus = (fx.ac || 0) + cover;
+    // Dual Wielder: +1 AC while holding a separate melee weapon in each hand.
+    const held = this._heldWeapons();
+    const dual = this._hasFeat('Dual Wielder') && held.length === 2 && held.every(i => { const w = this._weaponProfile(i.name); return w && !w.ranged; }) ? 1 : 0;
+    const bonus = (fx.ac || 0) + cover + dual;
     // When armor/shield is equipped, its computed value is the base and its
     // breakdown seeds the tooltip; otherwise the manual field value is the base.
     const armorBd = this._acArmorBreakdown;
@@ -1353,6 +1365,7 @@ window.Sheet = {
         : [{ label: 'Base AC', value: base, signed: false }];
       (fx.sources['ac'] || []).forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       if (cover) parts.push({ label: cover === 5 ? 'Three-quarters cover' : 'Half cover', value: cover, note: 'until you leave cover' });
+      if (dual) parts.push({ label: 'Dual Wielder', value: 1, note: 'a melee weapon in each hand' });
       this._setCalcTip(acEl, {
         title: 'Armor Class',
         subtitle: armorBd ? armorBd.subtitle : (cover && !fx.ac ? 'base AC + cover' : 'base AC + active item bonuses'),
@@ -1452,22 +1465,100 @@ window.Sheet = {
 
   // Toggle whether armor, a shield or a weapon is equipped. Only one body armor and one
   // shield can be equipped at a time; equipping a second unequips the first.
+  // ---- HANDS ----
+  // A weapon takes one hand, or both if it's two-handed; a shield takes one. Two hands in all.
+  _isTwoHandedWeapon(item) { return item?.category === 'weapon' && !!this._weaponProfile(item.name)?.twoHanded; },
+  // A pair of one-handed weapons from one stack (two daggers) can be held, one in each hand.
+  _canHoldPair(item) { return item?.category === 'weapon' && !this._isTwoHandedWeapon(item) && (parseInt(item.qty) || 1) >= 2; },
+  _handsFor(item) {
+    if (!item?.equipped || item.isCoin) return 0;
+    if (this._isShield(item)) return 1;
+    if (item.category !== 'weapon') return 0;
+    return this._isTwoHandedWeapon(item) ? 2 : Math.min(2, item.equippedQty || 1);
+  },
+  // The weapons in hand, one for each (a pair of daggers is two), as inventory items.
+  _heldWeapons() {
+    return (this.lv('inventory', []) || [])
+      .filter(i => i.equipped && i.category === 'weapon' && !i.isCoin)
+      .flatMap(i => Array(this._isTwoHandedWeapon(i) ? 1 : Math.min(2, i.equippedQty || 1)).fill(i));
+  },
+  _sameWeapon(item, name) { return String(item?.name || '').trim().toLowerCase() === String(name || '').trim().toLowerCase(); },
+  // Whether a weapon can be held in both hands: nothing else in them. With nothing marked equipped,
+  // the sheet takes it the weapon is held as its attack says.
+  _bothHandsFree(name) {
+    const held = this._heldWeapons();
+    if (this._shieldEquipped()) return false;
+    return !held.length || held.every(i => this._sameWeapon(i, name)) && held.length === 1;
+  },
+  // Whether this weapon is the only one in hand (or nothing is marked equipped, so it's taken to be).
+  _onlyWeaponInHand(name) {
+    const held = this._heldWeapons();
+    return !held.length || (held.length === 1 && this._sameWeapon(held[0], name));
+  },
+  // A weapon in each hand, both melee and light (any one-handed melee ones with Dual Wielder), and
+  // this one of them: it can make the off-hand attack, a bonus action.
+  _canOffhand(name) {
+    const held = this._heldWeapons();
+    if (held.length !== 2 || !held.some(i => this._sameWeapon(i, name))) return false;
+    const dual = this._hasFeat('Dual Wielder');
+    return held.every(i => { const w = this._weaponProfile(i.name); return w && !w.ranged && !w.twoHanded && (w.light || dual); });
+  },
+  _hasFeat(name) { return (this.lv('feats', []) || []).some(f => this._featName(f) === name); },
+  // Whether an attack row's weapon is held in two hands: a two-handed one, or a versatile one held so.
+  _wieldedTwoHanded(tr, name) {
+    const w = this._weaponProfile(name);
+    if (!w || w.ranged) return false;
+    if (w.twoHanded) return this._onlyWeaponInHand(name) && !this._shieldEquipped();
+    return tr.dataset.twoHanded === '1' && !!this._versatileDice(name) && this._bothHandsFree(name);
+  },
+
+  // Equipping. Body armor and shields: one of each. Weapons and the shield share two hands: what
+  // doesn't fit is put away (weapons before the shield, the one taken up longest ago first), and a
+  // note says so. A stack of two one-handed weapons goes from one in hand, to both, to none.
   toggleEquipArmor(itemId) {
     const inv = this.lv('inventory', []);
     const item = inv.find(i => i.itemId === itemId);
     if (!item) return;
-    const willEquip = !item.equipped;
-    if (willEquip && item.category === 'armor') {
-      const asShield = this._isShield(item);
-      inv.forEach(i => {
-        if (i.itemId === itemId) return;
-        if (i.category === 'armor' && this._isShield(i) === asShield) i.equipped = false;
-      });
+    const isWeapon = item.category === 'weapon';
+    const shield = this._isShield(item);
+    const step = !item.equipped ? 1 : (this._canHoldPair(item) && (item.equippedQty || 1) === 1 ? 2 : 0);
+    const away = [];
+    if (step === 0) {
+      item.equipped = false;
+      delete item.equippedQty;
+    } else {
+      if (item.category === 'armor') {
+        inv.forEach(i => {
+          if (i.itemId === itemId) return;
+          if (i.category === 'armor' && this._isShield(i) === shield && i.equipped) { i.equipped = false; if (shield) away.push(i.name); }
+        });
+      }
+      if (isWeapon || shield) {
+        const need = shield ? 1 : this._isTwoHandedWeapon(item) ? 2 : step;
+        const others = inv.filter(i => i !== item && this._handsFor(i) > 0)
+          .sort((a, b) => (this._isShield(a) - this._isShield(b)) || ((a.equippedAt || 0) - (b.equippedAt || 0)));
+        let used = others.reduce((s, i) => s + this._handsFor(i), 0);
+        for (const o of others) {
+          if (used + need <= 2) break;
+          // A pair gives up one of its two, if that's room enough.
+          if ((o.equippedQty || 1) === 2 && used + need - 1 <= 2) { o.equippedQty = 1; used -= 1; away.push(`one ${o.name}`); continue; }
+          used -= this._handsFor(o);
+          o.equipped = false;
+          delete o.equippedQty;
+          away.push(o.name);
+        }
+      }
+      item.equipped = true;
+      item.equippedAt = Date.now();
+      if (step === 2) item.equippedQty = 2; else delete item.equippedQty;
     }
-    item.equipped = willEquip;
     this.sv('inventory', inv);
     this.renderInventory();
     this.recalcAll();
+    if (away.length && (isWeapon || shield)) {
+      const what = step === 2 ? `Two ${item.name}s take both hands` : this._isTwoHandedWeapon(item) ? `The ${item.name} takes both hands` : `The ${item.name} takes a hand`;
+      this._toastMsg(`${what}: ${away.join(' and ')} put away.`);
+    }
   },
 
   // ---- BIND SIMPLE FIELDS ----
@@ -1766,12 +1857,17 @@ window.Sheet = {
       }
       const name = nameInput.value;
       const isSpell = tr.dataset.isSpell === '1';
-      const big = !isSpell && tr.dataset.twoHanded === '1' && !this._shieldEquipped() ? this._versatileDice(name) : '';
+      const big = !isSpell && tr.dataset.twoHanded === '1' && this._bothHandsFree(name) ? this._versatileDice(name) : '';
       const dice = big || diceEdit.value.trim();
       if (!dice) return '';
       // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage.
-      const featDamage = this._attackFeats(tr).on.reduce((sum, f) => sum + (f.damage || 0), 0);
-      const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage + this._duelingBonus(tr, name);
+      const switched = this._attackFeats(tr).on;
+      const featDamage = switched.reduce((sum, f) => sum + (f.damage || 0), 0);
+      // The off-hand attack adds no ability modifier to its damage (unless it's negative), except
+      // with the Two-Weapon Fighting style.
+      const abMod = this.getEffectiveMod(abilitySelect.value);
+      const modDamage = switched.some(f => f.offhand) && !this._hasFightingStyle('Two-Weapon Fighting') ? Math.min(0, abMod) : abMod;
+      const flat = isSpell ? 0 : modDamage + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage + this._duelingBonus(tr, name);
       const sneak = !isSpell && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
       return dice + (sneak ? '+' + sneak : '') + CastRolls._signed(flat);
     };
@@ -1850,7 +1946,8 @@ window.Sheet = {
       const handsBtn = tr.querySelector('.atk-hands');
       if (handsBtn) {
         const big = this._versatileDice(nameInput.value);
-        const can = !!big && !this._shieldEquipped();
+        // Both hands have to be free: no shield, and no other weapon in hand.
+        const can = !!big && this._bothHandsFree(nameInput.value);
         handsBtn.hidden = !can;
         const two = tr.dataset.twoHanded === '1';
         handsBtn.textContent = two ? '2H' : '1H';
@@ -1863,9 +1960,12 @@ window.Sheet = {
       diceBtn.textContent = expr || '—';
       const level = rowSpell() && this.lv('spellLastCast', {})[nameInput.value.trim().toLowerCase()];
       const dueling = !isSpellRow && this._duelingBonus(tr, nameInput.value) ? 'Includes +2 from Dueling (one weapon, in one hand). ' : '';
+      const gwf = !isSpellRow && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value) ? 'Great Weapon Fighting: a 1 or 2 on a damage die is rolled again. ' : '';
+      const offhandOn = !isSpellRow && this._attackFeats(tr).on.some(f => f.offhand);
+      const offNote = offhandOn ? (this._hasFightingStyle('Two-Weapon Fighting') ? 'Off-hand attack: Two-Weapon Fighting keeps your ability modifier on the damage. ' : 'Off-hand attack: no ability modifier on the damage. ') : '';
       const sneakDice = !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
       const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
-      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + sneakNote + 'Click to roll damage · Double-click to edit dice';
+      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + 'Click to roll damage · Double-click to edit dice';
     };
     tr._refreshRow = refreshRow;
 
@@ -1888,6 +1988,10 @@ window.Sheet = {
       const expr = damageExpr();
       if (!expr) return;
       const label = `${nameInput.value || 'Attack'} Damage${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
+      // Great Weapon Fighting: a 1 or 2 on a damage die, with a weapon held in two hands, is rolled again.
+      const gwf = tr.dataset.isSpell !== '1' && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value);
+      const rollOpts = gwf ? { rerollUpTo: 2 } : {};
+      const gwfNote = r => (gwf && r?.rerolled?.length ? ` (Great Weapon Fighting: ${r.rerolled.map(([a, b]) => `${a} → ${b}`).join(', ')})` : '');
       // Savage Attacker: roll the damage twice and keep the better total.
       if (this._attackFeats(tr).on.some(f => f.reroll)) {
         if (Dice.manual) {
@@ -1895,15 +1999,15 @@ window.Sheet = {
           if (result && result.total !== undefined) Dice.showResult(`${label} (Savage Attacker: roll the damage dice twice and use either total)`, result);
           return;
         }
-        const first = Dice.rollDamageString(expr), second = Dice.rollDamageString(expr);
+        const first = Dice.rollDamageString(expr, rollOpts), second = Dice.rollDamageString(expr, rollOpts);
         if (first?.total !== undefined && second?.total !== undefined) {
           const best = second.total > first.total ? second : first;
-          Dice.showResult(`${label} — Savage Attacker: ${first.total} or ${second.total}, keeping ${best.total}`, best);
+          Dice.showResult(`${label} — Savage Attacker: ${first.total} or ${second.total}, keeping ${best.total}${gwfNote(best)}`, best);
           return;
         }
       }
-      const result = Dice.rollDamageString(expr);
-      if (result && result.total !== undefined) Dice.showResult(label, result);
+      const result = Dice.rollDamageString(expr, rollOpts);
+      if (result && result.total !== undefined) Dice.showResult(label + gwfNote(result), result);
     });
     // A feat's switch on this attack: on for this attack until switched off.
     tr.addEventListener('click', e => {
@@ -2183,6 +2287,10 @@ window.Sheet = {
     { key: 'savage', feat: 'Savage Attacker', reroll: true, fits: w => w.melee,
       does: 'Roll the weapon\'s damage dice twice and use either total.', rule: 'Once per turn, with a melee weapon.',
       onText: 'Damage rolls twice and keeps the higher. Switch it off once you\'ve used it this turn.' },
+    { key: 'offhand', feat: 'Off-hand attack', offhand: true, fits: w => w.offhand,
+      does: 'The bonus-action attack with the weapon in your other hand, after you attack with the first. Its damage leaves out your ability modifier (unless that\'s negative).',
+      rule: 'A light melee weapon in each hand; any one-handed melee weapons with Dual Wielder. The Two-Weapon Fighting style keeps the modifier.',
+      onText: 'The damage here leaves out your ability modifier.' },
     { key: 'charge', feat: 'Charger', damage: 5, fits: w => w.melee,
       does: '+5 damage on the bonus-action melee attack you make after you Dash.', rule: 'You must move at least 10 feet straight toward the target first.',
       onText: 'The damage here includes the +5.' },
@@ -2203,7 +2311,9 @@ window.Sheet = {
     const facts = this._weaponFacts(name);
     if (!facts) return { offered: [], on: [] };
     const owned = new Set((this.lv('feats', []) || []).map(f => this._featName(f)));
-    const offered = this.ATTACK_FEATS.filter(f => owned.has(f.feat) && f.fits({ ...facts, prof }));
+    // The off-hand attack needs no feat: a weapon in each hand.
+    const offhand = this._canOffhand(name);
+    const offered = this.ATTACK_FEATS.filter(f => (f.offhand || owned.has(f.feat)) && f.fits({ ...facts, prof, offhand }));
     return { offered, on: offered.filter(f => chosen.includes(f.key)) };
   },
 
@@ -2236,7 +2346,7 @@ window.Sheet = {
     return `<div class="atk-feat-tip-head"><span class="atk-feat-tip-ic" data-feat="${f.key}" aria-hidden="true"></span>`
       + `<strong>${f.feat}</strong><span class="atk-feat-tip-state${on ? ' is-on' : ''}">${on ? 'On' : 'Off'}</span></div>`
       + `<p>${f.does}</p><p class="atk-feat-tip-rule">${f.rule}</p>`
-      + `<p class="atk-feat-tip-hint">${on ? `${f.onText} Click to switch it off.` : 'Click to use it on this attack.'}</p>`;
+      + `<p class="atk-feat-tip-hint">${on ? `${f.offhand && this._hasFightingStyle('Two-Weapon Fighting') ? 'Two-Weapon Fighting keeps your ability modifier on its damage.' : f.onText} Click to switch it off.` : 'Click to use it on this attack.'}</p>`;
   },
 
   // One card for every feat switch in the table, shown on hover or keyboard focus (a tap focuses too).
@@ -6623,14 +6733,24 @@ window.Sheet = {
       if (on) card.classList.add('inv-card-equipped');
       const isWeapon = item.category === 'weapon';
       const kind = isWeapon ? 'weapon' : this._isShield(item) ? 'shield' : 'armor';
+      const pair = on && isWeapon && (item.equippedQty || 1) === 2;
+      const canPair = isWeapon && this._canHoldPair(item);
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = `inv-equip-toggle${on ? ' on' : ''}`;
       toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const hands = this._isTwoHandedWeapon(item) ? ' It takes both hands.' : this._isShield(item) ? ' It takes a hand.' : isWeapon ? ' It takes a hand.' : '';
       toggle.title = isWeapon
-        ? (on ? 'Equipped. Spells and attacks that need a weapon offer this one.' : 'Equip this weapon so spells and attacks can use it.')
-        : (on ? `Equipped. This ${kind} counts towards your AC.` : `Equip this ${kind} to count it towards your AC.`);
+        ? (pair ? 'Both in hand, one in each. Click to put them away.'
+          : on ? `Equipped.${hands} Spells and attacks that need a weapon offer this one.${canPair ? ' Click to hold a second one in your other hand.' : ''}`
+          : `Equip this weapon so spells and attacks can use it.${hands}`)
+        : (on ? `Equipped. This ${kind} counts towards your AC.${hands}` : `Equip this ${kind} to count it towards your AC.${hands}`);
+      // A pair in hand: "Equipped", with ×2 in a gem on the button's corner, so it keeps its size.
       toggle.textContent = on ? 'Equipped' : 'Equip';
+      if (pair) {
+        toggle.insertAdjacentHTML('beforeend', '<span class="inv-equip-pair" aria-hidden="true">×2</span>');
+        toggle.setAttribute('aria-label', 'Equipped, one in each hand');
+      }
       toggle.addEventListener('click', e => { e.stopPropagation(); this.toggleEquipArmor(item.itemId); });
       card.insertBefore(toggle, card.querySelector('.inv-card-qty'));
     }
@@ -6670,14 +6790,14 @@ window.Sheet = {
     if (data) {
       const props = (data.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0]);
       const [n, l] = String(data.range || '').split('/').map(x => parseInt(x) || 0);
-      return { ranged: String(data.type || '').startsWith('R'), thrown: props.includes('T'), twoHanded: props.includes('2H'), finesse: props.includes('F'), range: n ? { normal: n, long: l || n } : null };
+      return { ranged: String(data.type || '').startsWith('R'), thrown: props.includes('T'), twoHanded: props.includes('2H'), finesse: props.includes('F'), light: props.includes('L'), range: n ? { normal: n, long: l || n } : null };
     }
     const own = (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low);
     if (!own) return null;
     const props = String(own.properties || '').toLowerCase().split(/\s*,\s*/);
     const n = parseInt(own.rangeNormal) || 0, l = parseInt(own.rangeLong) || 0;
     const thrown = props.includes('thrown');
-    return { ranged: props.includes('ammunition') || (props.includes('range') && !thrown), thrown, twoHanded: props.includes('two-handed'), finesse: props.includes('finesse'), range: n ? { normal: n, long: l || n } : null };
+    return { ranged: props.includes('ammunition') || (props.includes('range') && !thrown), thrown, twoHanded: props.includes('two-handed'), finesse: props.includes('finesse'), light: props.includes('light'), range: n ? { normal: n, long: l || n } : null };
   },
 
   // "150/600 ft." (or "30 ft." with one range).
@@ -6730,11 +6850,13 @@ window.Sheet = {
     setTimeout(() => document.getElementById('fighting-style-picker')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
   },
 
-  // Dueling: +2 damage with a melee weapon held in one hand (and no other weapon, which is yours to keep to).
+  // Dueling: +2 damage with a melee weapon held in one hand and no other weapon. With weapons marked
+  // equipped, it has to be the only one in hand; with none, it's taken to be.
   _duelingBonus(tr, name) {
     if (!this._hasFightingStyle('Dueling')) return 0;
     const w = this._weaponProfile(name);
-    return w && !w.ranged && !w.twoHanded && tr.dataset.twoHanded !== '1' ? 2 : 0;
+    if (!w || w.ranged || w.twoHanded || this._wieldedTwoHanded(tr, name)) return 0;
+    return this._onlyWeaponInHand(name) ? 2 : 0;
   },
 
   // The opening words of a subclass feature, for a choice between features.

@@ -192,15 +192,24 @@ window.Dice = {
     return Math.floor(Math.random() * sides) + 1;
   },
 
-  // Roll multiple dice: "2d6", "1d20", etc.
-  rollDice(count, sides) {
+  // Roll multiple dice: "2d6", "1d20", etc. With rerollUpTo, a die showing that or less is rolled
+  // once more and the new one kept (Great Weapon Fighting's 1s and 2s); each is noted in rerolled.
+  rollDice(count, sides, rerollUpTo = 0, rerolled = null) {
     const rolls = [];
-    for (let i = 0; i < count; i++) rolls.push(this.roll(sides));
+    for (let i = 0; i < count; i++) {
+      let r = this.roll(sides);
+      if (rerollUpTo && r <= rerollUpTo) {
+        const again = this.roll(sides);
+        rerolled?.push([r, again]);
+        r = again;
+      }
+      rolls.push(r);
+    }
     return rolls;
   },
 
   // Parse and roll a dice expression: "2d6+3", "1d20-1", "4d6kh3" (keep highest 3)
-  rollExpression(expr) {
+  rollExpression(expr, { rerollUpTo = 0 } = {}) {
     expr = expr.trim().toLowerCase();
     const parts = expr.match(/^(\d+)d(\d+)(kh(\d+)|kl(\d+))?\s*([+-]\s*\d+)?$/);
     if (!parts) return { rolls: [], total: 0, expr, kept: [], dropped: [] };
@@ -211,7 +220,8 @@ window.Dice = {
     const keepLowest = parts[5] ? parseInt(parts[5]) : null;
     const modifier = parts[6] ? parseInt(parts[6].replace(/\s/g, '')) : 0;
 
-    let rolls = this.rollDice(count, sides);
+    const rerolled = [];
+    let rolls = this.rollDice(count, sides, rerollUpTo, rerolled);
     let kept = [...rolls];
     let dropped = [];
 
@@ -236,7 +246,7 @@ window.Dice = {
     }
 
     const sum = kept.reduce((a, b) => a + b, 0);
-    return { rolls, kept, dropped, modifier, total: sum + modifier, expr };
+    return { rolls, kept, dropped, modifier, total: sum + modifier, expr, rerolled };
   },
 
   // Roll with advantage (2d20, take higher)
@@ -270,22 +280,23 @@ window.Dice = {
   },
 
   // Parse a damage string like "1d8+3" or "2d6+5" and roll it
-  rollDamageString(dmgStr) {
+  rollDamageString(dmgStr, { rerollUpTo = 0 } = {}) {
     const cleaned = dmgStr.replace(/\s/g, '').toLowerCase();
     // One set of dice, which may also keep the highest or lowest.
-    if (/^\d+d\d+(k[hl]\d+)?([+-]\d+)?$/.test(cleaned)) return this.rollExpression(cleaned);
+    if (/^\d+d\d+(k[hl]\d+)?([+-]\d+)?$/.test(cleaned)) return this.rollExpression(cleaned, { rerollUpTo });
     // Several sets, such as "1d8+2d6+3".
     const parts = cleaned.match(/[+-]?[^+-]+/g) || [];
     if (!parts.length || !parts.every(p => /^[+-]?(\d+d\d+|\d+)$/.test(p))) return this.rollExpression(cleaned);
     const rolls = [];
+    const rerolled = [];
     let modifier = 0;
     parts.forEach(part => {
       const dice = part.match(/^[+-]?(\d+)d(\d+)$/);
-      if (dice) rolls.push(...this.rollDice(parseInt(dice[1]), parseInt(dice[2])));
+      if (dice) rolls.push(...this.rollDice(parseInt(dice[1]), parseInt(dice[2]), rerollUpTo, rerolled));
       else modifier += parseInt(part);
     });
     const sum = rolls.reduce((a, b) => a + b, 0);
-    return { rolls, kept: rolls, dropped: [], modifier, total: sum + modifier, expr: cleaned };
+    return { rolls, kept: rolls, dropped: [], modifier, total: sum + modifier, expr: cleaned, rerolled };
   },
 
   // Roll a compound expression: array of dice groups + flat modifier
