@@ -1053,7 +1053,7 @@ window.LevelUp = {
     const shortName = scEntry?.shortName || subclassName;
 
     let results = details.subclassFeatures
-      .filter(f => f.level === level &&
+      .filter(f => f.level === level && !f._inParentList &&
         (f.subclassShortName === shortName || f.subclassShortName === subclassName));
 
     // Fallback: try case-insensitive match on shortName or full name
@@ -1061,7 +1061,7 @@ window.LevelUp = {
       const lowerShort = shortName.toLowerCase();
       const lowerFull = subclassName.toLowerCase();
       results = details.subclassFeatures
-        .filter(f => f.level === level &&
+        .filter(f => f.level === level && !f._inParentList &&
           (f.subclassShortName?.toLowerCase() === lowerShort ||
            f.subclassShortName?.toLowerCase() === lowerFull));
     }
@@ -1188,11 +1188,21 @@ window.LevelUp = {
     return html;
   },
 
+  // Brings a section to the middle of the window's body. Only the body scrolls: scrolling the page
+  // to it would shift the window itself and hide its title.
+  _scrollBodyTo(el) {
+    const body = el.closest('.levelup-body');
+    if (!body) return;
+    const offset = el.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+    const top = offset - (body.clientHeight - Math.min(el.offsetHeight, body.clientHeight)) / 2;
+    body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  },
+
   // Scrolls to a choice still to make: its section when one is named in the message, else its level.
   _showChoice({ msg, lvl, section }) {
     const named = section && document.getElementById(section);
     if (named) {
-      named.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      this._scrollBodyTo(named);
       named.classList.remove('lu-wants-choice');
       void named.offsetWidth;
       named.classList.add('lu-wants-choice');
@@ -1206,7 +1216,7 @@ window.LevelUp = {
     const hit = sections.find(([re]) => re.test(msg));
     const el = (hit && document.getElementById(`${hit[1]}-${lvl}`)) || document.getElementById(`lu-level-section-${lvl}`);
     if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    this._scrollBodyTo(el);
     el.classList.remove('lu-wants-choice');
     void el.offsetWidth;
     el.classList.add('lu-wants-choice');

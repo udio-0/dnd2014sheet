@@ -2455,7 +2455,7 @@ window.Sheet = {
           || (subclassTitle && f.name === subclassTitle);
         if (isPlaceholder && subclassName && details) {
           const scFeatures = (details.subclassFeatures || []).filter(sf =>
-            sf.level === l && (
+            sf.level === l && !sf._inParentList && (
               sf.subclassShortName === scShortName ||
               sf.subclassShortName === subclassName ||
               sf.subclassShortName?.toLowerCase() === scShortName.toLowerCase() ||

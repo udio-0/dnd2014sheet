@@ -2485,6 +2485,24 @@ async function mainProfile() {
     check('raising another class takes the level the button put in: one level, not two', moved2 === 'Character level 5→6 | 4->4 | 1->2', moved2);
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
+    // A feature that lists others (an Armorer's Armor Model) shows them, and they aren't listed twice.
+    await openFixture(b, { charClass: 'Artificer', charLevel: '2', int: 16, hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, optionalPicks: { 'Artificer:Infusions': ['Enhanced Defense', 'Enhanced Weapon', 'Repeating Shot', 'Returning Weapon'] } });
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`(() => { const sel = document.querySelector('#lu-level-section-3 .lu-subclass-select'); sel.value = 'Armorer'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(400);
+    const armor = await b.evaluate(`(() => { const names = [...document.querySelectorAll('#lu-level-section-3 .lu-feature-name')].map(n => n.textContent.trim()); const li = [...document.querySelectorAll('#lu-level-section-3 .lu-feature-name')].find(n => n.textContent.trim() === 'Armor Model')?.closest('li'); return [[...li.querySelectorAll('li > p > strong')].map(s => s.textContent).join(','), [...li.querySelectorAll('li')].filter(x => !x.textContent.trim()).length, names.filter(n => /Thunder Gauntlets|Dampening Field/.test(n)).length].join(' | '); })()`);
+    check('Armor Model shows the features of each model, and they are not listed again on their own', armor === 'Thunder Gauntlets.,Defensive Field.,Lightning Launcher.,Powered Steps.,Dampening Field. | 0 | 0', armor);
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+    // Confirm without the Infusions an Artificer 2 needs scrolls the body to them; the window stays put.
+    await openFixture(b, { charClass: 'Artificer', charLevel: '1', int: 16, hpMethod: 'fixed', hpMax: 10, hpCurrent: 10 });
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    const winTop = () => b.evaluate(`Math.round(document.querySelector('#levelup-backdrop .levelup-modal').getBoundingClientRect().top) + ':' + Math.round(document.querySelector('#levelup-backdrop .levelup-title-bar').getBoundingClientRect().top)`);
+    const topBefore = await winTop();
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(900);
+    check('going to a missing choice scrolls the body of the window, not the window', (await winTop()) === topBefore && (await b.evaluate(`document.getElementById('levelup-body').scrollTop > 0`)), topBefore + ' ' + (await winTop()));
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

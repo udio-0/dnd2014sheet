@@ -58,6 +58,50 @@ function sourceName(src) {
 
 // ---- 5ETOOLS TEXT PARSER ----
 
+// A reference to another feature ("Thunder Gauntlets|Artificer|TCE|Armorer|TCE|3", or a class
+// feature's "name|class|source|level"): the feature it names in a class's details, or null.
+function findFeatureRef(details, ref) {
+  if (!details || !ref) return null;
+  const parts = String(ref).split('|');
+  const name = parts[0];
+  if (parts.length >= 6) {
+    const [, , , sub, , lvl] = parts;
+    const pool = details.subclassFeatures || [];
+    return pool.find(f => f.name === name && f.subclassShortName === sub && String(f.level) === lvl)
+      || pool.find(f => f.name === name && f.subclassShortName === sub) || null;
+  }
+  const lvl = parts[3];
+  return (details.features || []).find(f => f.name === name && (!lvl || String(f.level) === lvl)) || null;
+}
+
+// The feature a reference entry points to, wherever it's loaded (an option, too), or null.
+function resolveFeatureRef(entry) {
+  if (!entry || typeof DndData === 'undefined') return null;
+  if (entry.type === 'refOptionalfeature') {
+    const name = String(entry.optionalfeature || '').split('|')[0];
+    return (DndData.optionalFeatures || []).find(o => o.name === name) || null;
+  }
+  const ref = entry.subclassFeature || entry.classFeature;
+  if (!ref) return null;
+  return findFeatureRef(DndData.classDetails?.[String(ref).split('|')[1]], ref);
+}
+
+const isFeatureRef = e => !!e && typeof e === 'object' && /^ref(Sub)?[cC]lassFeature$|^refOptionalfeature$/.test(e.type || '');
+
+// Features a list in another feature names are shown inside it, so they're marked to be left out of
+// the lists of features by level: an Armorer's Thunder Gauntlets comes with the Guardian model.
+function markListedFeatures(details) {
+  const found = [];
+  const walk = e => {
+    if (!e || typeof e !== 'object') return;
+    if (Array.isArray(e)) { e.forEach(walk); return; }
+    if (e.type === 'list') (e.items || []).forEach(i => { if (isFeatureRef(i)) found.push(i.subclassFeature || i.classFeature); else walk(i); });
+    else { walk(e.entries); walk(e.entry); }
+  };
+  [...(details.features || []), ...(details.subclassFeatures || [])].forEach(f => walk(f.entries));
+  found.forEach(ref => { const f = findFeatureRef(details, ref); if (f) f._inParentList = true; });
+}
+
 function parseEntry(entry) {
   if (typeof entry === 'string') return stripTags(entry);
   if (!entry || typeof entry !== 'object') return '';
@@ -70,7 +114,11 @@ function parseEntry(entry) {
     return parts.join(' ');
   }
   if (entry.type === 'list') {
-    return (entry.items || []).map(i => '• ' + parseEntry(i)).join('\n');
+    return (entry.items || []).map(i => {
+      if (!isFeatureRef(i)) return '• ' + parseEntry(i);
+      const f = resolveFeatureRef(i);
+      return f ? `• ${addPunct(f.name)} ${parseEntry(f.entries || [])}` : '';
+    }).filter(Boolean).join('\n');
   }
   if (entry.type === 'table') {
     const headers = (entry.colLabels || []).map(h => typeof h === 'string' ? stripTags(h) : '').join(' | ');
@@ -139,7 +187,16 @@ function parseEntryHtml(entry) {
     return out;
   }
   if (entry.type === 'list') {
-    return '<ul>' + (entry.items || []).map(i => `<li>${typeof i === 'string' ? stripTags(i) : parseEntryHtml(i)}</li>`).join('') + '</ul>';
+    // An item naming another feature shows that feature: its name, then what it says.
+    const refItem = i => {
+      const f = resolveFeatureRef(i);
+      if (!f) return '';
+      const [first, ...rest] = f.entries || [];
+      const lead = typeof first === 'string' ? ` ${stripTags(first)}` : '';
+      const more = (typeof first === 'string' ? rest : f.entries || []).map(parseEntryHtml).filter(Boolean).join('');
+      return `<li><p><strong>${addPunctHtml(f.name)}</strong>${lead}</p>${more}</li>`;
+    };
+    return '<ul>' + (entry.items || []).map(i => (typeof i === 'string' ? `<li>${stripTags(i)}</li>` : isFeatureRef(i) ? refItem(i) : `<li>${parseEntryHtml(i)}</li>`)).join('') + '</ul>';
   }
   if (entry.type === 'table') {
     const caption = entry.caption ? `<caption class="entry-table-caption">${stripTags(entry.caption)}</caption>` : '';
@@ -685,6 +742,7 @@ async function loadAllData(progressCallback) {
             features: (data.classFeature || []).filter(f => f.className === cls.name && f.classSource === cls.source),
             subclassFeatures: (data.subclassFeature || []).filter(f => f.className === cls.name && f.classSource === cls.source),
           };
+          markListedFeatures(DndData.classDetails[key]);
           // Also store without source for simple lookup
           if (!DndData.classDetails[cls.name] || cls.source === 'PHB') {
             DndData.classDetails[cls.name] = DndData.classDetails[key];
