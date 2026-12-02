@@ -2499,6 +2499,55 @@ window.Sheet = {
     return out;
   },
 
+  // What a class level's Ability Score Improvement became, from the level-up's record: the scores it
+  // raised ("Intelligence +2") or the feat taken, as { name, html }. Null when there's no record.
+  _asiChoice(className, level) {
+    const rec = (this.lv('levelLog', {}) || {})[className]?.[level];
+    if (!rec) return null;
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    if (rec.feat) {
+      const about = typeof getFeatInfo === 'function' ? getFeatInfo(rec.feat)?.description : '';
+      return { name: `Feat: ${esc(rec.feat)}`, html: `<div class="cf-choice">Ability Score Improvement, taken as the ${esc(rec.feat)} feat.</div>${about ? `<p>${about}</p>` : ''}` };
+    }
+    const raised = Object.entries(rec.asi || {}).filter(([, d]) => d > 0);
+    if (!raised.length) return null;
+    const words = raised.map(([ab, d]) => `${this.ABILITY_NAMES[ab] || ab} +${d}`).join(', ');
+    return { name: words, html: `<div class="cf-choice">Ability Score Improvement: ${words}.</div>` };
+  },
+
+  // An Ability Score Improvement from before the level-up kept a record: the player says what it was,
+  // and that's noted (so it shows by name, and comes off with the level). The scores aren't changed.
+  _tellAsiChoice(className, level) {
+    const ABS = this.ABILITIES;
+    const log = this.lv('levelLog', {}) || {};
+    const recordedFeats = new Set(Object.values(log).flatMap(levels => Object.values(levels || {}).map(r => r?.feat).filter(Boolean)));
+    const feats = (this.lv('feats', []) || []).map(f => this._featName(f)).filter(n => !this._isFightingStyle(n) && !recordedFeats.has(n));
+    const name = ab => this.ABILITY_NAMES[ab];
+    const options = [
+      ...ABS.map(ab => ({ value: `asi:${ab}:${ab}`, label: `${name(ab)} +2`, group: 'Two points in one score' })),
+      ...ABS.flatMap((a, i) => ABS.slice(i + 1).map(b => ({ value: `asi:${a}:${b}`, label: `${name(a)} +1, ${name(b)} +1`, group: 'A point in each of two' }))),
+      ...feats.map(f => ({ value: `feat:${f}`, label: f, group: 'A feat you have' })),
+    ];
+    ChoicePopup.open({
+      title: `${className} level ${level}`,
+      sections: [{ key: 'asi', label: 'What did this Ability Score Improvement give?', note: 'Your scores stay as they are: this only notes it, so it shows by name and comes off if the level does.', count: 1, selected: [], options }],
+      onDone: result => {
+        const v = result.asi[0];
+        if (!v) return;
+        const rec = {};
+        if (v.startsWith('feat:')) rec.feat = v.slice(5);
+        else {
+          const [, a, b] = v.split(':');
+          rec.asi = a === b ? { [a]: 2 } : { [a]: 1, [b]: 1 };
+        }
+        const next = this.lv('levelLog', {}) || {};
+        (next[className] ??= {})[level] = { ...(next[className][level] || {}), ...rec };
+        this.sv('levelLog', next);
+        this.displayClassFeatures(this.lv('charClass', ''));
+      },
+    });
+  },
+
   // The class features of every class the character has, primary first, on the sheet and on the
   // Features tab. (Level-up calls this once for each class it changed; each call draws them all.)
   displayClassFeatures(className) {
@@ -2545,7 +2594,10 @@ window.Sheet = {
               html += chosen.map(n => `<div class="cf-choice">Chosen: ${n}</div>${typeof getFeatInfo === 'function' && getFeatInfo(n)?.description ? `<p>${getFeatInfo(n).description}</p>` : ''}`).join('');
             }
           }
-          items.push({ level: e.level, name: f.name + labelSuffix, html, cls: c.className });
+          // An Ability Score Improvement goes by what it became: the scores raised, or the feat.
+          const asi = /^Ability Score Improvement$/i.test(f.name) ? this._asiChoice(c.className, e.level) : null;
+          if (asi) html = asi.html + html;
+          items.push({ level: e.level, name: asi ? asi.name : f.name + labelSuffix, html, cls: c.className });
         });
         return { c, start, end: items.length };
       });
@@ -2650,6 +2702,14 @@ window.Sheet = {
               if (c === classes[0] && !/^Additional/i.test(f.name)) featureHtml += `<button type="button" class="btn btn-sm feature-entry-change" data-fs-class="${c.className}" data-fs-style="${chosen[0]}">Change fighting style</button>`;
             }
           }
+          // An Ability Score Improvement goes by what it became. One from before the level-up kept a
+          // record can be told: what's said is noted, and the scores stay as they are.
+          let featureName = f.name + nameSuffix;
+          if (/^Ability Score Improvement$/i.test(f.name) && l <= c.level) {
+            const asi = this._asiChoice(c.className, l);
+            if (asi) { featureName = asi.name; featureHtml = asi.html + featureHtml; }
+            else featureHtml += `<button type="button" class="btn btn-sm feature-entry-change" data-asi-class="${c.className}" data-asi-level="${l}">Say what you took</button>`;
+          }
           // Optional class-feature variants: badge them; dim when not enabled.
           const optActive = f.isVariant && enabledOptional.includes(f.name);
           const optBadge = f.isVariant
@@ -2658,7 +2718,7 @@ window.Sheet = {
           div.style.opacity = (l > c.level || (f.isVariant && !optActive)) ? '0.4' : '1';
           div.innerHTML = `
             <div class="feature-entry-header">
-              <span class="feature-entry-name">${f.name}${nameSuffix}</span>
+              <span class="feature-entry-name">${featureName}</span>
               <span class="feature-entry-level">Level ${l}</span>
               ${optBadge}
             </div>
@@ -2673,6 +2733,7 @@ window.Sheet = {
           const btn = e.target.closest('.feature-entry-change');
           if (!btn) return;
           e.stopPropagation();
+          if (btn.dataset.asiClass) { this._tellAsiChoice(btn.dataset.asiClass, parseInt(btn.dataset.asiLevel)); return; }
           this._changeFightingStyle(btn.dataset.fsClass, btn.dataset.fsStyle);
         });
       }
@@ -11050,6 +11111,14 @@ window.Sheet = {
     window.FX?.hp(cur, max, temp);
     fill.classList.toggle('is-low', share <= 0.25);
     fill.classList.toggle('is-hurt', share > 0.25 && share <= 0.5);
+    // The lines across the bar mark hit points in even steps (5 each; more for a big pool, 1 for a
+    // small one), on the same scale as the health and the shield, so their ends meet a line.
+    const hpBar = this.$('hp-bar');
+    if (hpBar && max > 0) {
+      const step = max < 20 ? 1 : ([5, 10, 25, 50, 100].find(s => max / s <= 20) || 100);
+      hpBar.style.setProperty('--hp-tick', `${(step / max) * 100}%`);
+      hpBar.dataset.hpStep = step;
+    }
     const tempBar = this.$('hp-bar-temp');
     if (tempBar) {
       const part = temp > 0 && max > 0 ? Math.min(1, temp / max) : 0;

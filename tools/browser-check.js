@@ -2543,6 +2543,22 @@ async function mainProfile() {
     check('the Save and Load icons sit in the middle of their buttons', /^absolute -50% -50%/.test(ioIcon), ioIcon);
     await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(200);
 
+    console.log('\n-- The hit point bar lines, and an Ability Score Improvement by name');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Champion', str: 15, hpMethod: 'fixed', hpMax: 55, hpCurrent: 50, hpTemp: 5, charXP: 900 });
+    await dismissPrompts(b);
+    await sleep(500);
+    const ticks = await b.evaluate(`(() => { const bar = document.getElementById('hp-bar'); const w = bar.getBoundingClientRect(); const f = document.getElementById('hp-bar-fill').getBoundingClientRect(); const t = document.getElementById('hp-bar-temp').getBoundingClientRect(); const tick = parseFloat(bar.style.getPropertyValue('--hp-tick')) / 100 * w.width; const at = x => ((x - w.left) / tick).toFixed(1); return [bar.dataset.hpStep, at(f.right), at(t.left), at(t.right)].join(); })()`);
+    check('the lines across the hit point bar mark 5 hit points each, and the health and the shield end on them', ticks === '5,10.0,10.0,11.0', ticks);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`(() => { LevelUp._pending[4].asi = { type: 'asi', deltas: { str: 2 } }; document.getElementById('levelup-confirm').click(); })()`); await sleep(1500);
+    const asiNamed = await b.evaluate(`[[...document.querySelectorAll('#class-features-text .cf-name')].some(n => n.textContent === 'Strength +2'), [...document.querySelectorAll('#full-class-features .feature-entry-name')].some(n => n.textContent.trim() === 'Strength +2')].join()`);
+    check('an Ability Score Improvement shows what it gave, on the sheet and the Features tab', asiNamed === 'true,true', asiNamed);
+    await b.evaluate(`(() => { const log = CharStore.lv('levelLog'); delete log.Fighter[4]; CharStore.sv('levelLog', log); CharStore.sv('feats', ['Alert']); Sheet.displayClassFeatures('Fighter'); })()`); await sleep(200);
+    await b.evaluate(`document.querySelector('#full-class-features [data-asi-level="4"]').click()`); await sleep(300);
+    await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].find(o => o.textContent.trim() === 'Alert').click(); document.querySelector('.choice-overlay .cp-done').click()`); await sleep(300);
+    const told = await b.evaluate(`[[...document.querySelectorAll('#full-class-features .feature-entry-name')].some(n => n.textContent.trim() === 'Feat: Alert'), CharStore.lv('str'), CharStore.lv('levelLog').Fighter[4].feat].join()`);
+    check('one from before the record can be told, and shows by name with the scores left alone', told === 'true,17,Alert', told);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
