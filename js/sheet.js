@@ -91,6 +91,15 @@ window.Sheet = {
     if (redraw) window.FX?._levelReady?.();
   },
 
+  // XP at the least the character's level needs: a level taken off takes its XP with it.
+  setXPToLevelStart() {
+    const minXP = this.XP_THRESHOLDS[this.totalLevel() - 1] || 0;
+    const xpEl = this.$('charXP');
+    if (xpEl) xpEl.value = minXP;
+    this.sv('charXP', minXP);
+    window.FX?._levelReady?.();
+  },
+
   // Shorthand helpers
   $(id) { return document.getElementById(id); },
   qs(sel) { return document.querySelector(sel); },
@@ -558,22 +567,28 @@ window.Sheet = {
     if (!container) return;
     // Remove any existing tool rows
     container.querySelectorAll('.tool-prof-row').forEach(r => r.remove());
+    container.querySelectorAll('.tool-group').forEach(h => h.remove());
     const tools = this._allToolNames();
     if (!tools.length) return;
+    // The tools aren't skills, and use no one ability: they have a heading of their own at the end.
+    const head = document.createElement('div');
+    head.className = 'skill-group tool-group';
+    head.textContent = 'Tools';
+    container.appendChild(head);
     const prof = this._totalProfBonus();
-    tools.forEach((toolName, idx) => {
+    const caseName = n => n.replace(/(^|[\s(\-/])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    tools.forEach(toolName => {
       const key = 'tool_' + toolName.replace(/\W+/g, '_').toLowerCase();
       const isProf = CharStore.lv(`toolProf_${key}`, true);
       const isExpert = CharStore.lv(`toolExpert_${key}`, false);
       const initState = isExpert ? 2 : isProf ? 1 : 0;
       const bonus = isExpert ? prof * 2 : isProf ? prof : 0;
       const row = document.createElement('div');
-      row.className = 'stat-row tool-prof-row' + (idx === 0 ? ' tool-prof-separator' : '');
+      row.className = 'stat-row tool-prof-row';
       row.innerHTML = `
         <span class="skill-state-toggle" data-toolkey="${key}" data-state="${initState}" title="Click to cycle: none / proficient / expertise"></span>
-        <span class="stat-val stat-val-btn" id="tool-val-${key}" title="Roll ${toolName} check">${this.fmtMod(bonus)}</span>
-        <span class="stat-label">${toolName.replace(/\b\w/g, c => c.toUpperCase())}</span>
-        <span class="stat-tag" style="opacity:0.5">TOOL</span>`;
+        <span class="stat-val stat-val-btn" id="tool-val-${key}" title="Roll ${caseName(toolName)} check">${this.fmtMod(bonus)}</span>
+        <span class="stat-label">${caseName(toolName)}</span>`;
       container.appendChild(row);
       const toggle = row.querySelector('.skill-state-toggle');
       toggle.addEventListener('click', () => {
@@ -588,7 +603,7 @@ window.Sheet = {
         const p = this._totalProfBonus();
         const st = parseInt(toggle.dataset.state);
         const b = st === 2 ? p * 2 : st === 1 ? p : 0;
-        Dice.showResult(`${toolName} Check`, Dice.rollD20(b));
+        Dice.showResult(`${caseName(toolName)} Check`, Dice.rollD20(b));
       });
     });
   },
@@ -928,7 +943,7 @@ window.Sheet = {
     const name = row => row.querySelector('.stat-label')?.textContent || '';
     const rows = [...list.querySelectorAll('.stat-row[data-skill]')].sort((a, b) =>
       (order === 'ability' ? ABILITIES.indexOf(a.dataset.ability) - ABILITIES.indexOf(b.dataset.ability) : 0) || name(a).localeCompare(name(b)));
-    list.querySelectorAll('.skill-group').forEach(h => h.remove());
+    list.querySelectorAll('.skill-group:not(.tool-group)').forEach(h => h.remove());
     let group = null;
     rows.forEach(row => {
       if (order === 'ability' && row.dataset.ability !== group) {
@@ -941,7 +956,7 @@ window.Sheet = {
       }
       list.appendChild(row);
     });
-    list.querySelectorAll('.tool-prof-row').forEach(row => list.appendChild(row));
+    list.querySelectorAll('.tool-group, .tool-prof-row').forEach(el => list.appendChild(el));
     list.classList.toggle('is-by-ability', order === 'ability');
     document.querySelectorAll('.skill-order-btn').forEach(btn => {
       const on = btn.dataset.order === order;

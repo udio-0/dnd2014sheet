@@ -2503,6 +2503,28 @@ async function mainProfile() {
     check('going to a missing choice scrolls the body of the window, not the window', (await winTop()) === topBefore && (await b.evaluate(`document.getElementById('levelup-body').scrollTop > 0`)), topBefore + ' ' + (await winTop()));
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
+    console.log('\n-- Builder tabs that keep their size, a Tools heading, and XP when a level comes off');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', charXP: 9000, hpMethod: 'fixed', hpMax: 44, hpCurrent: 44, toolProficiencies: ["Thieves' Tools", "Tinker's Tools"] });
+    await dismissPrompts(b);
+    await b.evaluate(`Sheet.openCustomItemModal()`); await sleep(300);
+    const tabSizes = () => b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab')].map(t => { const r = t.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }).join(' ')`);
+    const sizesBefore = await tabSizes();
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.fx_ac.value = 1; f.charges.value = 2; f.dispatchEvent(new Event('input')); })()`); await sleep(400);
+    const sizesAfter = await tabSizes();
+    check('a tab showing its count keeps its size', sizesBefore === sizesAfter && (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1', sizesBefore + ' / ' + sizesAfter);
+    await b.evaluate(`Sheet._closeCustomItemModal()`);
+    const toolHead = async () => b.evaluate(`(() => { const list = document.getElementById('skill-list'); const kids = [...list.children]; const h = list.querySelector('.tool-group'); return [h?.textContent, kids.indexOf(h) === kids.length - 3, [...list.querySelectorAll('.tool-prof-row .stat-label')].map(x => x.textContent).join(', ')].join(' | '); })()`);
+    const headAlpha = await toolHead();
+    await b.evaluate(`document.querySelector('.skill-order-btn[data-order="ability"]').click()`); await sleep(100);
+    const headAbility = await toolHead();
+    await b.evaluate(`document.querySelector('.skill-order-btn[data-order="alpha"]').click()`); await sleep(100);
+    check('the tools have a heading of their own after the skills, in either order, with their names as written', headAlpha === "Tools | true | Thieves' Tools, Tinker's Tools" && headAbility === headAlpha, headAlpha + ' / ' + headAbility);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const xpDown = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('charXP')].join()`);
+    check('a level taken off sets XP to the least the new level needs', xpDown === '4,2700', xpDown);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

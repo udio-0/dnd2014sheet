@@ -867,6 +867,7 @@ body {
 .skill-order { display: flex; flex: none; gap: 4px; margin-left: auto; }
 .skill-group { margin: 8px 0 2px; padding-bottom: 2px; border-bottom: 1px solid var(--border); font-family: var(--font-title); font-size: 0.62rem; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--gold-dark); }
 .skill-group:first-child { margin-top: 0; }
+.skill-group.tool-group { margin-top: 10px; }
 #skill-list.is-by-ability .stat-tag { display: none; }
 
 /* ---- ABILITY SCORES ---- */
@@ -9563,7 +9564,8 @@ button.trait-stat:hover { border-color: var(--gold); }
 .ci-col-3 { grid-column: span 3; }
 .ci-range-row { margin-top: 8px; }
 .ci-field input.is-invalid { border-color: var(--red); box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 25%, transparent); }
-.ci-tab-count { display: inline-block; min-width: 16px; margin-left: 6px; padding: 0 4px; border-radius: 999px; background: var(--border); color: var(--ink); font-size: 0.68rem; font-weight: 700; line-height: 16px; text-align: center; }
+.ci-tab { position: relative; }
+.ci-tab-count { position: absolute; top: 0; right: 0; min-width: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--border); color: var(--ink); font-size: 0.68rem; font-weight: 700; line-height: 16px; text-align: center; pointer-events: none; }
 .ci-rows:not(:empty) { margin-bottom: 6px; }
 /* Without charges, nothing spends them: the cost columns go, and how they come back waits. */
 .ci-no-charges .ci-cost-col { display: none !important; }

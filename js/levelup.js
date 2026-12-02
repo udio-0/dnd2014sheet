@@ -322,7 +322,10 @@ window.LevelUp = {
     this._applyExpertiseLoss(className, 0, this._expertiseLostGoingDown(className, held, 0).recorded.map(e => e.key));
     this._takeBackLevels(className, held, 0);
     this._afterOptionsChange();
+    const wasHeld = !this._added?.has(className);
     Multiclass.removeMulticlass(className);
+    // The class's levels came off with it, and their XP: not one added in this window, which had none yet.
+    if (wasHeld) Sheet.setXPToLevelStart();
     Sheet._syncFeatureSpells();
     Sheet._syncRacialSpells();
     Sheet.restoreSpells();
@@ -3847,6 +3850,8 @@ window.LevelUp = {
       startLevel: this._startLevel,
     };
     tabs = Object.entries(this._statsByClass).filter(([, s]) => s.newLevel !== s.startLevel);
+    // Whether the character's level goes down overall, for its XP (a class added here counts as new).
+    const levelDrop = tabs.reduce((s, [, st]) => s + (st.newLevel - st.startLevel), 0) < 0;
     // Rolled hit points are rolled now, before anything changes; then the level-up carries on.
     if (this._hpMethod() === 'roll') {
       const toRoll = tabs.filter(([, st]) => st.newLevel > st.startLevel && st.hp.rolls.length < st.newLevel - st.startLevel);
@@ -4241,8 +4246,10 @@ window.LevelUp = {
     if (btn) btn.disabled = totalLevel >= 20;
     const lvDisplay = document.getElementById('charLevel-display');
     if (lvDisplay) lvDisplay.textContent = totalLevel;
-    // XP comes up to the new level (all classes together): a milestone level-up leaves it behind.
-    Sheet.syncXPToLevel();
+    // XP comes up to the new level (all classes together): a milestone level-up leaves it behind. A level
+    // taken off takes its XP too: it goes to the least the new level needs.
+    if (levelDrop) Sheet.setXPToLevelStart();
+    else Sheet.syncXPToLevel();
     Sheet.recalcAll();
     Sheet.restoreSpells();
     Sheet.renderInventory();
