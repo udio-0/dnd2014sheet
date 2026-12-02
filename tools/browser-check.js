@@ -503,13 +503,14 @@ async function mainProfile() {
 
     console.log('\n-- Sneak Attack');
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10, inventory: [{ ...sword, equipped: true }, { itemId: 'w4', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true }] });
-    check('a Rogue sees it, with dice for their level', await b.evaluate(`document.getElementById('btn-sneak-attack').textContent === 'Sneak Attack (3d6)' && !document.getElementById('btn-sneak-attack').hidden`));
-    await b.evaluate(`document.getElementById('btn-sneak-attack').click()`); await sleep(50);
-    rr = await b.evaluate(`[...document.querySelectorAll('.roll-result .roll-row')].map(r => r.querySelector('.roll-row-label').textContent + ': ' + r.querySelector('.roll-row-total').textContent)`);
-    check('it only takes a finesse or ranged weapon, so a Rapier needs no asking', /^Rapier attack: 17$/.test(rr[0]) && rr.some(r => /^Sneak Attack \(3d6\): 12$/.test(r)), JSON.stringify(rr));
-    await b.evaluate(`document.querySelector('.roll-result-close').click()`);
+    check('a Rogue finds Sneak Attack in an attack\'s weapon list, with dice for their level, and no button of its own', await b.evaluate(`[...document.getElementById('attack-list').options].some(o => o.value === 'Sneak Attack' && /^\\+3d6/.test(o.label)) && !document.getElementById('btn-sneak-attack')`));
+    await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const i = document.querySelector('#attacks-body tr:last-child .atk-name'); i.value = 'Sneak Attack'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
+    const sneakRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'); return [tr.querySelector('.atk-name').value, tr.querySelector('.atk-sub')?.textContent, tr.querySelector('.atk-dice-btn').textContent, CharStore.lv('attacks').slice(-1)[0].sneak].join(' | '); })()`);
+    check('picked, it only takes a finesse or ranged weapon, so a Rapier needs no asking: the row becomes the Rapier, its damage with the dice', sneakRow === 'Rapier | Sneak Attack +3d6 | 1d8+3d6+3 | true', sneakRow);
+    await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(60);
+    check('its damage rolls with the Sneak Attack dice', await b.evaluate(`/Rapier Damage \\(with Sneak Attack\\)/.test(document.querySelector('.roll-toast')?.textContent || '')`), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`));
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int' });
-    check('other classes do not see it', await b.evaluate(`document.getElementById('btn-sneak-attack').hidden`));
+    check('other classes do not see it', await b.evaluate(`![...(document.getElementById('attack-list')?.options || [])].some(o => o.value === 'Sneak Attack')`));
 
     console.log('\n-- Versatile weapons');
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, inventory: [{ ...sword, damage: '1d8 slashing (1d10 versatile)', equipped: true }], attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] });
@@ -2270,6 +2271,21 @@ async function mainProfile() {
     check('Defense adds +1 AC in armor, and Dueling +2 damage to a one-handed melee weapon (not a two-handed one)', fighter.ac === '17' && fighter.dmg === '1d8+5 | 2d6+3', JSON.stringify(fighter));
     const helpPlace = await b.evaluate(`(() => { const w = document.querySelector('.notes-help-wrap'); return !!w && document.getElementById('notes-tag-bar').contains(w); })()`);
     check('the notes formatting help sits at the end of the tag row, not on a row of its own', helpPlace);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
+    console.log('\n-- The header\'s fields and their dropdowns');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charRace: 'Human', charSubrace: 'Standard', charBackground: 'Soldier — PHB', charAlignment: 'Lawful Good' });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    const chipSizes = () => b.evaluate(`['charRace', 'charBackground', 'charAlignment'].map(id => Math.round(document.getElementById(id).closest('.info-field').getBoundingClientRect().width)).join('/')`);
+    const chipsBefore = await chipSizes();
+    await b.evaluate(`(() => { const i = document.getElementById('charRace'); i.focus(); i.value = 'Dwa'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(150);
+    const chipsTyping = await chipSizes();
+    const combo = await b.evaluate(`(() => { const pop = document.getElementById('combo-pop'); return pop && !pop.hidden ? { opts: [...pop.querySelectorAll('.combo-opt')].map(o => o.textContent), radius: getComputedStyle(pop).borderTopLeftRadius } : null; })()`);
+    check('the race, background and alignment fields keep their size while you type in them', chipsBefore === chipsTyping, chipsBefore + ' → ' + chipsTyping);
+    check('typing in one opens its own dropdown, narrowed to what\'s typed', !!combo && combo.opts.length > 0 && combo.opts.every(o => /dwa/i.test(o)) && combo.radius === '12px', JSON.stringify(combo));
+    await b.evaluate(`[...document.querySelectorAll('#combo-pop .combo-opt')].find(o => o.textContent === 'Dwarf').click()`); await sleep(300);
+    check('picking a choice fills the field and saves it', await b.evaluate(`document.getElementById('charRace').value === 'Dwarf' && CharStore.lv('charRace') === 'Dwarf' && !document.getElementById('combo-pop')`));
+    await b.evaluate(`document.querySelectorAll('#subrace-modal, .choice-overlay').forEach(o => o.remove())`);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
     console.log('\n-- The level-up window');

@@ -280,15 +280,15 @@
             </div>
             <button type="button" class="char-details-toggle" aria-expanded="false">Details</button>
             <div class="info-field info-field-more">
-              <input type="text" id="charRace" list="race-list" placeholder="Race" data-save="charRace" autocomplete="off">
+              <input type="text" id="charRace" data-combo="race-list" placeholder="Race" data-save="charRace" autocomplete="off">
               <div class="field-label">Race</div>
             </div>
             <div class="info-field info-field-more info-field-background">
-              <input type="text" id="charBackground" list="bg-list" placeholder="Background" data-save="charBackground" autocomplete="off">
+              <input type="text" id="charBackground" data-combo="bg-list" placeholder="Background" data-save="charBackground" autocomplete="off">
               <div class="field-label">Background</div>
             </div>
             <div class="info-field info-field-more info-field-sm">
-              <input type="text" id="charAlignment" list="alignment-list" placeholder="Alignment" data-save="charAlignment" autocomplete="off">
+              <input type="text" id="charAlignment" data-combo="alignment-list" placeholder="Alignment" data-save="charAlignment" autocomplete="off">
               <datalist id="alignment-list">
                 <option value="Lawful Good">
                 <option value="Neutral Good">
@@ -464,7 +464,6 @@
 </table>
               <button id="btn-add-attack" class="btn btn-sm">+ Add Attack</button>
               <button id="btn-add-spell-attack" class="btn btn-sm">+ Add Spell</button>
-              <button id="btn-sneak-attack" class="btn btn-sm" hidden></button>
               <button id="btn-divine-smite" class="btn btn-sm" hidden>Divine Smite</button>
             </div>
 
@@ -818,6 +817,7 @@
   <!-- SCRIPTS (dependency order) -->
   <script src="js/icons.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/combo.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/notice.js"></script>
   <script src="js/rules-cache.js"></script>

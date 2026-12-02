@@ -4586,8 +4586,21 @@ textarea::placeholder { color: var(--ink-faint); }
 /* In the tag row: at its end, its window opening to the left. */
 .notes-tag-bar .notes-help-wrap { margin-left: auto; padding: 0; border: 0; }
 .notes-tag-bar .notes-help-tooltip { left: auto; right: 0; }
-/* A weapon's range, beside its name in the attack table. */
-.atk-range { display: block; font-size: 0.62rem; color: var(--ink-faint); white-space: nowrap; }
+/* Under a weapon's name in the attack table: Sneak Attack, and the range. */
+.atk-sub { display: block; font-size: 0.62rem; color: var(--ink-faint); white-space: nowrap; }
+.atk-sub > span + span::before { content: ' · '; }
+.atk-sneak { color: #7d3cb5; font-weight: 700; }
+/* A typed field's dropdown (race, background, alignment, an attack's weapon). */
+.combo-pop { position: fixed; z-index: 10050; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--parchment); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); font: 14px/1.3 var(--font-body); }
+.combo-pop[hidden] { display: none; }
+.combo-opt { display: flex; align-items: baseline; gap: 10px; padding: 6px 10px; border-radius: 4px; cursor: pointer; color: var(--ink); }
+.combo-opt:hover, .combo-opt.is-active { background: rgba(201, 173, 106, 0.25); }
+.combo-opt.is-current { font-weight: 700; }
+.combo-opt b { color: var(--text-accent); }
+.combo-opt-text { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A choice's note gives way to its name: it shortens first. */
+.combo-opt-note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 0.72rem; color: var(--ink-faint); }
+.combo-opt.is-danger { color: #b03; }
 .feature-entry-change { margin-top: 8px; }
 
 /* Editor content */

@@ -381,6 +381,13 @@
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.06);
       transition: box-shadow 0.2s, background 0.2s;
     }
+    /* Each takes a fixed share of the line, whatever is typed in it, so editing one moves nothing. */
+    & .char-header .info-field-more:not(:has(#charXP)) { flex: 1 1 0; min-width: 0; }
+    & .char-header .info-field-more:not(:has(#charXP)) input { field-sizing: fixed; flex: 1 1 0; width: 0; min-width: 0; }
+    @media (max-width: 700px) {
+      & .char-header .info-field-more:not(:has(#charXP)) { flex: 1 1 calc(50% - 4px); }
+      & .char-header .info-field-more.info-field-sm:not(:has(#charXP)) { flex-basis: 100%; }
+    }
     & .char-header .info-field-more:not(:has(#charXP)):is(:hover, :focus-within) {
       background: rgba(0, 0, 0, 0.3); box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px -4px var(--fx-glow);
     }
@@ -390,6 +397,7 @@
     }
     & .char-header .info-field-more input {
       flex: 1 1 auto; field-sizing: content; min-width: 4ch; height: auto; padding: 0;
+      text-overflow: ellipsis;
       border: none; border-radius: 0; background: transparent; box-shadow: none;
       font-size: 1rem; line-height: 1.2; color: color-mix(in srgb, #fff 85%, var(--gold-light));
     }
@@ -1564,14 +1572,17 @@
     & #attacks-body .atk-name-cell .atk-name { flex: 1 1 0; min-width: 0; padding-right: 2px; }
     /* The 1H/2H and Cast buttons sit in the row, so the name keeps its room. */
     & #attacks-body .atk-name-cell :is(.atk-hands, .atk-spell-open) { position: static; transform: none; flex: none; }
-    /* A weapon's range: a small line under its name, taking no room in the row (a thrown weapon's says so). */
-    & #attacks-body .atk-name-cell:has(.atk-range) { position: relative; }
-    & #attacks-body .atk-range {
-      position: absolute; left: 42px; bottom: 3px; cursor: help; pointer-events: auto;
+    /* Under a weapon's name, taking no room in the row: Sneak Attack's dice, and the weapon's range
+       (a thrown weapon's says so). */
+    & #attacks-body .atk-name-cell:has(.atk-sub) { position: relative; }
+    & #attacks-body .atk-sub {
+      position: absolute; left: 42px; bottom: 3px; display: flex; gap: 9px; pointer-events: auto;
       font: 700 0.52rem/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
-      color: color-mix(in srgb, var(--gold) 70%, var(--ink-faint));
     }
+    & #attacks-body .atk-range { cursor: help; color: color-mix(in srgb, var(--gold) 70%, var(--ink-faint)); }
     & #attacks-body .atk-range.is-thrown::before { content: 'Thrown '; }
+    & #attacks-body .atk-sneak { cursor: help; color: #c9a4ff; text-shadow: 0 0 8px rgba(166, 110, 224, 0.6); }
+    & #attacks-body .atk-sneak::before { content: '◆ '; color: #a66ee0; }
     & .feature-entry-change { margin-top: 10px; }
     & .atk-icon-btn {
       display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 8px; cursor: pointer;
@@ -3676,6 +3687,51 @@
     & #hp-recalc-modal .levelup-modal .levelup-btn-confirm::before { -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l4.5%204.5L19%207.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
     @media (max-width: 700px) {
       & #hp-recalc-modal .levelup-modal { height: auto; max-height: 100dvh; }
+    }
+
+    /* ---------- A typed field's dropdown: an Arcane card of choices, a gem by each, the one you're on
+       lit, what you typed picked out in gold ---------- */
+    & .combo-pop {
+      padding: 6px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+      background: radial-gradient(120% 60px at 0 0, color-mix(in srgb, var(--gold) 10%, transparent), transparent 70%), var(--fx-panel);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 36px -14px rgba(0, 0, 0, 0.8), 0 0 22px -10px var(--fx-glow);
+      font: 500 0.92rem/1.3 var(--font-body); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 50%, transparent) transparent;
+      transform-origin: top center; animation: fx-tip-in 0.18s var(--fx-spring);
+    }
+    & .combo-pop.is-up { transform-origin: bottom center; }
+    & .combo-opt { align-items: center; gap: 10px; padding: 7px 10px 7px 12px; border-radius: 8px; color: var(--ink); transition: background 0.15s, color 0.15s; }
+    & .combo-opt::before {
+      content: ''; flex: none; width: 5px; height: 5px; rotate: 45deg; border-radius: 1px;
+      background: color-mix(in srgb, var(--gold) 40%, transparent); transition: background 0.15s, box-shadow 0.15s;
+    }
+    & .combo-opt:is(:hover, .is-active) { background: color-mix(in srgb, var(--gold) 15%, transparent); color: var(--text-accent); }
+    & .combo-opt:is(:hover, .is-active, .is-current)::before { background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 6px var(--fx-glow); }
+    & .combo-opt.is-current { color: var(--gold-light); font-weight: 600; }
+    & .combo-opt b { color: var(--gold-light); font-weight: 700; }
+    & .combo-opt-note { font: 600 0.62rem/1.2 var(--font-ui); letter-spacing: 0.04em; color: var(--ink-faint); }
+    & .combo-opt.is-danger { color: #ff8a80; }
+    & .combo-opt.is-danger::before { background: #e0564f; box-shadow: none; }
+
+    /* ---------- Which weapon? A card for each weapon: its name, and its to-hit and damage on a chip ---------- */
+    & .weapon-pick { width: min(440px, calc(100vw - 32px)); padding: 20px 20px 14px; border: none; border-radius: 16px; }
+    & .weapon-pick .choice-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: 700 1.2rem/1.2 var(--font-title); letter-spacing: 0.04em; color: var(--text-accent); }
+    & .weapon-pick .choice-title::before {
+      content: ''; flex: none; width: 9px; height: 9px; rotate: 45deg; border-radius: 1px;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
+    }
+    & .weapon-pick-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 6px; }
+    & .weapon-pick .sp-list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 14px; border-radius: 12px; cursor: pointer; text-align: left;
+      border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white));
+      transition: transform 0.2s var(--fx-spring), border-color 0.2s, box-shadow 0.2s;
+    }
+    & .weapon-pick .sp-list-row:is(:hover, :focus-visible) { outline: none; transform: translateY(-1px); border-color: var(--gold); box-shadow: 0 10px 20px -12px var(--fx-glow); }
+    & .weapon-pick .sp-list-name { font: 600 1.02rem/1.2 var(--font-body); color: var(--ink); }
+    & .weapon-pick .sp-list-time {
+      flex: none; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+      border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent);
+      font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.04em; color: var(--ink-light);
     }
 
     /* ---------- Pop-ups ---------- */

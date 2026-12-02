@@ -1675,6 +1675,7 @@ window.Sheet = {
     tr.dataset.id = id;
     if (data.isSpell) tr.dataset.isSpell = '1';
     if (data.twoHanded) tr.dataset.twoHanded = '1';
+    if (data.sneak) tr.dataset.sneak = '1';
 
     const abilities = ['str','dex','con','int','wis','cha'];
     const savedAb = data.ability || 'str';
@@ -1684,7 +1685,7 @@ window.Sheet = {
 
     tr.innerHTML = `
       <td class="atk-drag-cell"><span class="atk-drag-handle" title="Drag to reorder">⠿</span></td>
-      <td><input type="text" class="atk-name" maxlength="60" placeholder="Weapon name" value="${data.name || ''}" list="attack-list"></td>
+      <td><input type="text" class="atk-name" maxlength="60" placeholder="Weapon name" value="${data.name || ''}" data-combo="attack-list"></td>
       <td class="atk-ability-cell"><select class="atk-ability">${abilityOpts}</select></td>
       <td class="atk-prof-cell"><span class="skill-state-toggle atk-prof-cb" data-state="${data.prof ? '1' : '0'}" title="Add proficiency bonus to attack roll"></span></td>
       <td class="atk-bonus-cell"><button class="atk-bonus-btn" title="Click to roll attack">+0</button></td>
@@ -1740,7 +1741,8 @@ window.Sheet = {
       // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage.
       const featDamage = this._attackFeats(tr).on.reduce((sum, f) => sum + (f.damage || 0), 0);
       const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage + this._duelingBonus(tr, name);
-      return dice + CastRolls._signed(flat);
+      const sneak = !isSpell && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
+      return dice + (sneak ? '+' + sneak : '') + CastRolls._signed(flat);
     };
 
     // ---- refreshRow: recalculate bonus and damage display ----
@@ -1762,7 +1764,7 @@ window.Sheet = {
       this._drawAttackFeats(tr, feats);
       // A weapon with a range shows it; Archery adds +2 to attacks with ranged weapons.
       const weapon = isSpellRow ? null : this._weaponProfile(nameInput.value);
-      this._drawWeaponRange(nameInput, weapon);
+      this._drawAttackSub(nameInput, weapon, !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '');
       if (weapon?.ranged && this._hasFightingStyle('Archery')) { bonus += 2; tipParts.push({ label: 'Archery', value: 2, note: 'Fighting Style: ranged weapons' }); }
       if (isSpellRow) {
         const inv = this.lv('inventory', []) || [];
@@ -1830,7 +1832,9 @@ window.Sheet = {
       diceBtn.textContent = expr || '—';
       const level = rowSpell() && this.lv('spellLastCast', {})[nameInput.value.trim().toLowerCase()];
       const dueling = !isSpellRow && this._duelingBonus(tr, nameInput.value) ? 'Includes +2 from Dueling (one weapon, in one hand). ' : '';
-      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + 'Click to roll damage · Double-click to edit dice';
+      const sneakDice = !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
+      const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
+      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + sneakNote + 'Click to roll damage · Double-click to edit dice';
     };
     tr._refreshRow = refreshRow;
 
@@ -1852,7 +1856,7 @@ window.Sheet = {
       if (openSwingSpell()) return;
       const expr = damageExpr();
       if (!expr) return;
-      const label = `${nameInput.value || 'Attack'} Damage`;
+      const label = `${nameInput.value || 'Attack'} Damage${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
       // Savage Attacker: roll the damage twice and keep the better total.
       if (this._attackFeats(tr).on.some(f => f.reroll)) {
         if (Dice.manual) {
@@ -1914,11 +1918,28 @@ window.Sheet = {
     };
 
     // ---- name change: auto-fill from DndData ----
+    nameInput.addEventListener('focus', () => { tr.dataset.prevName = nameInput.value; });
     nameInput.addEventListener('change', () => {
       const val = nameInput.value.trim().toLowerCase();
       if (val === '✕ delete this entry') { tr.remove(); this.saveAttacks(); this.refreshAttackList(); return; }
       if (!val) return;
       if (tr.dataset.isSpell === '1') { this.saveAttacks(); return; }
+
+      // Sneak Attack: which finesse or ranged weapon makes it? The row becomes that weapon, its damage
+      // with the Sneak Attack dice. (The weapon goes back to what it was until one is picked.)
+      if (val === 'sneak attack') {
+        nameInput.value = tr.dataset.prevName || '';
+        if (typeof CastRolls === 'undefined' || !CastRolls._sneakDice()) return;
+        CastRolls.chooseWeapon(w => w.finesse || w.ranged, 'a Sneak Attack, which needs a finesse or ranged weapon,', weapon => {
+          if (/ \(two hands\)$/.test(weapon.name)) tr.dataset.twoHanded = '1';
+          nameInput.value = weapon.name.replace(/ \(two hands\)$/, '');
+          tr._sneakPick = true;
+          nameInput.dispatchEvent(new Event('change'));
+        }, reason => CastRolls._showResults('Sneak Attack', [], reason));
+        return;
+      }
+      // A weapon picked the usual way is a plain attack again.
+      if (tr._sneakPick) { tr.dataset.sneak = '1'; tr._sneakPick = false; } else delete tr.dataset.sneak;
 
       if (val === 'unarmed strike') {
         abilitySelect.value = 'str'; diceEdit.value = '';
@@ -2065,6 +2086,7 @@ window.Sheet = {
         damageType: tr.querySelector('.atk-type')?.value || '',
         _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
         ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
+        ...(tr.dataset.sneak === '1' && { sneak: true }),
         ...(tr.dataset.icon && { icon: tr.dataset.icon }),
         ...(tr.dataset.color && { iconColor: tr.dataset.color }),
         ...(tr.dataset.feats && { featToggles: tr.dataset.feats.split(',').filter(Boolean) }),
@@ -6377,21 +6399,26 @@ window.Sheet = {
   // "150/600 ft." (or "30 ft." with one range).
   _weaponRangeText(range) { return range ? `${range.normal}${range.long !== range.normal ? '/' + range.long : ''} ft.` : ''; },
 
-  // A weapon's range beside its name in the attack table.
-  _drawWeaponRange(nameInput, weapon) {
+  // The line under a weapon's name in the attack table: Sneak Attack's dice, and the weapon's range.
+  _drawAttackSub(nameInput, weapon, sneakDice) {
     const cell = nameInput.parentElement;
-    let chip = cell.querySelector('.atk-range');
-    if (!weapon?.range) { chip?.remove(); return; }
-    if (!chip) {
-      chip = document.createElement('span');
-      chip.className = 'atk-range';
-      nameInput.after(chip);
+    let sub = cell.querySelector('.atk-sub');
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const parts = [];
+    if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage).`)}">Sneak Attack +${sneakDice}</span>`);
+    if (weapon?.range) {
+      const thrown = weapon.thrown && !weapon.ranged;
+      const tip = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;
+      parts.push(`<span class="atk-range${thrown ? ' is-thrown' : ''}" title="${esc(tip)}">${this._weaponRangeText(weapon.range).replace(' ft.', ' ft')}</span>`);
+    }
+    if (!parts.length) { sub?.remove(); return; }
+    if (!sub) {
+      sub = document.createElement('span');
+      sub.className = 'atk-sub';
+      nameInput.after(sub);
       cell.classList.add('atk-name-cell');
     }
-    const thrown = weapon.thrown && !weapon.ranged;
-    chip.classList.toggle('is-thrown', thrown);
-    chip.textContent = this._weaponRangeText(weapon.range).replace(' ft.', ' ft');
-    chip.title = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;
+    sub.innerHTML = parts.join('');
   },
 
   // Fighting Styles are kept with the feats (that's how they're chosen), but they aren't feats.
@@ -6949,6 +6976,14 @@ window.Sheet = {
       opt.value = w.name;
       dl.appendChild(opt);
     });
+    // A Rogue's Sneak Attack: picked here, it asks which finesse or ranged weapon makes it.
+    const sneak = typeof CastRolls !== 'undefined' ? CastRolls._sneakDice() : '';
+    if (sneak) {
+      const opt = document.createElement('option');
+      opt.value = 'Sneak Attack';
+      opt.label = `+${sneak} · finesse/ranged`;
+      dl.appendChild(opt);
+    }
     ['Unarmed Strike', 'Improvised Weapon'].forEach(name => {
       const used = usedCounts[name.toLowerCase()] || 0;
       if (used < 1) {
