@@ -3358,7 +3358,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-badge-origin { width: auto; height: auto; padding: 1px 4px; border-radius: 3px; border: 1px solid currentColor; font-size: 0.58rem; letter-spacing: 0.04em; color: var(--org-c, var(--gold-dark)); background: transparent; }
 .spell-origins { display: flex; flex-wrap: wrap; gap: 6px; align-self: center; }
 .spell-origins[hidden] { display: none; }
-.spells-header.has-sources .spell-info-field:nth-child(3), .spells-header.has-sources .spell-info-field:nth-child(4) { display: none; }
+.spells-header.has-sources .spell-info-field:nth-child(-n+4) { display: none; }
+#spellcastingAbility[hidden], .spell-ability-text[hidden] { display: none; }
+.spell-ability-text { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--parchment); color: var(--ink); font-weight: 600; }
 .spell-origin-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-left: 3px solid var(--org-c, var(--gold)); border-radius: var(--radius); background: var(--white); font-size: 0.78rem; }
 .spell-origin-name { font-weight: 700; color: var(--text-accent); }
 .spell-origin-ab, .spell-origin-note { color: var(--ink-faint); font-size: 0.72rem; }

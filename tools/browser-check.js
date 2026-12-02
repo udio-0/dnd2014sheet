@@ -2119,6 +2119,25 @@ async function mainProfile() {
     await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: svAt.x, y: svAt.y }); await sleep(300);
     const saveHover = await b.evaluate(`(() => { const cs = getComputedStyle(document.getElementById('save-dex')); return { bg: cs.backgroundColor, img: cs.backgroundImage, pop: cs.transform !== 'none' }; })()`);
     check('pointing at a saving throw\'s number pops it, with no box behind it', saveHover.pop && saveHover.img === 'none' && saveHover.bg === 'rgba(0, 0, 0, 0)', JSON.stringify(saveHover));
+    const covered = await b.evaluate(`(() => {
+      const key = Object.keys(ConditionRules.CONDITIONS).find(k => /poison/i.test(k));
+      CharStore.sv('conditions', [key]); CharStore.sv('coverLevel', '5'); Sheet.recalcAll();
+      const e = document.getElementById('save-dex');
+      const out = { tag: e.dataset.condTag, shown: getComputedStyle(e, '::after').content, word: e._condEffect && e._condEffect.word, save: Sheet._getConditionRollMode('save', 'dex').mode || 'normal', check: Sheet._getConditionRollMode('check', 'dex').mode };
+      CharStore.sv('conditions', []); CharStore.sv('coverLevel', '0'); Sheet.recalcAll();
+      return out;
+    })()`);
+    check('in cover and poisoned, a Dex save shows cover\'s bonus, not advantage, and rolls normally', covered.tag === 'COVER +5' && covered.shown === '"COVER +5"' && covered.word === 'Bonus' && covered.save === 'normal' && covered.check === 'disadvantage', JSON.stringify(covered));
+    const coverOnly = await b.evaluate(`(() => {
+      const dex = () => document.getElementById('save-dex');
+      CharStore.sv('conditions', []); CharStore.sv('coverLevel', '2'); Sheet.recalcAll();
+      const half = { tag: dex().dataset.condTag, tip: dex()._condEffect && dex()._condEffect.text };
+      CharStore.sv('coverLevel', 'total'); Sheet.recalcAll();
+      const total = { dexTag: dex().dataset.condTag || '', ac: (() => { const e = document.getElementById('armorClass'); return e.classList.contains('cond-adv-glow') && e._condEffect ? e._condEffect.word + ': ' + e._condEffect.text : ''; })() };
+      CharStore.sv('coverLevel', '0'); Sheet.recalcAll();
+      return { half, total };
+    })()`);
+    check('cover is marked without any condition too; total cover marks the AC, with no bonus on the save', coverOnly.half.tag === 'COVER +2' && coverOnly.half.tip === 'Half cover adds +2 to Dexterity saving throws.' && coverOnly.total.dexTag === '' && coverOnly.total.ac === 'Cover: Total cover: attacks and spells can\'t target you. Only an area effect that reaches around your cover can affect you.', JSON.stringify(coverOnly));
     await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await sleep(60);
     await b.evaluate(`[...document.querySelectorAll('#class-features-text .cf-item')].find(x => /Action Surge/.test(x.textContent)).scrollIntoView({ block: 'center' })`); await sleep(150);
     const cfAt = await b.evaluate(`(() => { const r = [...document.querySelectorAll('#class-features-text .cf-item')].find(x => /Action Surge/.test(x.textContent)).getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
@@ -2163,6 +2182,21 @@ async function mainProfile() {
     check('spells from two classes: each class with its own save DC and attack, and each spell says whose it is', cw.cls === 'Cleric · Wizard' && cw.chips === 'class:Cleric 13 +5 | class:Wizard 14 +6' && cw.toggle && cw.mm === 'WIZ', JSON.stringify(cw));
     const startView = await b.evaluate(`(() => { const h = document.querySelector('#tab-spells .spells-header'); return { bySource: document.querySelector('#tab-spells .spells-body').classList.contains('is-by-source'), seals: h.classList.contains('has-sources') && !document.getElementById('spell-origins').hidden, oneDcGone: getComputedStyle(document.getElementById('spellSaveDC').closest('.spell-info-field')).display === 'none', together: document.getElementById('btn-spells-together').getAttribute('aria-pressed') }; })()`);
     check('the spells start grouped by source, and the nameplate shows a seal for each source in place of its one DC and attack', startView.bySource && startView.seals && startView.oneDcGone && startView.together === 'false', JSON.stringify(startView));
+    const plate = await b.evaluate(`(async () => {
+      const h = document.querySelector('#tab-spells .spells-header'); const gone = n => getComputedStyle(h.querySelector('.spell-info-field:nth-child(' + n + ')')).display === 'none';
+      const nameGone = gone(1) && gone(2), picks = document.querySelectorAll('#spell-origins select').length;
+      CharStore.sv('spellcastingAbility', 'int'); Sheet.recalcAll(); Sheet.restoreSpells(); await new Promise(r => setTimeout(r, 100));
+      const ruled = CharStore.lv('spellcastingAbility') + ' ' + document.querySelector('.spell-origin-chip[data-origin="class:Cleric"] .spell-origin-ab').textContent;
+      const key = Object.keys(ConditionRules.CONDITIONS).find(k => /poison/i.test(k));
+      CharStore.sv('conditions', [key]); Sheet.recalcAll(); Sheet.restoreSpells(); await new Promise(r => setTimeout(r, 100));
+      const coins = [...document.querySelectorAll('.spell-origin-atk')].map(c => c.dataset.condTag).join();
+      CharStore.sv('conditions', []); Sheet.recalcAll(); Sheet.restoreSpells();
+      return { nameGone, picks, ruled, coins };
+    })()`);
+    check('with several sources the nameplate shows only the seals; a class\'s spellcasting ability is the one its rules set, shown rather than offered', plate.nameGone && plate.picks === 0 && plate.ruled === 'wis Wisdom', JSON.stringify(plate));
+    check('poisoned, each seal\'s attack coin is marked with disadvantage, as the nameplate\'s own was', plate.coins === 'DIS,DIS', JSON.stringify(plate));
+    const spellTop = await b.evaluate(`(() => { const sl = document.getElementById('spell-slots-panel').getBoundingClientRect(), co = document.getElementById('spell-conc-bar').closest('.sheet-box').getBoundingClientRect(); const bar = document.getElementById('spell-filter-bar').getBoundingClientRect().bottom; const first = document.querySelector('#spell-origin-mount .spell-card').getBoundingClientRect().top; return { same: Math.abs(sl.height - co.height) <= 1 && Math.abs(sl.top - co.top) <= 1, gap: Math.round(first - bar) }; })()`);
+    check('spell slots and concentration stand the same height, and the first spell sits close under the buttons', spellTop.same && spellTop.gap <= 90, JSON.stringify(spellTop));
     const bySrc = await b.evaluate(`[...document.querySelectorAll('.spell-origin-section')].map(s => s.dataset.origin + ':' + [...s.querySelectorAll('.spell-card')].map(c => c.dataset.spellName).filter(n => ['Fire Bolt', 'Magic Missile', 'Bless', 'Sacred Flame'].includes(n)).join('+')).join(' | ')`);
     check('grouped by source, each class heads its own spells', bySrc === 'class:Cleric:Sacred Flame+Bless | class:Wizard:Fire Bolt+Magic Missile', bySrc);
     const castStats = await b.evaluate(`['Magic Missile', 'Bless'].map(n => { const sp = DndData.spells.find(s => s.name === n); const s = CastRolls.spellStats(SpellPopup._saved(sp), sp); return n + ' ' + s.ability + ' ' + s.dc; }).join(' | ')`);

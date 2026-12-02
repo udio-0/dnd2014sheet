@@ -2594,6 +2594,7 @@
     & .cond-dis-glow[data-cond-tag]::after { content: '▼ ' attr(data-cond-tag); }
     & .cond-fail-glow[data-cond-tag]::after { content: '✕ ' attr(data-cond-tag); }
     & .cond-adv-glow[data-cond-tag]::after { content: '▲ ' attr(data-cond-tag); }
+    & [data-cond-kind="named"][data-cond-tag]::after { content: attr(data-cond-tag); }
     /* Armor class: the shield glows, rather than a ring around its number. */
     & #armorClass:is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { box-shadow: none; }
     & .combat-grid > .ac-cover-box:has(#armorClass.cond-dis-glow) { --ac-ce: #f0a040; }
@@ -2759,13 +2760,13 @@
        ability over a DC shield and an attack coin (which rolls), like the nameplate's own two, which
        they replace. Grouped by source, each heads its own spells; all together, each spell wears its
        source's tag. */
-    & .spells-header.has-sources { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; grid-template-areas: "sigil class seals prep" "sigil ability seals prep"; }
-    & .spells-header.has-sources .spell-info-field:is(:nth-child(3), :nth-child(4)) { display: none; }
-    & .spell-origins { grid-area: seals; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-width: 0; }
+    & .spells-header.has-sources { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "sigil seals prep"; }
+    & .spells-header.has-sources .spell-info-field:nth-child(-n+4) { display: none; }
+    & .spell-origins { grid-area: seals; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; min-width: 0; }
     & .spell-origins[hidden] { display: none; }
     & .spell-origin-chip {
       position: relative; display: grid; grid-template-columns: auto auto; grid-template-areas: "name name" "ab ab" "dc atk";
-      justify-items: center; align-items: center; column-gap: 10px; row-gap: 3px; padding: 8px 14px 9px; border-radius: 14px; overflow: hidden;
+      justify-items: center; align-items: center; column-gap: 10px; row-gap: 3px; padding: 8px 14px 9px; border-radius: 14px;
       border: 1px solid color-mix(in srgb, var(--org-c) 60%, transparent);
       background: radial-gradient(90% 60px at 50% 0, color-mix(in srgb, var(--org-c) 30%, transparent), transparent), rgba(0, 0, 0, 0.26);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 18px -12px rgba(0, 0, 0, 0.8);
@@ -2777,6 +2778,13 @@
     & .spell-origin-chip::before { content: ''; position: absolute; left: 18%; right: 18%; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--org-c); box-shadow: 0 0 10px var(--org-c); }
     & .spell-origin-chip .spell-origin-name { grid-area: name; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 0.95rem/1.15 var(--font-title); letter-spacing: 0.04em; color: color-mix(in srgb, var(--org-c) 45%, #fff3d6); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
     & .spell-origin-ab { grid-area: ab; font: 700 0.52rem/1 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-light); opacity: 0.85; margin-bottom: 3px; }
+    /* The ability a class's rules set, shown in the nameplate's pill without the arrow of a choice. */
+    & .spells-header .spell-ability-text {
+      display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); background: rgba(0, 0, 0, 0.22);
+      color: #fff3d6; font: 700 0.78rem var(--font-ui); letter-spacing: 0.06em;
+    }
+    & .spells-header :is(#spellcastingAbility, .spell-ability-text)[hidden] { display: none; }
     & .spell-origin-dc {
       grid-area: dc; display: grid; place-items: center; align-content: center; width: 44px; height: 44px; padding-top: 1px;
       border-radius: 10px 10px 50% 50% / 8px 8px 62% 62%; color: #fff3d6; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
@@ -2799,13 +2807,9 @@
     & .spell-view-btn[hidden] { display: none; }
     /* Narrower: the seals take a row of their own under the name. On a phone they're smaller, side by
        side, with the prepared count beside the name. */
-    @media (min-width: 701px) and (max-width: 1200px) {
-      & .spells-header.has-sources { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "sigil class prep" "sigil ability prep" "seals seals seals"; row-gap: 6px; }
-      & .spell-origins { justify-content: flex-start; padding-top: 8px; }
-    }
     @media (max-width: 700px) {
-      & .spells-header.has-sources { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "class prep" "ability prep" "seals seals"; }
-      & .spell-origins { justify-content: flex-start; gap: 8px; padding-top: 6px; }
+      & .spells-header.has-sources { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "seals prep"; align-items: start; }
+      & .spell-origins { justify-content: flex-start; gap: 8px; }
       & .spell-origin-chip { column-gap: 8px; padding: 7px 10px 8px; }
       & .spell-origin-chip .spell-origin-name { font-size: 0.85rem; }
       & :is(.spell-origin-dc, .spell-origin-atk) { width: 38px; height: 38px; }
@@ -2813,6 +2817,9 @@
       & .spell-origin-atk { font-size: 0.98rem; }
     }
     /* The slots panel is as wide as its slots; Concentration takes the rest. */
+    & .spell-panels { align-items: stretch; }
+    & #spell-slots-panel { display: flex; flex-direction: column; }
+    & #spell-slots-panel .slot-tiles { flex: 1 1 auto; align-content: center; align-items: center; }
     @media (min-width: 861px) {
       & .spell-panels:not(:has(#spell-slots-panel[hidden])) { grid-template-columns: minmax(0, max-content) minmax(340px, 1fr); }
       & .slot-tiles { display: flex; flex-wrap: wrap; }
@@ -2833,6 +2840,9 @@
       font: 700 0.62rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-light);
     }
     & .spell-origin-level { margin-top: 14px; }
+    & .spell-origin-heading + .spell-origin-level { margin-top: 8px; }
+    & #tab-spells .spells-body { padding-top: 0; }
+    & #tab-spells .spells-body .is-first-shown { margin-top: 2px; }
     @media (max-width: 600px) { & .spell-origin-section { padding: 12px 8px 4px; border-radius: 12px; } }
     & .spell-origin-level .spell-level-heading { font-size: 0.8rem; }
     & .spell-origin-level .spell-level-heading::before { width: 26px; height: 26px; font-size: 0.75rem; }

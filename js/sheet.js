@@ -3930,8 +3930,8 @@ window.Sheet = {
     warlock:  [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
   },
 
-  // The spell list's header names the classes that cast. When the first class doesn't, the first
-  // that does gives the header its ability, DC and attack.
+  // The spell list's header names the classes that cast, and the first one's spellcasting ability,
+  // which its rules set: it's shown, not chosen. With no class that casts, the ability is chosen.
   _syncSpellcastingHeader() {
     if (typeof DndData === 'undefined' || !DndData.loaded) return;
     const casters = this._casterClasses();
@@ -3943,13 +3943,18 @@ window.Sheet = {
       input.title = names ? `Classes that cast spells: ${names}` : 'None of your classes casts spells';
     }
     if (this.lv('spellcastingClass', '') !== names) this.sv('spellcastingClass', names);
-    const primary = this._characterClasses()[0];
     const main = casters[0];
-    if (!main || !primary || main.className === primary.className) return;
-    const ab = (getClassInfoFor(main.className, main.subclassName)?.spellcastingAbility || '').toLowerCase();
+    const ab = main ? (getClassInfoFor(main.className, main.subclassName)?.spellcastingAbility || '').toLowerCase() : '';
+    const sel = this.$('spellcastingAbility');
+    const shown = this.$('spellcastingAbilityText');
+    if (sel) sel.hidden = !!ab;
+    if (shown) {
+      shown.hidden = !ab;
+      shown.textContent = this.ABILITY_NAMES[ab] || '';
+      shown.title = ab ? `The ${main.className}'s spellcasting ability, set by its rules` : '';
+    }
     if (!ab) return;
     if (this.lv('spellcastingAbility', '') !== ab) this.sv('spellcastingAbility', ab);
-    const sel = this.$('spellcastingAbility');
     if (sel && sel.value !== ab) sel.value = ab;
   },
 
@@ -4476,6 +4481,11 @@ window.Sheet = {
       const visibleCards = section.querySelectorAll('.spell-card:not([style*="display: none"])');
       section.style.display = visibleCards.length > 0 ? '' : 'none';
     });
+    // The first one showing sits close under the buttons.
+    this.qsa('#tab-spells .is-first-shown').forEach(x => x.classList.remove('is-first-shown'));
+    const bySource = this.qs('#tab-spells .spells-body')?.classList.contains('is-by-source');
+    const tops = bySource ? this.qsa('#spell-origin-mount > .spell-origin-section') : this.qsa('#spell-section-0, #spell-levels-mount > .spell-level-section');
+    [...tops].find(x => x.style.display !== 'none')?.classList.add('is-first-shown');
     const empty = this.$('spell-list-empty');
     if (empty) empty.hidden = !!this.qs('.spell-card');
   },
@@ -9028,8 +9038,9 @@ window.Sheet = {
     const s = this._originStats(o);
     const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const color = o.ability ? `--org-c: var(--ab-${o.ability}, var(--gold))` : '--org-c: var(--gold)';
+    const ab = `<span class="spell-origin-ab">${s ? this.ABILITY_NAMES[s.ability] || '' : ''}</span>`;
     const stats = s
-      ? `<span class="spell-origin-ab">${this.ABILITY_NAMES[s.ability] || ''}</span><span class="spell-origin-dc"><small>DC</small><b>${s.dc}</b></span><button type="button" class="spell-origin-atk" data-origin="${esc(o.key)}" aria-label="Roll a ${esc(o.label)} spell attack, ${this.fmtMod(s.attack)}">${this.fmtMod(s.attack)}</button>`
+      ? `${ab}<span class="spell-origin-dc"><small>DC</small><b>${s.dc}</b></span><button type="button" class="spell-origin-atk" data-origin="${esc(o.key)}" aria-label="Roll a ${esc(o.label)} spell attack, ${this.fmtMod(s.attack)}">${this.fmtMod(s.attack)}</button>`
       : '<span class="spell-origin-note">The item\'s own DC, or yours</span>';
     return `<div class="spell-origin-chip" data-kind="${o.kind}" data-origin="${esc(o.key)}" style="${color}"><span class="spell-origin-name">${esc(o.label)}</span>${stats}</div>`;
   },
@@ -9037,6 +9048,8 @@ window.Sheet = {
   // What a seal's DC and attack are made of, in the window that shows on hover.
   _originCalcTips(strip) {
     const prof = this._totalProfBonus();
+    // A condition on attack rolls marks each seal's attack, as it marks the nameplate's own.
+    const onAttacks = typeof ConditionRules !== 'undefined' ? ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).attackRolls : null;
     strip.querySelectorAll('.spell-origin-chip').forEach(chip => {
       const o = (this._spellOriginList || []).find(x => x.key === chip.dataset.origin);
       const s = o && this._originStats(o);
@@ -9050,6 +9063,10 @@ window.Sheet = {
       if (itemsAtk) atkParts.push({ label: 'Magic items', value: itemsAtk, note: 'attuned items' });
       this._setCalcTip(chip.querySelector('.spell-origin-dc'), { title: `${o.label} Spell Save DC`, subtitle: '8 + proficiency + spellcasting modifier', parts: dcParts, total: s.dc, totalFormatted: String(s.dc), signedTotal: false, footer: 'A creature that has to save against this spell rolls against this number.' });
       this._setCalcTip(chip.querySelector('.spell-origin-atk'), { title: `${o.label} Spell Attack`, subtitle: 'proficiency + spellcasting modifier', parts: atkParts, total: s.attack, totalFormatted: this.fmtMod(s.attack), footer: 'Click to roll a spell attack.' });
+      if (onAttacks) {
+        const kind = onAttacks.type === 'auto-fail' ? 'fail' : onAttacks.type === 'disadvantage' ? 'dis' : 'adv';
+        this._applyCondGlow(chip.querySelector('.spell-origin-atk'), kind, (kind === 'fail' ? 'Auto-fail: ' : kind === 'dis' ? 'Disadv: ' : 'Adv: ') + onAttacks.sources.join(', '));
+      }
     });
   },
 
@@ -9852,7 +9869,7 @@ window.Sheet = {
     const footer = b.footer ? `<div class="calc-tip-footer">${b.footer}</div>` : '';
     const condWords = { fail: 'Auto-Fail', dis: 'Disadvantage', pen: 'Penalty', adv: 'Advantage' };
     const condBlock = condEffect ? `<div class="calc-tip-cond type-${condEffect.type}">
-        <span class="calc-tip-cond-kw">${condWords[condEffect.type] || 'Effect'}</span>${condEffect.text || ''}
+        <span class="calc-tip-cond-kw">${condEffect.word || condWords[condEffect.type] || 'Effect'}</span>${condEffect.text || ''}
       </div>` : '';
     return `<div class="calc-tip-header">
         <div class="calc-tip-title">${b.title || ''}</div>
@@ -9948,6 +9965,7 @@ window.Sheet = {
       el.classList.remove('cond-fail-glow', 'cond-dis-glow', 'cond-pen-glow', 'cond-adv-glow');
       el.removeAttribute('data-cond-tip');
       el.removeAttribute('data-cond-tag');
+      el.removeAttribute('data-cond-kind');
       el.removeAttribute('title');
       el._condEffect = null;
       // Remove old hover listeners by replacing with clone
@@ -9981,7 +9999,8 @@ window.Sheet = {
         speedEl.closest('.combat-box')?.appendChild(effEl);
       }
     }
-    if (!active.length && exhaustionLevel === 0) return;
+    // Cover is marked with or without conditions (after them, so a condition's mark on a Dex save comes first).
+    if (!active.length && exhaustionLevel === 0) { this._applyCoverGlow(); return; }
 
     const fx = ConditionRules.getStatEffects(active, exhaustionLevel);
 
@@ -10012,20 +10031,7 @@ window.Sheet = {
       }
     }
 
-    // Cover glow — total cover = adv glow on AC, cover bonus = adv glow on Dex save
-    const coverLvl = this.lv('coverLevel', '0');
-    if (coverLvl === 'total') {
-      const acEl = this.$('armorClass');
-      if (acEl && !acEl.classList.contains('cond-dis-glow') && !acEl.classList.contains('cond-fail-glow')) {
-        this._applyCondGlow(acEl, 'adv', 'Total Cover — can\'t be targeted directly');
-      }
-    }
-    if (coverLvl === '2' || coverLvl === '5') {
-      const dexSaveEl = this.$('save-dex');
-      if (dexSaveEl && !dexSaveEl.classList.contains('cond-fail-glow') && !dexSaveEl.classList.contains('cond-dis-glow')) {
-        this._applyCondGlow(dexSaveEl, 'adv', `Cover (+${coverLvl} to Dex saves)`);
-      }
-    }
+    this._applyCoverGlow();
 
     // Attack roll glow
     if (fx.attackRolls) {
@@ -10033,7 +10039,7 @@ window.Sheet = {
       const isDis = fx.attackRolls.type === 'disadvantage';
       const label = (isFail ? 'Auto-fail: ' : isDis ? 'Disadv: ' : 'Adv: ') + fx.attackRolls.sources.join(', ');
       const cls = isFail ? 'fail' : isDis ? 'dis' : 'adv';
-      this.qsa('.atk-bonus-btn').forEach(btn => this._applyCondGlow(btn, cls, label));
+      this.qsa('.atk-bonus-btn, .spell-origin-atk').forEach(btn => this._applyCondGlow(btn, cls, label));
       const spAtkEl = this.$('spellAttackBonus');
       if (spAtkEl) this._applyCondGlow(spAtkEl, cls, label);
     }
@@ -10070,14 +10076,35 @@ window.Sheet = {
     }
   },
 
-  _applyCondGlow(el, type, tipText) {
+  // Cover's mark: a flat bonus on Dex saves (half +2, three-quarters +5); total cover, no bonus, as
+  // nothing can target you.
+  _applyCoverGlow() {
+    const coverLvl = this.lv('coverLevel', '0');
+    if (coverLvl === 'total') {
+      const acEl = this.$('armorClass');
+      if (acEl && !acEl.classList.contains('cond-dis-glow') && !acEl.classList.contains('cond-fail-glow')) {
+        this._applyCondGlow(acEl, 'adv', 'Total cover: attacks and spells can\'t target you. Only an area effect that reaches around your cover can affect you.', { tag: 'TOTAL COVER', word: 'Cover' });
+      }
+    }
+    if (coverLvl === '2' || coverLvl === '5') {
+      const dexSaveEl = this.$('save-dex');
+      if (dexSaveEl && !dexSaveEl.classList.contains('cond-fail-glow') && !dexSaveEl.classList.contains('cond-dis-glow')) {
+        this._applyCondGlow(dexSaveEl, 'adv', `${coverLvl === '5' ? 'Three-quarters' : 'Half'} cover adds +${coverLvl} to Dexterity saving throws.`, { tag: `COVER +${coverLvl}`, word: 'Bonus' });
+      }
+    }
+  },
+
+  // opts.tag and opts.word name an effect that isn't advantage or disadvantage, like cover's bonus:
+  // the tag on the number, and the word that heads its explanation.
+  _applyCondGlow(el, type, tipText, opts = {}) {
     // type: 'fail' (red), 'dis' (orange), 'pen' (yellow), 'adv' (green)
     const glowClasses = { fail: 'cond-fail-glow', dis: 'cond-dis-glow', pen: 'cond-pen-glow', adv: 'cond-adv-glow' };
     el.classList.add(glowClasses[type] || 'cond-dis-glow');
     el.dataset.condTip = tipText;
-    const tag = { fail: 'FAIL', dis: 'DIS', adv: 'ADV' }[type];
+    const tag = opts.tag || { fail: 'FAIL', dis: 'DIS', adv: 'ADV' }[type];
     if (tag && el.tagName !== 'INPUT') el.dataset.condTag = tag;
-    el._condEffect = { type, text: tipText };
+    if (opts.tag) el.dataset.condKind = 'named';
+    el._condEffect = { type, text: tipText, word: opts.word };
     // If the element already has a calc tooltip, the effect is merged into it — skip the standalone tooltip.
     if (el.getAttribute('data-has-calc') === '1') return;
     // Rich tooltip on hover (same style as condition tooltips)
@@ -10089,7 +10116,7 @@ window.Sheet = {
       const kwMap = { fail: 'cond-kw-bad', dis: 'cond-kw-bad', pen: 'cond-kw-mech', adv: 'cond-kw-good' };
       const wordMap = { fail: 'Auto-Fail', dis: 'Disadvantage', pen: 'Penalty', adv: 'Advantage' };
       const kwClass = kwMap[type] || 'cond-kw-bad';
-      const modeWord = wordMap[type] || 'Disadvantage';
+      const modeWord = opts.word || wordMap[type] || 'Disadvantage';
       tip.innerHTML = `<span class="${kwClass}">${modeWord}</span> — ${tipText}`;
       document.body.appendChild(tip);
       const rect = e.target.getBoundingClientRect();
