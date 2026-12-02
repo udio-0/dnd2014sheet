@@ -2235,6 +2235,43 @@ async function mainProfile() {
     await b.evaluate(`NotesManager.saveNotes(window.__keptNotes || []); NotesManager.renderSidebar(); document.querySelector('[data-tab="main"]').click()`); await sleep(200);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
+    console.log('\n-- Fighting styles, weapon ranges, features you took, the notes help');
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', dex: 16, feats: [{ name: 'Archery' }], optionalFeatures: ['Primal Awareness'], subclassChoices: { 'Ranger:Hunter:hunters-prey': 'Colossus Slayer' } });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+    const ranger = await b.evaluate(`(() => {
+      const find = n => DndData.allItems.find(i => i.name === n); ['Longbow', 'Dagger'].forEach(n => Sheet.addItemToInventory({ ...find(n) }));
+      Sheet.addAttackRow({ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' });
+      Sheet.addAttackRow({ name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' });
+      Sheet.recalcAll();
+      const row = n => [...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === n);
+      const names = [...document.querySelectorAll('#class-features-text .cf-name')].map(x => x.textContent);
+      return {
+        bow: row('Longbow').querySelector('.atk-bonus-btn').textContent, dagger: row('Dagger').querySelector('.atk-bonus-btn').textContent,
+        bowRange: row('Longbow').querySelector('.atk-range')?.textContent, daggerRange: (row('Dagger').querySelector('.atk-range.is-thrown') || {}).textContent,
+        card: [...document.querySelectorAll('.inv-card')].some(c => /Longbow/.test(c.textContent) && /Range 150\\/600 ft\\./.test(c.textContent)),
+        style: names.find(n => /Fighting Style/.test(n)), primeval: names.includes('Primeval Awareness'), primal: names.includes('Primal Awareness'),
+        prey: names.filter(n => /Slayer|Killer|Breaker/.test(n)).join(), deft: names.includes('Deft Explorer'),
+        tab: [...document.querySelectorAll('#full-class-features .feature-entry-name')].map(x => x.textContent).filter(n => /Awareness|Deft Explorer|Favored Foe/.test(n)).join(),
+        feats: document.getElementById('feats-container').textContent.trim(),
+      };
+    })()`);
+    check('Archery adds +2 to a ranged weapon\'s attack (a thrown dagger isn\'t one), and weapons with a range show it', ranger.bow === '+8' && ranger.dagger === '+6' && ranger.bowRange === '150/600 ft' && ranger.daggerRange === '20/60 ft' && ranger.card, JSON.stringify(ranger));
+    check('a Fighting Style shows as its class feature, named, and not as a feat', ranger.style === 'Fighting Style: Archery' && ranger.feats === '', JSON.stringify(ranger));
+    check('class features show only what was taken: Primal Awareness in place of Primeval Awareness, the Hunter\'s Prey picked, no untaken options', ranger.primal && !ranger.primeval && ranger.prey === 'Colossus Slayer' && !ranger.deft && ranger.tab === 'Primal Awareness', JSON.stringify(ranger));
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Champion', str: 16, feats: [{ name: 'Defense' }, { name: 'Dueling' }] });
+    const fighter = await b.evaluate(`(() => {
+      const find = n => DndData.allItems.find(i => i.name === n); ['Chain Mail', 'Longsword', 'Greatsword'].forEach(n => Sheet.addItemToInventory({ ...find(n) }));
+      const inv = CharStore.lv('inventory'); inv.find(i => i.name === 'Chain Mail').equipped = true; CharStore.sv('inventory', inv);
+      Sheet.addAttackRow({ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' });
+      Sheet.addAttackRow({ name: 'Greatsword', ability: 'str', prof: true, damageDice: '2d6', damageType: 'Slashing' });
+      Sheet.recalcAll();
+      return { ac: document.getElementById('armorClass').value, dmg: [...document.querySelectorAll('#attacks-body tr')].map(tr => tr.querySelector('.atk-dice-btn').textContent).join(' | ') };
+    })()`);
+    check('Defense adds +1 AC in armor, and Dueling +2 damage to a one-handed melee weapon (not a two-handed one)', fighter.ac === '17' && fighter.dmg === '1d8+5 | 2d6+3', JSON.stringify(fighter));
+    const helpPlace = await b.evaluate(`(() => { const w = document.querySelector('.notes-help-wrap'); return !!w && document.getElementById('notes-tag-bar').contains(w); })()`);
+    check('the notes formatting help sits at the end of the tag row, not on a row of its own', helpPlace);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

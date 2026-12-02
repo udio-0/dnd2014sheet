@@ -1564,6 +1564,15 @@
     & #attacks-body .atk-name-cell .atk-name { flex: 1 1 0; min-width: 0; padding-right: 2px; }
     /* The 1H/2H and Cast buttons sit in the row, so the name keeps its room. */
     & #attacks-body .atk-name-cell :is(.atk-hands, .atk-spell-open) { position: static; transform: none; flex: none; }
+    /* A weapon's range: a small line under its name, taking no room in the row (a thrown weapon's says so). */
+    & #attacks-body .atk-name-cell:has(.atk-range) { position: relative; }
+    & #attacks-body .atk-range {
+      position: absolute; left: 42px; bottom: 3px; cursor: help; pointer-events: auto;
+      font: 700 0.52rem/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+      color: color-mix(in srgb, var(--gold) 70%, var(--ink-faint));
+    }
+    & #attacks-body .atk-range.is-thrown::before { content: 'Thrown '; }
+    & .feature-entry-change { margin-top: 10px; }
     & .atk-icon-btn {
       display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 8px; cursor: pointer;
       border: 1px solid color-mix(in srgb, var(--atk-ic, var(--atk-c)) 50%, transparent);
@@ -3086,6 +3095,10 @@
     & .notes-add-tag-btn { padding: 4px 12px; border-radius: 999px; border-color: color-mix(in srgb, var(--gold) 45%, transparent); color: var(--ink-light); font: 700 0.62rem/1.1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; }
     & .notes-add-tag-btn:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 12%, transparent); }
     & .notes-help-wrap { padding: 0 28px 10px; border-bottom: 1px solid color-mix(in srgb, var(--fx-frame) 25%, transparent); }
+    /* The help button sits at the end of the tag row; the row takes the line under the header. */
+    & .notes-tag-bar { padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--fx-frame) 25%, transparent); }
+    & .notes-tag-bar .notes-help-wrap { margin-left: auto; padding: 0; border: 0; }
+    & .notes-tag-bar .notes-help-tooltip { left: auto; right: 0; }
     & .notes-help-btn { width: 26px; height: 26px; border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent); background: transparent; color: var(--gold-light); font: 700 0.8rem/1 var(--font-title); }
     & .notes-help-btn:hover, & .notes-help-btn.active { color: #2a1a05; background: linear-gradient(180deg, var(--gold-light), var(--gold)); }
     & .notes-help-tooltip { left: 28px; padding: 14px 18px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent); background: var(--fx-panel); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.85), 0 0 24px -12px var(--fx-glow); }

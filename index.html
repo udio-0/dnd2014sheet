@@ -732,40 +732,41 @@
             <div class="notes-tag-bar" id="notes-tag-bar">
               <div class="notes-editor-tags" id="notes-editor-tags"></div>
               <button id="notes-add-tag-btn" class="notes-add-tag-btn" title="Add tag">+ Tag</button>
-            </div>
-            <div class="notes-help-wrap">
-              <button id="notes-help-btn" class="notes-help-btn" title="Formatting help">?</button>
-              <div class="notes-help-tooltip" id="notes-help-tooltip">
-                <div class="notes-help-section">
-                  <div class="notes-help-heading">Link Shortcuts</div>
-                  <table class="notes-help-table">
-                    <tr><td><kbd>@</kbd>Name</td><td>NPC or Player</td></tr>
-                    <tr><td><kbd>#</kbd>Place</td><td>Location (no space)</td></tr>
-                    <tr><td><kbd>!</kbd>Quest</td><td>Quest</td></tr>
-                    <tr><td><kbd>$</kbd>Item</td><td>Item</td></tr>
-                    <tr><td><kbd>&amp;</kbd>Faction</td><td>Faction</td></tr>
-                    <tr><td><kbd>~</kbd>Lore</td><td>Lore</td></tr>
-                    <tr><td><kbd>^</kbd>Event</td><td>Event</td></tr>
-                    <tr><td><kbd>%</kbd>Session</td><td>Session</td></tr>
-                    <tr><td><kbd>[[</kbd>Title<kbd>]]</kbd></td><td>Generic link</td></tr>
-                  </table>
-                </div>
-                <div class="notes-help-section">
-                  <div class="notes-help-heading">Markdown</div>
-                  <table class="notes-help-table">
-                    <tr><td><kbd># </kbd>Heading</td><td>Header (with space)</td></tr>
-                    <tr><td><kbd>**</kbd>bold<kbd>**</kbd></td><td><strong>bold</strong></td></tr>
-                    <tr><td><kbd>*</kbd>italic<kbd>*</kbd></td><td><em>italic</em></td></tr>
-                    <tr><td><kbd>~~</kbd>strike<kbd>~~</kbd></td><td><del>strikethrough</del></td></tr>
-                    <tr><td><kbd>==</kbd>highlight<kbd>==</kbd></td><td><mark>highlight</mark></td></tr>
-                    <tr><td><kbd>-</kbd> list item</td><td>Bullet list</td></tr>
-                    <tr><td><kbd>1.</kbd> item</td><td>Numbered list</td></tr>
-                    <tr><td><kbd>[ ]</kbd> / <kbd>[x]</kbd> task</td><td>Task checkbox</td></tr>
-                    <tr><td><kbd>&gt;</kbd> quote</td><td>Blockquote</td></tr>
-                    <tr><td><kbd>`</kbd>code<kbd>`</kbd></td><td><code>inline code</code></td></tr>
-                    <tr><td><kbd>```</kbd>code block<kbd>```</kbd></td><td>Code block</td></tr>
-                    <tr><td><kbd>---</kbd></td><td>Horizontal rule</td></tr>
-                  </table>
+              <!-- Formatting help, at the end of the tag row so it takes no row of its own -->
+              <div class="notes-help-wrap">
+                <button id="notes-help-btn" class="notes-help-btn" title="Formatting help">?</button>
+                <div class="notes-help-tooltip" id="notes-help-tooltip">
+                  <div class="notes-help-section">
+                    <div class="notes-help-heading">Link Shortcuts</div>
+                    <table class="notes-help-table">
+                      <tr><td><kbd>@</kbd>Name</td><td>NPC or Player</td></tr>
+                      <tr><td><kbd>#</kbd>Place</td><td>Location (no space)</td></tr>
+                      <tr><td><kbd>!</kbd>Quest</td><td>Quest</td></tr>
+                      <tr><td><kbd>$</kbd>Item</td><td>Item</td></tr>
+                      <tr><td><kbd>&amp;</kbd>Faction</td><td>Faction</td></tr>
+                      <tr><td><kbd>~</kbd>Lore</td><td>Lore</td></tr>
+                      <tr><td><kbd>^</kbd>Event</td><td>Event</td></tr>
+                      <tr><td><kbd>%</kbd>Session</td><td>Session</td></tr>
+                      <tr><td><kbd>[[</kbd>Title<kbd>]]</kbd></td><td>Generic link</td></tr>
+                    </table>
+                  </div>
+                  <div class="notes-help-section">
+                    <div class="notes-help-heading">Markdown</div>
+                    <table class="notes-help-table">
+                      <tr><td><kbd># </kbd>Heading</td><td>Header (with space)</td></tr>
+                      <tr><td><kbd>**</kbd>bold<kbd>**</kbd></td><td><strong>bold</strong></td></tr>
+                      <tr><td><kbd>*</kbd>italic<kbd>*</kbd></td><td><em>italic</em></td></tr>
+                      <tr><td><kbd>~~</kbd>strike<kbd>~~</kbd></td><td><del>strikethrough</del></td></tr>
+                      <tr><td><kbd>==</kbd>highlight<kbd>==</kbd></td><td><mark>highlight</mark></td></tr>
+                      <tr><td><kbd>-</kbd> list item</td><td>Bullet list</td></tr>
+                      <tr><td><kbd>1.</kbd> item</td><td>Numbered list</td></tr>
+                      <tr><td><kbd>[ ]</kbd> / <kbd>[x]</kbd> task</td><td>Task checkbox</td></tr>
+                      <tr><td><kbd>&gt;</kbd> quote</td><td>Blockquote</td></tr>
+                      <tr><td><kbd>`</kbd>code<kbd>`</kbd></td><td><code>inline code</code></td></tr>
+                      <tr><td><kbd>```</kbd>code block<kbd>```</kbd></td><td>Code block</td></tr>
+                      <tr><td><kbd>---</kbd></td><td>Horizontal rule</td></tr>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>

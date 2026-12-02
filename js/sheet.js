@@ -1424,6 +1424,11 @@ window.Sheet = {
       ac += sAc;
       parts.push({ label: shield.name || 'Shield', value: sAc });
     }
+    // Defense, a Fighting Style: +1 while wearing armor.
+    if (bodyArmor && this._hasFightingStyle('Defense')) {
+      ac += 1;
+      parts.push({ label: 'Defense', value: 1, note: 'Fighting Style, while wearing armor' });
+    }
 
     return { ac, parts, subtitle };
   },
@@ -1734,7 +1739,7 @@ window.Sheet = {
       if (!dice) return '';
       // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage.
       const featDamage = this._attackFeats(tr).on.reduce((sum, f) => sum + (f.damage || 0), 0);
-      const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage;
+      const flat = isSpell ? 0 : this.getEffectiveMod(abilitySelect.value) + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage + this._duelingBonus(tr, name);
       return dice + CastRolls._signed(flat);
     };
 
@@ -1755,6 +1760,10 @@ window.Sheet = {
       const feats = this._attackFeats(tr);
       feats.on.forEach(f => { if (f.toHit) { bonus += f.toHit; tipParts.push({ label: f.feat, value: f.toHit, note: `+${f.damage} damage` }); } });
       this._drawAttackFeats(tr, feats);
+      // A weapon with a range shows it; Archery adds +2 to attacks with ranged weapons.
+      const weapon = isSpellRow ? null : this._weaponProfile(nameInput.value);
+      this._drawWeaponRange(nameInput, weapon);
+      if (weapon?.ranged && this._hasFightingStyle('Archery')) { bonus += 2; tipParts.push({ label: 'Archery', value: 2, note: 'Fighting Style: ranged weapons' }); }
       if (isSpellRow) {
         const inv = this.lv('inventory', []) || [];
         const allItems = (typeof DndData !== 'undefined' && (DndData.allItems || DndData.items)) || [];
@@ -1797,6 +1806,7 @@ window.Sheet = {
         parts: tipParts,
         total: bonus,
         totalFormatted: this.fmtMod(bonus),
+        footer: weapon?.range ? `${weapon.thrown && !weapon.ranged ? 'Thrown, range' : 'Range'} ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft, the attack has disadvantage` : ''}.` : undefined,
       });
       }
 
@@ -1819,7 +1829,8 @@ window.Sheet = {
       const expr = damageExpr();
       diceBtn.textContent = expr || '—';
       const level = rowSpell() && this.lv('spellLastCast', {})[nameInput.value.trim().toLowerCase()];
-      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + 'Click to roll damage · Double-click to edit dice';
+      const dueling = !isSpellRow && this._duelingBonus(tr, nameInput.value) ? 'Includes +2 from Dueling (one weapon, in one hand). ' : '';
+      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + 'Click to roll damage · Double-click to edit dice';
     };
     tr._refreshRow = refreshRow;
 
@@ -1931,6 +1942,8 @@ window.Sheet = {
           const parts = (invItem.damage || '').split(' ');
           diceEdit.value = parts[0] || '';
           tr.querySelector('.atk-type').value = parts[1] || '';
+          const w = this._weaponProfile(invItem.name);
+          if (w?.ranged || w?.finesse) abilitySelect.value = 'dex';
           refreshRow();
         }
       }
@@ -2367,9 +2380,27 @@ window.Sheet = {
     const scEntry = subclassName ? (details?.subclasses || []).find(sc => sc.name === subclassName) : null;
     const scShortName = scEntry?.shortName || subclassName;
     const subclassTitle = details?.class?.subclassTitle;
+    // Only what was taken: an optional feature shows once chosen, and then the feature it replaces
+    // doesn't (Primal Awareness for Primeval Awareness). A subclass choice between features (Hunter's
+    // Prey) shows the one picked.
+    const taken = this.lv('optionalFeatures', []) || [];
+    const replaced = new Set();
+    Object.values(features).flat().forEach(f => {
+      if (!f?.isVariant || !taken.includes(f.name)) return;
+      const m = String(f.html || f.text || '').replace(/<[^>]+>/g, '').match(/replaces? the ([A-Z][A-Za-z' ]+?) feature/);
+      if (m) replaced.add(m[1].trim());
+    });
+    const pack = typeof ContentPacks !== 'undefined' && subclassName ? ContentPacks.get(className, subclassName) : null;
+    const picks = this.lv('subclassChoices', {}) || {};
+    const notPicked = new Set();
+    (pack?.choices || []).filter(ch => ch.options).forEach(ch => {
+      const picked = picks[ContentPacks._choiceKey(className, subclassName, ch.id)];
+      if (picked !== undefined) Object.keys(ch.options).forEach(n => { if (n !== picked) notPicked.add(n); });
+    });
     const out = [];
     for (let l = 1; l <= upTo; l++) {
       (features[l] || []).forEach(f => {
+        if ((f.isVariant && !taken.includes(f.name)) || replaced.has(f.name)) return;
         const isPlaceholder = /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
           || (subclassTitle && f.name === subclassTitle);
         if (isPlaceholder && subclassName && details) {
@@ -2382,7 +2413,7 @@ window.Sheet = {
             )
           );
           if (scFeatures.length) {
-            this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName).forEach(sf => {
+            this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName).filter(sf => !notPicked.has(sf.name)).forEach(sf => {
               const html = sf._mergedHtml || (typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : '');
               out.push({ level: l, name: sf.name, html, subclass: true });
             });
@@ -2439,6 +2470,13 @@ window.Sheet = {
           if (/^Natural Explorer$/i.test(f.name) && favoredTerrains.length) {
             html += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
             labelSuffix = ` — ${favoredTerrains.join(', ')}`;
+          }
+          if (/^(Additional )?Fighting Style$/i.test(f.name)) {
+            const chosen = this._stylesFor(c.className, f.name);
+            if (chosen.length) {
+              labelSuffix = `: ${chosen.join(', ')}`;
+              html += chosen.map(n => `<div class="cf-choice">Chosen: ${n}</div>${typeof getFeatInfo === 'function' && getFeatInfo(n)?.description ? `<p>${getFeatInfo(n).description}</p>` : ''}`).join('');
+            }
           }
           items.push({ level: e.level, name: f.name + labelSuffix, html, cls: c.className });
         });
@@ -2536,6 +2574,15 @@ window.Sheet = {
           if (/^Natural Explorer$/i.test(f.name) && favoredTerrains.length) {
             featureHtml += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
           }
+          let nameSuffix = '';
+          if (/^(Additional )?Fighting Style$/i.test(f.name)) {
+            const chosen = this._stylesFor(c.className, f.name);
+            if (chosen.length) {
+              nameSuffix = `: ${chosen.join(', ')}`;
+              featureHtml += chosen.map(n => `<div class="cf-choice">Chosen: ${n}</div>${typeof getFeatInfo === 'function' && getFeatInfo(n)?.description ? `<p>${getFeatInfo(n).description}</p>` : ''}`).join('');
+              if (c === classes[0] && !/^Additional/i.test(f.name)) featureHtml += `<button type="button" class="btn btn-sm feature-entry-change" data-fs-class="${c.className}" data-fs-style="${chosen[0]}">Change fighting style</button>`;
+            }
+          }
           // Optional class-feature variants: badge them; dim when not enabled.
           const optActive = f.isVariant && enabledOptional.includes(f.name);
           const optBadge = f.isVariant
@@ -2544,7 +2591,7 @@ window.Sheet = {
           div.style.opacity = (l > c.level || (f.isVariant && !optActive)) ? '0.4' : '1';
           div.innerHTML = `
             <div class="feature-entry-header">
-              <span class="feature-entry-name">${f.name}</span>
+              <span class="feature-entry-name">${f.name}${nameSuffix}</span>
               <span class="feature-entry-level">Level ${l}</span>
               ${optBadge}
             </div>
@@ -2553,6 +2600,15 @@ window.Sheet = {
         });
       });
       this._enhanceFeatureList(this.getLevel());
+      if (!fullEl._fsWired) {
+        fullEl._fsWired = true;
+        fullEl.addEventListener('click', e => {
+          const btn = e.target.closest('.feature-entry-change');
+          if (!btn) return;
+          e.stopPropagation();
+          this._changeFightingStyle(btn.dataset.fsClass, btn.dataset.fsStyle);
+        });
+      }
     }
   },
 
@@ -3545,6 +3601,8 @@ window.Sheet = {
     const feats = this.lv('feats', []);
     feats.forEach((entry, idx) => {
       const name = this._featName(entry);
+      // A Fighting Style shows with the class feature that gave it, not as a feat.
+      if (this._isFightingStyle(name)) return;
       const featObj = typeof entry === 'object' ? entry : null;
       const info = typeof getFeatInfo === 'function' ? getFeatInfo(name) : null;
       const desc = info?.description || '';
@@ -6080,7 +6138,8 @@ window.Sheet = {
   _makeInvCard(item, draggable = false) {
     let detail = '';
     if (item.damage) detail += item.damage;
-    const rangeStr = this._itemRangeStr(item);
+    const dataRange = !item.rangeNormal && item.category === 'weapon' ? this._weaponProfile(item.name)?.range : null;
+    const rangeStr = this._itemRangeStr(item) || (dataRange ? `Range ${this._weaponRangeText(dataRange)}` : '');
     if (rangeStr) detail += (detail ? ' | ' : '') + rangeStr;
     if (item.properties) detail += (detail ? ' | ' : '') + item.properties;
     if (item.ac) detail += (detail ? ' | ' : '') + `AC ${item.ac}`;
@@ -6294,6 +6353,88 @@ window.Sheet = {
       bonus += i.effects.weaponBonus;
     });
     return bonus;
+  },
+
+  // What a weapon is, for its attack: ranged or melee, thrown, held in two hands, finesse, and its
+  // range in feet (normal and long). From the rules data by name, else from a weapon made in Custom Items.
+  _weaponProfile(name) {
+    const low = String(name || '').trim().toLowerCase();
+    if (!low) return null;
+    const data = (typeof DndData !== 'undefined' ? DndData.allItems || [] : []).find(i => i.weaponCategory && i.name.toLowerCase() === low);
+    if (data) {
+      const props = (data.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0]);
+      const [n, l] = String(data.range || '').split('/').map(x => parseInt(x) || 0);
+      return { ranged: String(data.type || '').startsWith('R'), thrown: props.includes('T'), twoHanded: props.includes('2H'), finesse: props.includes('F'), range: n ? { normal: n, long: l || n } : null };
+    }
+    const own = (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low);
+    if (!own) return null;
+    const props = String(own.properties || '').toLowerCase().split(/\s*,\s*/);
+    const n = parseInt(own.rangeNormal) || 0, l = parseInt(own.rangeLong) || 0;
+    const thrown = props.includes('thrown');
+    return { ranged: props.includes('ammunition') || (props.includes('range') && !thrown), thrown, twoHanded: props.includes('two-handed'), finesse: props.includes('finesse'), range: n ? { normal: n, long: l || n } : null };
+  },
+
+  // "150/600 ft." (or "30 ft." with one range).
+  _weaponRangeText(range) { return range ? `${range.normal}${range.long !== range.normal ? '/' + range.long : ''} ft.` : ''; },
+
+  // A weapon's range beside its name in the attack table.
+  _drawWeaponRange(nameInput, weapon) {
+    const cell = nameInput.parentElement;
+    let chip = cell.querySelector('.atk-range');
+    if (!weapon?.range) { chip?.remove(); return; }
+    if (!chip) {
+      chip = document.createElement('span');
+      chip.className = 'atk-range';
+      nameInput.after(chip);
+      cell.classList.add('atk-name-cell');
+    }
+    const thrown = weapon.thrown && !weapon.ranged;
+    chip.classList.toggle('is-thrown', thrown);
+    chip.textContent = this._weaponRangeText(weapon.range).replace(' ft.', ' ft');
+    chip.title = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;
+  },
+
+  // Fighting Styles are kept with the feats (that's how they're chosen), but they aren't feats.
+  _isFightingStyle(name) {
+    return (typeof DndData !== 'undefined' ? DndData.optionalFeatures || [] : []).some(o => o.name === name && o.featureType?.some(t => String(t).startsWith('FS')));
+  },
+  _fightingStyles() { return (this.lv('feats', []) || []).map(f => this._featName(f)).filter(n => this._isFightingStyle(n)); },
+  _hasFightingStyle(name) { return this._fightingStyles().includes(name); },
+
+  // The style a class's Fighting Style feature took (Additional Fighting Style: the ones after it).
+  _stylesFor(className, featureName) {
+    const open = new Set((typeof getFightingStyles === 'function' ? getFightingStyles(className) : []).map(s => s.name));
+    const mine = this._fightingStyles().filter(n => open.has(n));
+    return /^Additional/i.test(featureName) ? mine.slice(1) : mine.slice(0, 1);
+  },
+
+  // Change a Fighting Style: it comes off, and the picker under Class Features offers the styles again.
+  _changeFightingStyle(className, style) {
+    const entry = (this.lv('feats', []) || []).find(f => this._featName(f) === style);
+    if (entry) this.removeFeat(entry);
+    this.displayClassFeatures(this.lv('charClass', ''));
+    const info = typeof getClassInfo === 'function' ? getClassInfo(className) : null;
+    if (info) this.renderFightingStylePicker(info);
+    document.querySelector('.tab[data-tab="main"], [data-tab="main"]')?.click();
+    setTimeout(() => document.getElementById('fighting-style-picker')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150);
+  },
+
+  // Dueling: +2 damage with a melee weapon held in one hand (and no other weapon, which is yours to keep to).
+  _duelingBonus(tr, name) {
+    if (!this._hasFightingStyle('Dueling')) return 0;
+    const w = this._weaponProfile(name);
+    return w && !w.ranged && !w.twoHanded && tr.dataset.twoHanded !== '1' ? 2 : 0;
+  },
+
+  // The opening words of a subclass feature, for a choice between features.
+  _subclassFeatureSummary(className, subclassName, name) {
+    const d = DndData.classDetails?.[className];
+    const sc = (d?.subclasses || []).find(s => s.name === subclassName);
+    const short = String(sc?.shortName || subclassName || '').toLowerCase();
+    const f = (d?.subclassFeatures || []).find(x => x.name === name && String(x.subclassShortName || '').toLowerCase() === short);
+    const first = (f?.entries || []).find(e => typeof e === 'string');
+    const text = first && typeof stripTags === 'function' ? stripTags(first) : String(first || '');
+    return text.length > 240 ? text.slice(0, 237).trimEnd() + '…' : text;
   },
 
   // Formats a weapon's normal/long range for display, e.g. "Range 150/600 ft.".
@@ -8538,7 +8679,7 @@ window.Sheet = {
     const inputType = !isOption && choice.count > 1 ? 'checkbox' : 'radio';
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const items = isOption
-      ? Object.keys(choice.options).map(name => ({ value: name, label: name }))
+      ? Object.keys(choice.options).map(name => ({ value: name, label: name, desc: pack.className ? this._subclassFeatureSummary(pack.className, pack.name, name) : '' }))
       : this._subclassChoiceSpells(choice).map(s => ({ value: s.name, label: `${s.name}${s.level ? ` (level ${s.level})` : ' (cantrip)'}` }));
     const modal = document.createElement('div');
     modal.id = 'subclass-choice-modal';
@@ -8554,7 +8695,7 @@ window.Sheet = {
           <div class="lu-subclass-list">${items.map(it => `
             <label class="lu-subclass-option">
               <input type="${inputType}" name="subclass-choice" value="${esc(it.value)}">
-              <div><div class="lu-subclass-name">${esc(it.label)}</div></div>
+              <div><div class="lu-subclass-name">${esc(it.label)}</div>${it.desc ? `<div class="lu-subclass-desc">${esc(it.desc)}</div>` : ''}</div>
             </label>`).join('')}</div>
         </div>
         <div class="levelup-footer">
@@ -8583,6 +8724,8 @@ window.Sheet = {
         this.sv('charSpells', spells);
       }
       modal.remove();
+      // A choice between features shows the one picked.
+      this.displayClassFeatures(this.lv('charClass', ''));
       this.migrateSubclassGrants();
       if (typeof this.renderSpells === 'function') this.renderSpells();
     });

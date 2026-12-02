@@ -4583,6 +4583,12 @@ textarea::placeholder { color: var(--ink-faint); }
   color: var(--ink); border: 1px solid rgba(201,173,106,0.3);
 }
 [data-theme="dark"] .notes-help-tooltip { background: var(--parchment, #2a2015); }
+/* In the tag row: at its end, its window opening to the left. */
+.notes-tag-bar .notes-help-wrap { margin-left: auto; padding: 0; border: 0; }
+.notes-tag-bar .notes-help-tooltip { left: auto; right: 0; }
+/* A weapon's range, beside its name in the attack table. */
+.atk-range { display: block; font-size: 0.62rem; color: var(--ink-faint); white-space: nowrap; }
+.feature-entry-change { margin-top: 8px; }
 
 /* Editor content */
 .notes-editor-content {
