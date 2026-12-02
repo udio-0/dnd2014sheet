@@ -93,8 +93,14 @@ const CastRolls = {
     const ability = row?.ability || (finesse ? best : ranged ? 'dex' : 'str');
     const known = [...(Sheet.lv('classWeaponProf', []) || []), ...(Sheet.lv('featWeaponProf', []) || []), Sheet.lv('profLanguages', '')].join(' ').toLowerCase();
     const prof = row ? !!row.prof : !known.trim() || known.includes(name.toLowerCase()) || !!(data.weaponCategory && known.includes(data.weaponCategory.toLowerCase()));
-    const dice = (row?.damageDice || item?.damage || data.dmg1 || '').match(/\d+d\d+/)?.[0] || '';
-    const type = row?.damageType || (item?.damage || '').match(/^\S+\s+([a-z]+)/i)?.[1] || this.DAMAGE_NAMES[data.dmgType] || '';
+    // A weapon made in the builder has its damage in parts: its own, and what it adds on a hit.
+    const parts = item?.damageParts?.length ? item.damageParts : null;
+    const own = parts ? parts[0] : null;
+    const dice = own ? own.dice || '' : (row?.damageDice || item?.damage || data.dmg1 || '').match(/\d+d\d+/)?.[0] || '';
+    const ownType = own ? own.type || '' : row?.damageType || (item?.damage || '').match(/^\S+\s+([a-z]+)/i)?.[1] || this.DAMAGE_NAMES[data.dmgType] || '';
+    const type = [ownType, item?.magicalDamage ? 'magical' : ''].filter(Boolean).join(', ');
+    const extras = (parts || []).slice(1).filter(p => p.dice || parseInt(p.flat))
+      .map(p => ({ label: `${name}${p.type ? ` (${String(p.type).toLowerCase()})` : ''}`, dice: p.dice ? [p.dice] : [], flat: parseInt(p.flat) || 0 }));
     const twoHanded = Sheet._versatileDice(name);
     const magic = Sheet._weaponMagicBonus(name);
     const mod = Sheet.getEffectiveMod(ability);
@@ -106,8 +112,9 @@ const CastRolls = {
       name, dice, ranged, finesse, ability, prof,
       versatile: twoHanded && twoHanded !== dice ? twoHanded : '',
       type: type.toLowerCase(),
+      extras,
       toHit: mod + (prof ? Sheet._totalProfBonus() : 0) + magic + featHit,
-      flat: mod + magic + Sheet._bowDamageBonus(name) + featDamage,
+      flat: mod + magic + Sheet._bowDamageBonus(name) + featDamage + (parseInt(own?.flat) || 0),
     };
   },
 
@@ -186,7 +193,7 @@ const CastRolls = {
       if (!miss) {
         const typed = weapon.type ? ' (' + weapon.type + ')' : '';
         rows.push(this.rollDice(`${weapon.name} damage${typed}`, [weapon.dice], weapon.flat, crit));
-        extras.forEach(e => rows.push(this.rollDice(e.label, e.dice, e.flat || 0, crit)));
+        [...(weapon.extras || []), ...extras].forEach(e => rows.push(this.rollDice(e.label, e.dice, e.flat || 0, crit)));
         const dealt = rows.slice(1);
         if (dealt.length > 1 && !Dice.manual) rows.push({ label: 'Total on a hit', total: dealt.reduce((sum, r) => sum + r.total, 0), detail: '', tone: 'total' });
       }

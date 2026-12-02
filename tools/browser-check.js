@@ -2358,11 +2358,11 @@ async function mainProfile() {
     await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = ''; document.querySelector('.ci-tab[data-tab="bonuses"]').click(); document.getElementById('custom-item-submit').click(); })()`); await sleep(60);
     check('saving without a name goes back to the name, and says so', await b.evaluate(`document.querySelector('.ci-tab.active').dataset.tab === 'basics' && document.querySelector('#custom-item-form [name=name]').classList.contains('is-invalid') && /name/.test(document.getElementById('custom-item-status').textContent) && !document.getElementById('custom-item-modal').hidden`));
     const rangeShown = () => b.evaluate(`!document.querySelector('#custom-item-form .ci-range-row').hidden`);
-    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = 'Storm Spear'; f.category.value = 'weapon'; f.category.dispatchEvent(new Event('change')); f.damage.value = '1d6 piercing'; })()`);
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = 'Storm Spear'; f.category.value = 'weapon'; f.category.dispatchEvent(new Event('change')); const r = document.querySelector('#ci-damage-rows .ci-damage-row'); r.querySelector('.ci-die[data-sides="6"]').click(); const t = r.querySelector('.ci-damage-type'); t.value = 'piercing'; t.dispatchEvent(new Event('change')); })()`);
     const rangeBefore = await rangeShown();
     await b.evaluate(`(() => { const s = document.getElementById('ci-prop-select'); s.value = 'Thrown'; s.dispatchEvent(new Event('change')); s.value = 'Versatile'; s.dispatchEvent(new Event('change')); })()`); await sleep(30);
     check('the range fields come with a range property, the two-handed damage with Versatile, and an added property is greyed', !rangeBefore && (await rangeShown()) && await b.evaluate(`!document.querySelector('#custom-item-form .ci-versatile-only').hidden && document.querySelector('#ci-prop-select option[value="Thrown"]').disabled`));
-    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.versatileDamage.value = '1d8'; f.rangeNormal.value = 20; f.rangeLong.value = 60; f.fx_ac.value = 1; f.charges.value = 3; f.dispatchEvent(new Event('input')); document.getElementById('ci-add-spell').click(); })()`); await sleep(30);
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); document.querySelector('#ci-versatile-dice .ci-die[data-sides="8"]').click(); f.rangeNormal.value = 20; f.rangeLong.value = 60; f.fx_ac.value = 1; f.charges.value = 3; f.dispatchEvent(new Event('input')); document.getElementById('ci-add-spell').click(); })()`); await sleep(30);
     check('each tab counts what it holds, and a charge cost column shows with charges', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1' && await b.evaluate(`!document.getElementById('custom-item-form').classList.contains('ci-no-charges')`), await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`));
     check('a spell is picked from the themed list', await b.evaluate(`document.querySelector('#ci-spell-rows .ci-spell-name').dataset.combo === 'ci-spell-list' && document.getElementById('ci-spell-list').options.length > 300`));
     await b.evaluate(`document.querySelector('#ci-spell-rows .ci-dyn-del').click(); document.getElementById('custom-item-save-add').click()`); await sleep(150);
@@ -2697,6 +2697,68 @@ async function mainProfile() {
     const awClassic = await b.evaluate(`[getComputedStyle(document.querySelector('.wiz-review-seal')).display, document.querySelector('#wizard-body .wiz-title').dataset.kicker ? getComputedStyle(document.querySelector('#wizard-body .wiz-title'), '::before').content : ''].join()`);
     check('in the Classic look the seal and the chapter line stay hidden', awClassic === 'none,none', awClassic);
     await b.evaluate(`document.querySelector('.skin-btn[data-skin="arcane"]').click()`); await sleep(100);
+
+    console.log('\n-- A weapon\'s damage, in parts');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 10, dex: 16, feats: [],
+      inventory: [{ itemId: 'wd-old', name: 'Old Blade', category: 'weapon', type: 'Weapon', typeCode: 'M', damage: '1d8 slashing', custom: true, qty: 1 }] });
+    await dismissPrompts(b);
+    await b.evaluate(`Sheet.openCustomItemModal()`); await sleep(150);
+    const wdBuilt = await b.evaluate(`(() => {
+      const f = document.getElementById('custom-item-form');
+      f.name.value = 'Sunfire Bow'; f.category.value = 'weapon'; f.category.dispatchEvent(new Event('change'));
+      const was = f.magicalDamage.checked;
+      f.rarity.value = 'rare'; f.rarity.dispatchEvent(new Event('change'));
+      const main = document.querySelector('#ci-damage-rows .ci-damage-row');
+      const die = (row, s) => row.querySelector('.ci-die[data-sides="' + s + '"]').click();
+      die(main, 8); die(main, 8); main.querySelector('.ci-dice-less').click();
+      const t = main.querySelector('.ci-damage-type'); t.value = 'piercing'; t.dispatchEvent(new Event('change'));
+      const add = (flat, type, dice) => {
+        document.getElementById('ci-add-damage').click();
+        const r = [...document.querySelectorAll('#ci-damage-rows .ci-damage-row')].pop();
+        (dice || []).forEach(s => die(r, s));
+        r.querySelector('.ci-damage-bonus').value = flat;
+        const s = r.querySelector('.ci-damage-type'); s.value = type; s.dispatchEvent(new Event('change'));
+        return r;
+      };
+      add(10, 'radiant'); add(5, 'fire');
+      const holy = add('', 'other', [6, 4, 6]);
+      const named = !holy.querySelector('.ci-damage-custom').hidden;
+      holy.querySelector('.ci-damage-custom').value = 'Holy';
+      add('', 'cold');
+      const rows = document.querySelectorAll('#ci-damage-rows .ci-damage-row').length;
+      return [was, f.magicalDamage.checked, main.querySelector('.ci-dice').dataset.value, holy.querySelector('.ci-dice').dataset.value, named, document.querySelectorAll('#ci-damage-rows .ci-damage-type option').length / rows].join();
+    })()`);
+    check('damage is picked: dice from buttons, a number, a type from the list or one you name, and as many extra lines as you like', wdBuilt === 'false,true,1d8,2d6+1d4,true,15', wdBuilt);
+    const wdMagic = await b.evaluate(`(() => {
+      const f = document.getElementById('custom-item-form'), m = f.magicalDamage, read = () => [m.checked, m.disabled].join('/');
+      f.fx_weaponBonus.value = 1; f.fx_weaponBonus.dispatchEvent(new Event('input', { bubbles: true }));
+      const withBonus = [read(), document.getElementById('ci-damage-summary').textContent.trim(), /adds 1 to its attack rolls and 1 to its damage rolls/.test(document.getElementById('ci-magic-hint').textContent)];
+      f.fx_weaponBonus.value = ''; f.fx_weaponBonus.dispatchEvent(new Event('input', { bubbles: true }));
+      return [...withBonus, read()].join(' | ');
+    })()`);
+    check('a magic bonus adds once to the attack and once to the damage, and makes the damage magical; the builder says so', wdMagic === 'true/true | To hit: d20 + your modifier + proficiency + 1. Damage: 1d8 + your modifier + 1 piercing, + 10 radiant, + 5 fire, + 2d6+1d4 holy (magical). | true | true/false', wdMagic);
+    await b.evaluate(`document.getElementById('custom-item-save-add').click()`); await sleep(200);
+    const wdItem = await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => x.name === 'Sunfire Bow'); return [i.damage, i.magicalDamage, i.damageParts.length, Sheet._damageText(i)].join(' | '); })()`);
+    check('it is saved with every part (an empty line is left out), and its own damage in words too', wdItem === '1d8 piercing | true | 4 | 1d8 piercing + 10 radiant + 5 fire + 2d6+1d4 holy (magical)', wdItem);
+    await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const n = document.querySelector('#attacks-body tr:last-child .atk-name'); n.value = 'Sunfire Bow'; n.dispatchEvent(new Event('change')); })()`); await sleep(150);
+    const wdRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'), extra = tr.querySelector('.atk-extra'); return [tr.querySelector('.atk-dice-btn').textContent, tr.querySelector('.atk-type').value, tr.querySelector('.atk-magic')?.textContent, extra?.textContent, /10 radiant, 5 fire, 2d6\\+1d4 holy/.test(extra?.title || '')].join(' | '); })()`);
+    check('in the attack table: its own damage with the modifier, its type, Magical, and the extra damage in short', wdRow === '1d8+3 | Piercing | Magical | +10 radiant +2 more | true', wdRow);
+    await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(250);
+    const wdRoll = await b.evaluate(`(() => {
+      const rows = [...document.querySelectorAll('.roll-result .roll-row')].map(r => [r.querySelector('.roll-row-label').textContent.trim(), +r.querySelector('.roll-row-total').textContent]);
+      const sum = rows.slice(0, -1).reduce((s, r) => s + r[1], 0);
+      return [rows.map(r => r[0]).join(','), rows[1][1], rows[2][1], rows[3][1] >= 3 && rows[3][1] <= 16, rows[4][1] === sum, /nonmagical/.test(document.querySelector('.roll-result .sp-note')?.textContent || '')].join(' | ');
+    })()`);
+    check('rolling it gives a line for each type and the total, and says the damage is magical', wdRoll === 'Sunfire Bow (piercing, magical),+ Radiant,+ Fire,+ Holy,Total on a hit | 10 | 5 | true | true | true', wdRoll);
+    await b.evaluate(`document.querySelectorAll('.roll-result-overlay').forEach(o => o.remove())`);
+    const wdSwing = await b.evaluate(`(() => { const w = CastRolls._weaponFrom('Sunfire Bow', CharStore.lv('inventory').find(x => x.name === 'Sunfire Bow'), null); return [w.dice, w.type, w.extras.map(e => e.label + ':' + e.dice.join('+') + ':' + e.flat).join(',')].join(' | '); })()`);
+    check('a spell that swings the weapon rolls its extra damage too', wdSwing === '1d8 | piercing, magical | Sunfire Bow (radiant)::10,Sunfire Bow (fire)::5,Sunfire Bow (holy):2d6+1d4:0', wdSwing);
+    const wdOld = await b.evaluate(`(() => { const old = CharStore.lv('inventory').find(x => x.name === 'Old Blade'); return [JSON.stringify(Sheet._damageParts(old)), JSON.stringify(Sheet._parseDamageText('2d6+1 fire plus 1d6 cold, 5 radiant'))].join(' | '); })()`);
+    check('damage written in words before is read into parts', wdOld === '[{"dice":"1d8","flat":0,"type":"slashing"}] | [{"dice":"2d6","flat":1,"type":"fire"},{"dice":"1d6","flat":0,"type":"cold"},{"dice":"","flat":5,"type":"radiant"}]', wdOld);
+    await b.evaluate(`Sheet.editCustomLibraryItem(CharStore.lv('customItems').find(d => d.name === 'Sunfire Bow').id)`); await sleep(200);
+    const wdEdit = await b.evaluate(`[...document.querySelectorAll('#ci-damage-rows .ci-damage-row')].map(r => r.querySelector('.ci-dice').dataset.value + '+' + (r.querySelector('.ci-damage-bonus').value || 0) + ' ' + (r.querySelector('.ci-damage-type').value === 'other' ? r.querySelector('.ci-damage-custom').value : r.querySelector('.ci-damage-type').value)).join(' / ') + ' | ' + document.getElementById('custom-item-form').magicalDamage.checked`);
+    check('editing it brings every line back, a named type too', wdEdit === '1d8+0 piercing / +10 radiant / +5 fire / 2d6+1d4+0 holy | true', wdEdit);
+    await b.evaluate(`Sheet._closeCustomItemModal()`);
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });

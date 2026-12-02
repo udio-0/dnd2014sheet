@@ -1952,8 +1952,11 @@ window.Sheet = {
       const name = nameInput.value;
       const isSpell = tr.dataset.isSpell === '1';
       const big = !isSpell && tr.dataset.twoHanded === '1' && this._bothHandsFree(name) ? this._versatileDice(name) : '';
-      const dice = big || diceEdit.value.trim();
-      if (!dice) return '';
+      const raw = big || diceEdit.value.trim();
+      if (!raw) return '';
+      const written = this._splitDiceFlat(raw);
+      const dice = written.ok ? written.dice : raw;
+      const ownFlat = written.ok ? written.flat : 0;
       // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage.
       const switched = this._attackFeats(tr).on;
       const featDamage = switched.reduce((sum, f) => sum + (f.damage || 0), 0);
@@ -1963,7 +1966,8 @@ window.Sheet = {
       const modDamage = switched.some(f => f.offhand) && !this._hasFightingStyle('Two-Weapon Fighting') ? Math.min(0, abMod) : abMod;
       const flat = isSpell ? 0 : modDamage + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage + this._duelingBonus(tr, name);
       const sneak = !isSpell && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
-      return dice + (sneak ? '+' + sneak : '') + CastRolls._signed(flat);
+      const head = [dice, sneak].filter(Boolean).join('+');
+      return head ? head + CastRolls._signed(flat + ownFlat) : String(flat + ownFlat);
     };
 
     // ---- refreshRow: recalculate bonus and damage display ----
@@ -1985,7 +1989,8 @@ window.Sheet = {
       this._drawAttackFeats(tr, feats);
       // A weapon with a range shows it; Archery adds +2 to attacks with ranged weapons.
       const weapon = isSpellRow ? null : this._weaponProfile(nameInput.value);
-      this._drawAttackSub(nameInput, weapon, !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '');
+      const extras = isSpellRow ? [] : this._extraDamageParts(nameInput.value);
+      this._drawAttackSub(nameInput, weapon, !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '', extras);
       if (weapon?.ranged && this._hasFightingStyle('Archery')) { bonus += 2; tipParts.push({ label: 'Archery', value: 2, note: 'Fighting Style: ranged weapons' }); }
       if (isSpellRow) {
         const inv = this.lv('inventory', []) || [];
@@ -2059,7 +2064,9 @@ window.Sheet = {
       const offNote = offhandOn ? (this._hasFightingStyle('Two-Weapon Fighting') ? 'Off-hand attack: Two-Weapon Fighting keeps your ability modifier on the damage. ' : 'Off-hand attack: no ability modifier on the damage. ') : '';
       const sneakDice = !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
       const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
-      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + 'Click to roll damage · Double-click to edit dice';
+      const extraNote = extras.length ? `Also on every hit: ${extras.map(p => this._damagePartText(p)).join(', ')}. ` : '';
+      const magicNote = !isSpellRow && this._isMagicalWeapon(nameInput.value) ? 'Magical damage. ' : '';
+      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + extraNote + magicNote + 'Click to roll damage · Double-click to edit dice';
     };
     tr._refreshRow = refreshRow;
 
@@ -2081,7 +2088,10 @@ window.Sheet = {
       if (openSwingSpell()) return;
       const expr = damageExpr();
       if (!expr) return;
-      const label = `${nameInput.value || 'Attack'} Damage${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
+      const magical = tr.dataset.isSpell !== '1' && this._isMagicalWeapon(nameInput.value);
+      const label = `${nameInput.value || 'Attack'} Damage${magical ? ' (magical)' : ''}${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
+      const extras = tr.dataset.isSpell === '1' ? [] : this._extraDamageParts(nameInput.value);
+      const show = (text, result) => (extras.length ? this._showDamageParts(nameInput.value || 'Attack', text, result, extras) : Dice.showResult(text, result));
       // Great Weapon Fighting: a 1 or 2 on a damage die, with a weapon held in two hands, is rolled again.
       const gwf = tr.dataset.isSpell !== '1' && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value);
       const rollOpts = gwf ? { rerollUpTo: 2 } : {};
@@ -2090,18 +2100,18 @@ window.Sheet = {
       if (this._attackFeats(tr).on.some(f => f.reroll)) {
         if (Dice.manual) {
           const result = Dice.rollDamageString(expr);
-          if (result && result.total !== undefined) Dice.showResult(`${label} (Savage Attacker: roll the damage dice twice and use either total)`, result);
+          if (result && result.total !== undefined) show(`${label} (Savage Attacker: roll the damage dice twice and use either total)`, result);
           return;
         }
         const first = Dice.rollDamageString(expr, rollOpts), second = Dice.rollDamageString(expr, rollOpts);
         if (first?.total !== undefined && second?.total !== undefined) {
           const best = second.total > first.total ? second : first;
-          Dice.showResult(`${label} — Savage Attacker: ${first.total} or ${second.total}, keeping ${best.total}${gwfNote(best)}`, best);
+          show(`${label} — Savage Attacker: ${first.total} or ${second.total}, keeping ${best.total}${gwfNote(best)}`, best);
           return;
         }
       }
       const result = Dice.rollDamageString(expr, rollOpts);
-      if (result && result.total !== undefined) Dice.showResult(label + gwfNote(result), result);
+      if (result && result.total !== undefined) show(label + gwfNote(result), result);
     });
     // A feat's switch on this attack: on for this attack until switched off.
     tr.addEventListener('click', e => {
@@ -2201,9 +2211,9 @@ window.Sheet = {
       } else {
         const invItem = this.lv('inventory', []).find(i => i.name.toLowerCase() === val);
         if (invItem) {
-          const parts = (invItem.damage || '').split(' ');
-          diceEdit.value = parts[0] || '';
-          tr.querySelector('.atk-type').value = parts[1] || '';
+          const own = this._damageParts(invItem)[0] || {};
+          diceEdit.value = this._damageAmountText(own);
+          tr.querySelector('.atk-type').value = this._damageTypeLabel(own.type);
           const w = this._weaponProfile(invItem.name);
           if (w?.ranged || w?.finesse) abilitySelect.value = 'dex';
           refreshRow();
@@ -2279,6 +2289,8 @@ window.Sheet = {
   _versatileDice(name) {
     if (!name) return '';
     const item = (this.lv('inventory', []) || []).find(i => (i.name || '').toLowerCase() === name.trim().toLowerCase());
+    const listed = String(item?.properties || '').match(/versatile\s*\(\s*(\d+d\d+(?:\s*\+\s*\d+d\d+)*)\s*\)/i);
+    if (listed) return listed[1].replace(/\s/g, '');
     const fromText = `${item?.damage || ''} ${item?.properties || ''}`.match(/(\d+d\d+) versatile|versatile\s*\(?(\d+d\d+)/i);
     if (fromText) return fromText[1] || fromText[2];
     return (typeof DndData !== 'undefined' && DndData.allItems) ? (this._findDndItem(name)?.dmg2 || '') : '';
@@ -5238,6 +5250,12 @@ window.Sheet = {
     this.$('ci-add-adv')?.addEventListener('click', () => { this._addCiAdvRow(); this._ciFocusLast('ci-adv-rows'); });
     this.$('ci-add-spell')?.addEventListener('click', () => { this._addCiSpellRow(); this._ciFocusLast('ci-spell-rows'); });
     this.$('ci-add-power')?.addEventListener('click', () => { this._addCiPowerRow(); this._ciFocusLast('ci-power-rows'); });
+    this.$('ci-add-damage')?.addEventListener('click', () => { this._addCiDamageRow({}, false)?.querySelector('.ci-die')?.focus(); });
+    this._mountDicePicker(this.$('ci-versatile-dice'), '', text => { form.versatileDamage.value = text; });
+    const magical = form.magicalDamage;
+    magical?.addEventListener('change', () => { magical.dataset.touched = '1'; });
+    form.addEventListener('input', () => this._ciRefreshMagic());
+    form.addEventListener('change', () => this._ciRefreshMagic());
 
     // Tab switching
     this.$('ci-tabs')?.querySelectorAll('.ci-tab').forEach(btn => {
@@ -5349,7 +5367,7 @@ window.Sheet = {
     const chips = this._ciPropChipValues().map(v => v.toLowerCase());
     const versatile = chips.includes('versatile');
     form.querySelector('.ci-versatile-only')?.toggleAttribute('hidden', !versatile);
-    if (!versatile && clearIfDisabled) form.versatileDamage.value = '';
+    if (!versatile && clearIfDisabled) { form.versatileDamage.value = ''; this.$('ci-versatile-dice')?._setDice(''); }
     [...(this.$('ci-prop-select')?.options || [])].forEach(o => {
       if (!o.value) return;
       o.disabled = chips.includes(o.value.toLowerCase());
@@ -5471,6 +5489,209 @@ window.Sheet = {
     this._ciRefreshCounts();
   },
 
+  // ---- A WEAPON'S DAMAGE, IN PARTS ----
+  // A custom weapon deals its own damage (your ability modifier and its magic bonus are added to that)
+  // and any more it deals on a hit: each part is dice, a number added, and a type. A magical weapon's
+  // damage gets past resistance to nonmagical attacks.
+  DMG_TYPE_KEYS: ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'],
+
+  // "1d8+1d6+2" → { dice: '1d8+1d6', flat: 2, ok: true }. ok is false for anything else in it.
+  _splitDiceFlat(text) {
+    const terms = String(text || '').replace(/\s/g, '').toLowerCase().match(/[+-]?[^+-]+/g) || [];
+    const dice = [];
+    let flat = 0, ok = true;
+    terms.forEach(t => {
+      if (/^[+-]?\d+d\d+$/.test(t)) dice.push(t.replace(/^\+/, ''));
+      else if (/^[+-]?\d+$/.test(t)) flat += parseInt(t);
+      else ok = false;
+    });
+    return { dice: dice.join('+').replace(/\+-/g, '-'), flat, ok };
+  },
+
+  // Damage in words, "1d8 slashing" or "2d6 fire plus 1d6 cold", as parts.
+  _parseDamageText(text) {
+    return String(text || '').split(/\s*(?:,|\bplus\b|\band\b)\s*|(?<=[a-z)])\s*\+\s*/i).map(seg => {
+      const m = seg.trim().match(/^([\dd+\-\s]*?)\s*([a-z][a-z\s'-]*)?$/i);
+      if (!m) return null;
+      const { dice, flat } = this._splitDiceFlat(m[1]);
+      const type = (m[2] || '').trim().toLowerCase();
+      return dice || flat || type ? { dice, flat, type } : null;
+    }).filter(Boolean);
+  },
+
+  // A weapon's damage parts, its own first. Items from before parts are read from their words.
+  _damageParts(item) {
+    if (Array.isArray(item?.damageParts) && item.damageParts.length) return item.damageParts;
+    return this._parseDamageText(item?.damage);
+  },
+
+  _damageTypeLabel(type) {
+    const t = String(type || '').trim();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+  },
+
+  // "1d8+2", "1d8", or "5".
+  _damageAmountText(part) {
+    const dice = part?.dice || '', flat = parseInt(part?.flat) || 0;
+    if (!dice) return flat ? String(flat) : '';
+    return dice + (flat ? (flat > 0 ? '+' : '') + flat : '');
+  },
+
+  // "1d8+2 piercing".
+  _damagePartText(part) {
+    return [this._damageAmountText(part), String(part?.type || '').toLowerCase()].filter(Boolean).join(' ');
+  },
+
+  // All of it: "1d8 piercing + 10 radiant (magical)".
+  _damageText(item) {
+    const parts = this._damageParts(item).map(p => this._damagePartText(p)).filter(Boolean);
+    return parts.join(' + ') + (parts.length && item?.magicalDamage ? ' (magical)' : '');
+  },
+
+  // The weapon in the inventory an attack is made with, what it deals besides its own damage, and
+  // whether that damage is magical.
+  _invWeapon(name) {
+    const low = String(name || '').trim().toLowerCase();
+    return low ? (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low) : null;
+  },
+  _extraDamageParts(name) {
+    const item = this._invWeapon(name);
+    return item?.damageParts?.length > 1 ? item.damageParts.slice(1).filter(p => p.dice || parseInt(p.flat)) : [];
+  },
+  _isMagicalWeapon(name) { return !!this._invWeapon(name)?.magicalDamage; },
+
+  // A damage roll with more than one part: a line for each, then the total.
+  _showDamageParts(name, label, result, extras) {
+    const item = this._invWeapon(name);
+    const words = [String(this._damageParts(item)[0]?.type || '').toLowerCase(), item?.magicalDamage ? 'magical' : ''].filter(Boolean).join(', ');
+    const own = { label: `${name}${words ? ` (${words})` : ''}`, total: Dice.manual ? Dice.formulaOf(result) : result.total, detail: '', tone: Dice.manual ? 'manual' : '' };
+    if (!Dice.manual) {
+      if (result.kept?.length > 1 || result.modifier) own.detail = Dice._buildBreakdown(result);
+      Dice._logRoll(label, result);
+    }
+    const rows = [own, ...extras.map(p => {
+      const text = `+ ${this._damageTypeLabel(p.type) || 'More damage'}`;
+      return p.dice ? CastRolls.rollDice(text, [p.dice], parseInt(p.flat) || 0) : { label: text, total: parseInt(p.flat) || 0, detail: '' };
+    })];
+    if (!Dice.manual) rows.push({ label: 'Total on a hit', total: rows.reduce((sum, r) => sum + (Number(r.total) || 0), 0), detail: '', tone: 'total' });
+    CastRolls._showResults(label, rows, item?.magicalDamage ? 'Magical: this damage gets past resistance to nonmagical attacks.' : '');
+  },
+
+  // ---- THE DICE PICKER: a die's button adds one; a chip's − and + take one away or add another. ----
+  _CI_DIE_SIDES: [4, 6, 8, 10, 12, 20],
+  _diceGroups(text) {
+    const groups = [];
+    (String(text || '').toLowerCase().match(/\d+d\d+/g) || []).forEach(t => {
+      const [count, sides] = t.split('d').map(Number);
+      const g = groups.find(x => x.sides === sides);
+      if (g) g.count += count; else if (count > 0) groups.push({ count, sides });
+    });
+    return groups;
+  },
+  _diceText(groups) { return groups.filter(g => g.count > 0).map(g => `${g.count}d${g.sides}`).join('+'); },
+
+  // A dice picker in host, starting at value. Its dice are kept in host.dataset.value; onChange
+  // hears of every change. host._setDice(text) sets it again.
+  _mountDicePicker(host, value, onChange = () => {}) {
+    if (!host) return;
+    let groups = this._diceGroups(value);
+    host.innerHTML = `<div class="ci-dice-chips" aria-live="polite"></div>
+      <div class="ci-dice-pick" role="group" aria-label="Add a die">${this._CI_DIE_SIDES.map(s => `<button type="button" class="ci-die" data-sides="${s}" title="Add a d${s}">d${s}</button>`).join('')}</div>`;
+    const draw = () => {
+      host.dataset.value = this._diceText(groups);
+      host.querySelector('.ci-dice-chips').innerHTML = groups.length
+        ? groups.map(g => `<span class="ci-dice-chip" data-sides="${g.sides}"><button type="button" class="ci-dice-less" title="One d${g.sides} fewer" aria-label="One d${g.sides} fewer">−</button><b>${g.count}d${g.sides}</b><button type="button" class="ci-dice-more" title="One more d${g.sides}" aria-label="One more d${g.sides}"${g.count >= 99 ? ' disabled' : ''}>+</button></span>`).join('<span class="ci-dice-plus" aria-hidden="true">+</span>')
+        : '<span class="ci-dice-empty">No dice</span>';
+    };
+    host.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      const sides = Number(btn?.closest('[data-sides]')?.dataset.sides);
+      if (!btn || !sides) return;
+      const g = groups.find(x => x.sides === sides);
+      if (btn.classList.contains('ci-dice-less')) {
+        if (g && --g.count <= 0) groups = groups.filter(x => x !== g);
+      } else if (g) g.count = Math.min(99, g.count + 1);
+      else groups.push({ count: 1, sides });
+      draw();
+      onChange(host.dataset.value);
+    });
+    host._setDice = text => { groups = this._diceGroups(text); draw(); };
+    draw();
+  },
+
+  // A line of damage in the builder: its dice, a number added, and its type (or one you name).
+  _addCiDamageRow(part = {}, main = false) {
+    const mount = this.$('ci-damage-rows');
+    if (!mount) return null;
+    const type = String(part.type || '').trim().toLowerCase();
+    const known = !type || this.DMG_TYPE_KEYS.includes(type);
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const row = document.createElement('div');
+    row.className = `ci-damage-row${main ? ' is-main' : ''}`;
+    row.innerHTML = `
+      <div class="ci-damage-top">
+        <span class="ci-damage-label">${main ? 'Its damage' : 'Extra damage'}</span>
+        <span class="ci-damage-note">${main ? 'Your ability modifier and its magic bonus are added to this.' : 'Dealt on every hit as well.'}</span>
+        ${main ? '' : '<button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this damage">✕</button>'}
+      </div>
+      <div class="ci-damage-body">
+        <div class="ci-dice"></div>
+        <label class="ci-damage-flat" title="A number added to the dice, or the damage on its own"><span aria-hidden="true">+</span><input type="number" class="ci-damage-bonus" min="-99" max="999" placeholder="0" value="${parseInt(part.flat) || ''}" aria-label="A number added to the dice"></label>
+        <select class="ci-damage-type" data-combo-select aria-label="Damage type">
+          <option value="" hidden${type ? '' : ' selected'}>Damage type</option>
+          ${this.DMG_TYPE_KEYS.map(k => `<option value="${k}"${k === type ? ' selected' : ''}>${this._damageTypeLabel(k)}</option>`).join('')}
+          <option value="other" data-note="name your own"${known ? '' : ' selected'}>Other…</option>
+        </select>
+        <input type="text" class="ci-damage-custom" maxlength="24" placeholder="Its name, e.g. Holy" aria-label="The damage type's name" value="${known ? '' : esc(type)}"${known ? ' hidden' : ''}>
+      </div>`;
+    this._mountDicePicker(row.querySelector('.ci-dice'), part.dice || '', () => this._ciRefreshMagic());
+    const sel = row.querySelector('.ci-damage-type'), own = row.querySelector('.ci-damage-custom');
+    sel.addEventListener('change', () => {
+      own.hidden = sel.value !== 'other';
+      if (!own.hidden) own.focus();
+    });
+    row.querySelector('.ci-dyn-del')?.addEventListener('click', () => { row.remove(); this._ciRefreshMagic(); });
+    mount.appendChild(row);
+    this._ciRefreshMagic();
+    return row;
+  },
+
+  // The magic bonus and Magical, said plainly, and what the weapon rolls in words.
+  _ciRefreshMagic() {
+    const form = this.$('custom-item-form');
+    const magical = form?.magicalDamage;
+    if (!magical) return;
+    const bonus = Math.max(0, parseInt(form.fx_weaponBonus.value) || 0);
+    // A weapon with a magic bonus is a magic weapon, so its damage is magical.
+    magical.disabled = bonus > 0;
+    if (bonus > 0) magical.checked = true;
+    else if (!magical.dataset.touched) magical.checked = form.rarity.value !== 'none';
+    const hint = this.$('ci-magic-hint');
+    if (hint) {
+      hint.textContent = bonus > 0
+        ? `A +${bonus} weapon adds ${bonus} to its attack rolls and ${bonus} to its damage rolls, once each. It's a magic weapon, so its damage is magical.`
+        : 'The magic bonus adds to the attack and the damage. Magical damage adds nothing to the rolls: it gets past resistance to nonmagical attacks.';
+    }
+    const summary = this.$('ci-damage-summary');
+    if (summary) {
+      const [own = {}, ...extras] = this._readCiDamageRows();
+      const plus = bonus ? ` + ${bonus}` : '';
+      const ownAmount = this._damageAmountText(own);
+      const ownText = [ownAmount ? `${ownAmount} + your modifier${plus}` : `your modifier${plus}`, own.type].filter(Boolean).join(' ');
+      const more = extras.map(p => `, + ${this._damagePartText(p)}`).join('');
+      summary.innerHTML = `<span>To hit: d20 + your modifier + proficiency${plus}.</span> <span>Damage: ${this._esc(ownText + more)}${magical.checked ? ' (magical)' : ''}.</span>`;
+    }
+  },
+
+  // What the builder's damage lines say: the weapon's own first, then each extra with something in it.
+  _readCiDamageRows() {
+    return [...(this.$('ci-damage-rows')?.querySelectorAll('.ci-damage-row') || [])].map(row => {
+      const sel = row.querySelector('.ci-damage-type');
+      const type = sel.value === 'other' ? row.querySelector('.ci-damage-custom').value.trim().toLowerCase() : sel.value;
+      return { dice: row.querySelector('.ci-dice').dataset.value || '', flat: parseInt(row.querySelector('.ci-damage-bonus').value) || 0, type };
+    }).filter((p, i) => i === 0 || p.dice || p.flat);
+  },
+
   openCustomItemModal(existing = null) {
     const modal = this.$('custom-item-modal');
     const form = this.$('custom-item-form');
@@ -5482,6 +5703,8 @@ window.Sheet = {
     this.$('ci-spell-rows').innerHTML = '';
     this.$('ci-power-rows').innerHTML = '';
     this.$('ci-prop-chips').innerHTML = '';
+    this.$('ci-damage-rows').innerHTML = '';
+    if (form.magicalDamage) form.magicalDamage.dataset.touched = '';
     this.$('custom-item-status').textContent = '';
     this._populateCiSpellList();
     this._ciShowTab('basics');
@@ -5495,10 +5718,13 @@ window.Sheet = {
     if (saveAdd) saveAdd.hidden = !!existing;
 
     if (existing) this._populateCustomItemForm(existing);
+    else this._addCiDamageRow({}, true);
+    this.$('ci-versatile-dice')?._setDice(form.versatileDamage.value);
 
     this._ciSyncCategory();
     this._ciSyncRangeFields();
     this._ciRefreshCounts();
+    this._ciRefreshMagic();
     const cond = form.querySelector('.ci-attune-cond');
     if (cond) cond.style.display = form.reqAttune.checked ? '' : 'none';
 
@@ -5525,7 +5751,12 @@ window.Sheet = {
     form.weight.value = item.weight || '';
     form.value.value = item.value || '';
     form.qty.value = item.qty || 1;
-    form.damage.value = item.damage || '';
+    const parts = this._damageParts(item);
+    (parts.length ? parts : [{}]).forEach((p, i) => this._addCiDamageRow(p, i === 0));
+    if (form.magicalDamage) {
+      form.magicalDamage.checked = item.magicalDamage ?? ((item.rarity && item.rarity !== 'none') || (parseInt(e.weaponBonus) || 0) > 0);
+      if (item.magicalDamage !== undefined) form.magicalDamage.dataset.touched = '1';
+    }
     form.properties.value = item.properties || '';
     // "Versatile (1d10)" was the only way to give the two-handed damage before it had its own field.
     let versatile = item.versatileDamage || '';
@@ -5631,6 +5862,8 @@ window.Sheet = {
       ? (form.attuneCond.value.trim() || true)
       : false;
     const props = this._ciPropChipValues();
+    const isWeapon = form.category.value === 'weapon';
+    const damageParts = isWeapon ? this._readCiDamageRows() : [];
 
     return {
       name,
@@ -5639,7 +5872,9 @@ window.Sheet = {
       weight: parseFloat(form.weight.value) || 0,
       value: form.value.value.trim(),
       qty: Math.max(1, parseInt(form.qty.value) || 1),
-      damage: form.damage.value.trim(),
+      damage: isWeapon ? this._damagePartText(damageParts[0] || {}) : '',
+      damageParts,
+      magicalDamage: isWeapon && !!form.magicalDamage?.checked,
       properties: props.join(', '),
       versatileDamage: props.some(p => /^versatile$/i.test(p)) ? form.versatileDamage.value.trim() : '',
       rangeNormal: this._ciHasRangeProp() ? (parseInt(form.rangeNormal.value) || 0) : 0,
@@ -5676,6 +5911,8 @@ window.Sheet = {
       type: armorType === 'S' ? 'Shield' : (catType[def.category] || 'Item'),
       typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? armorType : 'G',
       damage: def.category === 'weapon' ? def.damage : '',
+      damageParts: def.category === 'weapon' ? (def.damageParts || this._parseDamageText(def.damage)) : [],
+      magicalDamage: def.category === 'weapon' && !!def.magicalDamage,
       properties: props,
       rangeNormal: def.category === 'weapon' ? (def.rangeNormal || 0) : 0,
       rangeLong: def.category === 'weapon' ? (def.rangeLong || 0) : 0,
@@ -6653,7 +6890,8 @@ window.Sheet = {
 
   _makeInvCard(item, draggable = false) {
     let detail = '';
-    if (item.damage) detail += item.damage;
+    const damageText = item.damageParts?.length ? this._damageText(item) : item.damage;
+    if (damageText) detail += damageText;
     const dataRange = !item.rangeNormal && item.category === 'weapon' ? this._weaponProfile(item.name)?.range : null;
     const rangeStr = this._itemRangeStr(item) || (dataRange ? `Range ${this._weaponRangeText(dataRange)}` : '');
     if (rangeStr) detail += (detail ? ' | ' : '') + rangeStr;
@@ -6918,7 +7156,7 @@ window.Sheet = {
   _weaponRangeText(range) { return range ? `${range.normal}${range.long !== range.normal ? '/' + range.long : ''} ft.` : ''; },
 
   // The line under a weapon's name in the attack table: Sneak Attack's dice, and the weapon's range.
-  _drawAttackSub(nameInput, weapon, sneakDice) {
+  _drawAttackSub(nameInput, weapon, sneakDice, extras = []) {
     const cell = nameInput.parentElement;
     let sub = cell.querySelector('.atk-sub');
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -6928,6 +7166,12 @@ window.Sheet = {
       const thrown = weapon.thrown && !weapon.ranged;
       const tip = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;
       parts.push(`<span class="atk-range${thrown ? ' is-thrown' : ''}" title="${esc(tip)}">${this._weaponRangeText(weapon.range).replace(' ft.', ' ft')}</span>`);
+    }
+    if (this._isMagicalWeapon(nameInput.value)) parts.push('<span class="atk-magic" title="Magical: its damage gets past resistance to nonmagical attacks.">Magical</span>');
+    // The first extra in full, and how many more: all of them are on the hover, and in the roll.
+    if (extras.length) {
+      const all = extras.map(p => this._damagePartText(p));
+      parts.push(`<span class="atk-extra" title="${esc(`Also on every hit: ${all.join(', ')}.`)}">+${esc(all[0])}${all.length > 1 ? ` +${all.length - 1} more` : ''}</span>`);
     }
     if (!parts.length) { sub?.remove(); return; }
     if (!sub) {

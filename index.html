@@ -1038,10 +1038,19 @@
             <!-- Weapon -->
             <section class="ci-section ci-weapon-only">
               <div class="ci-subtitle">Weapon</div>
-              <div class="ci-grid">
-                <label class="ci-field ci-col-2"><span>Damage</span><input type="text" name="damage" maxlength="40" placeholder="e.g. 1d8 slashing"></label>
-                <label class="ci-field" title="A magic weapon's bonus: added to its attack and damage rolls"><span>Magic bonus</span><input type="number" name="fx_weaponBonus" min="0" max="9" placeholder="+0"></label>
-                <label class="ci-field ci-versatile-only" title="The damage die when it's held in two hands"><span>Two-handed</span><input type="text" name="versatileDamage" maxlength="20" placeholder="e.g. 1d10"></label>
+              <div class="ci-field ci-col-full ci-damage-field">
+                <div class="ci-damage-head"><span>Damage</span></div>
+                <div class="ci-damage-rows" id="ci-damage-rows"></div>
+                <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-damage">+ Extra damage</button>
+              </div>
+              <div class="ci-magic-row">
+                <label class="ci-field ci-magic-bonus" title="A +1 weapon adds 1 to its attack rolls and 1 to its damage rolls"><span>Magic bonus</span><input type="number" name="fx_weaponBonus" min="0" max="9" placeholder="+0"></label>
+                <label class="ci-check ci-magical" title="Magical damage gets past resistance to nonmagical attacks. It adds nothing to the rolls."><input type="checkbox" name="magicalDamage"><span>Magical damage</span></label>
+                <p class="ci-magic-hint" id="ci-magic-hint"></p>
+              </div>
+              <p class="ci-damage-summary" id="ci-damage-summary"></p>
+              <div class="ci-grid ci-weapon-extras">
+                <div class="ci-field ci-versatile-only ci-col-full" title="The damage dice when it's held in two hands"><span>Two-handed damage</span><div class="ci-dice" id="ci-versatile-dice"></div><input type="hidden" name="versatileDamage"></div>
               </div>
               <div class="ci-field ci-col-full" id="ci-properties-field">
                 <span>Properties</span>
