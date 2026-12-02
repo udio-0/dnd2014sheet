@@ -1930,12 +1930,11 @@ window.Sheet = {
       if (val === 'sneak attack') {
         nameInput.value = tr.dataset.prevName || '';
         if (typeof CastRolls === 'undefined' || !CastRolls._sneakDice()) return;
-        CastRolls.chooseWeapon(w => w.finesse || w.ranged, 'a Sneak Attack, which needs a finesse or ranged weapon,', weapon => {
-          if (/ \(two hands\)$/.test(weapon.name)) tr.dataset.twoHanded = '1';
-          nameInput.value = weapon.name.replace(/ \(two hands\)$/, '');
+        CastRolls.chooseSneakWeapon(weapon => {
+          nameInput.value = weapon.name;
           tr._sneakPick = true;
           nameInput.dispatchEvent(new Event('change'));
-        }, reason => CastRolls._showResults('Sneak Attack', [], reason));
+        });
         return;
       }
       // A weapon picked the usual way is a plain attack again.
@@ -6405,7 +6404,7 @@ window.Sheet = {
     let sub = cell.querySelector('.atk-sub');
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const parts = [];
-    if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage).`)}">Sneak Attack +${sneakDice}</span>`);
+    if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage). To make it a plain attack, pick the weapon again in the list.`)}">Sneak Attack +${sneakDice}</span>`);
     if (weapon?.range) {
       const thrown = weapon.thrown && !weapon.ranged;
       const tip = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;

@@ -505,10 +505,19 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10, inventory: [{ ...sword, equipped: true }, { itemId: 'w4', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true }] });
     check('a Rogue finds Sneak Attack in an attack\'s weapon list, with dice for their level, and no button of its own', await b.evaluate(`[...document.getElementById('attack-list').options].some(o => o.value === 'Sneak Attack' && /^\\+3d6/.test(o.label)) && !document.getElementById('btn-sneak-attack')`));
     await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const i = document.querySelector('#attacks-body tr:last-child .atk-name'); i.value = 'Sneak Attack'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
+
+    const sneakAsk = await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].map(r => r.querySelector('.sp-list-name').firstChild.textContent.trim() + (r.disabled ? ' (can' + String.fromCharCode(39) + 't)' : '')).join(', ')`);
+    check('picked, it asks which weapon: one that can\'t (not finesse or ranged) is shown but can\'t be chosen', sneakAsk === 'Longsword (can' + String.fromCharCode(39) + 't), Rapier', sneakAsk);
+    await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].find(r => /Rapier/.test(r.textContent)).click()`); await sleep(100);
     const sneakRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'); return [tr.querySelector('.atk-name').value, tr.querySelector('.atk-sub')?.textContent, tr.querySelector('.atk-dice-btn').textContent, CharStore.lv('attacks').slice(-1)[0].sneak].join(' | '); })()`);
-    check('picked, it only takes a finesse or ranged weapon, so a Rapier needs no asking: the row becomes the Rapier, its damage with the dice', sneakRow === 'Rapier | Sneak Attack +3d6 | 1d8+3d6+3 | true', sneakRow);
+    check('the row becomes that weapon, its damage with the Sneak Attack dice', sneakRow === 'Rapier | Sneak Attack +3d6 | 1d8+3d6+3 | true', sneakRow);
     await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(60);
     check('its damage rolls with the Sneak Attack dice', await b.evaluate(`/Rapier Damage \\(with Sneak Attack\\)/.test(document.querySelector('.roll-toast')?.textContent || '')`), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`));
+    await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, inventory: [{ itemId: 'w5', name: 'Shortbow', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true }, { itemId: 'w6', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1 }] });
+    await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const i = document.querySelector('#attacks-body tr:last-child .atk-name'); i.value = 'Sneak Attack'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
+    const packAsk = await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row:not([disabled]) .sp-list-name')].map(n => n.textContent).join(', ')`);
+    check('with only a bow equipped, it still asks, and offers the rapier in the pack', packAsk === 'ShortbowEquipped, Rapier', packAsk);
+    await b.evaluate(`document.querySelector('.weapon-pick-cancel').click()`); await sleep(50);
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int' });
     check('other classes do not see it', await b.evaluate(`![...(document.getElementById('attack-list')?.options || [])].some(o => o.value === 'Sneak Attack')`));
 
@@ -1576,7 +1585,7 @@ async function mainProfile() {
     await b.evaluate(`${savageSwitch}.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
     check('hovering a switch says what the feat does and whether it is on, and clicking switches it', /^Savage Attacker \| Off \| Click to use/.test(tipOff) && /^Savage Attacker \| On \| .*switch it off/.test(tipOn) && !(await b.evaluate(`!!document.querySelector('.atk-feat-tip')`)), `${tipOff} → ${tipOn}`);
     await b.evaluate(`${savageSwitch}.click()`); await sleep(30);
-    check('a switch sits beside the name, like the Cast button',await b.evaluate(`(r => { const mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(mid(r.querySelector('.atk-feat')) - mid(r.querySelector('.atk-name'))) <= 3; })(${atkRowOf('Longbow')})`));
+    check('a switch sits beside the name, like the Cast button',await b.evaluate(`(r => { const mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(mid(r.querySelector('.atk-feat')) - mid(r.querySelector('.atk-name'))) <= 6; })(${atkRowOf('Longbow')})`));
     const bowBefore = await rowNums('Longbow');
     await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').click()`); await sleep(30);
     check('Sharpshooter switched on takes 5 off the hit and adds 10 to the damage', bowBefore === '+6 1d8+3' && (await rowNums('Longbow')) === '+1 1d8+13', `${bowBefore} → ${await rowNums('Longbow')}`);

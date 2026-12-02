@@ -4590,6 +4590,8 @@ textarea::placeholder { color: var(--ink-faint); }
 .atk-sub { display: block; font-size: 0.62rem; color: var(--ink-faint); white-space: nowrap; }
 .atk-sub > span + span::before { content: ' · '; }
 .atk-sneak { color: #7d3cb5; font-weight: 700; }
+.weapon-pick-tag { margin-left: 6px; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
+.weapon-pick .sp-list-row.is-unfit { opacity: 0.5; cursor: not-allowed; }
 /* A typed field's dropdown (race, background, alignment, an attack's weapon). */
 .combo-pop { position: fixed; z-index: 10050; overflow-y: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--parchment); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); font: 14px/1.3 var(--font-body); }
 .combo-pop[hidden] { display: none; }

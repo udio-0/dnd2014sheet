@@ -353,16 +353,6 @@ const CastRolls = {
   },
 
   renderExtras() {
-    const button = document.getElementById('btn-sneak-attack');
-    if (button) {
-      const dice = this._sneakDice();
-      button.hidden = !dice;
-      button.textContent = `Sneak Attack (${dice})`;
-      if (!button._wired) {
-        button._wired = true;
-        button.addEventListener('click', () => this.sneakAttack());
-      }
-    }
     const smite = document.getElementById('btn-divine-smite');
     if (smite) {
       smite.hidden = !this._canSmite();
@@ -449,15 +439,59 @@ const CastRolls = {
     overlay.querySelector('.smite-panel').focus();
   },
 
-  sneakAttack() {
+  // Sneak Attack: with which weapon? Every weapon the character has, equipped ones first: what's
+  // equipped isn't always what they'll sneak attack with. It asks even when one fits, so the pick is
+  // theirs. One that can't (not finesse, not ranged) is shown, greyed, with why.
+  chooseSneakWeapon(onPick) {
     const dice = this._sneakDice();
     if (!dice) return;
+    const items = (Sheet.lv('inventory', []) || []).filter(i => i.category === 'weapon');
+    const rows = (Sheet.lv('attacks', []) || []).filter(a => !a.isSpell && a.name && !/^(unarmed strike|improvised weapon|sneak attack)$/i.test(a.name));
+    const rowFor = name => rows.find(r => r.name.toLowerCase() === name.toLowerCase() && !r.sneak) || rows.find(r => r.name.toLowerCase() === name.toLowerCase());
+    const seen = new Set();
+    const list = [];
+    const add = (name, item, row, equipped) => {
+      const key = name.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      const w = this._weaponFrom(name, item, row);
+      if (w.dice) list.push({ ...w, equipped });
+    };
+    items.filter(i => i.equipped).forEach(i => add(i.name, i, rowFor(i.name), true));
+    items.filter(i => !i.equipped).forEach(i => add(i.name, i, rowFor(i.name), false));
+    rows.forEach(r => add(r.name, null, r, false));
     const fits = w => w.finesse || w.ranged;
-    this.chooseWeapon(fits, 'a Sneak Attack, which needs a finesse or ranged weapon,', weapon => {
-      this.rollWeaponHit(weapon, [{ label: `Sneak Attack (${dice})`, dice: [dice] }], rows => {
-        this._showResults('Sneak Attack', rows, 'Once per turn, with advantage on the attack or an ally next to the target.');
-      });
-    }, reason => this._showResults('Sneak Attack', [], reason));
+    const usable = list.filter(fits).length;
+
+    this.closePicker();
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay weapon-pick-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal weapon-pick sneak-pick" role="dialog" aria-modal="true" aria-label="Sneak Attack: which weapon?" tabindex="-1">
+        <h3 class="choice-title">Sneak Attack</h3>
+        <p class="sp-note">Which weapon? It takes a finesse or ranged weapon. Once per turn, add <b>${dice}</b> to its damage when you have advantage on the attack, or an ally of yours is next to the target.</p>
+        ${list.length ? `<div class="weapon-pick-list">${list.map((w, i) => fits(w)
+          ? `<button type="button" class="sp-list-row" data-weapon="${i}">
+              <span class="sp-list-name">${this._esc(w.name)}${w.equipped ? '<small class="weapon-pick-tag">Equipped</small>' : ''}</span>
+              <span class="sp-list-time">${Sheet.fmtMod(w.toHit)} to hit · ${w.dice}+${dice}${this._signed(w.flat)} ${this._esc(w.type)}</span>
+            </button>`
+          : `<button type="button" class="sp-list-row is-unfit" disabled>
+              <span class="sp-list-name">${this._esc(w.name)}${w.equipped ? '<small class="weapon-pick-tag">Equipped</small>' : ''}</span>
+              <span class="sp-list-time">Not finesse or ranged</span>
+            </button>`).join('')}</div>` : ''}
+        ${!usable ? `<p class="sp-note sp-problem" role="alert">${list.length ? 'None of your weapons can make a Sneak Attack.' : 'You have no weapon yet. Add one to your inventory first.'}</p>` : ''}
+        <div class="choice-actions"><button type="button" class="feat-opts-btn cancel weapon-pick-cancel">Cancel</button></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay || e.target.closest('.weapon-pick-cancel')) { this.closePicker(); return; }
+      const row = e.target.closest('[data-weapon]');
+      if (!row || row.disabled) return;
+      this.closePicker();
+      onPick(list[parseInt(row.dataset.weapon)]);
+    });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.closePicker(); } });
+    (overlay.querySelector('.sp-list-row:not([disabled])') || overlay.querySelector('.weapon-pick')).focus();
   },
 
   _showResults(title, rows, note) {
