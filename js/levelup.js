@@ -368,7 +368,7 @@ window.LevelUp = {
         const spells = Sheet.lv('charSpells', []) || [];
         grants.spells.forEach(sp => {
           if (!spells.some(s => s.name === sp.name && s.level === sp.level)) {
-            spells.push({ ...sp });
+            spells.push({ ...sp, cls: className });
           }
         });
         Sheet.sv('charSpells', spells);
@@ -3539,7 +3539,7 @@ window.LevelUp = {
             const spell = DndData.spells.find(s => s.name === name);
             const spellLevel = spell?.level || 1;
             if (!spells.some(s => s.name === name)) {
-              spells.push({ name, level: spellLevel, prepared: false });
+              spells.push({ name, level: spellLevel, prepared: false, cls: className });
             }
           });
           Sheet.sv('charSpells', spells);
@@ -3550,7 +3550,7 @@ window.LevelUp = {
           const spells = Sheet.lv('charSpells', []) || [];
           p.newCantrips.forEach(name => {
             if (!spells.some(s => s.name === name && s.level === 0)) {
-              spells.push({ name, level: 0, prepared: true });
+              spells.push({ name, level: 0, prepared: true, cls: className });
             }
           });
           Sheet.sv('charSpells', spells);
@@ -3576,7 +3576,7 @@ window.LevelUp = {
           const idx = spells.findIndex(s => s.name === p.cantripSwapOut && s.level === 0);
           if (idx !== -1) spells.splice(idx, 1);
           if (!spells.some(s => s.name === p.cantripSwapIn && s.level === 0)) {
-            spells.push({ name: p.cantripSwapIn, level: 0, prepared: true });
+            spells.push({ name: p.cantripSwapIn, level: 0, prepared: true, cls: className });
           }
           Sheet.sv('charSpells', spells);
         }
@@ -3588,7 +3588,7 @@ window.LevelUp = {
             const spell = DndData.spells.find(s => s.name === name);
             const spellLevel = spell?.level || 1;
             if (!spells.some(s => s.name === name)) {
-              spells.push({ name, level: spellLevel, prepared: true });
+              spells.push({ name, level: spellLevel, prepared: true, cls: className });
             }
           });
           Sheet.sv('charSpells', spells);
@@ -3603,7 +3603,7 @@ window.LevelUp = {
             const spell = DndData.spells.find(s => s.name === p.swapIn);
             const spellLevel = spell?.level || 1;
             if (!spells.some(s => s.name === p.swapIn)) {
-              spells.push({ name: p.swapIn, level: spellLevel, prepared: true });
+              spells.push({ name: p.swapIn, level: spellLevel, prepared: true, cls: className });
             }
           }
           Sheet.sv('charSpells', spells);
@@ -3615,7 +3615,7 @@ window.LevelUp = {
           p.subclassSpellPicks.forEach(name => {
             if (!spells.some(s => s.name === name)) {
               const spell = DndData.spells.find(s => s.name === name);
-              spells.push({ name, level: spell?.level || 1, prepared: false, subclass: true });
+              spells.push({ name, level: spell?.level || 1, prepared: false, subclass: true, cls: className });
             }
           });
           Sheet.sv('charSpells', spells);

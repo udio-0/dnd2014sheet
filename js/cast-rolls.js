@@ -21,9 +21,11 @@ const CastRolls = {
   },
 
   // A race or feat can cast with its own ability, which changes the attack bonus and save DC.
-  spellStats(saved) {
+  // A spell's ability, save DC and attack: its source's (its class, race or feat), else the header's.
+  spellStats(saved, spell = null) {
     const classAbility = (Sheet.lv('spellcastingAbility', '') || '').toLowerCase();
-    const own = saved?.featSpellAbility || (saved?.racial && Sheet.lv('racialSpellAbility', '')) || '';
+    const origin = (saved?.name || spell?.name) && Sheet._spellOrigin ? Sheet._spellOrigin(saved, spell) : null;
+    const own = saved?.featSpellAbility || (saved?.racial && Sheet.lv('racialSpellAbility', '')) || origin?.ability || '';
     const ability = (own || classAbility || 'int').toLowerCase();
     const mod = Sheet.getEffectiveMod(ability);
     const prof = Sheet._totalProfBonus();
@@ -210,7 +212,7 @@ const CastRolls = {
   // A button is { label, roll(add) }, for dice that wait until something happens.
   castRolls(spell, castLevel, saved, weapon, done, statsOverride) {
     const plan = this.plan(spell, castLevel);
-    const stats = { ...this.spellStats(saved), ...statsOverride };
+    const stats = { ...this.spellStats(saved, spell), ...statsOverride };
     // The save DC on the Character page follows the spell just cast. A scroll has its own DC, so it doesn't.
     if (!statsOverride && spell.savingThrow?.length) Sheet._noteCastDc?.(spell.name, stats.ability);
     const flat = plan.addMod ? stats.mod : 0;

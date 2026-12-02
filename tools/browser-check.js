@@ -2110,6 +2110,66 @@ async function mainProfile() {
     await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await sleep(60);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
+    console.log('\n-- Saves on hover, the class-feature card, changing resources, spells by source');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', multiclasses: [{ className: 'Wizard', level: 3 }], mcSubclass_Wizard: 'School of Evocation', spellcastingAbility: '', int: 16,
+      charSpells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }] });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    await b.evaluate(`document.getElementById('save-dex').scrollIntoView({ block: 'center' })`); await sleep(150);
+    const svAt = await b.evaluate(`(() => { const r = document.getElementById('save-dex').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: svAt.x, y: svAt.y }); await sleep(300);
+    const saveHover = await b.evaluate(`(() => { const cs = getComputedStyle(document.getElementById('save-dex')); return { bg: cs.backgroundColor, img: cs.backgroundImage, pop: cs.transform !== 'none' }; })()`);
+    check('pointing at a saving throw\'s number pops it, with no box behind it', saveHover.pop && saveHover.img === 'none' && saveHover.bg === 'rgba(0, 0, 0, 0)', JSON.stringify(saveHover));
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await sleep(60);
+    await b.evaluate(`[...document.querySelectorAll('#class-features-text .cf-item')].find(x => /Action Surge/.test(x.textContent)).scrollIntoView({ block: 'center' })`); await sleep(150);
+    const cfAt = await b.evaluate(`(() => { const r = [...document.querySelectorAll('#class-features-text .cf-item')].find(x => /Action Surge/.test(x.textContent)).getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cfAt.x, y: cfAt.y }); await sleep(250);
+    const cfCard = await b.evaluate(`(() => { const t = document.querySelector('.cf-tooltip'); if (!t) return null; return { radius: getComputedStyle(t).borderTopLeftRadius, name: t.querySelector('.cf-tip-name')?.textContent, tags: [...t.querySelectorAll('.cf-tip-tag')].map(x => x.textContent).join(' | '), body: !!t.querySelector('.cf-tip-body p') }; })()`);
+    check('a class feature\'s tooltip is an Arcane card: its name, then its class and level, then what it does', !!cfCard && cfCard.radius === '12px' && cfCard.name === 'Action Surge' && cfCard.tags === 'Fighter · Level 2' && cfCard.body, JSON.stringify(cfCard));
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await sleep(60);
+    const resEdit = await b.evaluate(`(() => {
+      document.getElementById('btn-res-edit').click();
+      const at = CharStore.lv('resources').findIndex(x => x.name === 'Action Surge');
+      document.querySelectorAll('#resources-list .resource-row')[at].click();
+      const form = document.getElementById('resource-add-row');
+      const opened = { under: !!form.previousElementSibling?.classList.contains('is-being-edited'), name: document.getElementById('res-name').value, desc: document.getElementById('res-desc').value.length > 20, btn: document.getElementById('btn-add-resource').textContent };
+      document.getElementById('res-name').value = 'Surge';
+      document.getElementById('res-max').value = 2;
+      document.getElementById('res-desc').value = 'Twice, my DM says.';
+      document.getElementById('btn-add-resource').click();
+      ClassResources.reconcileResources(CharStore.activeData);
+      const r = CharStore.lv('resources').find(x => x.name === 'Action Surge');
+      return { opened, max: r.max, label: r.label, shown: document.querySelectorAll('#resources-list .resource-name')[at].textContent, tip: Sheet._getResourceTooltip('Action Surge') };
+    })()`);
+    check('in Edit mode a resource opens under itself, filled in with what it is and says', resEdit.opened.under && resEdit.opened.name === 'Action Surge' && resEdit.opened.desc && resEdit.opened.btn === 'Save' && resEdit.shown === 'Surge', JSON.stringify(resEdit));
+    check('a resource the app gives keeps what you change when the app checks it again, and its tooltip says what you wrote', resEdit.max === 2 && resEdit.label === 'Surge' && resEdit.tip === 'Twice, my DM says.', JSON.stringify(resEdit));
+    const resNew = await b.evaluate(`(() => {
+      document.getElementById('btn-res-edit').click();
+      document.getElementById('btn-res-add-open').click();
+      document.getElementById('res-name').value = 'Lucky Coin';
+      document.getElementById('res-max').value = 3;
+      document.getElementById('res-desc').value = 'Flip it before a roll.';
+      document.getElementById('btn-add-resource').click();
+      return { tip: Sheet._getResourceTooltip('Lucky Coin'), editing: document.getElementById('resources-box').classList.contains('is-editing') };
+    })()`);
+    check('a new resource can have its own tooltip', resNew.tip === 'Flip it before a roll.' && !resNew.editing, JSON.stringify(resNew));
+    check('an item\'s charges explain themselves with the item', /magic missile/i.test(await b.evaluate(`Sheet._getResourceTooltip('Wand of Magic Missiles Charges') || ''`)));
+    await b.evaluate(`document.querySelector('[data-tab="spells"]').click()`); await sleep(400);
+    const fw = await b.evaluate(`({ cls: document.getElementById('spellcastingClass').value, ab: document.getElementById('spellcastingAbility').value, dc: document.getElementById('spellSaveDC').textContent })`);
+    check('a Fighter who took up Wizard casts as a Wizard: the spell header says so, with Intelligence', fw.cls === 'Wizard' && fw.ab === 'int' && fw.dc === '14', JSON.stringify(fw));
+    await openFixture(b, { charClass: 'Cleric', charLevel: '3', charSubclass: 'Life Domain', spellcastingAbility: 'wis', multiclasses: [{ className: 'Wizard', level: 2 }], mcSubclass_Wizard: 'School of Evocation', int: 16, wis: 14,
+      charSpells: [{ name: 'Sacred Flame', level: 0, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true, cls: 'Wizard' }, { name: 'Bless', level: 1, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }] });
+    await b.evaluate(`document.querySelector('[data-tab="spells"]').click()`); await sleep(400);
+    const cw = await b.evaluate(`(() => ({ cls: document.getElementById('spellcastingClass').value, chips: [...document.querySelectorAll('.spell-origin-chip')].map(c => c.dataset.origin + ' ' + c.querySelector('.spell-origin-dc b')?.textContent + ' ' + c.querySelector('.spell-origin-atk')?.textContent).join(' | '), toggle: !document.getElementById('spell-view-toggle').hidden, mm: document.querySelector('.spell-card[data-spell-name="Magic Missile"] .spell-badge-origin')?.textContent }))()`);
+    check('spells from two classes: each class with its own save DC and attack, and each spell says whose it is', cw.cls === 'Cleric · Wizard' && cw.chips === 'class:Cleric 13 +5 | class:Wizard 14 +6' && cw.toggle && cw.mm === 'WIZ', JSON.stringify(cw));
+    await b.evaluate(`document.querySelector('.spell-view-btn[data-view="source"]').click()`); await sleep(300);
+    const bySrc = await b.evaluate(`[...document.querySelectorAll('.spell-origin-section')].map(s => s.dataset.origin + ':' + [...s.querySelectorAll('.spell-card')].map(c => c.dataset.spellName).filter(n => ['Fire Bolt', 'Magic Missile', 'Bless', 'Sacred Flame'].includes(n)).join('+')).join(' | ')`);
+    check('grouped by source, each class heads its own spells', bySrc === 'class:Cleric:Sacred Flame+Bless | class:Wizard:Fire Bolt+Magic Missile', bySrc);
+    const castStats = await b.evaluate(`['Magic Missile', 'Bless'].map(n => { const sp = DndData.spells.find(s => s.name === n); const s = CastRolls.spellStats(SpellPopup._saved(sp), sp); return n + ' ' + s.ability + ' ' + s.dc; }).join(' | ')`);
+    check('a spell is cast with its own class\'s ability and DC', castStats === 'Magic Missile int 14 | Bless wis 13', castStats);
+    await b.evaluate(`document.querySelector('.spell-view-btn[data-view="all"]').click()`); await sleep(200);
+    await b.evaluate(`document.querySelector('[data-tab="main"]').click()`); await sleep(200);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

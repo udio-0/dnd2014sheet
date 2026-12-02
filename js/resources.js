@@ -707,9 +707,10 @@ window.ClassResources = {
     target.forEach(t => {
       const existing = resources.find(r => r.name === t.name);
       if (!existing) { resources.push(t); return; }
-      existing.max = t.max;
-      existing.used = Math.min(existing.used || 0, t.max);
-      existing.refresh = t.refresh;
+      // Uses and recharge changed by hand (Edit, in the sheet) are kept.
+      existing.max = existing.customMax ?? t.max;
+      existing.used = Math.min(existing.used || 0, existing.max);
+      existing.refresh = existing.customRefresh || t.refresh;
       if (t.usableOnShortRest) existing.usableOnShortRest = true;
       if (t.rechargeLongRests) existing.rechargeLongRests = t.rechargeLongRests;
       if (t.surges) existing.surges = true;
@@ -760,7 +761,7 @@ window.ClassResources = {
         if (!def.maxAt?.ability || c.level < (def.startLevel || 1)) return;
         const existing = resources.find(r => r.name === def.name);
         const max = this._resolveMax(def.maxAt, c.level, c.className, { mods });
-        if (!existing || existing.max === max) return;
+        if (!existing || existing.customMax != null || existing.max === max) return;
         existing.max = max;
         existing.used = Math.min(existing.used || 0, max);
         changed = true;

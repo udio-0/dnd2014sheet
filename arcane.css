@@ -1448,7 +1448,7 @@
       font: 700 1.5rem/1.1 var(--font-title); color: var(--text-accent); opacity: 1;
       transition: transform 0.2s var(--fx-spring), background 0.2s;
     }
-    & #save-list .stat-val-btn:hover { transform: scale(1.12); background: color-mix(in srgb, var(--gold) 18%, transparent); }
+    & #save-list .stat-val-btn:hover { transform: scale(1.12); background: none; }
     & #save-list .save-prof {
       grid-area: prof; position: static; width: 10px; height: 10px; margin: 0; border-radius: 2px; rotate: 45deg;
       border: 1.5px solid color-mix(in srgb, var(--ink-faint) 70%, transparent); background: transparent; background-image: none;
@@ -2483,56 +2483,96 @@
     & .calc-tip-cond .calc-tip-cond-kw { font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.12em; color: color-mix(in srgb, var(--ce) 80%, var(--ink)); }
     & .calc-tip-footer { padding: 8px 14px 10px; border-top: 1px dashed color-mix(in srgb, var(--gold) 35%, transparent); background: none; color: var(--ink-light); font: 500 0.7rem/1.4 var(--font-ui); }
 
-    /* ---------- An item's description on hover: the same Arcane card as the number windows ----------
-       A gem by the name, the source and the kind of item on rune tags, the text under a gilded rule. */
-    & #inv-tooltip {
-      max-width: min(330px, calc(100vw - 16px)); padding: 12px 15px 13px; border-radius: 12px; overflow: hidden;
+    /* ---------- Descriptions on hover: an item, a class feature, a limited resource ----------
+       The same Arcane card as the number windows: a gem by the name, where it comes from on rune tags,
+       the text under a gilded rule. */
+    & :is(#inv-tooltip, .cf-tooltip, .res-tooltip) {
+      max-width: min(330px, calc(100vw - 16px)); padding: 12px 15px 13px; border-radius: 12px; overflow: hidden auto;
       border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
       background: radial-gradient(120% 70px at 0 0, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%), var(--fx-panel);
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 36px -14px rgba(0, 0, 0, 0.75), 0 0 22px -10px var(--fx-glow);
       color: var(--ink); font: 500 0.78rem/1.5 var(--font-ui);
       transform-origin: 0 0; animation: fx-tip-in 0.24s var(--fx-spring);
     }
-    & #inv-tooltip::before {
+    & :is(.cf-tooltip, .res-tooltip) { max-width: min(420px, calc(100vw - 16px)); }
+    & :is(#inv-tooltip, .cf-tooltip, .res-tooltip)::before {
       content: ''; position: absolute; inset: 0 0 auto; height: 2px; pointer-events: none;
       background: linear-gradient(90deg, transparent, var(--gold) 28%, var(--gold-light) 50%, var(--gold) 72%, transparent);
     }
-    & .inv-tooltip-name { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 1rem/1.25 var(--font-title); letter-spacing: 0.02em; color: var(--text-accent); }
-    & .inv-tooltip-name::before {
+    & :is(.inv-tooltip-name, .cf-tip-name, .res-tip-name) {
+      display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0;
+      font: 700 1rem/1.25 var(--font-title); letter-spacing: 0.02em; color: var(--text-accent);
+    }
+    & .cf-tip-head { margin: 0; padding: 0; border: 0; }
+    & :is(.inv-tooltip-name, .cf-tip-name, .res-tip-name)::before {
       content: ''; flex: none; width: 8px; height: 8px; border-radius: 1px; rotate: 45deg;
       background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
     }
-    & .inv-tooltip-meta { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0 16px; }
-    & .inv-tooltip-tag {
+    & :is(.inv-tooltip-meta, .cf-tip-tags) { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0 16px; }
+    & :is(.inv-tooltip-tag, .cf-tip-tag) {
       padding: 2px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent);
       background: color-mix(in srgb, var(--gold) 10%, transparent); font: 600 0.64rem/1.35 var(--font-ui); letter-spacing: 0.03em; color: var(--ink-light);
     }
-    & .inv-tooltip-tag + .inv-tooltip-tag::before { content: none; }
-    & .inv-tooltip-body { position: relative; margin-top: 10px; padding-top: 10px; }
-    & .inv-tooltip-body::before {
+    & :is(.inv-tooltip-tag, .cf-tip-tag) + :is(.inv-tooltip-tag, .cf-tip-tag)::before { content: none; }
+    & :is(.inv-tooltip-body, .cf-tip-body, .res-tip-body) { position: relative; margin-top: 10px; padding-top: 10px; }
+    & :is(.inv-tooltip-body, .cf-tip-body, .res-tip-body)::before {
       content: ''; position: absolute; inset: 0 0 auto; height: 1px;
       background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 60%, transparent), transparent);
     }
-    & .inv-tooltip-body p { margin: 0 0 6px; }
-    & .inv-tooltip-body p:last-child { margin-bottom: 0; }
-    & .inv-tooltip-body strong { color: var(--text-accent); }
-    & .inv-tooltip-body ul { margin: 4px 0 6px; padding-left: 14px; list-style: none; }
-    & .inv-tooltip-body li { position: relative; margin-top: 3px; }
-    & .inv-tooltip-body li::before {
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) p { margin: 0 0 6px; }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) p:last-child { margin-bottom: 0; }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) strong { color: var(--text-accent); }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) ul { margin: 4px 0 6px; padding-left: 14px; list-style: none; }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) li { position: relative; margin: 3px 0 0; }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) li::before {
       content: ''; position: absolute; left: -12px; top: 0.6em; width: 5px; height: 5px; rotate: 45deg;
       background: color-mix(in srgb, var(--gold) 70%, transparent);
     }
-    & .inv-tooltip-body table { width: 100%; margin: 6px 0; border: 0; border-collapse: collapse; background: none; font-size: 0.72rem; }
-    & .inv-tooltip-body :is(thead, tbody, tr, th, td) { border: 0; background: none; }
-    & .inv-tooltip-body caption {
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) table { width: 100%; margin: 6px 0; border: 0; border-collapse: collapse; background: none; font-size: 0.72rem; }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) :is(thead, tbody, tr, th, td) { border: 0; background: none; }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) caption {
       padding-bottom: 4px; text-align: left; font: 700 0.6rem/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
       color: color-mix(in srgb, var(--gold) 75%, var(--ink));
     }
-    & .inv-tooltip-body th {
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) th {
       padding: 3px 6px; text-align: left; color: color-mix(in srgb, var(--gold) 75%, var(--ink));
       border-bottom: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent);
     }
-    & .inv-tooltip-body td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); color: var(--ink); }
+    & :is(.inv-tooltip-body, .cf-tooltip, .res-tooltip) td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); color: var(--ink); }
+    /* A hint made the class-feature way opens with its title in bold: it reads as the card's title. */
+    & .cf-tooltip:not(.cf-feature-tip) > strong:first-child { display: inline-block; margin-bottom: 4px; font: 700 0.95rem/1.25 var(--font-title); }
+    /* Dice and rules words picked out in the text. */
+    & :is(.cf-tooltip, .res-tooltip) .cf-tip-dice {
+      padding: 0 5px; border-radius: 5px; font-weight: 700; white-space: nowrap;
+      color: color-mix(in srgb, #ff7a66 80%, var(--ink)); background: color-mix(in srgb, #ff7a66 14%, transparent);
+    }
+    & :is(.cf-tooltip, .res-tooltip) .cf-tip-kw { font-weight: 700; color: color-mix(in srgb, var(--gold) 80%, var(--ink)); }
+
+    /* ---------- Limited resources in Edit mode: each waits in gold dashes with a pencil by its name;
+       the one open sits in the form under it. ---------- */
+    & #resources-box.is-editing .resource-row { cursor: pointer; outline: none; border-style: dashed; border-color: color-mix(in srgb, var(--gold) 70%, transparent); }
+    & #resources-box.is-editing .resource-row .resource-name { display: flex; align-items: center; gap: 7px; }
+    & #resources-box.is-editing .resource-row .resource-name::after {
+      content: ''; flex: none; width: 13px; height: 13px; background: var(--gold); opacity: 0.75;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020l1.2-4.8L15.6%204.8a2%202%200%200%201%202.8%200l.8.8a2%202%200%200%201%200%202.8L8.8%2018.8z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M13.6%206.8l3.6%203.6%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020l1.2-4.8L15.6%204.8a2%202%200%200%201%202.8%200l.8.8a2%202%200%200%201%200%202.8L8.8%2018.8z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M13.6%206.8l3.6%203.6%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
+      transition: opacity 0.2s, transform 0.25s var(--fx-spring);
+    }
+    & #resources-box.is-editing .resource-row:hover .resource-name::after { opacity: 1; transform: rotate(-12deg) scale(1.15); }
+    & #resources-box.is-editing .resource-row:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & #resources-box.is-editing .resource-row.is-being-edited {
+      border-style: solid; border-color: var(--gold); border-bottom-left-radius: 4px; border-bottom-right-radius: 4px;
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent), 0 0 18px -8px var(--fx-glow);
+    }
+    & .resource-add-row.is-edit {
+      margin: -3px 0 2px; border-style: solid; border-color: var(--gold); border-top-left-radius: 4px; border-top-right-radius: 4px;
+      background: color-mix(in srgb, var(--gold) 9%, transparent); animation: fx-rise 0.22s var(--fx-spring) both;
+    }
+    & .res-desc-input {
+      min-height: 4.6em; padding: 7px 10px; border-radius: 8px; resize: vertical;
+      border: 1px solid color-mix(in srgb, var(--fx-frame) 35%, transparent); background: rgba(0, 0, 0, 0.16);
+      font: 500 0.8rem/1.45 var(--font-ui); color: var(--ink); transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    & .res-desc-input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
 
     /* ---------- Conditions on the stats: a soft aura in the effect's colour and a small pill badge
        saying what it does, in place of square rings and stickers. ---------- */
@@ -2713,6 +2753,58 @@
     & #spell-section-7 { --fx-lvl: '7'; }
     & #spell-section-8 { --fx-lvl: '8'; }
     & #spell-section-9 { --fx-lvl: '9'; }
+
+    /* ---------- Spells from more than one source ----------
+       Each source is a seal above the list in its ability's colour: its name, its ability, its save DC,
+       and its attack, which rolls. Grouped by source, each heads its own spells; all together, each
+       spell wears its source's tag. */
+    & .spell-origins { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 2px; padding-inline: 16px; }
+    & .spell-origin-chip {
+      position: relative; display: inline-flex; align-items: center; gap: 11px; padding: 6px 6px 6px 15px; border-radius: 12px; overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--org-c) 45%, transparent);
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--org-c) 20%, transparent), transparent 70%), var(--fx-panel);
+      box-shadow: var(--fx-shadow);
+    }
+    & .spell-origin-chip::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--org-c); box-shadow: 0 0 10px var(--org-c); }
+    & .spell-origin-chip .spell-origin-name { font: 700 0.98rem/1.1 var(--font-title); color: color-mix(in srgb, var(--org-c) 72%, var(--ink)); }
+    & .spell-origin-ab { font: 700 0.58rem/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-light); }
+    & .spell-origin-dc { font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.1em; color: var(--ink-light); }
+    & .spell-origin-dc b { margin-left: 3px; font: 700 1.1rem/1 var(--font-title); letter-spacing: 0; color: var(--text-accent); }
+    & .spell-origin-atk {
+      min-width: 44px; height: 30px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--org-c) 55%, transparent); background: color-mix(in srgb, var(--org-c) 16%, transparent);
+      font: 700 1rem/1 var(--font-title); color: var(--ink);
+      transition: transform 0.2s var(--fx-spring), background 0.2s, box-shadow 0.2s;
+    }
+    & .spell-origin-atk:hover { transform: scale(1.08); background: color-mix(in srgb, var(--org-c) 28%, transparent); box-shadow: 0 0 12px -3px var(--org-c); }
+    & .spell-origin-atk:active { transform: scale(0.95); }
+    & .spell-origin-note { padding-right: 8px; font: italic 500 0.72rem/1.2 var(--font-ui); color: var(--ink-light); }
+    & .spell-view-toggle { display: inline-flex; gap: 4px; }
+    & .spell-view-toggle[hidden] { display: none; }
+    & .spell-origin-section {
+      margin-top: 22px; padding: 14px 16px 6px; border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--org-c) 32%, transparent);
+      background: radial-gradient(120% 110px at 0 0, color-mix(in srgb, var(--org-c) 11%, transparent), transparent 70%);
+    }
+    & .spell-origin-heading {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; border: 0;
+      font: 700 1.2rem/1.2 var(--font-title); letter-spacing: 0.05em; color: color-mix(in srgb, var(--org-c) 72%, var(--ink));
+    }
+    & .spell-origin-heading::before { content: ''; width: 10px; height: 10px; rotate: 45deg; border-radius: 2px; background: var(--org-c); box-shadow: 0 0 10px var(--org-c); }
+    & .spell-origin-sub {
+      padding: 3px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--org-c) 35%, transparent); background: color-mix(in srgb, var(--org-c) 10%, transparent);
+      font: 700 0.62rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-light);
+    }
+    & .spell-origin-level { margin-top: 14px; }
+    @media (max-width: 600px) { & .spell-origin-section { padding: 12px 8px 4px; border-radius: 12px; } }
+    & .spell-origin-level .spell-level-heading { font-size: 0.8rem; }
+    & .spell-origin-level .spell-level-heading::before { width: 26px; height: 26px; font-size: 0.75rem; }
+    & .spell-origin-level[data-level="0"] .spell-level-heading::before { color: #2a1a05; background: linear-gradient(135deg, #fff6d8, var(--gold-light) 35%, var(--gold) 65%, var(--gold-dark)); }
+    & .spell-card .spell-badge-origin {
+      width: auto; height: 18px; padding: 0 6px; border-radius: 999px; font: 800 0.55rem/1 var(--font-ui); letter-spacing: 0.08em;
+      color: color-mix(in srgb, var(--org-c) 75%, var(--ink)); background: color-mix(in srgb, var(--org-c) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--org-c) 50%, transparent);
+    }
 
     /* ---------- Spell cards: the school's colour down the side, a gem for prepared, the school as a chip ---------- */
     & .spell-cards { gap: 6px; }

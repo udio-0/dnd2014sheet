@@ -845,7 +845,7 @@ body {
 }
 /* Skills: one column, A–Z or grouped by ability under small headings (where each row's ability
    tag would only repeat the heading). */
-.skills-title, .saves-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.skills-title, .saves-title, .res-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
 /* Saving throws: the whole tile rolls; Edit makes a click mark proficiency instead. */
 .save-edit-btn { flex: none; margin-left: auto; }
 #save-list .save-tile { cursor: pointer; }
@@ -1907,6 +1907,29 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   background: var(--parchment);
   color: var(--ink);
 }
+.res-desc-input {
+  flex: 1 1 100%;
+  min-height: 3.6em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 6px;
+  font: 0.76rem/1.4 var(--font-body);
+  background: var(--parchment);
+  color: var(--ink);
+  resize: vertical;
+}
+.res-desc-input:focus { outline: none; border-color: var(--gold); }
+/* Edit mode: a click on a resource opens it in the form, under its row. */
+#resources-box.is-editing .resource-row { cursor: pointer; outline: 1px dashed var(--gold); outline-offset: -1px; }
+#resources-box.is-editing .resource-row.is-being-edited { outline-style: solid; background: rgba(201, 173, 106, 0.12); }
+.resource-add-row.is-edit { margin: 2px 0 6px; padding: 6px; border: 1px solid var(--gold); border-radius: var(--radius); }
+/* A resource's tooltip. */
+.res-tooltip {
+  position: fixed; z-index: 9999; max-width: min(400px, 85vw); pointer-events: none;
+  background: var(--parchment, #FDF1DC); border: 1px solid var(--border, #C4A87A); border-radius: 8px; padding: 10px 14px;
+  font-size: 0.8rem; line-height: 1.5; color: var(--ink-light, #3D2B18); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.res-tip-name { font-weight: 700; margin-bottom: 4px; border-bottom: 1px solid var(--border, #C4A87A); padding-bottom: 3px; }
 .res-refresh-select {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -2263,6 +2286,10 @@ textarea::placeholder { color: var(--ink-faint); }
   box-shadow: 0 3px 10px rgba(0,0,0,0.22);
   pointer-events: none;
 }
+.cf-tip-head { margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+.cf-tip-name { font-family: var(--font-title); font-size: 0.86rem; font-weight: 700; color: var(--text-accent); }
+.cf-tip-tags { font-size: 0.66rem; color: var(--ink-faint); }
+.cf-tip-tag + .cf-tip-tag::before { content: ' · '; }
 .cf-tooltip p { margin: 0 0 6px; }
 .cf-tooltip p:last-child { margin: 0; }
 .cf-tooltip strong { color: var(--ink); }
@@ -3315,6 +3342,22 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-badge-subclass{ background: #16a085;     color: #fff;           border: none; font-size: 0.7rem; width: auto; padding: 0 4px; border-radius: 3px; }
 .spell-badge-item    { background: #b8860b;     color: #fff;           border: none; font-size: 0.7rem; width: auto; padding: 0 4px; border-radius: 3px; }
 .spell-badge-racial-ab { background: #e67e22; color: #fff; border: none; font-size: 0.65rem; font-weight: 700; width: auto; padding: 1px 5px; border-radius: 3px; letter-spacing: 0.5px; }
+/* Spells from more than one source: each source with its ability, save DC and attack; a tag on each
+   spell says which; grouped by source, each heads its own spells. */
+.spell-badge-origin { width: auto; height: auto; padding: 1px 4px; border-radius: 3px; border: 1px solid currentColor; font-size: 0.58rem; letter-spacing: 0.04em; color: var(--org-c, var(--gold-dark)); background: transparent; }
+.spell-origins { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; padding-inline: 16px; }
+.spell-origins[hidden] { display: none; }
+.spell-origin-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-left: 3px solid var(--org-c, var(--gold)); border-radius: var(--radius); background: var(--white); font-size: 0.78rem; }
+.spell-origin-name { font-weight: 700; color: var(--text-accent); }
+.spell-origin-ab, .spell-origin-note { color: var(--ink-faint); font-size: 0.72rem; }
+.spell-origin-dc b { font-size: 0.9rem; }
+.spell-origin-atk { padding: 1px 7px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--parchment); color: var(--ink); font-weight: 700; cursor: pointer; }
+.spell-view-toggle { display: inline-flex; gap: 4px; }
+.spell-view-toggle[hidden] { display: none; }
+.spells-body.is-by-source > #spell-section-0, .spells-body.is-by-source > #spell-levels-mount { display: none !important; }
+.spell-origin-section { margin-top: 14px; }
+.spell-origin-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 4px; padding-bottom: 3px; border-bottom: 2px solid var(--org-c, var(--gold)); font-size: 1.05rem; color: var(--text-accent); }
+.spell-origin-sub { font-size: 0.72rem; font-weight: 600; color: var(--ink-faint); }
 /* Feat options picker modal */
 .feat-opts-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9999; display: flex; align-items: center; justify-content: center; }
 .feat-opts-modal { background: var(--parchment, #fdf1dc); border: 2px solid var(--gold, #b8860b); border-radius: 12px; padding: 24px 28px; min-width: 380px; max-width: 540px; max-height: 85vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(0,0,0,0.35); }

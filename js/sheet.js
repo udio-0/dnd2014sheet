@@ -1159,6 +1159,7 @@ window.Sheet = {
     });
 
     // Spell stats
+    this._syncSpellcastingHeader();
     const spellAb = this.$('spellcastingAbility')?.value;
     if (spellAb && mods[spellAb] !== undefined) {
       const sm = mods[spellAb];
@@ -1782,7 +1783,7 @@ window.Sheet = {
       tr.classList.toggle('atk-no-attack', noAttack);
       if (noAttack) {
         const saves = spellHere.savingThrow?.length;
-        const dc = saves ? CastRolls.spellStats(SpellPopup._saved(spellHere)).dc : 0;
+        const dc = saves ? CastRolls.spellStats(SpellPopup._saved(spellHere), spellHere).dc : 0;
         // "DC" sits small above the number, so the number fits the pill.
         if (saves) bonusBtn.innerHTML = `<span class="atk-dc-tag">DC </span>${dc}`;
         else bonusBtn.textContent = '—';
@@ -2036,7 +2037,7 @@ window.Sheet = {
     const level = spell.level ? this.lv('spellLastCast', {})[spell.name.toLowerCase()] : null;
     const plan = CastRolls.plan(spell, level);
     if (!plan.dice.length) return null;
-    const flat = plan.addMod ? CastRolls.spellStats(SpellPopup._saved(spell)).mod : 0;
+    const flat = plan.addMod ? CastRolls.spellStats(SpellPopup._saved(spell), spell).mod : 0;
     return { expr: plan.dice.map(clean).join('+') + CastRolls._signed(flat), level };
   },
 
@@ -2287,8 +2288,7 @@ window.Sheet = {
       if (cb) { cb.checked = true; this.sv(`saveProf_${ab}`, true); }
     });
 
-    const scInput = this.$('spellcastingClass');
-    if (scInput) { scInput.value = className; this.sv('spellcastingClass', className); }
+    this._syncSpellcastingHeader();
 
     // Store class weapon/armor proficiencies
     this.sv('classWeaponProf', info.weaponProf || []);
@@ -2421,7 +2421,7 @@ window.Sheet = {
       const groups = classes.map(c => {
         const start = items.length;
         this._classFeatureEntries(c.className, c.subclassName, c.level).forEach(e => {
-          if (!e.feature) { items.push({ level: e.level, name: e.name, html: e.html, subclass: true }); return; }
+          if (!e.feature) { items.push({ level: e.level, name: e.name, html: e.html, subclass: true, cls: c.className, sub: c.subclassName }); return; }
           const f = e.feature;
           // Optional class-feature variants (e.g. Steady Aim) show only when enabled.
           if (f.isVariant && !enabledOptional.includes(f.name)) return;
@@ -2440,7 +2440,7 @@ window.Sheet = {
             html += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
             labelSuffix = ` — ${favoredTerrains.join(', ')}`;
           }
-          items.push({ level: e.level, name: f.name + labelSuffix, html });
+          items.push({ level: e.level, name: f.name + labelSuffix, html, cls: c.className });
         });
         return { c, start, end: items.length };
       });
@@ -2457,13 +2457,16 @@ window.Sheet = {
         const _highlightTooltip = this._highlightKeywords.bind(this);
         textEl.querySelectorAll('.cf-item').forEach(el => {
           const idx = parseInt(el.dataset.cfIdx);
-          const rawHtml = items[idx]?.html;
+          const it = items[idx];
+          const rawHtml = it?.html;
           if (!rawHtml) return;
           el.addEventListener('mouseenter', () => {
             if (tip) tip.remove();
             tip = document.createElement('div');
-            tip.className = 'cf-tooltip';
-            tip.innerHTML = _highlightTooltip(rawHtml);
+            tip.className = 'cf-tooltip cf-feature-tip';
+            // The feature's name, then its class and level (and subclass), over what it does.
+            const tags = [`${it.cls} · Level ${it.level}`, it.subclass ? it.sub : ''].filter(Boolean).map(t => `<span class="cf-tip-tag">${t}</span>`).join('');
+            tip.innerHTML = `<div class="cf-tip-head"><div class="cf-tip-name">${it.name}</div><div class="cf-tip-tags">${tags}</div></div><div class="cf-tip-body">${_highlightTooltip(rawHtml)}</div>`;
             document.body.appendChild(tip);
             const rect = el.getBoundingClientRect();
             const vh = window.innerHeight;
@@ -3927,10 +3930,36 @@ window.Sheet = {
     warlock:  [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
   },
 
+  // The spell list's header names the classes that cast. When the first class doesn't, the first
+  // that does gives the header its ability, DC and attack.
+  _syncSpellcastingHeader() {
+    if (typeof DndData === 'undefined' || !DndData.loaded) return;
+    const casters = this._casterClasses();
+    const names = casters.map(c => c.className).join(' · ');
+    const input = this.$('spellcastingClass');
+    if (input) {
+      input.value = names;
+      input.placeholder = 'None';
+      input.title = names ? `Classes that cast spells: ${names}` : 'None of your classes casts spells';
+    }
+    if (this.lv('spellcastingClass', '') !== names) this.sv('spellcastingClass', names);
+    const primary = this._characterClasses()[0];
+    const main = casters[0];
+    if (!main || !primary || main.className === primary.className) return;
+    const ab = (getClassInfoFor(main.className, main.subclassName)?.spellcastingAbility || '').toLowerCase();
+    if (!ab) return;
+    if (this.lv('spellcastingAbility', '') !== ab) this.sv('spellcastingAbility', ab);
+    const sel = this.$('spellcastingAbility');
+    if (sel && sel.value !== ab) sel.value = ab;
+  },
+
   _calcPreparedMax(mods, level) {
     const maxEl = this.$('spellPreparedMax');
     if (!maxEl) return;
-    const className = (this.lv('charClass', '') || '').toLowerCase().trim();
+    // The first class that casts, at its own level.
+    const main = this._casterClasses()[0];
+    if (main) level = main.level;
+    const className = (main?.className || this.lv('charClass', '') || '').toLowerCase().trim();
     if (!className) return;
 
     let max = null;
@@ -3940,8 +3969,8 @@ window.Sheet = {
       max = this._PREPARED_TABLES[className][Math.min(level, 20)] || 0;
     }
     // Eldritch Knight and Arcane Trickster
-    else if (getClassInfoFor(this.lv('charClass', ''))?.spellsKnownProgression) {
-      max = getClassInfoFor(this.lv('charClass', '')).spellsKnownProgression[Math.min(level, 20) - 1] || 0;
+    else if (getClassInfoFor(main?.className || this.lv('charClass', ''), main?.subclassName)?.spellsKnownProgression) {
+      max = getClassInfoFor(main?.className || this.lv('charClass', ''), main?.subclassName).spellsKnownProgression[Math.min(level, 20) - 1] || 0;
     }
     // Level + ability mod casters
     else if (className === 'wizard') {
@@ -4014,14 +4043,11 @@ window.Sheet = {
     const spells = this.lv('charSpells', []);
     if (spells.find(s => s.name === spell.name && s.level === level)) return;
     // Cantrips are always prepared; known=prepared classes auto-prepare all spells
-    const autoPrepare = level === 0 || this._isKnownEqualsPrepared();
-    spells.push({ name: spell.name, level, prepared: autoPrepare });
+    const origin = this._spellOrigin(null, spell);
+    const autoPrepare = level === 0 || this._isKnownEqualsPrepared(origin.cls);
+    spells.push({ name: spell.name, level, prepared: autoPrepare, ...(origin.cls && { cls: origin.cls }) });
     this.sv('charSpells', spells);
-    // A virtual card may already be on screen for full-list preparers — avoid duplicating.
-    const existing = this.qsa(`.spell-card[data-spell-name="${spell.name.replace(/"/g, '\\"')}"]`);
-    if (existing.length) existing.forEach(c => c.remove());
-    this.renderSpellCard(spell, level);
-    this._updatePreparedCount();
+    this.restoreSpells();
   },
 
   renderSpellCard(spell, level) {
@@ -4052,9 +4078,18 @@ window.Sheet = {
     card.dataset.isRitual = isRitual ? '1' : '';
     card.dataset.isPrepared = isPrepared ? '1' : '';
     card.dataset.school = (spell._schoolName || '').toLowerCase();
+    const origin = this._spellOrigin(saved, spell);
+    card.dataset.origin = origin.key;
+    card.dataset.level = level;
 
     // Build badges
     let badges = '';
+    if ((this._spellOriginList || []).length > 1) {
+      const s = this._originStats(origin);
+      const tip = `${origin.label} spell${s ? `: ${this.ABILITY_NAMES[s.ability] || ''}, DC ${s.dc}, ${this.fmtMod(s.attack)} to hit` : ''}`;
+      const color = origin.ability ? `--org-c: var(--ab-${origin.ability}, var(--gold))` : '--org-c: var(--gold)';
+      badges += `<span class="spell-badge spell-badge-origin" data-kind="${origin.kind}" style="${color}" title="${tip.replace(/"/g, '&quot;')}">${origin.short || origin.label}</span>`;
+    }
     if (isConc) badges += `<span class="spell-badge spell-badge-conc" title="Concentration">C</span>`;
     if (isRitual) badges += `<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>`;
     if (isRacial && !saved?.featSource && !saved?.featureSource) {
@@ -4172,7 +4207,16 @@ window.Sheet = {
       const container = this.$(`spell-cards-${i}`);
       if (container) container.innerHTML = '';
     }
+    const originMount = this.$('spell-origin-mount');
+    if (originMount) originMount.innerHTML = '';
+    this._spellListMemo = null; // a class's list can differ between characters (a subclass's added spells)
     const spells = this.lv('charSpells', []);
+    // Where the spells come from, known before the cards are drawn so each can say so.
+    const savedNames = new Set(spells.map(s => s.name.toLowerCase()));
+    this._spellOriginList = this._collectSpellOrigins([
+      ...spells.map(s => ({ saved: s, spell: s })),
+      ...this._getFullListPreparerSpells().filter(sp => !savedNames.has(sp.name.toLowerCase())).map(sp => ({ saved: null, spell: sp })),
+    ]);
     const rendered = new Set();
     spells.forEach(s => {
       const spell = DndData.spells.find(sp => sp.name.toLowerCase() === s.name.toLowerCase())
@@ -4187,6 +4231,7 @@ window.Sheet = {
       this.renderSpellCard(spell, spell.level);
       rendered.add(spell.name.toLowerCase());
     });
+    this._applySpellView();
     this._updatePreparedCount();
     this._refreshConcentrationHighlight();
     this.renderCharSlots();
@@ -4396,6 +4441,17 @@ window.Sheet = {
   // ---- SPELL FILTERS ----
   _initSpellFilters() {
     this._initSpellEditor();
+    this.$('spell-view-toggle')?.addEventListener('click', e => {
+      const btn = e.target.closest('.spell-view-btn');
+      if (btn && btn.dataset.view !== this._spellView()) this._setSpellView(btn.dataset.view);
+    });
+    this.$('tab-spells')?.addEventListener('click', e => {
+      const atk = e.target.closest('.spell-origin-atk');
+      if (!atk) return;
+      const o = (this._spellOriginList || []).find(x => x.key === atk.dataset.origin);
+      const s = o && this._originStats(o);
+      if (s) this._conditionRollD20(`${o.label} Spell Attack`, s.attack, 'attack');
+    });
     const filterBtns = this.qsa('.spell-filter-btn');
     filterBtns.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -4418,8 +4474,8 @@ window.Sheet = {
       card.style.display = show ? '' : 'none';
     });
 
-    // Hide empty level sections
-    this.qsa('.spell-level-section').forEach(section => {
+    // Hide empty level sections, and sources with nothing showing
+    this.qsa('.spell-level-section, .spell-origin-section').forEach(section => {
       const visibleCards = section.querySelectorAll('.spell-card:not([style*="display: none"])');
       section.style.display = visibleCards.length > 0 ? '' : 'none';
     });
@@ -6761,17 +6817,21 @@ window.Sheet = {
   // ---- LIMITED RESOURCES ----
   initResources() {
     this.$('btn-add-resource')?.addEventListener('click', () => {
+      if (this._resEditIdx != null) { this._saveResourceEdit(); return; }
       const name = this.$('res-name')?.value.trim();
       const max = Math.max(1, parseInt(this.$('res-max')?.value) || 1);
       const refresh = this.$('res-refresh')?.value || 'lr'; // refresh type still stored for rest-modal logic
+      const tip = this.$('res-desc')?.value.trim() || '';
       if (!name) return;
       const resources = this.lv('resources', []);
-      resources.push({ name, max, used: 0, refresh });
+      resources.push({ name, max, used: 0, refresh, ...(tip && { tip }) });
       this.sv('resources', resources);
       this.$('res-name').value = '';
       this.renderResources();
       this._showResourceForm(false);
     });
+    this.$('btn-res-edit')?.addEventListener('click', () => this._setResourceEditing(!this._resEditing));
+    this._setResourceEditing(false);
     this.$('res-name')?.addEventListener('keydown', e => {
       if (e.key === 'Enter') this.$('btn-add-resource')?.click();
       if (e.key === 'Escape') this._showResourceForm(false);
@@ -6786,13 +6846,118 @@ window.Sheet = {
     const row = this.$('resource-add-row');
     const opener = this.$('btn-res-add-open');
     if (!row || !opener) return;
+    // Opened to add, the form sits under the add button, empty; closing it ends any edit.
+    if (!open || this._resEditIdx != null) this._endResourceEdit();
     row.hidden = !open;
     opener.hidden = open;
     if (open) this.$('res-name')?.focus();
   },
 
-  // Look up a feature description by name from class features, race entries, subclass features
+  // ---- Changing a resource ----
+  // Edit (in the title) turns a click on a resource into opening it in the form, under its row:
+  // its name, its uses, when it comes back, and what its tooltip says. A resource the app gives
+  // keeps its own name underneath, so level-ups still find it; uses and recharge you change stay
+  // changed when it levels up.
+  _setResourceEditing(on) {
+    this._resEditing = on;
+    const box = this.$('resources-box');
+    box?.classList.toggle('is-editing', on);
+    const btn = this.$('btn-res-edit');
+    if (btn) {
+      btn.textContent = on ? 'Done' : 'Edit';
+      btn.classList.toggle('carry-toggle-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    if (!on && this._resEditIdx != null) this._showResourceForm(false);
+    this.$('resources-list')?.querySelectorAll(':scope > .resource-row').forEach(row => {
+      if (on) { row.tabIndex = 0; row.setAttribute('role', 'button'); } else { row.removeAttribute('tabindex'); row.removeAttribute('role'); }
+    });
+  },
+
+  // What the app gives this resource, or null for one added by hand.
+  _appResource(name) {
+    if (typeof ClassResources === 'undefined' || !CharStore.activeData) return null;
+    return ClassResources.targetResources(CharStore.activeData).find(t => t.name === name) || null;
+  },
+
+  // A tooltip as plain text, for the form.
+  _tipText(html) {
+    const t = document.createElement('textarea');
+    t.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n\n').replace(/<[^>]+>/g, '');
+    return t.value.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  },
+
+  _openResourceEditor(idx) {
+    const res = this.lv('resources', [])[idx];
+    const form = this.$('resource-add-row');
+    const row = this.$('resources-list')?.querySelectorAll(':scope > .resource-row')[idx];
+    if (!res || !form || !row) return;
+    this._endResourceEdit();
+    this._resEditIdx = idx;
+    row.classList.add('is-being-edited');
+    row.after(form);
+    form.hidden = false;
+    form.classList.add('is-edit');
+    this.$('btn-res-add-open').hidden = true;
+    this.$('res-name').value = res.label || res.name;
+    this.$('res-max').value = res.max;
+    this.$('res-refresh').value = res.refresh || 'lr';
+    this.$('res-desc').value = res.tip || this._tipText(this._autoResourceTooltip(res.name));
+    this.$('btn-add-resource').textContent = 'Save';
+    this.$('res-name').focus();
+  },
+
+  // Puts the form back under the add button, empty.
+  _endResourceEdit() {
+    const form = this.$('resource-add-row');
+    const opener = this.$('btn-res-add-open');
+    this._resEditIdx = null;
+    this.$('resources-list')?.querySelector('.is-being-edited')?.classList.remove('is-being-edited');
+    if (!form || !opener) return;
+    if (form.previousElementSibling !== opener) opener.after(form);
+    form.classList.remove('is-edit');
+    this.$('btn-add-resource').textContent = 'Add';
+    this.$('res-name').value = '';
+    this.$('res-max').value = 1;
+    this.$('res-refresh').value = 'lr';
+    this.$('res-desc').value = '';
+  },
+
+  _saveResourceEdit() {
+    const idx = this._resEditIdx;
+    const resources = this.lv('resources', []).map(r => ({ ...r }));
+    const res = resources[idx];
+    if (!res) { this._showResourceForm(false); return; }
+    const name = this.$('res-name').value.trim();
+    const max = Math.max(1, parseInt(this.$('res-max').value) || 1);
+    const refresh = this.$('res-refresh').value || 'lr';
+    const tip = this.$('res-desc').value.trim();
+    if (name && name !== res.name) res.label = name; else delete res.label;
+    const app = this._appResource(res.name);
+    if (app) {
+      if (max !== app.max) res.customMax = max; else delete res.customMax;
+      if (refresh !== app.refresh) res.customRefresh = refresh; else delete res.customRefresh;
+    }
+    res.max = max;
+    res.used = Math.min(res.used || 0, max);
+    res.refresh = refresh;
+    // Text left as the app wrote it isn't kept, so the app's own stays up to date.
+    const norm = s => s.replace(/\s+/g, ' ').trim();
+    if (tip && norm(tip) !== norm(this._tipText(this._autoResourceTooltip(res.name)))) res.tip = tip; else delete res.tip;
+    this.sv('resources', resources);
+    this._showResourceForm(false);
+    this.renderResources();
+  },
+
+  // A resource's tooltip: what you wrote for it, or what the app knows about it.
   _getResourceTooltip(resourceName) {
+    const own = (this.lv('resources', []) || []).find(r => r.name === resourceName)?.tip;
+    if (own) return String(own).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
+    return this._autoResourceTooltip(resourceName);
+  },
+
+  // Look up a feature description by name from class features, race entries, subclass features
+  _autoResourceTooltip(resourceName) {
     const lowerName = resourceName.toLowerCase().replace(/\s*\(.*\)$/, '').trim();
     const level = this.getLevel();
 
@@ -6831,33 +6996,26 @@ window.Sheet = {
       }
     }
 
-    // 3. Check class features from loaded data
-    const className = this.lv('charClass', '');
-    const details = DndData?.classDetails?.[className];
-    if (details?.features) {
-      for (const feat of details.features) {
-        if (feat?.name?.toLowerCase() === lowerName) {
-          const text = (feat.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
-          if (text) return text;
-        }
-      }
-    }
-
-    // 4. Check subclass features
-    const subclassName = this.lv('charSubclass', '');
-    if (details?.subclassFeatures) {
-      for (const feat of details.subclassFeatures) {
-        if (feat?.name?.toLowerCase() === lowerName) {
-          const text = (feat.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
-          if (text) return text;
-        }
-      }
+    // 3. and 4. Every class's features, then its subclass's (a feature's text can be in entries,
+    // or already drawn as html).
+    const featText = feat => (typeof entriesToHtml === 'function' && feat.entries ? entriesToHtml(feat.entries) : '')
+      || feat.html || (feat.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
+    const classes = this._characterClasses();
+    for (const c of classes) {
+      const d = DndData?.classDetails?.[c.className];
+      const hit = d?.features?.find(f => f?.name?.toLowerCase() === lowerName)
+        || d?.subclassFeatures?.find(f => f?.name?.toLowerCase() === lowerName
+          && (!c.subclassName || !f.subclassShortName || c.subclassName.toLowerCase().includes(String(f.subclassShortName).toLowerCase())));
+      const text = hit && featText(hit);
+      if (text) return text;
     }
 
     // 5. Check notes field from resource definitions
     const allDefs = [
-      ...(ClassResources?.CLASS_RESOURCES?.[className] || []),
-      ...(ClassResources?.SUBCLASS_RESOURCES?.[`${className}:${subclassName}`] || []),
+      ...classes.flatMap(c => [
+        ...(ClassResources?.CLASS_RESOURCES?.[c.className] || []),
+        ...(ClassResources?.SUBCLASS_RESOURCES?.[`${c.className}:${c.subclassName}`] || []),
+      ]),
       ...(ClassResources?.RACE_RESOURCES?.[subraceName] || ClassResources?.RACE_RESOURCES?.[raceName] || []),
     ];
     for (const def of allDefs) {
@@ -6881,6 +7039,16 @@ window.Sheet = {
     // 7. Fallback: stored resource notes
     const res = this.lv('resources', []).find(r => r.name === resourceName);
     if (res?.notes) return res.notes;
+
+    // 8. An item's charges: the item. A spell (on its own, or after "Feat: "): the spell.
+    const itemName = resourceName.replace(/\s+Charges$/i, '');
+    if (itemName !== resourceName) {
+      const item = this._findDndItem(itemName);
+      if (item?.entries && typeof entriesToHtml === 'function') return entriesToHtml(item.entries);
+    }
+    const spellName = resourceName.replace(/^[^:]+:\s*/, '').replace(/\s*\(.*\)$/, '').trim().toLowerCase();
+    const spell = (DndData?.spells || []).find(s => s.name.toLowerCase() === spellName);
+    if (spell?.entries && typeof entriesToHtml === 'function') return entriesToHtml(spell.entries);
 
     return null;
   },
@@ -6918,6 +7086,9 @@ window.Sheet = {
     const list = this.$('resources-list');
     if (!list) return;
     this._initResourceSort(list);
+    // The form may be open under a row; it's kept while the rows are drawn again.
+    const form = this.$('resource-add-row');
+    if (form && list.contains(form)) list.after(form);
     list.innerHTML = '';
     const resources = this.lv('resources', []);
     const LABELS = { lr: 'LR', sr: 'SR', dawn: 'DN', manual: 'MR' };
@@ -6935,15 +7106,29 @@ window.Sheet = {
       ).join('');
       // The count is what's left to use, the way the filled pips read.
       const left = Math.max(0, res.max - res.used);
+      const shownName = res.label || res.name;
       row.classList.toggle('is-spent', left === 0);
       row.innerHTML = `
-        <button type="button" class="res-drag" title="Drag to reorder, or onto the button below to remove" aria-label="Move ${String(res.name).replace(/"/g, '&quot;')}: drag, or use the up and down arrow keys. Delete removes it.">⠿</button>
-        <span class="resource-name">${res.name}</span>
+        <button type="button" class="res-drag" title="Drag to reorder, or onto the button below to remove" aria-label="Move ${String(shownName).replace(/"/g, '&quot;')}: drag, or use the up and down arrow keys. Delete removes it.">⠿</button>
+        <span class="resource-name">${String(shownName).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</span>
         <div class="resource-pips">${pipsHtml}</div>
         <span class="resource-count" title="${left} of ${res.max} left"><b>${left}</b>/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
         ${res.refresh === 'manual'
           ? `<button type="button" class="resource-refresh-badge manual resource-manual-refresh" title="Refresh: get every use back" aria-label="Refresh ${String(res.name).replace(/"/g, '&quot;')}">${LABELS.manual}</button>`
           : `<span class="resource-refresh-badge ${res.refresh}" title="Comes back on a ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : 'new dawn'}">${LABELS[res.refresh] || res.refresh}</span>`}`;
+      // In Edit mode, a click anywhere but the handle opens the resource in the form.
+      if (this._resEditing) { row.tabIndex = 0; row.setAttribute('role', 'button'); }
+      row.addEventListener('click', e => {
+        if (!this._resEditing || e.target.closest('.res-drag')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this._openResourceEditor(idx);
+      }, true);
+      row.addEventListener('keydown', e => {
+        if (!this._resEditing || e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        this._openResourceEditor(idx);
+      });
       row.querySelectorAll('.resource-pip').forEach((pip, i) => {
         pip.addEventListener('click', () => {
           const r = this.lv('resources', []);
@@ -6973,11 +7158,11 @@ window.Sheet = {
           if (!tip) {
             tip = document.createElement('div');
             tip.id = 'resource-tooltip';
-            tip.style.cssText = 'position:fixed;z-index:9999;max-width:min(400px,85vw);background:var(--parchment,#FDF1DC);border:1px solid var(--border,#C4A87A);border-radius:8px;padding:10px 14px;font-size:0.8rem;color:var(--ink-light,#3D2B18);line-height:1.5;box-shadow:0 6px 20px rgba(0,0,0,0.35);pointer-events:none';
+            tip.className = 'res-tooltip';
             document.body.appendChild(tip);
           }
           const _descHtml = desc.includes('<') ? desc : desc.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
-          tip.innerHTML = `<div style="font-weight:700;margin-bottom:4px;border-bottom:1px solid var(--border,#C4A87A);padding-bottom:3px">${res.name}</div><div>${this._highlightKeywords(_descHtml)}</div>`;
+          tip.innerHTML = `<div class="res-tip-name">${String(shownName).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</div><div class="res-tip-body">${this._highlightKeywords(_descHtml)}</div>`;
           tip.style.display = 'block';
           const x = e.clientX + 12, y = e.clientY + 12;
           tip.style.left = x + 'px';
@@ -7000,6 +7185,11 @@ window.Sheet = {
 
       list.appendChild(row);
     });
+    // A resource being changed keeps its form under it.
+    if (this._resEditIdx != null) {
+      const row = list.querySelectorAll(':scope > .resource-row')[this._resEditIdx];
+      if (row && form) { row.classList.add('is-being-edited'); row.after(form); }
+    }
   },
 
   // Limited resources go in any order. Drag a row by its handle (mouse, pen or touch): the others
@@ -7339,7 +7529,8 @@ window.Sheet = {
     const dmgType = dmgArr.length
       ? dmgArr.map(d => d.charAt(0).toUpperCase() + d.slice(1)).join(', ')
       : '';
-    const ab = (this.lv('spellcastingAbility', '') || 'int').toLowerCase();
+    const saved = (this.lv('charSpells', []) || []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const ab = (this._spellOrigin(saved, spell).ability || this.lv('spellcastingAbility', '') || 'int').toLowerCase();
     return {
       name: spell.name,
       ability: ab,
@@ -8743,6 +8934,158 @@ window.Sheet = {
     });
   },
 
+  // ---- WHERE A SPELL COMES FROM ----
+  // The classes that cast spells at their level: by their own Spellcasting, or a subclass's
+  // (Eldritch Knight, Arcane Trickster). A Paladin or Ranger casts from 2nd level.
+  _casterClasses() {
+    if (typeof getClassInfoFor !== 'function') return [];
+    return this._characterClasses().filter(c => getClassInfoFor(c.className, c.subclassName)?.spellcastingAbility
+      && (typeof getMaxSpellLevel !== 'function' || getMaxSpellLevel(c.className, c.level, c.subclassName) > 0));
+  },
+
+  // A class's spellcasting ability. The first caster's follows the header's choice.
+  _classCastingAbility(c) {
+    const own = (getClassInfoFor(c.className, c.subclassName)?.spellcastingAbility || '').toLowerCase();
+    if (this._casterClasses()[0]?.className !== c.className) return own;
+    return (this.lv('spellcastingAbility', '') || own).toLowerCase();
+  },
+
+  // The spells on a class's list (an Eldritch Knight or Arcane Trickster learns from the Wizard's).
+  _classSpellNames(c) {
+    const key = `${c.className}|${c.subclassName || ''}`;
+    const memo = (this._spellListMemo ||= new Map());
+    if (memo.has(key)) return memo.get(key);
+    const list = c.subclassName === 'Eldritch Knight' || c.subclassName === 'Arcane Trickster'
+      ? getSpellsForClass('Wizard', '') : getSpellsForClass(c.className, c.subclassName);
+    const names = new Set(list.map(s => s.name.toLowerCase()));
+    if (DndData?.spells?.length) memo.set(key, names);
+    return names;
+  },
+
+  // Where a spell comes from, and what it casts with: { key, label, short, kind, ability }.
+  // kind is 'class', 'race', 'feat', 'item' or 'other'. A spell learned at a class's level-up says
+  // which class; an older one is put with the class that logged it, else the first whose list has it.
+  _spellOrigin(saved, spell = null) {
+    const name = (saved?.name || spell?.name || '').toLowerCase();
+    const classAb = (this.lv('spellcastingAbility', '') || '').toLowerCase();
+    if (saved?.itemSource) return { key: 'item', label: 'Magic items', short: 'ITEM', kind: 'item', ability: '' };
+    if (saved?.racial) {
+      const race = this.lv('charRace', '');
+      return { key: 'race', label: race || 'Race', short: 'RACE', kind: 'race', ability: (this.lv('racialSpellAbility', '') || classAb).toLowerCase() };
+    }
+    if (saved?.featSource) return { key: 'feat:' + saved.featSource, label: saved.featSource, short: 'FEAT', kind: 'feat', ability: (saved.featSpellAbility || classAb).toLowerCase() };
+    const casters = this._casterClasses();
+    if (!casters.length) return { key: 'other', label: 'Spells', short: '', kind: 'other', ability: classAb };
+    const asClass = c => ({ key: 'class:' + c.className, label: c.className, short: c.className.slice(0, 3).toUpperCase(), kind: 'class', ability: this._classCastingAbility(c), cls: c.className });
+    const find = test => casters.find(test);
+    if (saved?.cls) { const c = find(c => c.className === saved.cls); if (c) return asClass(c); }
+    if (casters.length === 1) return asClass(casters[0]);
+    if (saved?.featureSource && typeof getFeatureSpellTables === 'function') {
+      const c = find(c => getFeatureSpellTables(c.className).some(t => t.feature === saved.featureSource));
+      if (c) return asClass(c);
+    }
+    if (saved?.subclass && typeof LevelUp !== 'undefined') {
+      const c = find(c => c.subclassName && Object.values(LevelUp.SUBCLASS_GRANTS[`${c.className}:${c.subclassName}`] || {})
+        .some(g => (g.spells || []).some(s => s.name.toLowerCase() === name)));
+      if (c) return asClass(c);
+    }
+    const log = this.lv('spellLog', {}) || {};
+    const logged = find(c => Object.values(log[c.className] || {}).some(l => (l.added || []).some(n => String(n).toLowerCase() === name)));
+    if (logged) return asClass(logged);
+    return asClass(find(c => this._classSpellNames(c).has(name)) || casters[0]);
+  },
+
+  // A source's save DC and attack bonus (none for items: they say their own, or use yours).
+  _originStats(origin) {
+    if (origin.kind === 'item' || typeof CastRolls === 'undefined') return null;
+    return CastRolls.spellStats({ featSpellAbility: origin.ability || undefined });
+  },
+
+  // How the spell list is grouped: all together by level, or by source. Kept on this device.
+  _spellView() {
+    if (this._spellViewNow) return this._spellViewNow;
+    try { return localStorage.getItem('dnd14_spellView') === 'source' ? 'source' : 'all'; } catch { return 'all'; }
+  },
+
+  _setSpellView(view) {
+    this._spellViewNow = view;
+    try { localStorage.setItem('dnd14_spellView', view); } catch { /* kept for this visit only */ }
+    this.restoreSpells();
+  },
+
+  // The sources of the spells on the list, classes first (in class order), then race, feats, items.
+  _collectSpellOrigins(entries) {
+    const byKey = new Map();
+    entries.forEach(({ saved, spell }) => {
+      const o = this._spellOrigin(saved, spell);
+      if (!byKey.has(o.key)) byKey.set(o.key, o);
+    });
+    const rank = { class: 0, race: 1, feat: 2, other: 3, item: 4 };
+    const classOrder = this._characterClasses().map(c => 'class:' + c.className);
+    return [...byKey.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || classOrder.indexOf(a.key) - classOrder.indexOf(b.key));
+  },
+
+  // A source as a chip above the list: its name, ability, save DC and attack (which rolls).
+  _originChipHtml(o) {
+    const s = this._originStats(o);
+    const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const color = o.ability ? `--org-c: var(--ab-${o.ability}, var(--gold))` : '--org-c: var(--gold)';
+    const stats = s
+      ? `<span class="spell-origin-ab">${this.ABILITY_NAMES[s.ability] || ''}</span><span class="spell-origin-dc" title="Spell save DC">DC <b>${s.dc}</b></span><button type="button" class="spell-origin-atk" data-origin="${esc(o.key)}" title="Roll a ${esc(o.label)} spell attack">${this.fmtMod(s.attack)}</button>`
+      : '<span class="spell-origin-note">The item\'s own DC, or yours</span>';
+    return `<div class="spell-origin-chip" data-kind="${o.kind}" data-origin="${esc(o.key)}" style="${color}"><span class="spell-origin-name">${esc(o.label)}</span>${stats}</div>`;
+  },
+
+  // Draws the sources above the list and, grouped by source, moves each card under its source.
+  _applySpellView() {
+    const body = this.qs('#tab-spells .spells-body');
+    const mount = this.$('spell-origin-mount');
+    const strip = this.$('spell-origins');
+    const toggle = this.$('spell-view-toggle');
+    const origins = this._spellOriginList || [];
+    const multi = origins.length > 1;
+    const view = multi ? this._spellView() : 'all';
+    if (toggle) {
+      toggle.hidden = !multi;
+      toggle.querySelectorAll('.spell-view-btn').forEach(btn => {
+        const on = btn.dataset.view === view;
+        btn.classList.toggle('carry-toggle-on', on);
+        btn.setAttribute('aria-pressed', String(on));
+      });
+    }
+    if (strip) {
+      strip.hidden = !multi;
+      strip.innerHTML = multi ? origins.map(o => this._originChipHtml(o)).join('') : '';
+    }
+    if (mount) mount.innerHTML = '';
+    body?.classList.toggle('is-by-source', view === 'source');
+    if (view !== 'source' || !mount) return;
+    const ordinal = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+    origins.forEach(o => {
+      const sec = document.createElement('section');
+      sec.className = 'spell-origin-section';
+      sec.dataset.origin = o.key;
+      sec.dataset.kind = o.kind;
+      sec.style.cssText = o.ability ? `--org-c: var(--ab-${o.ability}, var(--gold))` : '--org-c: var(--gold)';
+      const s = this._originStats(o);
+      const sub = s ? `${this.ABILITY_NAMES[s.ability] || ''} · DC ${s.dc} · ${this.fmtMod(s.attack)} to hit` : 'The item\'s own DC, or yours';
+      sec.innerHTML = `<h3 class="spell-origin-heading"><span class="spell-origin-name"></span><span class="spell-origin-sub">${sub}</span></h3>`;
+      sec.querySelector('.spell-origin-name').textContent = o.label;
+      for (let lvl = 0; lvl <= 9; lvl++) {
+        const cards = [...this.qsa(`#spell-cards-${lvl} > .spell-card`)].filter(c => c.dataset.origin === o.key);
+        if (!cards.length) continue;
+        const group = document.createElement('div');
+        group.className = 'spell-level-section spell-origin-level';
+        group.dataset.level = lvl;
+        group.style.setProperty('--fx-lvl', lvl ? `'${lvl}'` : "'✦'");
+        group.innerHTML = `<h4 class="spell-level-heading">${lvl ? ordinal[lvl] + ' Level' : 'Cantrips'}</h4><div class="spell-cards"></div>`;
+        cards.forEach(c => group.lastElementChild.appendChild(c));
+        sec.appendChild(group);
+      }
+      mount.appendChild(sec);
+    });
+  },
+
   // A scroll can only be read if its spell is on a spell list of one of your classes.
   // Multiclassing gives you each class's list, and subclasses that cast use their own.
   _classesWithSpell(spell) {
@@ -9930,9 +10273,9 @@ window.Sheet = {
     };
     const classes = this._characterClasses();
     const classAb = (this.lv('spellcastingAbility', '') || '').toLowerCase();
-    const primaryCasts = classes[0] && getClassInfoFor(classes[0].className, classes[0].subclassName)?.spellcastingAbility;
-    if (classAb) spellOpt(classAb, primaryCasts ? `${classes[0].className} spells` : 'Spells');
-    classes.slice(1).forEach(c => spellOpt((getClassInfoFor(c.className, c.subclassName)?.spellcastingAbility || '').toLowerCase(), `${c.className} spells`));
+    const casters = this._casterClasses();
+    if (classAb) spellOpt(classAb, casters[0] ? `${casters[0].className} spells` : 'Spells');
+    casters.slice(1).forEach(c => spellOpt(this._classCastingAbility(c), `${c.className} spells`));
     const spells = this.lv('charSpells', []) || [];
     if (spells.some(s => s.racial)) spellOpt((this.lv('racialSpellAbility', '') || '').toLowerCase(), 'Racial spells');
     spells.filter(s => s.featSpellAbility).forEach(s => spellOpt(s.featSpellAbility.toLowerCase(), `${s.featSource || 'Feat'} spells`));
