@@ -3066,6 +3066,8 @@
     & .notes-tree-note.active { border-left: none; }
     & .notes-trash { margin: 10px 12px 12px; padding: 9px 12px; border-radius: 999px; border: 1px dashed color-mix(in srgb, #e0564f 45%, transparent); font: 700 0.64rem var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, #ff8a80 70%, var(--ink-faint)); }
     & .notes-trash:hover { border-color: #e0564f; background: color-mix(in srgb, #e0564f 8%, transparent); color: #ff8a80; }
+    @media (max-width: 768px) { & .notes-sidebar { overflow: visible; } & .notes-trash { background: var(--white); box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8); } }
+    & .notes-filter-pill .icon { flex: none; }
     & .notes-trash.drag-over { border-style: solid; border-color: #e0564f; background: color-mix(in srgb, #e0564f 22%, transparent); color: #ffd1cc; box-shadow: 0 0 20px -6px rgba(224, 86, 79, 0.85); }
 
     & .notes-editor-toolbar { gap: 10px; padding: 18px 28px 6px; border-bottom: none; }

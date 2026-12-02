@@ -4225,12 +4225,14 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 .notes-search:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 2px rgba(201,173,106,0.3); }
 
-/* Tag filter bar */
+/* Tag filter bar: the nine tags, three by three. */
 .notes-tag-filters {
-  display: flex; flex-wrap: wrap; gap: 4px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   padding: 6px 12px; border-bottom: 1px solid var(--border);
 }
 .notes-filter-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   padding: 3px 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--tag-color) 40%, transparent);
   background: color-mix(in srgb, var(--tag-color) 10%, transparent);
   color: var(--ink); font: 11px/1 var(--font-ui); cursor: pointer; transition: all 0.15s;
@@ -4241,8 +4243,9 @@ textarea::placeholder { color: var(--ink-faint); }
   border-color: var(--tag-color);
 }
 
-/* Folder tree */
+/* Folder tree: it scrolls on its own, so the delete zone under it stays in view. */
 .notes-folder-tree {
+  flex: 0 1 auto; min-height: 0;
   overflow-y: auto;
   padding: 4px 0; border-bottom: 1px solid var(--border);
 }
@@ -4692,6 +4695,12 @@ textarea::placeholder { color: var(--ink-faint); }
   .notes-body.note-open .notes-sidebar { display: none; }
   .notes-body.note-open .notes-editor { display: flex; min-height: 70vh; }
   .notes-nav-bar { display: block; }
+  /* The whole page scrolls here: the delete zone sticks to the bottom of the screen. */
+  .notes-trash { position: sticky; bottom: 8px; z-index: 5; background: var(--parchment-dk); }
+  .notes-sidebar { overflow: visible; } /* a clipped box would hold the sticky zone in place */
+}
+@media screen and (max-width: 700px) {
+  .notes-trash { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
 
 /* ---- CHRONICLE TAB ---- */

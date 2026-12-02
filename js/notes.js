@@ -1527,7 +1527,6 @@ window.NotesManager = {
     if (!container) return;
     const folders = this.getFolders();
     const allNotes = this.getNotes();
-    const trash = this.$('notes-trash');
     container.innerHTML = '';
 
     // ---- Search / tag-filter mode: show flat results ----
@@ -1590,7 +1589,7 @@ window.NotesManager = {
       });
       rootNotes.forEach(note => this._renderNoteTreeItem(note, container, 0));
     }
-    if (trash) container.appendChild(trash);
+    // The delete zone stays under the list (not at the end of it), so it's there however far the list scrolls.
   },
 
   _renderFolderItem(folder, container, depth) {

@@ -2218,6 +2218,23 @@ async function mainProfile() {
     check('while the level-up window is open the sheet\'s animations wait, its own glow doesn\'t loop for ever, and the loading screen is gone', calm.before === 'running' && calm.during === 'paused' && calm.after === 'running' && calm.medal === '2' && calm.loading === 'hidden', JSON.stringify(calm));
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
+    console.log('\n-- Notes: the tags in a grid, the delete zone in view');
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    await b.evaluate(`(() => { window.__keptNotes = NotesManager.getNotes(); const now = Date.now(); NotesManager.saveNotes(Array.from({ length: 60 }, (_, i) => ({ id: 'n_chk' + i, title: 'Check note ' + (i + 1), content: '', tags: [], folderId: null, pinned: false, created: new Date(now - i * 1000).toISOString(), modified: new Date(now - i * 1000).toISOString() }))); document.querySelector('[data-tab="notes"]').click(); NotesManager.renderSidebar(); })()`); await sleep(400);
+    const notesZone = await b.evaluate(`(async () => {
+      const t = document.getElementById('notes-trash'), tree = document.getElementById('notes-folder-tree');
+      const inView = () => { const r = t.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; };
+      const cols = getComputedStyle(document.getElementById('notes-tag-filters')).gridTemplateColumns.split(' ').length;
+      const atTop = inView(); tree.scrollTop = 99999; await new Promise(r => setTimeout(r, 50));
+      const atBottom = inView() && tree.scrollTop > 0; tree.scrollTop = 0;
+      const s = document.getElementById('notes-search'); s.value = 'Check note 1'; s.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => setTimeout(r, 300));
+      const searching = document.body.contains(t) && inView(); s.value = ''; s.dispatchEvent(new Event('input', { bubbles: true }));
+      return { cols, pills: document.querySelectorAll('.notes-filter-pill').length, inTree: tree.contains(t), atTop, atBottom, searching };
+    })()`);
+    check('the nine note tags sit three by three, and the delete zone stays in view however far the notes scroll, searching too', notesZone.cols === 3 && notesZone.pills === 9 && !notesZone.inTree && notesZone.atTop && notesZone.atBottom && notesZone.searching, JSON.stringify(notesZone));
+    await b.evaluate(`NotesManager.saveNotes(window.__keptNotes || []); NotesManager.renderSidebar(); document.querySelector('[data-tab="main"]').click()`); await sleep(200);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
