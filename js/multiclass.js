@@ -85,6 +85,8 @@ const Multiclass = {
     classes.push({ className, level: 1 });
     CharStore.sv('multiclasses', classes);
     if (typeof Sheet !== 'undefined') Sheet.recalcAll();
+    // The class features list every class, so a new or dropped class redraws them.
+    if (typeof Sheet !== 'undefined') Sheet.displayClassFeatures?.(Sheet.lv('charClass', ''));
 
     // If the level-up modal is open, notify it to switch to the new class tab.
     if (typeof LevelUp !== 'undefined' && typeof this._pendingTabCallback === 'function') {
@@ -103,6 +105,8 @@ const Multiclass = {
     const classes = this.getMulticlasses().filter(m => m.className !== className);
     CharStore.sv('multiclasses', classes);
     if (typeof Sheet !== 'undefined') Sheet.recalcAll();
+    // The class features list every class, so a new or dropped class redraws them.
+    if (typeof Sheet !== 'undefined') Sheet.displayClassFeatures?.(Sheet.lv('charClass', ''));
   },
 
   // Directly set a multiclass's level (used by the level-up confirm flow).

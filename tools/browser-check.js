@@ -1260,7 +1260,7 @@ async function mainProfile() {
     await b.evaluate(`document.querySelectorAll('.fx-float').forEach(f => f.remove()); CharStore.sv('hpCurrent', 20)`); await sleep(30);
     check('asking for less motion floats nothing', await b.evaluate(`!document.querySelector('.fx-float')`));
     await b.send('Emulation.setEmulatedMedia', { features: [] });
-    check('the abilities have no score bar under them', await b.evaluate(`getComputedStyle(document.getElementById('int').closest('.ability-block'), '::after').content === 'none'`));
+    check('the abilities have no score bar under them (the mark behind each is its sign)', await b.evaluate(`(() => { const a = getComputedStyle(document.getElementById('int').closest('.ability-block'), '::after'); return a.content === 'none' || (a.maskImage.includes('svg') && a.width === a.height); })()`));
     check('spell cards carry their school, and items their rarity', await b.evaluate(`document.querySelector('.spell-card[data-spell-name="Fireball"]').dataset.school === 'evocation' && [...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').sort().join() === '-,very-rare'`),
       await b.evaluate(`[...document.querySelectorAll('.inv-card')].map(c => c.dataset.rarity || '-').join()`));
     check('enough XP for the next level makes the level badge call out', await b.evaluate(`document.getElementById('btn-level-up').classList.contains('is-ready')`));
@@ -2038,6 +2038,40 @@ async function mainProfile() {
     await b.evaluate(`document.getElementById('notes-btn-back')?.click()`); await sleep(200);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
     await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(200);
+
+    console.log('\n-- Multiclass features, ability colours, stat icons, column widths');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', multiclasses: [{ className: 'Wizard', level: 2 }], mcSubclass_Wizard: 'School of Evocation', spellcastingAbility: 'int' });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    const cfBox = await b.evaluate(`(() => ({ heads: [...document.querySelectorAll('#class-features-text .cf-class .cf-class-name')].map(h => h.textContent).join(), names: [...document.querySelectorAll('#class-features-text .cf-name')].map(n => n.textContent), sub: document.getElementById('class-features-subtitle').textContent }))()`);
+    check('class features on the sheet list every class, each under its heading', cfBox.heads === 'Fighter,Wizard' && cfBox.names.includes('Extra Attack') && cfBox.names.includes('Arcane Recovery') && cfBox.names.includes('Sculpt Spells') && cfBox.sub === '(Fighter Lv.5 · Wizard Lv.2)', JSON.stringify(cfBox));
+    const cfTab = await b.evaluate(`(() => [...document.querySelectorAll('#full-class-features .features-class')].map(s => s.dataset.cls + ':' + [...s.querySelectorAll('.feature-entry:not([hidden])')].map(e => e.querySelector('.feature-entry-level').textContent.replace('Level ', '')).reduce((m, l) => Math.max(m, +l), 0)).join())()`);
+    check('the Features tab has a section for each class, each up to its own level', cfTab === 'Fighter:5,Wizard:2', cfTab);
+    await b.evaluate(`(() => { const s = document.getElementById('features-search'); s.value = 'Action Surge'; s.dispatchEvent(new Event('input')); })()`); await sleep(40);
+    check('a search hides a class with nothing that matches', await b.evaluate(`[...document.querySelectorAll('.features-class')].map(s => s.dataset.cls + ':' + s.hidden).join() === 'Fighter:false,Wizard:true'`));
+    await b.evaluate(`(() => { const s = document.getElementById('features-search'); s.value = ''; s.dispatchEvent(new Event('input')); })()`); await sleep(40);
+    const abLook = await b.evaluate(`(() => {
+      const blocks = [...document.querySelectorAll('#ability-column .ability-block')];
+      const cols = blocks.map(bl => getComputedStyle(bl).getPropertyValue('--ab').trim());
+      return { keys: blocks.map(bl => bl.dataset.ab).join(), distinct: new Set(cols).size, gems: blocks.filter(bl => getComputedStyle(bl.querySelector('.ability-mod-circle'), '::after').backgroundImage.includes('svg')).length,
+        tag: getComputedStyle(document.querySelector('#skill-list .stat-row[data-ability="dex"] .stat-tag')).color !== getComputedStyle(document.querySelector('#skill-list .stat-row[data-ability="int"] .stat-tag')).color };
+    })()`);
+    check('each ability wears its own colour and sign, and its skills carry the colour', abLook.keys === 'str,dex,con,int,wis,cha' && abLook.distinct === 6 && abLook.gems === 6 && abLook.tag, JSON.stringify(abLook));
+    const widths = await b.evaluate(`(() => { const w = s => Math.round(document.querySelector(s).getBoundingClientRect().width), x = s => Math.round(document.querySelector(s).getBoundingClientRect().left);
+      return { skills: w('.skills-box'), status: w('.play-status'), stats: w('.init-tile') + 20, statusLeft: x('.play-status'), skillsLeft: x('.skills-box') }; })()`);
+    check('the stats and the conditions are as wide as the skills column, and line up with it', widths.status === widths.skills && widths.stats === widths.skills && widths.statusLeft === widths.skillsLeft, JSON.stringify(widths));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    check('on a narrower screen health keeps room for its buttons', await b.evaluate(`document.querySelector('.hp-box').getBoundingClientRect().width >= 469 && document.documentElement.scrollWidth <= innerWidth`));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    const statAnims = [];
+    for (const [sel, pseudo] of [['.init-tile', '::before'], ['.speed-tile', '::before'], ['.prof-tile', '::before'], ['.dc-tile', '::before'], ['.insp-tile', '.insp-mark']]) {
+      await b.evaluate(`document.querySelector('.combat-grid > ${sel}').scrollIntoView({ block: 'center' })`); await sleep(100);
+      const pt = await b.evaluate(`(() => { const r = document.querySelector('.combat-grid > ${sel}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y }); await sleep(120);
+      statAnims.push(await b.evaluate(`(() => { const t = document.querySelector('.combat-grid > ${sel}'); return '${pseudo}' === '::before' ? getComputedStyle(t, '::before').animationName : getComputedStyle(t.querySelector('${pseudo}')).animationName; })()`));
+    }
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await sleep(60);
+    check('each stat\'s icon has its own hover animation: a crackle, a stride, a turning star, the spell sigil, a rising star', statAnims.join() === 'fx-zap,fx-stride,fx-star-turn,fx-spin,fx-inspire', statAnims.join());
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });

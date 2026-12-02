@@ -451,6 +451,7 @@ window.Sheet = {
     this.ABILITIES.forEach(ab => {
       const block = document.createElement('div');
       block.className = 'ability-block';
+      block.dataset.ab = ab;
       const savedScore = this.lv(ab, 10);
       block.innerHTML = `
         <div class="ability-name">${this.ABILITY_NAMES[ab]}</div>
@@ -915,6 +916,7 @@ window.Sheet = {
         group = row.dataset.ability;
         const head = document.createElement('div');
         head.className = 'skill-group';
+        head.dataset.ab = group;
         head.textContent = this.ABILITY_NAMES[group];
         list.appendChild(head);
       }
@@ -1453,7 +1455,7 @@ window.Sheet = {
         if (this.ABILITIES.includes(key) || key === 'charLevel' || key === 'spellcastingAbility') this.recalcAll();
         if (key === 'charLevel') this.updateSubclassAccess();
         if (key === 'spellPreparedMax') this._updatePreparedCount();
-        if (key === 'charSubclass') { const cls = this.lv('charClass', ''); if (cls) this.displayClassFeatures(cls); }
+        if (key === 'charSubclass' || key.startsWith('mcSubclass_')) { const cls = this.lv('charClass', ''); if (cls) this.displayClassFeatures(cls); }
         if (key === 'charName') {
           const titleEl = this.$('topbar-title');
           if (titleEl) titleEl.textContent = el.value || 'Character Sheet';
@@ -2336,9 +2338,54 @@ window.Sheet = {
     }
   },
 
+  // One class's features from level 1 to upTo, its subclass's own features in place of the
+  // placeholders ("Martial Archetype" and the like). Plain features come back as { level, feature }.
+  _classFeatureEntries(className, subclassName, upTo) {
+    const features = (typeof getClassFeaturesByLevel === 'function' && getClassFeaturesByLevel(className)) || {};
+    const details = DndData.classDetails?.[className];
+    const scEntry = subclassName ? (details?.subclasses || []).find(sc => sc.name === subclassName) : null;
+    const scShortName = scEntry?.shortName || subclassName;
+    const subclassTitle = details?.class?.subclassTitle;
+    const out = [];
+    for (let l = 1; l <= upTo; l++) {
+      (features[l] || []).forEach(f => {
+        const isPlaceholder = /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
+          || (subclassTitle && f.name === subclassTitle);
+        if (isPlaceholder && subclassName && details) {
+          const scFeatures = (details.subclassFeatures || []).filter(sf =>
+            sf.level === l && (
+              sf.subclassShortName === scShortName ||
+              sf.subclassShortName === subclassName ||
+              sf.subclassShortName?.toLowerCase() === scShortName.toLowerCase() ||
+              sf.subclassShortName?.toLowerCase() === subclassName.toLowerCase()
+            )
+          );
+          if (scFeatures.length) {
+            this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName).forEach(sf => {
+              const html = sf._mergedHtml || (typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : '');
+              out.push({ level: l, name: sf.name, html, subclass: true });
+            });
+            return;
+          }
+          // Fallback: UA subclass data (features stored inline in subclass entries)
+          const uaFeatures = this._getUASubclassFeatures(subclassName, className, l);
+          if (uaFeatures.length) {
+            uaFeatures.forEach(sf => out.push({ level: l, name: sf.name, html: sf.html, subclass: true }));
+            return;
+          }
+        }
+        out.push({ level: l, feature: f });
+      });
+    }
+    return out;
+  },
+
+  // The class features of every class the character has, primary first, on the sheet and on the
+  // Features tab. (Level-up calls this once for each class it changed; each call draws them all.)
   displayClassFeatures(className) {
-    const features = getClassFeaturesByLevel(className);
-    const level = this.getLevel();
+    const classes = this._characterClasses(this.lv('charClass', '') || className);
+    if (!classes.length) return;
+    const multi = classes.length > 1;
     const enabledOptional = this.lv('optionalFeatures', []) || [];
     const favoredEnemies = this.lv('favoredEnemies', []) || [];
     const favoredTerrains = this.lv('favoredTerrains', []) || [];
@@ -2348,71 +2395,42 @@ window.Sheet = {
     const subtitleEl = this.$('class-features-subtitle');
     if (box && textEl) {
       box.style.display = 'block';
-      if (subtitleEl) subtitleEl.textContent = `(${className} Lv.${level})`;
+      if (subtitleEl) subtitleEl.textContent = `(${classes.map(c => `${c.className} Lv.${c.level}`).join(' · ')})`;
       const items = [];
-      const subclassName = this.lv('charSubclass', '');
-      const details = DndData.classDetails?.[className];
-      const scEntry = subclassName ? (details?.subclasses || []).find(sc => sc.name === subclassName) : null;
-      const scShortName = scEntry?.shortName || subclassName;
-      for (let l = 1; l <= level; l++) {
-        if (features[l]) {
-          features[l].forEach(f => {
-            const subclassTitle = details?.class?.subclassTitle;
-            const isPlaceholder = /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
-              || (subclassTitle && f.name === subclassTitle);
-            if (isPlaceholder && subclassName && details) {
-              const scFeatures = (details.subclassFeatures || []).filter(sf =>
-                sf.level === l && (
-                  sf.subclassShortName === scShortName ||
-                  sf.subclassShortName === subclassName ||
-                  sf.subclassShortName?.toLowerCase() === scShortName.toLowerCase() ||
-                  sf.subclassShortName?.toLowerCase() === subclassName.toLowerCase()
-                )
-              );
-              if (scFeatures.length) {
-                const _mergedFeatures = this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName);
-                _mergedFeatures.forEach(sf => {
-                  const sfHtml = typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : (sf._mergedHtml || '');
-                  items.push({ label: `Lv.${l}: ${sf.name}`, level: l, name: sf.name, html: sf._mergedHtml || sfHtml, subclass: true });
-                });
-                return;
-              }
-              // Fallback: check UA subclass data
-              const uaFeatures = this._getUASubclassFeatures(subclassName, className, l);
-              if (uaFeatures.length) {
-                uaFeatures.forEach(sf => {
-                  items.push({ label: `Lv.${l}: ${sf.name}`, level: l, name: sf.name, html: sf.html, subclass: true });
-                });
-                return;
-              }
-            }
-            // Optional class-feature variants (e.g. Steady Aim) show only when enabled.
-            if (f.isVariant && !enabledOptional.includes(f.name)) return;
-            let html = f.html || f.text || '';
-            // Append chosen Metamagic options to the Metamagic feature tooltip
-            if (/^Metamagic$/i.test(f.name)) {
-              html = this._appendMetamagicChoices(html, 'Metamagic');
-            }
-            // Append chosen Favored Enemy / Favored Terrain to their tooltips
-            let labelSuffix = '';
-            if (/^Favored Enemy$/i.test(f.name) && favoredEnemies.length) {
-              html += `<div class="cf-choice">Chosen: ${favoredEnemies.join(', ')}</div>`;
-              labelSuffix = ` — ${favoredEnemies.join(', ')}`;
-            }
-            if (/^Natural Explorer$/i.test(f.name) && favoredTerrains.length) {
-              html += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
-              labelSuffix = ` — ${favoredTerrains.join(', ')}`;
-            }
-            items.push({ label: `Lv.${l}: ${f.name}${labelSuffix}`, level: l, name: f.name + labelSuffix, html });
-          });
-        }
-      }
+      const groups = classes.map(c => {
+        const start = items.length;
+        this._classFeatureEntries(c.className, c.subclassName, c.level).forEach(e => {
+          if (!e.feature) { items.push({ level: e.level, name: e.name, html: e.html, subclass: true }); return; }
+          const f = e.feature;
+          // Optional class-feature variants (e.g. Steady Aim) show only when enabled.
+          if (f.isVariant && !enabledOptional.includes(f.name)) return;
+          let html = f.html || f.text || '';
+          // Append chosen Metamagic options to the Metamagic feature tooltip
+          if (/^Metamagic$/i.test(f.name)) {
+            html = this._appendMetamagicChoices(html, 'Metamagic');
+          }
+          // Append chosen Favored Enemy / Favored Terrain to their tooltips
+          let labelSuffix = '';
+          if (/^Favored Enemy$/i.test(f.name) && favoredEnemies.length) {
+            html += `<div class="cf-choice">Chosen: ${favoredEnemies.join(', ')}</div>`;
+            labelSuffix = ` — ${favoredEnemies.join(', ')}`;
+          }
+          if (/^Natural Explorer$/i.test(f.name) && favoredTerrains.length) {
+            html += `<div class="cf-choice">Chosen terrain: ${favoredTerrains.join(', ')}</div>`;
+            labelSuffix = ` — ${favoredTerrains.join(', ')}`;
+          }
+          items.push({ level: e.level, name: f.name + labelSuffix, html });
+        });
+        return { c, start, end: items.length };
+      });
       if (!items.length) {
         textEl.innerHTML = '<div>No features found.</div>';
       } else {
-        textEl.innerHTML = `<div class="cf-two-col">${items.map((it, i) =>
-          `<div class="cf-item${it.subclass ? ' is-subclass' : ''}" data-cf-idx="${i}" data-level="${it.level}"><span class="cf-level" title="Level ${it.level}">${it.level}</span><span class="cf-name">${it.name}</span></div>`
-        ).join('')}</div>`;
+        const itemHtml = (it, i) =>
+          `<div class="cf-item${it.subclass ? ' is-subclass' : ''}" data-cf-idx="${i}" data-level="${it.level}"><span class="cf-level" title="Level ${it.level}">${it.level}</span><span class="cf-name">${it.name}</span></div>`;
+        // With more than one class, each gets a heading over its own two columns.
+        textEl.innerHTML = groups.map(g => (multi ? `<div class="cf-class" data-cls="${g.c.className}"><span class="cf-class-name">${g.c.className}</span><span class="cf-class-level">Level ${g.c.level}</span></div>` : '')
+          + `<div class="cf-two-col">${items.slice(g.start, g.end).map((it, k) => itemHtml(it, g.start + k)).join('')}</div>`).join('');
         // JS-driven tooltips with keyword highlighting
         let tip = null;
         const _highlightTooltip = this._highlightKeywords.bind(this);
@@ -2453,72 +2471,37 @@ window.Sheet = {
     const fullEl = this.$('full-class-features');
     const fullSub = this.$('full-class-subtitle');
     if (fullEl) {
-      if (fullSub) fullSub.textContent = `(${className})`;
+      if (fullSub) fullSub.textContent = `(${classes.map(c => c.className).join(' · ')})`;
       fullEl.innerHTML = '';
-
-      // Get subclass features if a subclass is selected
-      const subclassName = this.lv('charSubclass', '');
-      const details = DndData.classDetails?.[className];
-      const scEntry = subclassName ? (details?.subclasses || []).find(sc => sc.name === subclassName) : null;
-      const scShortName = scEntry?.shortName || subclassName;
-
-      for (let l = 1; l <= 20; l++) {
-        if (!features[l]) continue;
-        features[l].forEach(f => {
-          const subclassTitle = details?.class?.subclassTitle;
-          const isSubclassPlaceholder = /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
-            || (subclassTitle && f.name === subclassTitle);
-
-          if (isSubclassPlaceholder && subclassName && details) {
-            // Find actual subclass features for this level (standard 5etools data)
-            const scFeatures = (details.subclassFeatures || []).filter(sf =>
-              sf.level === l && (
-                sf.subclassShortName === scShortName ||
-                sf.subclassShortName === subclassName ||
-                sf.subclassShortName?.toLowerCase() === scShortName.toLowerCase() ||
-                sf.subclassShortName?.toLowerCase() === subclassName.toLowerCase()
-              )
-            );
-
-            if (scFeatures.length) {
-              const _mergedFeatures = this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName);
-              _mergedFeatures.forEach(sf => {
-                const div = document.createElement('div');
-                div.className = 'feature-entry feature-entry-subclass';
-                div.style.opacity = l > level ? '0.4' : '1';
-                const sfHtml = sf._mergedHtml || (typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : '');
-                div.innerHTML = `
-                  <div class="feature-entry-header">
-                    <span class="feature-entry-name">${sf.name}</span>
-                    <span class="feature-entry-level">Level ${l}</span>
-                    <span class="feature-entry-subclass-badge">${subclassName}</span>
-                  </div>
-                  <div class="feature-entry-text">${this._highlightSpellText(sfHtml)}</div>`;
-                fullEl.appendChild(div);
-              });
-              return; // skip the placeholder
-            }
-
-            // Fallback: check UA subclass data (features stored inline in subclass entries)
-            const uaFeatures = this._getUASubclassFeatures(subclassName, className, l);
-            if (uaFeatures.length) {
-              uaFeatures.forEach(sf => {
-                const div = document.createElement('div');
-                div.className = 'feature-entry feature-entry-subclass';
-                div.style.opacity = l > level ? '0.4' : '1';
-                div.innerHTML = `
-                  <div class="feature-entry-header">
-                    <span class="feature-entry-name">${sf.name}</span>
-                    <span class="feature-entry-level">Level ${l}</span>
-                    <span class="feature-entry-subclass-badge">${subclassName}</span>
-                  </div>
-                  <div class="feature-entry-text">${this._highlightSpellText(sf.html)}</div>`;
-                fullEl.appendChild(div);
-              });
-              return; // skip the placeholder
-            }
+      classes.forEach(c => {
+        // With more than one class, each class's features sit under its own heading.
+        let host = fullEl;
+        if (multi) {
+          host = document.createElement('section');
+          host.className = 'features-class';
+          host.dataset.cls = c.className;
+          host.innerHTML = `<h3 class="features-class-heading"><span class="features-class-name">${c.className}</span><span class="features-class-level">Level ${c.level}${c.subclassName ? ` · ${c.subclassName}` : ''}</span></h3>`;
+          fullEl.appendChild(host);
+        }
+        this._classFeatureEntries(c.className, c.subclassName, 20).forEach(e => {
+          const l = e.level;
+          const div = document.createElement('div');
+          div.dataset.cls = c.className;
+          div.dataset.classLevel = c.level;
+          if (!e.feature) {
+            div.className = 'feature-entry feature-entry-subclass';
+            div.style.opacity = l > c.level ? '0.4' : '1';
+            div.innerHTML = `
+              <div class="feature-entry-header">
+                <span class="feature-entry-name">${e.name}</span>
+                <span class="feature-entry-level">Level ${l}</span>
+                <span class="feature-entry-subclass-badge">${c.subclassName}</span>
+              </div>
+              <div class="feature-entry-text">${this._highlightSpellText(e.html)}</div>`;
+            host.appendChild(div);
+            return;
           }
-
+          const f = e.feature;
           let featureHtml = f.html || f.text || '';
           if (/^Metamagic$/i.test(f.name)) {
             featureHtml = this._appendMetamagicChoices(featureHtml, 'Metamagic');
@@ -2533,9 +2516,8 @@ window.Sheet = {
           const optActive = f.isVariant && enabledOptional.includes(f.name);
           const optBadge = f.isVariant
             ? `<span class="feature-entry-opt-badge">optional${optActive ? ' · active' : ''}</span>` : '';
-          const div = document.createElement('div');
           div.className = 'feature-entry';
-          div.style.opacity = (l > level || (f.isVariant && !optActive)) ? '0.4' : '1';
+          div.style.opacity = (l > c.level || (f.isVariant && !optActive)) ? '0.4' : '1';
           div.innerHTML = `
             <div class="feature-entry-header">
               <span class="feature-entry-name">${f.name}</span>
@@ -2543,10 +2525,10 @@ window.Sheet = {
               ${optBadge}
             </div>
             <div class="feature-entry-text">${this._highlightSpellText(featureHtml)}</div>`;
-          fullEl.appendChild(div);
+          host.appendChild(div);
         });
-      }
-      this._enhanceFeatureList(level);
+      });
+      this._enhanceFeatureList(this.getLevel());
     }
   },
 
@@ -2554,7 +2536,7 @@ window.Sheet = {
   _showLaterFeatures: false,
 
   _featureKey(entry) {
-    return entry.querySelector('.feature-entry-name')?.textContent + '|' + entry.querySelector('.feature-entry-level')?.textContent;
+    return (entry.dataset.cls || '') + '|' + entry.querySelector('.feature-entry-name')?.textContent + '|' + entry.querySelector('.feature-entry-level')?.textContent;
   },
 
   // Each feature folds to its name; features above your level wait behind a button.
@@ -2565,7 +2547,7 @@ window.Sheet = {
       const entryLevel = parseInt(entry.querySelector('.feature-entry-level')?.textContent.replace(/\D/g, '')) || 0;
       const dimmed = entry.style.opacity === '0.4';
       entry.style.opacity = '';
-      if (entryLevel > level) entry.classList.add('feature-entry--later');
+      if (entryLevel > (parseInt(entry.dataset.classLevel) || level)) entry.classList.add('feature-entry--later');
       else if (dimmed) entry.classList.add('feature-entry--off');
       const header = entry.querySelector('.feature-entry-header');
       if (!header.querySelector('.feature-entry-gem')) header.insertAdjacentHTML('afterbegin', `<span class="feature-entry-gem" aria-hidden="true">${entryLevel || ''}</span>`);
@@ -2635,6 +2617,7 @@ window.Sheet = {
       const later = entry.classList.contains('feature-entry--later');
       entry.hidden = q ? !entry.textContent.toLowerCase().includes(q) : later && !this._showLaterFeatures;
     });
+    list.querySelectorAll('.features-class').forEach(sec => { sec.hidden = !sec.querySelector('.feature-entry:not([hidden])'); });
     const none = this.$('features-none');
     if (none) none.hidden = !q || entries.some(e => !e.hidden);
     list.classList.toggle('is-searching', !!q);

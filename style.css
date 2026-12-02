@@ -2234,6 +2234,14 @@ textarea::placeholder { color: var(--ink-faint); }
 .cf-item:nth-child(odd)  { padding-right: 10px; }
 .cf-item:nth-child(even) { padding-left: 10px; }
 .cf-item:hover { background: var(--parchment-dk); color: var(--ink); z-index: 1; }
+/* With more than one class, each class's features sit under its own heading. */
+.cf-class { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 3px; padding-bottom: 2px; border-bottom: 1px solid var(--border); }
+.cf-class:first-child { margin-top: 0; }
+.cf-class-name { font-family: var(--font-title); font-size: 0.78rem; font-weight: 700; color: var(--text-accent); }
+.cf-class-level, .features-class-level { font-size: 0.68rem; font-weight: 600; color: var(--ink-faint); }
+.features-class + .features-class { margin-top: 16px; }
+.features-class-heading { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 1rem; }
+.features-class-name { font-family: var(--font-title); color: var(--text-accent); }
 .cf-tooltip {
   position: fixed;
   z-index: 9999;

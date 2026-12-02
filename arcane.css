@@ -24,6 +24,29 @@
 
 @keyframes fx-sheen { 0%, 72% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
 @keyframes fx-spin { to { transform: rotate(360deg); } }
+/* The stat list's icons on hover: a bolt that crackles, a boot that strides, a star that turns, a star that rises. */
+@keyframes fx-zap {
+  0%, 46%, 100% { transform: none; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.3)); }
+  6% { transform: translate(-1px, 1px) scale(1.22) rotate(-8deg); filter: brightness(1.7) drop-shadow(0 0 5px #ffd66e); }
+  12% { transform: translate(1px, -1px) scale(1.04) rotate(6deg); filter: brightness(1.1) drop-shadow(0 0 2px #ffd66e); }
+  19% { transform: scale(1.18) rotate(-3deg); filter: brightness(1.6) drop-shadow(0 0 7px #ffd66e); }
+  30% { transform: scale(1.05); filter: brightness(1.15) drop-shadow(0 0 3px #ffd66e); }
+}
+@keyframes fx-stride {
+  0%, 100% { transform: none; }
+  30% { transform: translateX(1px) rotate(-16deg); }
+  60% { transform: translateX(3.5px) rotate(2deg); }
+  80% { transform: translateX(1.5px) rotate(0deg); }
+}
+@keyframes fx-star-turn {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(36deg) scale(1.22); filter: brightness(1.35) drop-shadow(0 0 5px #ffd66e); }
+  100% { transform: rotate(72deg) scale(1); }
+}
+@keyframes fx-inspire {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-2px) scale(1.2); color: var(--gold); text-shadow: 0 0 10px var(--gold); }
+}
 @keyframes fx-angle { to { --fx-angle: 360deg; } }
 @keyframes fx-ripple { to { transform: scale(1); opacity: 0; } }
 @keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -128,6 +151,19 @@
     --fx-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --fx-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 24px -14px rgba(0, 0, 0, 0.55), 0 2px 5px -3px rgba(0, 0, 0, 0.35);
     --fx-panel: linear-gradient(180deg, color-mix(in srgb, var(--white) 93%, #fff 7%), var(--white) 38%, color-mix(in srgb, var(--white) 95%, var(--ink) 5%));
+    /* Each ability's colour and sign: a fist, a feather, a heartbeat, a book, an owl, a crown. */
+    --ab-str: #e0533d;
+    --ab-dex: #3fbf7f;
+    --ab-con: #e8913a;
+    --ab-int: #4f8fe6;
+    --ab-wis: #9b6fe0;
+    --ab-cha: #e0609e;
+    --ab-ic-str: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27white%27%2F%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.2%27%20stroke-linecap%3D%27round%27%3E%3Cpath%20d%3D%27M8.3%205.4v5.4M12.05%204.8v6.2M15.75%205.4v5.8%27%2F%3E%3Cpath%20d%3D%27M4.2%2011.4c3-.6%206.2-.5%208.7.4%201.1.45%201.1%201.95-.1%202.35-1.9.65-4.1.95-6.2%201%27%2F%3E%3C%2Fg%3E%3C%2Fmask%3E%3Cg%20fill%3D%27white%27%20mask%3D%27url(%23m)%27%3E%3Ccircle%20cx%3D%276.4%27%20cy%3D%276.6%27%20r%3D%271.95%27%2F%3E%3Ccircle%20cx%3D%2710.15%27%20cy%3D%276%27%20r%3D%271.95%27%2F%3E%3Ccircle%20cx%3D%2713.9%27%20cy%3D%276%27%20r%3D%271.95%27%2F%3E%3Ccircle%20cx%3D%2717.6%27%20cy%3D%276.8%27%20r%3D%271.95%27%2F%3E%3Cpath%20d%3D%27M4.45%206.6h15.1v8.2a6.6%206.6%200%200%201-6.6%206.6h-1.9a6.6%206.6%200%200%201-6.6-6.6z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+    --ab-ic-dex: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27white%27%2F%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.15%27%20stroke-linecap%3D%27round%27%3E%3Cpath%20d%3D%27M7.4%2017.4L18.6%205.4%27%2F%3E%3Cpath%20d%3D%27M9.9%209.6l2.6%202.3M14.1%205.9l1.9%202%27%2F%3E%3C%2Fg%3E%3C%2Fmask%3E%3Cg%20fill%3D%27white%27%20mask%3D%27url(%23m)%27%3E%3Cpath%20d%3D%27M20.6%203.4c-7%20.2-12.4%204.9-13.6%2011.6l-.9%203.9%202.9-1.4c6.7-1.6%2011.3-7.1%2011.6-14.1z%27%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%27M3.2%2021.2l4.6-4.4%27%20stroke%3D%27white%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E");
+    --ab-ic-con: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27white%27%2F%3E%3Cpath%20d%3D%27M2.5%2012.6h4.6l1.7-3.2%202.6%206.2%202.1-4.6%201.3%201.6h6.8%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.5%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fmask%3E%3Cg%20fill%3D%27white%27%20mask%3D%27url(%23m)%27%3E%3Cpath%20d%3D%27M12%2021s-8.6-5.1-8.6-11.4A4.9%204.9%200%200%201%2012%206.8a4.9%204.9%200%200%201%208.6%202.8C20.6%2015.9%2012%2021%2012%2021z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+    --ab-ic-int: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27white%27%2F%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.1%27%20stroke-linecap%3D%27round%27%3E%3Cpath%20d%3D%27M4.9%209.3c1.7-.35%203.3-.15%204.6.6M4.9%2012.3c1.7-.35%203.3-.15%204.6.6M4.9%2015.3c1.7-.35%203.3-.15%204.6.6%27%2F%3E%3Cpath%20d%3D%27M19.1%209.3c-1.7-.35-3.3-.15-4.6.6M19.1%2012.3c-1.7-.35-3.3-.15-4.6.6M19.1%2015.3c-1.7-.35-3.3-.15-4.6.6%27%2F%3E%3C%2Fg%3E%3C%2Fmask%3E%3Cg%20fill%3D%27white%27%20mask%3D%27url(%23m)%27%3E%3Cpath%20d%3D%27M2.4%205.4c3.4-1%206.7-.6%209%201.3v13.5c-2.3-1.7-5.6-2.1-9-1.2z%27%2F%3E%3Cpath%20d%3D%27M21.6%205.4c-3.4-1-6.7-.6-9%201.3v13.5c2.3-1.7%205.6-2.1%209-1.2z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+    --ab-ic-wis: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27white%27%2F%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2711%27%20r%3D%272.6%27%20fill%3D%27black%27%2F%3E%3Ccircle%20cx%3D%2715%27%20cy%3D%2711%27%20r%3D%272.6%27%20fill%3D%27black%27%2F%3E%3Ccircle%20cx%3D%279%27%20cy%3D%2711%27%20r%3D%271.05%27%20fill%3D%27white%27%2F%3E%3Ccircle%20cx%3D%2715%27%20cy%3D%2711%27%20r%3D%271.05%27%20fill%3D%27white%27%2F%3E%3Cpath%20d%3D%27M11%2014.4l1%201.5%201-1.5z%27%20fill%3D%27black%27%2F%3E%3C%2Fmask%3E%3Cg%20fill%3D%27white%27%20mask%3D%27url(%23m)%27%3E%3Cpath%20d%3D%27M4.6%203.2l3.6%203a7.4%207.4%200%200%201%207.6%200l3.6-3v9.3a7.4%207.4%200%200%201-5.1%207.05l-.3%201.95h-2l-.3-1.95A7.4%207.4%200%200%201%204.6%2012.5z%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+    --ab-ic-cha: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cmask%20id%3D%27m%27%3E%3Crect%20width%3D%2724%27%20height%3D%2724%27%20fill%3D%27white%27%2F%3E%3Cpath%20d%3D%27M12%2011.6l1.7%202.1-1.7%202.1-1.7-2.1z%27%20fill%3D%27black%27%2F%3E%3C%2Fmask%3E%3Cg%20fill%3D%27white%27%20mask%3D%27url(%23m)%27%3E%3Cpath%20d%3D%27M3%208.6l4.6%203.6L12%205.6l4.4%206.6L21%208.6l-1.9%209.2H4.9z%27%2F%3E%3Crect%20x%3D%274.7%27%20y%3D%2718.8%27%20width%3D%2714.6%27%20height%3D%272.4%27%20rx%3D%270.8%27%2F%3E%3Ccircle%20cx%3D%273%27%20cy%3D%277.4%27%20r%3D%271.5%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%273.9%27%20r%3D%271.5%27%2F%3E%3Ccircle%20cx%3D%2721%27%20cy%3D%277.4%27%20r%3D%271.5%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
 
     /* ---------- Page ---------- */
     & body {
@@ -479,6 +515,12 @@
         "rest  rest  insp  status";
       gap: 4px 14px; padding: 14px 16px;
     }
+    /* On a wide screen the stats and the status are each as wide as the skills column, and line up
+       with the columns under them; health takes the rest. Where that would squeeze health below what
+       its buttons need (under about 1400px), the two give up just enough room. */
+    @media (min-width: 1251px) {
+      & .combat-grid { grid-template-columns: 112px minmax(470px, 1fr) minmax(0, calc(25rem - 16px)) minmax(0, calc(25rem - 16px)); column-gap: 16px; padding-inline: 8px; }
+    }
     & .combat-grid.no-dc {
       grid-template-areas:
         "ac    hp    init  status"
@@ -570,6 +612,11 @@
     & .prof-tile { --fx-emblem: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202l2.9%206%206.6.9-4.8%204.6%201.2%206.500L12%2016.900%206.100%2020l1.200-6.500L2.500%208.900l6.600-.9z%27%2F%3E%3C%2Fsvg%3E"); }
     & .dc-tile { --fx-emblem: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%2710%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.4%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%277.200%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%27.8%27%20stroke-dasharray%3D%271.6%201.2%27%2F%3E%3Cpath%20d%3D%27M12%204.6l6.4%2011.1H5.6z%20M12%204.6v11.1%20M5.6%2015.700L12%2011%2018.400%2015.700%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
     & .combat-grid > .dc-tile:hover::before { animation: fx-spin 6s linear infinite; }
+    & .combat-grid > .init-tile:hover::before { animation: fx-zap 1.3s ease-out infinite; }
+    & .combat-grid > .speed-tile::before { transform-origin: 70% 90%; }
+    & .combat-grid > .speed-tile:hover::before { animation: fx-stride 0.75s ease-in-out infinite; }
+    & .combat-grid > .prof-tile:hover::before { animation: fx-star-turn 1.5s ease-in-out infinite; }
+    & .combat-grid > .insp-tile:not(:has(input:checked)):hover .insp-mark { animation: fx-inspire 1.6s ease-in-out infinite; }
     & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile, .dc-tile, .insp-tile) > .combat-label { grid-column: 2; grid-row: 1; }
     & .combat-grid > :is(.init-tile, .dc-tile) > .combat-label:is(.hp-recalc-label, .ds-roll-label) { margin-left: -14px; }
     & .combat-grid > :is(.init-tile, .speed-tile, .prof-tile, .dc-tile, .insp-tile) { column-gap: 14px; }
@@ -1308,28 +1355,69 @@
     & :is(.prof-add, .prof-hint) { transition: border-color 0.2s, color 0.2s, background 0.2s; }
     & .prof-add:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
 
-    /* ---------- Abilities: medallions with stat bars ---------- */
+    /* ---------- Abilities: each in its own colour, with its sign ----------
+       The sign sits in a gem on the medallion's rim, and again as a faint mark behind the tile.
+       The same colour tags the ability's skills and names its saving throw. */
+    & :is(.ability-block[data-ab="str"], #save-list [data-save-ab="str"], #skill-list [data-ability="str"], #skill-list .skill-group[data-ab="str"]) { --ab: var(--ab-str); --ab-ic: var(--ab-ic-str); }
+    & :is(.ability-block[data-ab="dex"], #save-list [data-save-ab="dex"], #skill-list [data-ability="dex"], #skill-list .skill-group[data-ab="dex"]) { --ab: var(--ab-dex); --ab-ic: var(--ab-ic-dex); }
+    & :is(.ability-block[data-ab="con"], #save-list [data-save-ab="con"], #skill-list [data-ability="con"], #skill-list .skill-group[data-ab="con"]) { --ab: var(--ab-con); --ab-ic: var(--ab-ic-con); }
+    & :is(.ability-block[data-ab="int"], #save-list [data-save-ab="int"], #skill-list [data-ability="int"], #skill-list .skill-group[data-ab="int"]) { --ab: var(--ab-int); --ab-ic: var(--ab-ic-int); }
+    & :is(.ability-block[data-ab="wis"], #save-list [data-save-ab="wis"], #skill-list [data-ability="wis"], #skill-list .skill-group[data-ab="wis"]) { --ab: var(--ab-wis); --ab-ic: var(--ab-ic-wis); }
+    & :is(.ability-block[data-ab="cha"], #save-list [data-save-ab="cha"], #skill-list [data-ability="cha"], #skill-list .skill-group[data-ab="cha"]) { --ab: var(--ab-cha); --ab-ic: var(--ab-ic-cha); }
     & .ability-block {
-      background: linear-gradient(90deg, var(--fx-c), color-mix(in srgb, var(--fx-c) 35%, transparent) 40%, transparent 80%) left top / 100% 2px no-repeat,
-      radial-gradient(70% 140px at 0 0, color-mix(in srgb, var(--fx-c) 13%, transparent), transparent) left top / 100% 100% no-repeat,
-      var(--fx-panel);
+      --ab: var(--fx-frame); --fx-c: var(--ab);
+      position: relative; isolation: isolate; overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--ab) 50%, var(--border));
+      background: linear-gradient(90deg, transparent, var(--ab) 50%, transparent) left top / 100% 2px no-repeat,
+        radial-gradient(90% 110px at 50% 0, color-mix(in srgb, var(--ab) 15%, transparent), transparent) left top / 100% 100% no-repeat,
+        var(--fx-panel);
       box-shadow: var(--fx-shadow);
-      transition: transform 0.22s var(--fx-ease), box-shadow 0.22s;
+      transition: transform 0.22s var(--fx-ease), box-shadow 0.22s, border-color 0.22s;
     }
-    & .ability-block:hover { transform: translateY(-2px); box-shadow: var(--fx-shadow), 0 12px 24px -14px var(--fx-accent-glow); }
+    & .ability-block::after {
+      content: ''; position: absolute; z-index: -1; right: -12px; bottom: -12px; width: 66px; height: 66px; pointer-events: none;
+      background: var(--ab); opacity: 0.07; rotate: -12deg;
+      -webkit-mask: var(--ab-ic) center / contain no-repeat; mask: var(--ab-ic) center / contain no-repeat;
+      transition: opacity 0.3s, transform 0.5s var(--fx-spring);
+    }
+    & .ability-block:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--ab) 80%, transparent); box-shadow: var(--fx-shadow), 0 12px 24px -14px color-mix(in srgb, var(--ab) 75%, transparent); }
+    & .ability-block:hover::after { opacity: 0.13; transform: scale(1.08) rotate(8deg); }
+    & .ability-name { color: color-mix(in srgb, var(--ab) 78%, var(--ink)); }
     & .ability-mod-circle {
       position: relative;
-      border-color: var(--fx-frame);
-      background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--white) 78%, #fff 22%), var(--white) 55%, color-mix(in srgb, var(--white) 84%, var(--red) 16%));
-      box-shadow: 0 0 0 3px var(--white), 0 0 0 4px color-mix(in srgb, var(--red) 55%, transparent), inset 0 -3px 8px color-mix(in srgb, var(--red) 16%, transparent), 0 8px 16px -10px rgba(0, 0, 0, 0.6);
-      text-shadow: 0 2px 0 color-mix(in srgb, var(--red) 22%, transparent);
+      border-color: color-mix(in srgb, var(--ab) 40%, var(--fx-frame));
+      background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--white) 78%, #fff 22%), var(--white) 55%, color-mix(in srgb, var(--white) 80%, var(--ab) 20%));
+      box-shadow: 0 0 0 3px var(--white), 0 0 0 4px color-mix(in srgb, var(--ab) 65%, transparent), inset 0 -3px 8px color-mix(in srgb, var(--ab) 18%, transparent), 0 8px 16px -10px rgba(0, 0, 0, 0.6);
+      color: color-mix(in srgb, var(--ab) 68%, var(--ink));
+      text-shadow: 0 2px 0 color-mix(in srgb, var(--ab) 24%, transparent);
       transition: transform 0.2s var(--fx-spring), filter 0.2s;
     }
     & .ability-mod-circle::before {
       content: ''; position: absolute; inset: -9px; border-radius: 50%; pointer-events: none;
-      border: 1px dashed color-mix(in srgb, var(--gold) 75%, transparent); opacity: 0; transition: opacity 0.3s;
+      border: 1px dashed color-mix(in srgb, var(--ab) 75%, transparent); opacity: 0; transition: opacity 0.3s;
     }
     & .ability-block:hover .ability-mod-circle::before { opacity: 1; animation: fx-spin 10s linear infinite; }
+    /* The gem on the rim, with the ability's sign. */
+    & .ability-mod-circle::after {
+      content: ''; position: absolute; left: -5px; top: -3px; width: 22px; height: 22px; border-radius: 50%; pointer-events: none;
+      background: var(--ab-ic) center / 13px no-repeat,
+        linear-gradient(160deg, color-mix(in srgb, var(--ab) 72%, #fff), var(--ab) 45%, color-mix(in srgb, var(--ab) 60%, #000));
+      box-shadow: 0 0 0 2px var(--white), 0 0 0 3px color-mix(in srgb, var(--ab) 55%, transparent), 0 2px 6px -1px rgba(0, 0, 0, 0.6), 0 0 10px -2px var(--ab);
+      transition: transform 0.35s var(--fx-spring);
+    }
+    & .ability-block:hover .ability-mod-circle::after { transform: scale(1.15) rotate(-10deg); }
+    & .ability-block .ability-score-input { border-color: color-mix(in srgb, var(--ab) 35%, var(--border)); }
+    & .ability-block .ability-score-input:focus { border-color: var(--ab); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ab) 30%, transparent); }
+    /* Skills wear their ability's colour on its tag; grouped by ability, each heading shows its sign. */
+    & #skill-list .stat-row[data-ability] .stat-tag { color: color-mix(in srgb, var(--ab) 80%, var(--ink)); background: color-mix(in srgb, var(--ab) 14%, transparent); }
+    & #skill-list .skill-group[data-ab] { color: color-mix(in srgb, var(--ab) 80%, var(--ink)); }
+    & #skill-list .skill-group[data-ab]::before {
+      width: 13px; height: 13px; rotate: none; box-shadow: none; background: var(--ab);
+      -webkit-mask: var(--ab-ic) center / contain no-repeat; mask: var(--ab-ic) center / contain no-repeat;
+    }
+    & #skill-list .skill-group[data-ab]::after { background: linear-gradient(90deg, color-mix(in srgb, var(--ab) 55%, transparent), transparent); }
+    /* A saving throw's name in its ability's colour. */
+    & #save-list .save-tile .stat-label { color: color-mix(in srgb, var(--ab) 65%, var(--ink-light)); }
 
     /* ---------- Saving throws: six wards ----------
        Proficient ones are gilded. The number rolls; the diamond marks proficiency. */
@@ -1801,6 +1889,18 @@
     & .cf-item.is-subclass .cf-level { color: var(--gold-light); }
     & .cf-item.is-subclass .cf-level::before { background: linear-gradient(135deg, color-mix(in srgb, var(--red) 70%, #fff), var(--red) 55%, color-mix(in srgb, var(--red) 70%, #000)); }
     & .cf-name { min-width: 0; }
+    /* More than one class: a gilded heading over each class's features, here and on the Features tab. */
+    & :is(.cf-class, .features-class-heading) { display: flex; align-items: center; gap: 8px; border-bottom: none; }
+    & :is(.cf-class, .features-class-heading)::before { content: ''; flex: none; width: 7px; height: 7px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
+    & :is(.cf-class, .features-class-heading)::after { content: ''; flex: 1; min-width: 12px; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
+    & .cf-class { margin: 12px 0 6px; padding: 0 0 0 4px; }
+    & .cf-class:first-child { margin-top: 2px; }
+    & .cf-class-name { font: 700 0.64rem/1.2 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-accent); }
+    & .cf-class-level { font: 600 0.62rem/1.2 var(--font-ui); letter-spacing: 0.06em; color: var(--ink-light); }
+    & .features-class-heading { margin: 0 0 10px; padding: 0 0 0 2px; }
+    & .features-class + .features-class { margin-top: 20px; }
+    & .features-class-name { font: 700 1.05rem/1.2 var(--font-title); color: var(--text-accent); }
+    & .features-class-level { font: 600 0.68rem/1.2 var(--font-ui); letter-spacing: 0.06em; color: var(--ink-light); }
 
     /* ---------- Feats, magic items, other options: cards with a mark ---------- */
     & .feat-card {
