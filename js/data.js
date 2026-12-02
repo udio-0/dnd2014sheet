@@ -492,6 +492,11 @@ async function loadAllData(progressCallback) {
             if (Object.keys(req).some(k => WEAPON_REQUIRE_KEYS.has(k))) { item.weaponCategory = 'martial'; break; }
           }
         }
+        // A template: what it goes on (requires, excludes) and what it gives (inherits), for making
+        // the real item once its base is chosen.
+        item._requires = v.requires || null;
+        item._excludes = v.excludes || null;
+        item._inherits = v.inherits || {};
         delete item.inherits;
         delete item.requires;
         item._isMagic = true;
@@ -828,6 +833,71 @@ function processItem(item) {
   item._bonusSpellSaveDc = parseBonus(item.bonusSpellSaveDc);
 }
 
+// ---- MAGIC ITEMS MADE ON A BASE ITEM ----
+// A template from the rules data (Last Stand Armor, Flame Tongue, Mithral Armor, Giant Slayer...) goes
+// on a kind of armor or weapon: it's a real item once one is chosen.
+function isVariantTemplate(item) { return !!item?._requires; }
+
+// The base items a template can go on: those meeting one of its requirements and none of its exclusions.
+function getVariantBases(template) {
+  const reqs = template?._requires || [];
+  const ex = template?._excludes || {};
+  const code = t => String(t ?? '').split('|')[0];
+  const fits = (base, key, want) => {
+    if (key === 'type') return code(base.type) === code(want);
+    if (key === 'property') return (base.property || []).some(p => code(typeof p === 'string' ? p : p?.uid) === code(want));
+    if (typeof want === 'boolean') return !!base[key] === want;
+    return String(base[key] ?? '').toLowerCase() === String(want).toLowerCase();
+  };
+  const meets = (base, cond) => Object.entries(cond).every(([k, v]) => fits(base, k, v));
+  const excluded = base => Object.entries(ex).some(([k, v]) => (Array.isArray(v) ? v : [v]).some(x => fits(base, k, x)));
+  const seen = new Map();
+  (DndData.baseItems || []).forEach(base => {
+    if (!reqs.some(r => meets(base, r)) || excluded(base)) return;
+    const prev = seen.get(base.name);
+    if (!prev || base.source === 'PHB') seen.set(base.name, base);
+  });
+  return [...seen.values()];
+}
+
+// The real item: the base with what the template gives, named the way the rules data says
+// ("Last Stand Chain Mail"). Its {=bonusAc} and {=baseName} and the like are filled in.
+function makeVariantItem(template, base) {
+  const inh = template._inherits || {};
+  const DMG = { B: 'bludgeoning', P: 'piercing', S: 'slashing' };
+  const fill = s => String(s).replace(/\{=(\w+)(?:\/(\w+))?\}/g, (m, key, mods = '') => {
+    let v = key === 'baseName' ? base.name : key === 'dmgType' ? (DMG[base.dmgType] || base.dmgType || '') : (inh[key] ?? base[key] ?? '');
+    v = String(v);
+    if (mods.includes('l')) v = v.toLowerCase();
+    if (mods.includes('t')) v = v.replace(/\b\w/g, c => c.toUpperCase());
+    if (mods.includes('a')) v = (/^[aeiou]/i.test(v) ? 'an ' : 'a ') + v;
+    return v;
+  });
+  const given = JSON.parse(JSON.stringify(inh), (k, v) => (typeof v === 'string' ? fill(v) : v));
+  const { namePrefix = '', nameSuffix = '', nameRemove, weightMult, weightExpression, valueMult, valueExpression, ...rest } = given;
+  const baseName = nameRemove ? base.name.replace(nameRemove, '') : base.name;
+  const item = { ...base, ...rest, name: `${namePrefix}${baseName}${nameSuffix}`.replace(/\s+/g, ' ').trim(), _isMagic: true, _variantOf: { template: template.name, base: base.name } };
+  if (weightMult && base.weight) item.weight = Math.round(base.weight * weightMult * 100) / 100;
+  delete item.value;
+  delete item._requires;
+  processItem(item);
+  return item;
+}
+
+// The real item for a template on a base, made once and kept with the other items, so the sheet finds
+// it by name like any item (its damage, its properties, a feat's switch on it). Null if either's unknown.
+function ensureVariantItem(templateName, baseName) {
+  const all = DndData.allItems || [];
+  const made = all.find(i => i._variantOf?.template === templateName && i._variantOf?.base === baseName);
+  if (made) return made;
+  const template = all.find(i => i.name === templateName && isVariantTemplate(i));
+  const base = (DndData.baseItems || []).find(b => b.name === baseName);
+  if (!template || !base) return null;
+  const item = makeVariantItem(template, base);
+  all.push(item);
+  return item;
+}
+
 // ---- ITEM HELPERS ----
 
 function getItemTypeLabel(item) {
@@ -860,7 +930,9 @@ function formatItemProperties(item) {
 
 function categorizeItem(item) {
   if (item.weaponCategory) return 'weapon';
-  if (item.armor || item.type?.startsWith?.('LA') || item.type?.startsWith?.('MA') || item.type?.startsWith?.('HA') || item.type?.startsWith?.('S')) return 'armor';
+  // Armor and shields by their type's code: a spellcasting focus (SCF) or a scroll (SC) isn't a shield.
+  const code = String(item.type || '').split('|')[0];
+  if (item.armor || ['LA', 'MA', 'HA', 'S'].includes(code)) return 'armor';
   if (item.wondrous || (item.rarity && item.rarity !== 'none')) return 'magic';
   return 'gear';
 }

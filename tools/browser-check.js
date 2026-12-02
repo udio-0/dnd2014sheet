@@ -2597,6 +2597,33 @@ async function mainProfile() {
     const dual = await b.evaluate(`[document.getElementById('armorClass').value, [...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === 'Longsword').querySelector('.atk-feat[data-feat="offhand"]') ? 'offhand' : '-', [...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === 'Longsword').querySelector('.atk-hands').hidden].join(',')`);
     check('Dual Wielder: +1 AC with a melee weapon in each hand, the off-hand with non-light ones; and no two-handed grip then', dual === '13,offhand,true', dual);
 
+    console.log('\n-- Magic items made on armor or a weapon');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, dex: 12, armorClass: 11,
+      inventory: [{ itemId: 'v-old', name: 'Last Stand Armor', type: 'Generic Variant', typeCode: 'GV', category: 'magic', rarity: 'very rare', qty: 1 }, { itemId: 'v-wand', name: 'Wand', type: 'Spellcasting Focus', typeCode: 'SCF', category: 'armor', qty: 1, equipped: true }] });
+    await dismissPrompts(b);
+    const vtTemplates = await b.evaluate(`(() => { const t = DndData.allItems.filter(isVariantTemplate); return t.length + ':' + t.filter(x => !getVariantBases(x).length).length; })()`);
+    check('every magic item that goes on a kind of armor or weapon has bases to choose from', /^\d{3}:0$/.test(vtTemplates), vtTemplates);
+    const vtWand = await b.evaluate(`[DndData.allItems.find(i => i.name === 'Wand')._category, CharStore.lv('inventory').find(i => i.itemId === 'v-wand').category, !![...document.querySelectorAll('.inv-card')].find(c => c.querySelector('.inv-card-name').textContent === 'Wand')?.querySelector('.inv-equip-toggle')].join()`);
+    check('a spellcasting focus is gear, not armor, and one saved as armor is put right', vtWand === 'gear,gear,false', vtWand);
+    const vtOldCard = await b.evaluate(`document.querySelector('.inv-variant-pick')?.textContent || ''`);
+    await b.evaluate(`document.querySelector('.inv-variant-pick').click()`); await sleep(200);
+    const vtBaseKinds = await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-group')].map(g => g.textContent).join(',')`);
+    await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].find(o => o.textContent.trim() === 'Chain Mail').click(); document.querySelector('.choice-overlay .cp-done').click()`); await sleep(300);
+    const vtMade = await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => x.itemId === 'v-old'); return [i.name, i.category, i.typeCode, i.ac, i.armorBonus].join(','); })()`);
+    await b.evaluate(`Sheet.toggleEquipArmor('v-old')`); await sleep(100);
+    check('one added before: the card asks which armor, and it becomes that armor with its magic, and equips', vtOldCard === 'Choose armor' && vtBaseKinds === 'Light armor,Medium armor,Heavy armor' && vtMade === 'Last Stand Chain Mail,armor,HA,16,1' && (await b.evaluate(`document.getElementById('armorClass').value`)) === '17', [vtOldCard, vtBaseKinds, vtMade, await b.evaluate(`document.getElementById('armorClass').value`)].join(' / '));
+    await b.evaluate(`Sheet.addItemToInventory(DndData.allItems.find(i => i.name === 'Flame Tongue'))`); await sleep(200);
+    const vtAsked = await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].map(o => o.textContent.trim()).join(',')`);
+    await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].find(o => o.textContent.trim() === 'Longsword').click(); document.querySelector('.choice-overlay .cp-done').click()`); await sleep(300);
+    const vtSword = await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => /Flame Tongue/.test(x.name)); return [i?.name, i?.category, [...document.getElementById('attack-list').options].some(o => o.value === i?.name)].join(','); })()`);
+    check('added from the search, it asks first (a Flame Tongue: which sword), and the sword is in the attack list', /Longsword/.test(vtAsked) && /Rapier/.test(vtAsked) && !/Dagger/.test(vtAsked) && vtSword === 'Flame Tongue Longsword,weapon,true', vtAsked + ' / ' + vtSword);
+    const vtSaved = await b.evaluate(`JSON.stringify(CharStore.lv('inventory').filter(i => i.variantOf))`);
+    // As after a reload: the vtMade items are gone from the rules data until the character opens.
+    await b.evaluate(`DndData.allItems = DndData.allItems.filter(i => !i._variantOf)`);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, inventory: JSON.parse(vtSaved) });
+    await dismissPrompts(b);
+    check('opened again, the sheet still knows them as weapons and armor', (await b.evaluate(`[!!Sheet._weaponProfile('Flame Tongue Longsword'), Sheet._findDndItem('Last Stand Chain Mail')?.name].join()`)) === 'true,Last Stand Chain Mail', await b.evaluate(`[!!Sheet._weaponProfile('Flame Tongue Longsword'), Sheet._findDndItem('Last Stand Chain Mail')?.name].join()`));
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

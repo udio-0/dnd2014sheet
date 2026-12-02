@@ -1866,6 +1866,8 @@
       transition: transform 0.2s var(--fx-spring), background 0.2s, color 0.2s, box-shadow 0.2s;
     }
     & .inv-equip-toggle:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+    /* A magic item still to be made on its armor or weapon: a dashed button, as wide as its words. */
+    & .inv-equip-toggle.inv-variant-pick { width: auto; padding: 0 14px; white-space: nowrap; border-style: dashed; }
     /* A pair in hand: ×2 in a gem on the corner. */
     & .inv-equip-toggle { position: relative; overflow: visible; }
     & .inv-equip-pair {

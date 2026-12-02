@@ -610,6 +610,99 @@ window.Sheet = {
     });
   },
 
+  // ---- MAGIC ITEMS ON A BASE ----
+  // How a template's base is spoken of: "a suit of armor", and what it gives ("its AC, weight and properties").
+  _variantWords(kind) {
+    return {
+      armor: { a: 'a suit of armor', gives: 'its AC, weight and properties' },
+      shield: { a: 'a shield', gives: 'its AC and weight' },
+      weapon: { a: 'a weapon', gives: 'its damage, weight and properties' },
+    }[kind] || { a: 'a base item', gives: 'its weight and properties' };
+  },
+  // What kind of thing a template goes on, in a word: armor, a weapon, a sword...
+  _variantKind(template) {
+    const bases = getVariantBases(template);
+    if (bases.length && bases.every(b => b.armor || ['LA', 'MA', 'HA'].includes(String(b.type || '').split('|')[0]))) return 'armor';
+    if (bases.length && bases.every(b => String(b.type || '').split('|')[0] === 'S')) return 'shield';
+    if (bases.length && bases.every(b => b.weaponCategory)) return 'weapon';
+    return 'item';
+  },
+
+  // The pop-up for a template's base: grouped by kind, each with its AC or damage. onPick(realItem).
+  _chooseVariantBase(template, onPick) {
+    const bases = getVariantBases(template);
+    if (!bases.length) { this._toastMsg(`No base item for ${template.name} was found in the rules data.`, true); return; }
+    const kind = this._variantKind(template);
+    const KIND = { LA: 'Light armor', MA: 'Medium armor', HA: 'Heavy armor', S: 'Shields', A: 'Ammunition', AF: 'Ammunition', SCF: 'Spellcasting focuses' };
+    const group = b => {
+      const code = String(b.type || '').split('|')[0];
+      if (KIND[code]) return KIND[code];
+      if (b.weaponCategory) return `${b.weaponCategory === 'martial' ? 'Martial' : 'Simple'} ${code === 'R' ? 'ranged' : 'melee'} weapons`;
+      return 'Other';
+    };
+    const detail = b => {
+      const bits = [];
+      if (b.ac) bits.push(`AC ${b.ac}${String(b.type || '').startsWith('LA') ? ' + Dex' : String(b.type || '').startsWith('MA') ? ' + Dex (max 2)' : ''}`);
+      if (b._dmgStr) bits.push(b._dmgStr);
+      if (b._propStr) bits.push(b._propStr);
+      if (b.stealth) bits.push('Stealth disadvantage');
+      if (b.strength) bits.push(`Str ${b.strength}`);
+      return bits.join(' · ');
+    };
+    const ORDER = ['Light armor', 'Medium armor', 'Heavy armor', 'Shields', 'Simple melee weapons', 'Simple ranged weapons', 'Martial melee weapons', 'Martial ranged weapons', 'Ammunition', 'Spellcasting focuses', 'Other'];
+    const options = bases
+      .map(b => ({ value: b.name, label: b.name, group: group(b), detail: detail(b) }))
+      .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group) || a.label.localeCompare(b.label));
+    const word = kind === 'item' ? 'item' : kind;
+    const words = this._variantWords(kind);
+    ChoicePopup.open({
+      title: template.name,
+      sections: [{
+        key: 'base', label: `Which ${word} is it?`, count: 1, selected: [],
+        note: `${template.name} is made from ${words.a}: ${words.gives} come from it, and the magic adds to them.`,
+        options,
+      }],
+      onDone: result => {
+        const baseName = result.base[0];
+        if (!baseName) return;
+        const made = ensureVariantItem(template.name, baseName);
+        if (made) onPick(made);
+      },
+    });
+  },
+
+  // A template already in the inventory (added before it asked) becomes the real item, in its place:
+  // the same quantity, attunement and switches.
+  _setVariantBase(itemId) {
+    const inv = this.lv('inventory', []);
+    const at = inv.findIndex(i => i.itemId === itemId);
+    const old = inv[at];
+    const template = old && (DndData.allItems || []).find(i => i.name === old.name && isVariantTemplate(i));
+    if (!template) return;
+    this._chooseVariantBase(template, made => {
+      const list = this.lv('inventory', []);
+      const idx = list.findIndex(i => i.itemId === itemId);
+      if (idx < 0) return;
+      const prev = list[idx];
+      list[idx] = {
+        ...getItemBonusFields(made),
+        name: made.name, type: made._type, typeCode: String(made.type || '').split('|')[0],
+        damage: made._dmgStr || '', properties: made._propStr || '', weight: made.weight || 0,
+        value: made._valueStr || '', ac: made.ac || 0, rarity: made.rarity || prev.rarity || 'none',
+        category: made._category, qty: prev.qty || 1,
+        reqAttune: made._reqAttune || false, attuned: !!prev.attuned, ...(prev.active === false && { active: false }),
+        bonusSpellAttack: made._bonusSpellAttack || 0, bonusSpellSaveDc: made._bonusSpellSaveDc || 0,
+        description: entriesToHtml(made.entries), isContainer: false, containerOpen: true, containerId: prev.containerId ?? null,
+        itemId: prev.itemId, variantOf: { ...made._variantOf },
+      };
+      this.sv('inventory', list);
+      this.renderInventory();
+      this.refreshAttackList?.();
+      this.recalcAll();
+      this._toastMsg(`It's ${made.name} now.`);
+    });
+  },
+
   // ---- PROFICIENCIES & LANGUAGES ----
   // The languages in the rules: what kind, who speaks them, and the script they're written in.
   LANGUAGES: Object.fromEntries([
@@ -1710,6 +1803,7 @@ window.Sheet = {
 
   // ---- ATTACKS ----
   buildAttacks() {
+    this._registerVariantItems();
     // A rebuild (after a feat changes, say) replaces the rows. Adding to them doubled the table,
     // and the next save kept the copies.
     this.$('attacks-body')?.replaceChildren();
@@ -6181,6 +6275,11 @@ window.Sheet = {
   _MAX_INVENTORY_ITEMS: 500,
 
   addItemToInventory(item) {
+    // A magic item that goes on a kind of armor or weapon (Last Stand Armor, Flame Tongue): which one, first.
+    if (typeof isVariantTemplate === 'function' && isVariantTemplate(item)) {
+      this._chooseVariantBase(item, made => this.addItemToInventory(made));
+      return;
+    }
     // Detect spell scroll — prompt user to assign a spell before adding
     const tc = (item.type || '').split('|')[0].toUpperCase();
     if (tc === 'SC' && !item._scrollSpellAssigned) {
@@ -6233,6 +6332,7 @@ window.Sheet = {
       isContainer, containerOpen: true, containerId: null,
       itemId: Date.now().toString(36) + Math.random().toString(36).slice(2),
       ...(item._scrollSpell && { scrollSpell: item._scrollSpell }),
+      ...(item._variantOf && { variantOf: { ...item._variantOf } }),
       ...(item._coinKey && { isCoin: true, coinKey: item._coinKey }),
       ...(isContainer && { containerKey, containerCapacity: item.containerCapacity || null, capacityStr: item.capacity || null }),
       ...(isLiquid && { pints: maxPints, emptyWeight, liquidKey: Date.now().toString(36) + Math.random().toString(36).slice(2) }),
@@ -6727,6 +6827,20 @@ window.Sheet = {
       }
     }
 
+    // A magic item that goes on a kind of armor or weapon, added before the sheet asked which: choose it.
+    const template = String(item.typeCode || '').toUpperCase() === 'GV' && typeof isVariantTemplate === 'function'
+      ? (DndData.allItems || []).find(i => i.name === item.name && isVariantTemplate(i)) : null;
+    if (template) {
+      const word = this._variantKind(template);
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'inv-equip-toggle inv-variant-pick';
+      pick.textContent = `Choose ${word === 'item' ? 'type' : word}`;
+      pick.title = `${item.name} is made from ${this._variantWords(word).a}. Choose which, and it can be equipped.`;
+      pick.addEventListener('click', e => { e.stopPropagation(); this._setVariantBase(item.itemId); });
+      card.insertBefore(pick, card.querySelector('.inv-card-qty'));
+    }
+
     // Equip toggle. Armor and shields count towards AC, and weapons are what attacks offer.
     if ((item.category === 'armor' || item.category === 'weapon') && !item.isCoin) {
       const on = !!item.equipped;
@@ -6954,7 +7068,14 @@ window.Sheet = {
     if (tip) tip.style.display = 'none';
   },
 
-  restoreInventory() { this.renderInventory(); },
+  restoreInventory() { this._registerVariantItems(); this.renderInventory(); },
+
+  // The character's magic items made on a base (Last Stand Chain Mail) are made again when it opens, so
+  // the sheet knows them by name like any other item.
+  _registerVariantItems() {
+    if (typeof ensureVariantItem !== 'function' || !DndData.loaded) return;
+    (this.lv('inventory', []) || []).forEach(i => { if (i.variantOf) ensureVariantItem(i.variantOf.template, i.variantOf.base); });
+  },
 
   renderInventory() {
     // Migrate old saved items: retroactively mark known containers
@@ -6963,6 +7084,14 @@ window.Sheet = {
     let migrated = false;
     // Backfill itemId for items added before this field existed
     inv.forEach(item => { if (!item.itemId) { item.itemId = Date.now().toString(36) + Math.random().toString(36).slice(2); migrated = true; } });
+    // A spellcasting focus or a scroll was once filed as armor (its type starts with an S, like a
+    // shield's), so it had an Equip button that set the AC. It's gear (or a magic item) now.
+    inv.forEach(item => {
+      if (item.category !== 'armor' || !['SCF', 'SC'].includes(String(item.typeCode || '').toUpperCase())) return;
+      item.category = item.rarity && item.rarity !== 'none' ? 'magic' : 'gear';
+      delete item.equipped;
+      migrated = true;
+    });
 
     // LEGACY COIN MIGRATION: old sheets stored coins as cp/sp/ep/gp/pp fields.
     // Convert any non-zero legacy values to coin inventory items (once).

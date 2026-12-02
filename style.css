@@ -9774,6 +9774,8 @@ button.trait-stat:hover { border-color: var(--gold); }
 }
 .inv-equip-toggle:hover { border-color: var(--gold); color: var(--ink); }
 .inv-equip-toggle { position: relative; }
+/* A magic item still to be made on its armor or weapon: a dashed button to choose which. */
+.inv-equip-toggle.inv-variant-pick { width: auto; padding: 0 10px; white-space: nowrap; border-style: dashed; }
 .inv-equip-pair { position: absolute; top: -7px; right: -6px; min-width: 18px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--gold-dark); color: #fff; font-size: 0.62rem; font-weight: 800; line-height: 16px; text-align: center; letter-spacing: 0; pointer-events: none; }
 .inv-equip-toggle.on { border-color: var(--gold); background: var(--gold); color: #1A1208; }
 .inv-equip-toggle.on:hover { background: var(--gold-light, var(--gold)); color: #1A1208; }
