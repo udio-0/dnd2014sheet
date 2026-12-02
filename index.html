@@ -500,7 +500,7 @@
 
             <!-- INVENTORY (moved from its own tab) -->
             <div class="sheet-box">
-              <div class="box-title">Inventory</div>
+              <div class="box-title inv-title">Inventory<span class="attune-tracker" id="attune-tracker" tabindex="0" hidden></span></div>
               <div class="inv-search-row">
                 <div class="item-search-bar" id="inv-search-bar"><input type="text" id="item-search" placeholder="Search items to add..." class="item-search-input" autocomplete="off"><div id="item-search-results" class="autocomplete-dropdown"></div></div>
                 <button id="btn-custom-items" class="btn btn-sm btn-create-item" title="Manage your library of custom homebrew items">✦ Custom Items</button>
@@ -1142,6 +1142,7 @@
                 </select>
               </label>
               <label class="ci-field ci-col-2 ci-needs-charges" title="Leave it empty to regain them all"><span>Regains <span class="ci-hint">optional</span></span><input type="text" name="chargeRoll" maxlength="20" placeholder="All, or e.g. 1d6+1"></label>
+              <label class="ci-field ci-col-full ci-needs-charges"><span>What the charges are for <span class="ci-hint">shown when you point at them in Limited Resources</span></span><textarea name="chargeNote" rows="2" maxlength="400" placeholder="e.g. Spend a charge to make the blade burst into flame for a minute."></textarea></label>
             </div>
 
             <div class="ci-subtitle">Spells it casts <span class="ci-hint">added to your Spells tab, always prepared</span></div>

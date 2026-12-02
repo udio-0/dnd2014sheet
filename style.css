@@ -9801,12 +9801,41 @@ button.trait-stat:hover { border-color: var(--gold); }
   margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border); flex-wrap: wrap;
 }
 .inv-fx-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.inv-fx-toggle {
-  font-size: 0.68rem; padding: 2px 8px; border-radius: 999px; cursor: pointer;
-  border: 1px solid var(--border); font-weight: 700;
+/* Active (a custom item's effects on or off) and Attuned: pills beside Equip and the amount. */
+.inv-fx-toggle, .inv-attune-pill {
+  flex: none; align-self: center; box-sizing: border-box; min-width: 64px; height: 26px; margin-right: 8px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink-faint);
+  font-family: inherit; font-size: 0.72rem; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer;
 }
 .inv-fx-toggle.on { background: color-mix(in srgb, #28a745 20%, transparent); color: #1c7a33; border-color: #28a745; }
 .inv-fx-toggle.off { background: var(--parchment-dk, var(--parchment)); color: var(--ink-faint); }
+.inv-attune-pill { border-style: dashed; }
+/* In the narrow gear cards, the pill goes under the name, so the name keeps its line. */
+.inv-gear-grid .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "info qty" "pill qty"; align-items: center; column-gap: 6px;
+}
+.inv-gear-grid .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) > .inv-card-info { grid-area: info; }
+.inv-gear-grid .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) > .inv-card-qty { grid-area: qty; }
+.inv-gear-grid .inv-card > :is(.inv-fx-toggle, .inv-attune-pill) { grid-area: pill; justify-self: start; height: 22px; margin: 5px 0 0; }
+/* On a phone, a card with these pills keeps its name and amount on the first line, and the pills
+   (Equip too) on the second. */
+@media (max-width: 560px) {
+  .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
+  .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) > .inv-card-info { flex: 1 1 calc(100% - 150px); min-width: 0; }
+  .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) > .inv-card-qty { order: 1; }
+  .inv-card:has(> .inv-fx-toggle, > .inv-attune-pill) > :is(.inv-fx-toggle, .inv-attune-pill, .inv-equip-toggle) { order: 2; }
+}
+.inv-attune-pill.on { border-style: solid; border-color: #7d3cb5; background: color-mix(in srgb, #7d3cb5 14%, transparent); color: #7d3cb5; }
+[data-theme="dark"] .inv-attune-pill.on { color: #c9a4ff; border-color: #a66ee0; }
+/* The inventory's attunement count: a gem for each item you can be attuned to. */
+.inv-title { display: flex; align-items: center; gap: 8px; }
+.attune-tracker { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-ui, inherit); font-size: 0.72rem; font-weight: 700; letter-spacing: 0; text-transform: none; color: #7d3cb5; cursor: help; }
+[data-theme="dark"] .attune-tracker { color: #c9a4ff; }
+.attune-gems { display: inline-flex; gap: 3px; }
+.attune-gems i { width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; }
+.attune-gems i.is-on { background: currentColor; }
+.attune-gems i.is-over, .attune-tracker.is-over .attune-gems i.is-on { background: var(--red); border-color: var(--red); }
+.attune-tracker.is-over { color: var(--red); }
 .inv-fx-attune-note { font-size: 0.68rem; color: var(--ink-light); white-space: nowrap; }
 
 /* Equip toggle (inventory weapons, armor and shields). The same size in both states. */

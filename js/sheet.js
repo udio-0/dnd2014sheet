@@ -5800,6 +5800,7 @@ window.Sheet = {
     form.charges.value = item.charges || '';
     form.chargeRefresh.value = item.chargeRefresh || 'dawn';
     form.chargeRoll.value = item.chargeRoll || '';
+    form.chargeNote.value = item.chargeNote || '';
   },
 
   _readCustomItemForm() {
@@ -5887,6 +5888,7 @@ window.Sheet = {
       charges: Math.max(0, parseInt(form.charges.value) || 0),
       chargeRefresh: form.chargeRefresh.value,
       chargeRoll: form.chargeRoll.value.trim(),
+      chargeNote: form.chargeNote.value.trim(),
     };
   },
 
@@ -5932,6 +5934,7 @@ window.Sheet = {
       itemId: base.itemId || (Date.now().toString(36) + Math.random().toString(36).slice(2)),
       custom: true,
       effects: def.effects,
+      ...(def.charges > 0 ? { charges: def.charges, chargeRefresh: def.chargeRefresh || 'dawn', chargeRoll: def.chargeRoll || '', chargeNote: def.chargeNote || '' } : {}),
       ...(def.id ? { defId: def.id } : {}),
       ...(base.linkedResourceName ? { linkedResourceName: base.linkedResourceName } : {}),
     };
@@ -7057,12 +7060,27 @@ window.Sheet = {
       if (!item.reqAttune) {
         const gated = this._itemEffectActive(item);
         if (item.effects && this._hasAnyEffect(item.effects) && !gated) card.classList.add('inv-card-inactive');
-        const footer = document.createElement('div');
-        footer.className = 'inv-card-custom-footer';
-        footer.innerHTML = `<div class="inv-fx-actions"><button class="inv-fx-toggle ${item.active === false ? 'off' : 'on'}" title="Toggle whether this item's effects apply">${item.active === false ? 'Off' : 'Active'}</button></div>`;
-        card.appendChild(footer);
-        footer.querySelector('.inv-fx-toggle')?.addEventListener('click', e => { e.stopPropagation(); this.toggleItemActive(item.itemId); });
+        const on = item.active !== false;
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = `inv-fx-toggle ${on ? 'on' : 'off'}`;
+        toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+        toggle.title = on ? 'Active: what this item gives counts on your sheet. Click to switch it off.' : 'Off: what this item gives doesn\'t count. Click to switch it on.';
+        toggle.textContent = on ? 'Active' : 'Off';
+        toggle.addEventListener('click', e => { e.stopPropagation(); this.toggleItemActive(item.itemId); });
+        card.insertBefore(toggle, card.querySelector('.inv-card-qty'));
       }
+    }
+    // An item that needs attunement says whether it has it. Attuning takes an hour, so it's done at a rest.
+    if (item.reqAttune) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = `inv-attune-pill${item.attuned ? ' on' : ''}`;
+      pill.textContent = item.attuned ? 'Attuned' : 'Not attuned';
+      const cond = typeof item.reqAttune === 'string' ? ` It needs attunement ${item.reqAttune}.` : '';
+      pill.title = (item.attuned ? 'Attuned: its magic works for you.' : 'Not attuned: its magic doesn\'t work for you until you attune to it.') + cond + ' Attune or end attunement during a Short or Long Rest.';
+      pill.addEventListener('click', e => { e.stopPropagation(); this._toastMsg('Attuning takes an hour: attune or end attunement during a Short or Long Rest.'); });
+      card.insertBefore(pill, card.querySelector('.inv-card-qty'));
     }
 
     // A magic item that goes on a kind of armor or weapon, added before the sheet asked which: choose it.
@@ -7621,7 +7639,44 @@ window.Sheet = {
     }
   },
 
+  // Levels in one class, whether it's the first class or a multiclass.
+  _levelsIn(className) {
+    const low = String(className).toLowerCase();
+    let n = String(this.lv('charClass', '')).toLowerCase() === low ? this.getLevel() : 0;
+    (typeof Multiclass !== 'undefined' ? Multiclass.getMulticlasses() : []).forEach(mc => { if (String(mc.className).toLowerCase() === low) n += parseInt(mc.level) || 0; });
+    return n;
+  },
+
+  // Three items at once; an Artificer four at 10th level, five at 14th and six at 18th.
+  _attunementLimit() {
+    const art = this._levelsIn('Artificer');
+    return 3 + (art >= 18 ? 3 : art >= 14 ? 2 : art >= 10 ? 1 : 0);
+  },
+
+  // In the inventory's title: a gem for each item you can be attuned to, lit for each you are.
+  _renderAttuneTracker() {
+    const el = this.$('attune-tracker');
+    if (!el) return;
+    const need = (this.lv('inventory', []) || []).filter(i => i.reqAttune);
+    el.hidden = !need.length;
+    if (!need.length) return;
+    const on = need.filter(i => i.attuned), off = need.filter(i => !i.attuned);
+    const max = this._attunementLimit();
+    const over = on.length > max;
+    el.classList.toggle('is-over', over);
+    el.innerHTML = `<span class="attune-label">Attuned</span><span class="attune-gems" aria-hidden="true">${Array.from({ length: Math.max(max, on.length) }, (_, k) => `<i class="${k < on.length ? (k >= max ? 'is-over' : 'is-on') : ''}"></i>`).join('')}</span><span class="attune-count">${on.length}/${max}</span>`;
+    el.title = [
+      `You're attuned to ${on.length} of the ${max} items you can be attuned to at once${max > 3 ? ' (an Artificer can be attuned to more)' : ''}.`,
+      on.length ? `Attuned: ${on.map(i => i.name).join(', ')}.` : '',
+      off.length ? `Not attuned: ${off.map(i => i.name).join(', ')}.` : '',
+      over ? 'That is more than you can be: end attunement to one during a rest.' : '',
+      'Attune or end attunement during a Short or Long Rest.',
+    ].filter(Boolean).join('\n');
+    el.setAttribute('aria-label', el.title);
+  },
+
   renderMagicItems() {
+    this._renderAttuneTracker();
     const container = this.$('magic-items-list');
     if (!container) return;
     const inv = this.lv('inventory', []);
@@ -7932,6 +7987,8 @@ window.Sheet = {
 
   // Look up a feature description by name from class features, race entries, subclass features
   _autoResourceTooltip(resourceName) {
+    const ownItem = (this.lv('inventory', []) || []).find(i => i.custom && i.linkedResourceName === resourceName);
+    if (ownItem) return this._itemChargesTooltip(ownItem);
     const lowerName = resourceName.toLowerCase().replace(/\s*\(.*\)$/, '').trim();
     const level = this.getLevel();
 
@@ -8025,6 +8082,23 @@ window.Sheet = {
     if (spell?.entries && typeof entriesToHtml === 'function') return entriesToHtml(spell.entries);
 
     return null;
+  },
+
+  _itemChargesTooltip(item) {
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const def = (this.lv('customItems', []) || []).find(d => d.id === item.defId) || item;
+    const note = def.chargeNote || item.chargeNote || '';
+    const spends = [
+      ...(item.effects?.spells || []).map(s => this._normSpell(s)).map(s => ({ name: s.name, cost: s.cost })),
+      ...(item.effects?.customAbilities || []).map(p => ({ name: p.name, cost: p.cost || 0 })),
+    ].filter(p => p.name);
+    const when = { dawn: 'at dawn', lr: 'after a Long Rest', sr: 'after a Short or Long Rest' }[def.chargeRefresh || 'dawn'] || 'at dawn';
+    const back = def.chargeRoll ? `It regains ${esc(def.chargeRoll)} charges ${when}.` : `It regains all its charges ${when}.`;
+    return [
+      `<p>${note ? esc(note) : `The charges of your ${esc(item.name)}.`}</p>`,
+      spends.length ? `<p><strong>Spent on:</strong> ${spends.map(p => `${esc(p.name)}${p.cost ? ` (${p.cost} charge${p.cost > 1 ? 's' : ''})` : ''}`).join(', ')}.</p>` : '',
+      `<p>${back}</p>`,
+    ].join('');
   },
 
   _appendMetamagicChoices(baseText, resourceName) {
@@ -10518,11 +10592,11 @@ window.Sheet = {
     const inv = this.lv('inventory', []);
     const attunableItems = inv.filter(i => i.reqAttune);
     const attuneCount = attunableItems.filter(i => i.attuned).length;
-    const MAX_ATTUNE = 3;
+    const MAX_ATTUNE = this._attunementLimit();
     return attunableItems.length ? `
       <div class="rest-modal-section" id="rest-attune-section">
         <div class="rest-modal-section-title">Attunement <span style="font-size:0.72rem;font-weight:400;color:var(--ink-faint)">(${attuneCount}/${MAX_ATTUNE} slots used)</span></div>
-        <p class="rest-modal-desc">Click items to attune or un-attune. Attuning requires 1 uninterrupted hour (a Short or Long Rest). Maximum 3 items can be attuned at once.</p>
+        <p class="rest-modal-desc">Click items to attune or un-attune. Attuning requires 1 uninterrupted hour (a Short or Long Rest). Up to ${MAX_ATTUNE} items can be attuned at once.</p>
         <div class="rest-attune-list">
           ${attunableItems.map((it, idx) => `
             <label class="rest-attune-row" data-attune-idx="${idx}">
@@ -10543,7 +10617,7 @@ window.Sheet = {
     const inv = this.lv('inventory', []);
     const attunableItems = inv.filter(i => i.reqAttune);
     if (!attunableItems.length) { this._pendingAttune = null; return; }
-    const MAX_ATTUNE = 3;
+    const MAX_ATTUNE = this._attunementLimit();
     const liveAttune = attunableItems.map(it => ({ name: it.name, attuned: !!it.attuned }));
     const updateAttuneDisplay = () => {
       const count = liveAttune.filter(a => a.attuned).length;
@@ -10561,7 +10635,7 @@ window.Sheet = {
         const a = liveAttune[idx];
         const warning = body.querySelector('#rest-attune-warning');
         if (!a.attuned && liveAttune.filter(x => x.attuned).length >= MAX_ATTUNE) {
-          if (warning) { warning.textContent = 'You can only be attuned to 3 items at once.'; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
+          if (warning) { warning.textContent = `You can only be attuned to ${MAX_ATTUNE} items at once.`; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
           return;
         }
         a.attuned = !a.attuned;

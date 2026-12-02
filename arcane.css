@@ -1879,6 +1879,37 @@
       transition: transform 0.2s var(--fx-spring), background 0.2s, color 0.2s, box-shadow 0.2s;
     }
     & .inv-equip-toggle:hover { border-color: var(--gold); color: var(--text-accent); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+    /* Active and Attuned: pills like Equip, with a light that's on or off. */
+    & :is(.inv-fx-toggle, .inv-attune-pill) {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; min-width: 0; margin-right: 8px; padding: 0 12px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: transparent;
+      font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint);
+      transition: background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
+    }
+    & :is(.inv-fx-toggle, .inv-attune-pill)::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 0.45; }
+    & .inv-fx-toggle:hover { border-color: var(--gold); color: var(--text-accent); }
+    & .inv-fx-toggle.on { border-color: color-mix(in srgb, #3fc477 60%, transparent); background: color-mix(in srgb, #3fc477 12%, transparent); color: #7ee2a8; }
+    & .inv-fx-toggle.on::before { opacity: 1; box-shadow: 0 0 6px #3fc477; }
+    & .inv-attune-pill { border-style: dashed; border-color: color-mix(in srgb, #a66ee0 45%, transparent); }
+    & .inv-attune-pill::before { border-radius: 1px; rotate: 45deg; }
+    & .inv-attune-pill.on { border-style: solid; border-color: color-mix(in srgb, #a66ee0 65%, transparent); background: color-mix(in srgb, #a66ee0 14%, transparent); color: #d8c2ff; }
+    & .inv-attune-pill.on::before { opacity: 1; background: linear-gradient(135deg, #f0e6ff, #a66ee0); box-shadow: 0 0 6px #a66ee0; }
+    &[data-theme="light"] .inv-fx-toggle.on { color: #1c7a33; }
+    &[data-theme="light"] .inv-attune-pill.on { color: #6b3fb0; }
+    /* The attunement count in the inventory's title: violet gems, red past the limit. */
+    & .inv-title .attune-tracker {
+      gap: 8px; padding: 4px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, #a66ee0 45%, transparent);
+      background: color-mix(in srgb, #a66ee0 8%, transparent); font: 700 0.58rem/1 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: #c9a4ff; text-shadow: none;
+    }
+    & .attune-gems { gap: 5px; }
+    & .attune-gems i { width: 9px; height: 9px; border-radius: 1px; rotate: 45deg; border-color: color-mix(in srgb, #c9a4ff 60%, transparent); }
+    & .attune-gems i.is-on { border-color: #e2d2ff; background: linear-gradient(135deg, #f0e6ff, #a66ee0); box-shadow: 0 0 6px #a66ee0; }
+    & .attune-gems i.is-over, & .attune-tracker.is-over .attune-gems i.is-on { border-color: #ff8a80; background: #e0564f; box-shadow: 0 0 6px #e0564f; }
+    & .attune-count { font: 700 0.86rem/1 var(--font-title); letter-spacing: 0; color: #e2d2ff; }
+    & .inv-title .attune-tracker.is-over { border-color: #e0564f; color: #ff8a80; }
+    & .attune-tracker.is-over .attune-count { color: #ff8a80; }
+    &[data-theme="light"] .inv-title .attune-tracker { color: #6b3fb0; }
+    &[data-theme="light"] .attune-count { color: #5a2ea0; }
     /* A magic item still to be made on its armor or weapon: a dashed button, as wide as its words. */
     & .inv-equip-toggle.inv-variant-pick { width: auto; padding: 0 14px; white-space: nowrap; border-style: dashed; }
     /* A pair in hand: ×2 in a gem on the corner. */

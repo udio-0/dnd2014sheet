@@ -2760,6 +2760,35 @@ async function mainProfile() {
     check('editing it brings every line back, a named type too', wdEdit === '1d8+0 piercing / +10 radiant / +5 fire / 2d6+1d4+0 holy | true', wdEdit);
     await b.evaluate(`Sheet._closeCustomItemModal()`);
 
+    console.log('\n-- Attunement, the Active switch, and what charges are for');
+    await openFixture(b, { charClass: 'Artificer', charLevel: '10', int: 18, inventory: [
+      { itemId: 'at1', name: 'Cloak of Protection', category: 'magic', type: 'Wondrous Item', rarity: 'uncommon', reqAttune: true, attuned: true, qty: 1 },
+      { itemId: 'at2', name: 'Ring of Protection', category: 'magic', type: 'Ring', rarity: 'rare', reqAttune: true, attuned: false, qty: 1 },
+    ] });
+    await dismissPrompts(b);
+    const atTrack = await b.evaluate(`(() => { const t = document.getElementById('attune-tracker'); return [t.hidden, t.querySelector('.attune-count').textContent, t.querySelectorAll('.attune-gems i').length, t.querySelectorAll('.attune-gems i.is-on').length, /Not attuned: Ring of Protection/.test(t.title)].join(' | '); })()`);
+    check('the inventory counts attuned items against the limit (an Artificer 10 has four)', atTrack === 'false | 1/4 | 4 | 1 | true', atTrack);
+    const atPills = await b.evaluate(`[...document.querySelectorAll('.inv-card')].map(c => c.querySelector('.inv-card-name').textContent + ':' + (c.querySelector('.inv-attune-pill')?.textContent || '')).join(',')`);
+    check('an item that needs attunement says whether it has it', atPills === 'Cloak of Protection:Attuned,Ring of Protection:Not attuned', atPills);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', inventory: ['A', 'B', 'C', 'D'].map((n, k) => ({ itemId: 'ax' + k, name: 'Trinket ' + n, category: 'magic', rarity: 'rare', reqAttune: true, attuned: true, qty: 1 })) });
+    await dismissPrompts(b);
+    const atOver = await b.evaluate(`(() => { const t = document.getElementById('attune-tracker'), rest = Sheet._attuneSectionHtml(); return [t.classList.contains('is-over'), t.querySelector('.attune-count').textContent, t.querySelectorAll('.attune-gems i.is-over').length, /4\\/3 slots used/.test(rest) && /Up to 3 items/.test(rest)].join(' | '); })()`);
+    check('one past the limit turns the count red, and the rest window counts against the same limit', atOver === 'true | 4/3 | 1 | true', atOver);
+    await b.evaluate(`CharStore.sv('customItems', [{ id: 'ci_ember', name: 'Ember Blade', category: 'weapon', rarity: 'rare', qty: 1, damage: '1d8 slashing', damageParts: [{ dice: '1d8', flat: 0, type: 'slashing' }], magicalDamage: true, properties: '', effects: { ...Sheet._emptyItemEffects(), ac: 1, spells: [{ name: 'Burning Hands', cost: 1 }], customAbilities: [{ name: 'Flare', cost: 2, desc: 'It flares.' }] }, charges: 3, chargeRefresh: 'dawn', chargeRoll: '1d3', chargeNote: 'Spend a charge to make the blade burst into flame.' }]); Sheet.addCustomLibraryItem('Ember Blade')`); await sleep(200);
+    const atActive = await b.evaluate(`(() => {
+      const card = () => [...document.querySelectorAll('.inv-card')].find(x => x.querySelector('.inv-card-name').textContent === 'Ember Blade');
+      const kids = [...card().children].map(k => k.className.split(' ')[0]);
+      const before = card().querySelector('.inv-fx-toggle').textContent;
+      card().querySelector('.inv-fx-toggle').click();
+      return [kids.indexOf('inv-card-info') < kids.indexOf('inv-fx-toggle') && kids.indexOf('inv-fx-toggle') < kids.indexOf('inv-card-qty'), !card().querySelector('.inv-card-custom-footer'), before, card().querySelector('.inv-fx-toggle').textContent].join(' | ');
+    })()`);
+    check('Active sits in the card\'s row of controls, and switches the item off and on', atActive === 'true | true | Active | Off', atActive);
+    const atTip = await b.evaluate(`Sheet._getResourceTooltip('Ember Blade Charges')`);
+    check('an item\'s charges say what they are for, what spends them, and how they come back', atTip === '<p>Spend a charge to make the blade burst into flame.</p><p><strong>Spent on:</strong> Burning Hands (1 charge), Flare (2 charges).</p><p>It regains 1d3 charges at dawn.</p>', atTip);
+    await b.evaluate(`Sheet.editCustomLibraryItem('ci_ember')`); await sleep(150);
+    check('the builder keeps what the charges are for', (await b.evaluate(`document.getElementById('custom-item-form').chargeNote.value`)) === 'Spend a charge to make the blade burst into flame.');
+    await b.evaluate(`Sheet._closeCustomItemModal()`);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
