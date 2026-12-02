@@ -1685,7 +1685,7 @@ window.Sheet = {
 
     tr.innerHTML = `
       <td class="atk-drag-cell"><span class="atk-drag-handle" title="Drag to reorder">⠿</span></td>
-      <td><input type="text" class="atk-name" maxlength="60" placeholder="Weapon name" value="${data.name || ''}" data-combo="attack-list"></td>
+      <td><input type="text" class="atk-name" maxlength="60" placeholder="${data.isSpell ? 'Spell' : 'Choose a weapon'}" value="${data.name || ''}" data-combo="${data.isSpell ? 'attack-spell-list' : 'attack-list'}" data-combo-pick readonly title="${data.isSpell ? 'Remove this spell from your attacks' : 'Change the weapon, or remove this attack'}"></td>
       <td class="atk-ability-cell"><select class="atk-ability">${abilityOpts}</select></td>
       <td class="atk-prof-cell"><span class="skill-state-toggle atk-prof-cb" data-state="${data.prof ? '1' : '0'}" title="Add proficiency bonus to attack roll"></span></td>
       <td class="atk-bonus-cell"><button class="atk-bonus-btn" title="Click to roll attack">+0</button></td>
@@ -1925,6 +1925,19 @@ window.Sheet = {
       if (!val) return;
       if (tr.dataset.isSpell === '1') { this.saveAttacks(); return; }
 
+      // An attack that isn't in the inventory (a race's claws, say): its name is typed this once.
+      if (val.startsWith('✎')) {
+        nameInput.value = tr.dataset.prevName || '';
+        setTimeout(() => {
+          nameInput.readOnly = false;
+          nameInput.placeholder = 'Type the attack\'s name';
+          nameInput.addEventListener('blur', () => { nameInput.readOnly = true; nameInput.placeholder = 'Choose a weapon'; }, { once: true });
+          nameInput.focus();
+          nameInput.select();
+        }, 0);
+        return;
+      }
+
       // Sneak Attack: which finesse or ranged weapon makes it? The row becomes that weapon, its damage
       // with the Sneak Attack dice. (The weapon goes back to what it was until one is picked.)
       if (val === 'sneak attack') {
@@ -1967,6 +1980,8 @@ window.Sheet = {
           refreshRow();
         }
       }
+      // Whatever it is now, the row shows it (a typed name drops the old weapon's range).
+      refreshRow();
       this.saveAttacks();
     });
 
@@ -6991,9 +7006,21 @@ window.Sheet = {
         dl.appendChild(opt);
       }
     });
+    const typeOpt = document.createElement('option');
+    typeOpt.value = '✎ Type a name…';
+    typeOpt.label = 'for one not in your inventory';
+    dl.appendChild(typeOpt);
     const delOpt = document.createElement('option');
     delOpt.value = '✕ Delete this entry';
     dl.appendChild(delOpt);
+    // A spell's row: only taking it off.
+    let spellDl = document.getElementById('attack-spell-list');
+    if (!spellDl) {
+      spellDl = document.createElement('datalist');
+      spellDl.id = 'attack-spell-list';
+      document.body.appendChild(spellDl);
+    }
+    spellDl.innerHTML = '<option value="✕ Delete this entry"></option>';
   },
 
   // ---- LIMITED RESOURCES ----

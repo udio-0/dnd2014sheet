@@ -4587,7 +4587,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .notes-tag-bar .notes-help-wrap { margin-left: auto; padding: 0; border: 0; }
 .notes-tag-bar .notes-help-tooltip { left: auto; right: 0; }
 /* Under a weapon's name in the attack table: Sneak Attack, and the range. */
-.atk-sub { display: block; font-size: 0.62rem; color: var(--ink-faint); white-space: nowrap; }
+.atk-sub { display: block; font-size: 0.7rem; color: var(--ink-light); white-space: nowrap; }
+/* The weapon is picked, not typed. */
+#attacks-body .atk-name[readonly] { cursor: pointer; caret-color: transparent; padding-right: 18px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%209l6%206%206-6%27%20fill%3D%27none%27%20stroke%3D%27%23886b4a%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") right 3px center / 9px no-repeat; }
 .atk-sub > span + span::before { content: ' · '; }
 .atk-sneak { color: #7d3cb5; font-weight: 700; }
 .weapon-pick-tag { margin-left: 6px; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }

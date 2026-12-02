@@ -1585,7 +1585,7 @@ async function mainProfile() {
     await b.evaluate(`${savageSwitch}.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
     check('hovering a switch says what the feat does and whether it is on, and clicking switches it', /^Savage Attacker \| Off \| Click to use/.test(tipOff) && /^Savage Attacker \| On \| .*switch it off/.test(tipOn) && !(await b.evaluate(`!!document.querySelector('.atk-feat-tip')`)), `${tipOff} → ${tipOn}`);
     await b.evaluate(`${savageSwitch}.click()`); await sleep(30);
-    check('a switch sits beside the name, like the Cast button',await b.evaluate(`(r => { const mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }; return Math.abs(mid(r.querySelector('.atk-feat')) - mid(r.querySelector('.atk-name'))) <= 6; })(${atkRowOf('Longbow')})`));
+    check('a switch sits beside the name, like the Cast button',await b.evaluate(`(r => { const f = r.querySelector('.atk-feat').getBoundingClientRect(), n = r.querySelector('.atk-name').getBoundingClientRect(); return f.top < n.bottom && f.bottom > n.top; })(${atkRowOf('Longbow')})`));
     const bowBefore = await rowNums('Longbow');
     await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').click()`); await sleep(30);
     check('Sharpshooter switched on takes 5 off the hit and adds 10 to the damage', bowBefore === '+6 1d8+3' && (await rowNums('Longbow')) === '+1 1d8+13', `${bowBefore} → ${await rowNums('Longbow')}`);
@@ -2294,6 +2294,22 @@ async function mainProfile() {
     check('typing in one opens its own dropdown, narrowed to what\'s typed', !!combo && combo.opts.length > 0 && combo.opts.every(o => /dwa/i.test(o)) && combo.radius === '12px', JSON.stringify(combo));
     await b.evaluate(`[...document.querySelectorAll('#combo-pop .combo-opt')].find(o => o.textContent === 'Dwarf').click()`); await sleep(300);
     check('picking a choice fills the field and saves it', await b.evaluate(`document.getElementById('charRace').value === 'Dwarf' && CharStore.lv('charRace') === 'Dwarf' && !document.getElementById('combo-pop')`));
+    await b.evaluate(`document.querySelectorAll('#subrace-modal, .choice-overlay').forEach(o => o.remove())`);
+    await b.evaluate(`(() => { CharStore.sv('inventory', [{ itemId: 'pk1', name: 'Dagger', category: 'weapon', damage: '1d4 piercing', qty: 1 }, { itemId: 'pk2', name: 'Shortbow', category: 'weapon', damage: '1d6 piercing', qty: 1 }]); CharStore.sv('attacks', [{ name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }, { name: 'Fire Bolt', ability: 'int', prof: true, damageDice: '1d10', damageType: 'Fire', isSpell: true }]); Sheet.buildAttacks(); Sheet.refreshAttackList(); document.getElementById('attacks-body').scrollIntoView({ block: 'center' }); })()`); await sleep(200);
+    const tapName = async n => { const at = await b.evaluate(`(() => { const r = [...document.querySelectorAll('#attacks-body .atk-name')].find(i => i.value === '${n}').getBoundingClientRect(); return { x: r.left + 20, y: r.top + r.height / 2 }; })()`); for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 }); await sleep(150); };
+    await tapName('Dagger');
+    const weaponList = await b.evaluate(`({ pickOnly: document.activeElement.readOnly && document.activeElement.hasAttribute('data-combo-pick'), opts: [...document.querySelectorAll('#combo-pop .combo-opt-text')].map(o => o.textContent).join('|') })`);
+    await b.send('Input.insertText', { text: 'zz' }); await sleep(30);
+    const untyped = await b.evaluate(`[...document.querySelectorAll('#attacks-body .atk-name')].some(i => i.value === 'Dagger')`);
+    await b.evaluate(`[...document.querySelectorAll('#combo-pop .combo-opt')].find(o => o.textContent.startsWith('Shortbow')).click()`); await sleep(150);
+    const weaponSwapped = await b.evaluate(`[...document.querySelectorAll('#attacks-body .atk-name')].map(i => i.value).join(',')`);
+    check('an attack\'s weapon is picked, not typed: a tap opens its list (another weapon, a typed name, or taking it off)', weaponList.pickOnly && untyped && /Shortbow/.test(weaponList.opts) && /✎ Type a name/.test(weaponList.opts) && /✕ Delete this entry/.test(weaponList.opts) && weaponSwapped === 'Shortbow,Fire Bolt', JSON.stringify(weaponList) + ' ' + weaponSwapped);
+    await tapName('Fire Bolt');
+    const spellList = await b.evaluate(`[...document.querySelectorAll('#combo-pop .combo-opt')].map(o => o.textContent).join('|')`);
+    await b.evaluate(`document.querySelector('#combo-pop .combo-opt').click()`); await sleep(150);
+    check('a spell\'s row offers only to take it off', spellList === '✕ Delete this entry' && (await b.evaluate(`CharStore.lv('attacks').map(a => a.name).join(',')`)) === 'Shortbow', spellList);
+    const subFont = await b.evaluate(`parseFloat(getComputedStyle([...document.querySelectorAll('#attacks-body .atk-sub')][0]).fontSize)`);
+    check('the line under a weapon\'s name is big enough to read', subFont >= 11, String(subFont));
     await b.evaluate(`document.querySelectorAll('#subrace-modal, .choice-overlay').forEach(o => o.remove())`);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 

@@ -1575,14 +1575,14 @@
     /* Under a weapon's name, taking no room in the row: Sneak Attack's dice, and the weapon's range
        (a thrown weapon's says so). */
     & #attacks-body .atk-name-cell:has(.atk-sub) { position: relative; }
-    & #attacks-body .atk-name-cell:has(.atk-sub) .atk-name { translate: 0 -5px; }
+    & #attacks-body .atk-name-cell:has(.atk-sub) .atk-name { translate: 0 -7px; }
     & #attacks-body .atk-sub {
-      position: absolute; left: 42px; top: calc(50% + 7px); display: flex; gap: 9px; pointer-events: auto;
-      font: 700 0.52rem/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+      position: absolute; left: 42px; top: calc(50% + 5px); display: flex; gap: 10px; pointer-events: auto;
+      font: 700 0.7rem/1.1 var(--font-ui); letter-spacing: 0.02em; white-space: nowrap;
     }
-    & #attacks-body .atk-range { cursor: help; color: color-mix(in srgb, var(--gold) 70%, var(--ink-faint)); }
+    & #attacks-body .atk-range { cursor: help; color: color-mix(in srgb, var(--gold-light) 85%, var(--ink)); }
     & #attacks-body .atk-range.is-thrown::before { content: 'Thrown '; }
-    & #attacks-body .atk-sneak { cursor: help; color: #c9a4ff; text-shadow: 0 0 8px rgba(166, 110, 224, 0.6); }
+    & #attacks-body .atk-sneak { cursor: help; color: #dcc8ff; text-shadow: 0 0 8px rgba(166, 110, 224, 0.5); }
     & #attacks-body .atk-sneak::before { content: '◆ '; color: #a66ee0; }
     & .feature-entry-change { margin-top: 10px; }
     & .atk-icon-btn {
@@ -1680,6 +1680,13 @@
     }
     & .atk-pick-done:hover { filter: brightness(1.1); }
     & #attacks-body .atk-name { font: 600 0.92rem var(--font-body); }
+    /* The weapon is picked, not typed: the name reads as a choice, with an arrow at its end. */
+    & #attacks-body .atk-name[readonly] {
+      cursor: pointer; caret-color: transparent; padding-right: 20px; text-overflow: ellipsis;
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%209l6%206%206-6%27%20fill%3D%27none%27%20stroke%3D%27%23e8cf8f%27%20stroke-opacity%3D%270.7%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") right 4px center / 10px no-repeat; transition: color 0.15s, background-color 0.15s;
+    }
+    & #attacks-body .atk-name[readonly]:hover { color: var(--text-accent); background-color: color-mix(in srgb, var(--gold) 8%, transparent); }
+    & #attacks-body .atk-name[readonly]::placeholder { color: color-mix(in srgb, var(--gold-light) 60%, transparent); font-style: italic; }
     & #attacks-body .atk-drag-handle { opacity: 0.35; transition: opacity 0.2s; }
     & #attacks-body tr:hover .atk-drag-handle { opacity: 1; }
     & #attacks-body .atk-ability {

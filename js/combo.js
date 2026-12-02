@@ -3,6 +3,7 @@
    Race, background, alignment and an attack's weapon keep their list of choices in a <datalist>,
    named by data-combo. The browser's own popup for a datalist can't be styled, so this draws the
    list instead: filtered by what's typed, with arrow keys, Enter and Escape, and a tap or click.
+   A read-only field marked data-combo-pick is chosen, not typed: a tap opens the whole list.
    ============================================= */
 'use strict';
 
@@ -19,12 +20,12 @@ const Combo = {
       const input = e.target.closest?.('input[data-combo]');
       if (!input) return;
       delete input._comboPicked;
-      if (!input.disabled && !input.readOnly) this.open(input);
+      if (this._usable(input)) this.open(input);
     });
     // A click on the field it's in (after Escape closed it) opens it again.
     document.addEventListener('click', e => {
       const input = e.target.closest?.('input[data-combo]');
-      if (input && input === document.activeElement && !this._pop && !input.disabled) this.open(input);
+      if (input && input === document.activeElement && !this._pop && this._usable(input)) this.open(input);
     });
     // Typing narrows the list (and opens it, if focus came without a focus event).
     document.addEventListener('input', e => {
@@ -51,6 +52,11 @@ const Combo = {
       delete input._comboPicked;
       if (same) e.stopImmediatePropagation();
     }, true);
+  },
+
+  // A field it serves: one you can type in, or a read-only one that's picked from the list.
+  _usable(input) {
+    return !input.disabled && (!input.readOnly || input.hasAttribute('data-combo-pick'));
   },
 
   _options(input) {
@@ -90,8 +96,9 @@ const Combo = {
     const input = this._input;
     if (!input || !this._pop) return;
     const all = this._options(input);
-    const q = input.value.trim().toLowerCase();
-    // What's typed narrows the list, unless it's one of the choices already: then all are offered.
+    // What's typed narrows the list, unless it's one of the choices already (or the field is only
+    // picked from): then all are offered.
+    const q = input.readOnly ? '' : input.value.trim().toLowerCase();
     const exact = all.some(o => o.value.toLowerCase() === q);
     this._items = !q || exact ? all : all.filter(o => o.value.toLowerCase().includes(q) || o.note.toLowerCase().includes(q));
     if (!this._items.length) { this._pop.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
@@ -161,7 +168,12 @@ const Combo = {
   },
 
   _key(e) {
-    if (!this._input || e.target !== this._input) return;
+    if (!this._input || e.target !== this._input) {
+      // A field only picked from opens on Enter, Space or the down arrow.
+      const input = e.target.closest?.('input[data-combo-pick]');
+      if (input && input.readOnly && !this._pop && ['Enter', ' ', 'ArrowDown'].includes(e.key) && this._usable(input)) { e.preventDefault(); this.open(input); }
+      return;
+    }
     const n = this._items.length;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!this._pop) { this.open(this._input); return; }
