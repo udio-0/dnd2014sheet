@@ -2624,6 +2624,80 @@ async function mainProfile() {
     await dismissPrompts(b);
     check('opened again, the sheet still knows them as weapons and armor', (await b.evaluate(`[!!Sheet._weaponProfile('Flame Tongue Longsword'), Sheet._findDndItem('Last Stand Chain Mail')?.name].join()`)) === 'true,Last Stand Chain Mail', await b.evaluate(`[!!Sheet._weaponProfile('Flame Tongue Longsword'), Sheet._findDndItem('Last Stand Chain Mail')?.name].join()`));
 
+    console.log('\n-- The pick pop-up, Add a Feat and the wizard in the Arcane look');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', feats: [] });
+    await dismissPrompts(b);
+    await b.evaluate(`Sheet.addItemToInventory(DndData.allItems.find(i => i.name === 'Last Stand Armor'))`); await sleep(400);
+    const awPick = await b.evaluate(`(() => {
+      const m = document.querySelector('.choice-overlay .choice-modal'), cs = getComputedStyle(m), count = () => document.querySelector('.choice-overlay .cp-count');
+      const was = [count().textContent, count().classList.contains('is-full')];
+      document.querySelector('.choice-overlay .cp-option:not(.is-closed)').click();
+      const mark = getComputedStyle(document.querySelector('.choice-overlay .cp-option.is-on .cp-mark')).backgroundImage;
+      return [m.classList.contains('pick-modal'), cs.borderTopLeftRadius, cs.animationName, ...was, count().textContent, count().classList.contains('is-full'), mark.includes('data:image/svg')].join();
+    })()`);
+    check('the pick pop-up wears the Arcane frame, and its count turns gold once enough is picked', awPick === 'true,18px,fx-modal,0/1,false,1/1,true,true', awPick);
+    await b.evaluate(`document.querySelector('.choice-overlay .cp-cancel')?.click(); document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`);
+    await b.evaluate(`FeatUI.openModal({ char: Sheet._featCharacter(), onConfirm: () => {} }); document.querySelector('.feat-row:not(.is-locked)').click()`); await sleep(300);
+    const awFeat = await b.evaluate(`(() => {
+      const m = document.querySelector('.feat-picker-modal'), r = m.getBoundingClientRect();
+      m.scrollTop = 0;
+      const btn = m.querySelector('.feat-modal-cancel').getBoundingClientRect();
+      return [getComputedStyle(m).borderTopLeftRadius, getComputedStyle(m.querySelector('.feat-opts-actions')).position, btn.top >= r.top && btn.bottom <= r.bottom, getComputedStyle(m.querySelector('.feat-picker-search')).borderTopLeftRadius, m.getBoundingClientRect().width > 560, m.clientTop, m.querySelector('.feat-picker-list').clientTop].join();
+    })()`);
+    check('Add a Feat is in the same frame, Cancel and Add stay in view while it scrolls, and its scrollbars clear the rounded corners', awFeat === '18px,sticky,true,999px,true,14,8', awFeat);
+    await b.evaluate(`document.querySelectorAll('.feat-opts-overlay').forEach(o => o.remove())`);
+
+    await b.evaluate(`location.hash = '#home'`); await sleep(400);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`); await sleep(700);
+    const awWiz = await b.evaluate(`(() => {
+      const t = document.querySelector('#wizard-body .wiz-title'), dot = getComputedStyle(document.querySelector('.wiz-step.active .wiz-step-dot'), '::before');
+      const search = document.getElementById('wiz-race-search');
+      return [t.dataset.kicker, t.textContent, document.querySelector('.wiz-step.active').dataset.step, (dot.maskImage || dot.webkitMaskImage || '').includes('data:image/svg'),
+        getComputedStyle(document.getElementById('wizard-body')).borderTopLeftRadius, search.dataset.combo, search.hasAttribute('list')].join(' | ');
+    })()`);
+    check('each wizard step is a chapter, with its sign on the path, and the race search uses the app\'s own list', awWiz === 'Chapter I · Of Blood and Lineage | Choose Your Race | race | true | 18px | race-list | false', awWiz);
+    await b.evaluate(`(() => { const i = document.getElementById('wiz-race-search'); i.focus(); i.value = 'Dwarf'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(250);
+    const awCombo = await b.evaluate(`(() => {
+      const opts = [...document.querySelectorAll('#combo-pop .combo-opt')];
+      const o = opts.find(x => x.querySelector('.combo-opt-text').textContent.trim() === 'Dwarf');
+      if (!o) return 'options: ' + opts.map(x => x.textContent.trim()).slice(0, 5).join('/');
+      o.click();
+      return [Wizard.draft.charRace, document.querySelectorAll('#wiz-race-preview .wiz-lineage-row').length > 1, !document.getElementById('combo-pop')].join();
+    })()`); await sleep(200);
+    check('picking a race from that list chooses it, as typing it did', awCombo === 'Dwarf,true,true', awCombo);
+    const awSize = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const box = () => { const r = document.getElementById('wizard-body').getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); };
+      const sizes = [];
+      for (const race of ['Elf', 'Tiefling', 'Dragonborn', 'Dwarf']) {
+        const i = document.getElementById('wiz-race-search'); i.value = race; i.dispatchEvent(new Event('change', { bubbles: true })); await wait(40);
+        sizes.push(race + ' ' + box());
+      }
+      for (const step of ['background', 'abilities', 'review', 'race']) { Wizard.currentStep = Wizard.steps.indexOf(step); Wizard.renderStep(); await wait(40); sizes.push(step + ' ' + box()); }
+      const body = document.getElementById('wizard-body');
+      return [new Set(sizes.map(x => x.split(' ').pop())).size, body.clientTop, innerHeight - document.querySelector('.wizard-nav').getBoundingClientRect().bottom >= 0, sizes.join('/')].join(' | ');
+    })()`);
+    check('the wizard\'s box keeps one size whatever the race or step, with its scrollbar clear of the rounded corners and the buttons on screen', /^1 \| 14 \| true \| /.test(awSize), awSize);
+    // The chapters count the steps shown: with no feat step, Equipment is the fifth.
+    const awChapters = await b.evaluate(`(() => { const raceFeat = Wizard._raceGivesFeat(); return [raceFeat, Wizard._chapterLine(Wizard.steps.indexOf('equipment')), Wizard._chapterLine(Wizard.steps.indexOf('review'))].join(' | '); })()`);
+    check('chapters are numbered as the path shows them, and the last is the Final Chapter', awChapters === 'false | Chapter V · Provisions for the Road | Final Chapter · The Legend Begins', awChapters);
+    await b.evaluate(`Wizard.currentStep = Wizard.steps.indexOf('review'); Wizard.maxVisitedStep = Wizard.currentStep; Wizard.renderStep()`); await sleep(300);
+    const awSeal = await b.evaluate(`(() => {
+      const seal = () => document.querySelector('.wiz-review-seal').textContent, i = document.getElementById('wiz-char-name');
+      const was = seal();
+      i.value = 'elowen'; i.dispatchEvent(new Event('input', { bubbles: true }));
+      const abs = [...document.querySelectorAll('.wiz-review-card > [data-ab]')].map(x => x.dataset.ab).join('');
+      return [was, seal(), Wizard.draft.charName, abs, getComputedStyle(document.querySelector('.wiz-review-seal')).display !== 'none'].join();
+    })()`);
+    check('the review seals the name with its first letter as it is typed, and the abilities wear their colours', awSeal === '?,E,elowen,strdexconintwischa,true', awSeal);
+    await b.evaluate(`Wizard.draft.charName = ''; Wizard.renderStep(); document.getElementById('wiz-next').click()`); await sleep(150);
+    const awBanner = await b.evaluate(`(() => { const x = document.getElementById('wiz-validation-banner'); return [x.dataset.kind, x.style.display, getComputedStyle(x).borderTopLeftRadius].join(); })()`);
+    check('a missing name is said in a red banner marked as an error', awBanner === 'error,block,12px', awBanner);
+    await b.evaluate(`document.querySelector('.skin-btn[data-skin="classic"]').click()`); await sleep(100);
+    const awClassic = await b.evaluate(`[getComputedStyle(document.querySelector('.wiz-review-seal')).display, document.querySelector('#wizard-body .wiz-title').dataset.kicker ? getComputedStyle(document.querySelector('#wizard-body .wiz-title'), '::before').content : ''].join()`);
+    check('in the Classic look the seal and the chapter line stay hidden', awClassic === 'none,none', awClassic);
+    await b.evaluate(`document.querySelector('.skin-btn[data-skin="arcane"]').click()`); await sleep(100);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

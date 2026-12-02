@@ -343,7 +343,7 @@ const ChoicePopup = {
     const hasDetails = sections.some(s => s.options.some(o => o.detail));
     const HINT = 'Hover over or tap an option to read about it.';
     overlay.innerHTML = `
-      <div class="choice-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="choice-modal pick-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <h3 class="choice-title">${esc(title)}</h3>
         <div class="choice-body"></div>
         ${hasDetails ? this.detailBox(HINT, sections.flatMap(s => s.options.filter(o => o.detail).map(o => `${o.label}: ${o.detail}`))) : ''}
@@ -381,7 +381,7 @@ const ChoicePopup = {
         return `<section class="cp-section" data-section="${esc(s.key)}">
           <div class="cp-head">
             <div class="cp-label">${esc(s.label)}</div>
-            <span class="cp-count">${picked.length}/${s.count}</span>
+            <span class="cp-count${picked.length >= s.count ? ' is-full' : ''}">${picked.length}/${s.count}</span>
             ${s.roll ? `<button type="button" class="btn btn-sm cp-roll" data-section="${esc(s.key)}">Roll for me</button>` : ''}
           </div>
           ${s.note ? `<div class="wiz-char-note cp-note">${esc(s.note)}</div>` : ''}
@@ -500,7 +500,7 @@ const AbilityPicker = {
     const HINT = 'Hover over or tap an ability to read about it.';
     const CLOSED_NOTE = modes.every(m => m.slots.every(x => x.from.length === 6)) ? '' : ' This bonus can\'t go here for this race.';
     overlay.innerHTML = `
-      <div class="choice-modal ab-modal" role="dialog" aria-modal="true" aria-label="Ability Score Increases">
+      <div class="choice-modal ab-modal pick-modal" role="dialog" aria-modal="true" aria-label="Ability Score Increases">
         <h3 class="choice-title">Ability Score Increases</h3>
         <div class="ab-body"></div>
         ${ChoicePopup.detailBox(HINT, Object.keys(ABILITY_NAMES_FULL).map(ab => `${ABILITY_NAMES_FULL[ab]}: ${ABILITY_DETAILS[ab]}${CLOSED_NOTE}`))}

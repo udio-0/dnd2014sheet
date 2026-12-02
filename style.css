@@ -6336,7 +6336,9 @@ textarea::placeholder { color: var(--ink-faint); }
 [data-theme="dark"] .char-card--dirty { border-color: var(--gold); }
 
 /* ---- WIZARD ---- */
-.wizard { max-width: 700px; margin: 0 auto; padding: 20px 16px; }
+/* One size for every step, wide enough for the lineage tables: the box doesn't change as the
+   steps go by or the race changes. */
+.wizard { max-width: min(1040px, 96vw); margin: 0 auto; padding: 20px 16px; }
 
 .wizard-progress {
   display: flex;
@@ -6474,7 +6476,7 @@ textarea::placeholder { color: var(--ink-faint); }
   border-radius: var(--radius-lg);
   padding: 24px;
   min-height: 300px;
-  max-height: calc(100vh - 240px);
+  height: calc(100vh - 240px);
   overflow-y: auto;
   box-shadow: var(--shadow-md);
 }
@@ -6565,7 +6567,6 @@ textarea::placeholder { color: var(--ink-faint); }
   border-bottom: 1px solid var(--border);
 }
 /* Room to keep rows on one line where the screen allows it. */
-.wizard:has(.wiz-lineage-table) { max-width: min(1040px, 96vw); }
 .levelup-modal:has(.wiz-lineage-table) { width: min(1040px, 96vw); }
 /* Grid, not table layout: 1fr rows are all as tall as the tallest, so nothing is cut off. */
 .wiz-lineage-table { display: block; width: 100%; font-size: 0.86rem; margin-bottom: 8px; }
@@ -7548,6 +7549,9 @@ textarea::placeholder { color: var(--ink-faint); }
 
 /* Wizard review */
 .wiz-review-name { margin-bottom: 16px; }
+/* The seal with the name's first letter belongs to the Arcane look. */
+.wiz-review-seal { display: none; }
+.wiz-review-tagline:not(:empty) { margin-top: -6px; font-size: 0.85rem; color: var(--ink-faint); }
 .wiz-review-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

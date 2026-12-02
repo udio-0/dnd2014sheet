@@ -92,6 +92,11 @@ window.Wizard = {
 
   steps: ['race', 'background', 'class', 'abilities', 'feat', 'equipment', 'spells', 'options', 'review'],
   stepLabels: ['Race', 'Background', 'Class', 'Abilities', 'Feat', 'Equipment', 'Spells', 'Options', 'Review'],
+  stepChapters: {
+    race: 'Of Blood and Lineage', background: 'The Life Before', class: 'The Calling', abilities: 'Gifts of Birth',
+    feat: 'A Rare Talent', equipment: 'Provisions for the Road', spells: 'The Weave', options: 'Secrets and Boons',
+    review: 'The Legend Begins',
+  },
   currentStep: 0,
   draft: {},
 
@@ -115,6 +120,18 @@ window.Wizard = {
     const stepName = this.steps[this.currentStep];
     const renderer = this['_step_' + stepName];
     if (renderer) renderer.call(this, body);
+    body.dataset.step = stepName;
+    const title = body.querySelector('.wiz-title');
+    if (title) title.dataset.kicker = this._chapterLine(this.currentStep);
+  },
+
+  // "Chapter III · The Calling": counted as the progress bar counts the steps shown.
+  _chapterLine(index) {
+    const step = this.steps[index];
+    if (step === 'review') return `Final Chapter · ${this.stepChapters.review}`;
+    const n = this.steps.slice(0, index + 1).filter(s => !(s === 'feat' && !this._raceGivesFeat())).length;
+    const roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
+    return `Chapter ${roman} · ${this.stepChapters[step] || this.stepLabels[index]}`;
   },
 
   next() {
@@ -623,6 +640,7 @@ window.Wizard = {
       if (nav) nav.insertAdjacentElement('beforebegin', banner);
     }
     let countdown = 3;
+    banner.dataset.kind = 'warn';
     banner.style.background = '#c0720a';
     banner.style.display = 'block';
     const nextBtn = document.getElementById('wiz-next');
@@ -651,6 +669,8 @@ window.Wizard = {
       if (nav) nav.insertAdjacentElement('beforebegin', banner);
     }
     banner.textContent = msg;
+    banner.dataset.kind = 'error';
+    banner.style.background = 'var(--danger,#b71c1c)';
     banner.style.display = 'block';
     setTimeout(() => { if (banner) banner.style.display = 'none'; }, 4000);
   },
@@ -1118,6 +1138,7 @@ window.Wizard = {
       shown++;
       const step = document.createElement('div');
       const isOptionsLocked = this.steps[i] === 'options' && !(typeof is2014Enabled === 'function' && is2014Enabled());
+      step.dataset.step = s;
       step.className = 'wiz-step' + (i === this.currentStep ? ' active' : '') + (i < this.currentStep ? ' done' : '') + (isOptionsLocked ? ' locked' : '');
       if (isOptionsLocked) {
         step.title = 'Enable 2014 content to unlock this step';
@@ -1234,7 +1255,7 @@ window.Wizard = {
       <div class="wiz-section">
         <h2 class="wiz-title">Choose Your Race</h2>
         <p class="wiz-desc">Your race determines your physical traits, innate abilities, and how you interact with the world.</p>
-        <input type="text" id="wiz-race-search" list="race-list" class="wiz-search" placeholder="Search races..." value="${d.charRace || ''}" autocomplete="off">
+        <input type="text" id="wiz-race-search" data-combo="race-list" class="wiz-search" placeholder="Search races..." value="${d.charRace || ''}" autocomplete="off">
         <div id="wiz-race-preview" class="wiz-preview"></div>
       </div>
       <div id="wiz-optional-tooltip" style="display:none;position:fixed;z-index:9999;width:500px;max-width:min(500px,90vw);background:var(--parchment,#FDF1DC);border:1px solid var(--border,#C4A87A);border-radius:8px;padding:12px 16px;font-size:0.82rem;color:var(--ink-light,#3D2B18);line-height:1.55;box-shadow:0 6px 20px rgba(0,0,0,0.4);pointer-events:none"></div>`;
@@ -1527,7 +1548,7 @@ window.Wizard = {
       <div class="wiz-section">
         <h2 class="wiz-title">Choose Your Background</h2>
         <p class="wiz-desc">Your background defines where you came from and what skills you've picked up along the way. It grants skill proficiencies, tool proficiencies, languages, and a feature.</p>
-        <input type="text" id="wiz-bg-search" list="bg-list-wizard" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
+        <input type="text" id="wiz-bg-search" data-combo="bg-list-wizard" class="wiz-search" placeholder="Search background..." value="${d.charBackground || ''}" autocomplete="off">
         <div id="wiz-bg-variants"></div>
         <div id="wiz-bg-preview" class="wiz-preview"></div>
         <div id="wiz-bg-characteristics"></div>
@@ -2231,7 +2252,7 @@ window.Wizard = {
       <div class="wiz-section">
         <h2 class="wiz-title">Choose Your Class</h2>
         <p class="wiz-desc">Your class is your primary adventuring role — how you fight, what you can do, and how you grow.</p>
-        <input type="text" id="wiz-class-search" list="class-list" class="wiz-search" placeholder="Search class..." value="${d.charClass || ''}" autocomplete="off">
+        <input type="text" id="wiz-class-search" data-combo="class-list" class="wiz-search" placeholder="Search class..." value="${d.charClass || ''}" autocomplete="off">
         <div id="wiz-class-preview" class="wiz-preview"></div>
         <div id="wiz-subclass-choices" class="wiz-choices"></div>
         <div id="wiz-skill-choices" class="wiz-choices"></div>
@@ -3565,8 +3586,10 @@ window.Wizard = {
       <div class="wiz-section">
         <h2 class="wiz-title">Review Your Character</h2>
         <div class="wiz-review-name">
-          <label>Character Name</label>
+          <span class="wiz-review-seal" aria-hidden="true">${(d.charName || '').trim().charAt(0).toUpperCase() || '?'}</span>
+          <label for="wiz-char-name">Character Name</label>
           <input type="text" id="wiz-char-name" class="wiz-search" placeholder="Enter character name" value="${d.charName || ''}">
+          <div class="wiz-review-tagline">${[d.charRace, d.charBackground, d.charClass ? `${d.charClass} ${d.charLevel || 1}` : ''].filter(Boolean).join(' · ')}</div>
         </div>
         <div class="wiz-review-grid">
           <div class="wiz-review-card">
@@ -3595,7 +3618,7 @@ window.Wizard = {
                 const total = Math.min(20, base + bonus + featBonus);
                 const bonusStr = (bonus > 0 ? ` <span style="color:var(--green);font-size:0.85rem">+${bonus} Race</span>` : '')
                   + (featBonus ? ` <span style="color:var(--green);font-size:0.85rem">+1 Feat</span>` : '');
-                return `<div>${AB_NAMES[ab]}: <strong>${total}</strong> (${mod(total)})${bonusStr}</div>`;
+                return `<div data-ab="${ab}">${AB_NAMES[ab]}: <strong>${total}</strong> (${mod(total)})${bonusStr}</div>`;
               }).join('');
             })()}
           </div>
@@ -3702,6 +3725,10 @@ window.Wizard = {
         </div>
       </div>`;
 
-    document.getElementById('wiz-char-name')?.addEventListener('input', function () { d.charName = this.value; });
+    document.getElementById('wiz-char-name')?.addEventListener('input', function () {
+      d.charName = this.value;
+      const seal = container.querySelector('.wiz-review-seal');
+      if (seal) seal.textContent = this.value.trim().charAt(0).toUpperCase() || '?';
+    });
   },
 };
