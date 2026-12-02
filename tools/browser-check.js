@@ -2313,6 +2313,71 @@ async function mainProfile() {
     await b.evaluate(`document.querySelectorAll('#subrace-modal, .choice-overlay').forEach(o => o.remove())`);
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
+    console.log('\n-- Resistances from the race');
+    await openFixture(b, { charRace: 'Tiefling', charSubrace: 'Asmodeus', resistances: [] });
+    await dismissPrompts(b);
+    const defs = () => b.evaluate(`JSON.stringify({ r: CharStore.lv('resistances', []), i: CharStore.lv('immunities', []) })`);
+    check('a Tiefling resists fire on its own', (await defs()) === '{"r":["fire"],"i":[]}', await defs());
+    check('and the Resistances button shows it', await b.evaluate(`(() => { const btn = document.getElementById('btn-edit-resistances'); return btn.querySelectorAll('.resist-btn-mark[data-cat="r"]').length === 1 && /fire, from your race/.test(btn.title); })()`), await b.evaluate(`document.getElementById('btn-edit-resistances').title`));
+    await b.evaluate(`Sheet._setResistState('fire', ''); Sheet.applyRaceSelection('Tiefling')`);
+    check('taken off by hand, it stays off', (await defs()) === '{"r":[],"i":[]}', await defs());
+    await b.evaluate(`Sheet._setResistState('fire', 'res'); Sheet.sv('resistances', [...CharStore.lv('resistances'), 'acid'])`);
+    await b.evaluate(`(() => { const i = document.getElementById('charRace'); CharStore.sv('charSubrace', 'Hill'); i.value = 'Dwarf'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
+    await dismissPrompts(b);
+    check('another race takes off what the last one gave, and keeps the rest', (await defs()) === '{"r":["acid","poison"],"i":[]}', await defs());
+    await b.evaluate(`(() => { CharStore.sv('charSubrace', ''); const i = document.getElementById('charRace'); i.value = 'Yuan-ti Pureblood'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
+    await dismissPrompts(b);
+    check('a race immune to a damage type gets the immunity', (await defs()) === '{"r":["acid"],"i":["poison"]}', await defs());
+    await b.evaluate(`(() => { CharStore.sv('charSubrace', 'Standard'); const i = document.getElementById('charRace'); i.value = 'Dragonborn'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
+    await dismissPrompts(b);
+    const ancestry = await b.evaluate(`document.getElementById('race-resist-pick')?.textContent`);
+    check('a Dragonborn is asked for its ancestry on the sheet', /Ancestry\s*Choose/.test(ancestry || '') && (await defs()) === '{"r":["acid"],"i":[]}', String(ancestry));
+    await b.evaluate(`document.getElementById('race-resist-pick').click()`); await sleep(100);
+    const dragons = await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].map(o => o.textContent.trim()).join('|')`);
+    await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].find(o => /^Red dragon/.test(o.textContent.trim())).click(); document.querySelector('.choice-overlay .cp-done').click()`); await sleep(100);
+    check('the dragons are offered with their damage, and a red dragon gives fire', /Black dragon · Acid/.test(dragons) && /White dragon · Cold/.test(dragons) && (await defs()) === '{"r":["acid","fire"],"i":[]}' && (await b.evaluate(`CharStore.lv('draconicAncestry')`)) === 'Red', dragons.slice(0, 120) + ' ' + (await defs()));
+    await b.evaluate(`(() => { CharStore.sv('charSubrace', 'Draconblood'); Sheet.applyRaceSelection('Dragonborn', 'Draconblood'); })()`); await sleep(60);
+    check('a lineage that replaces the resistance (Draconblood) has none', (await defs()) === '{"r":["acid"],"i":[]}' && !(await b.evaluate(`!!document.getElementById('race-resist-pick')`)), await defs());
+    check('a chromatic dragonborn resists its colour\'s damage', await b.evaluate(`getRaceDefenses(getRaceInfo('Dragonborn (Chromatic)'), getRaceInfo('Dragonborn (Chromatic)').subraces.find(s => /Green/.test(s.name))).resist.join() === 'poison'`));
+
+    console.log('\n-- The attack ability menu');
+    await openFixture(b, { charClass: 'Rogue', charLevel: '5', dex: 16, str: 8, attacks: [{ name: 'Rapier', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] });
+    await dismissPrompts(b);
+    const abilityAt = await b.evaluate(`(() => { const s = document.querySelector('#attacks-body .atk-ability'); s.scrollIntoView({ block: 'center' }); const r = s.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: abilityAt.x, y: abilityAt.y, button: 'left', clickCount: 1 });
+    await sleep(150);
+    const abilityList = await b.evaluate(`[...document.querySelectorAll('#combo-pop .combo-opt')].map(o => o.querySelector('.combo-opt-text').textContent + ' ' + (o.querySelector('.combo-opt-note')?.textContent || '') + (o.classList.contains('is-current') ? '*' : '')).join('|')`);
+    check('a click opens the themed list: each ability by name, its modifier, the current one lit', abilityList === 'Strength −1|Dexterity +3*|Constitution +2|Intelligence +1|Wisdom +1|Charisma +3', abilityList);
+    await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 }); await sleep(30);
+    await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await sleep(100);
+    check('the keys move through it, and Enter takes one and saves it', (await b.evaluate(`document.querySelector('#attacks-body .atk-ability').value + ':' + CharStore.lv('attacks')[0].ability + ':' + !document.getElementById('combo-pop')`)) === 'str:str:true', await b.evaluate(`document.querySelector('#attacks-body .atk-ability').value + ':' + CharStore.lv('attacks')[0].ability`));
+
+    console.log('\n-- The custom item builder');
+    await b.evaluate(`Sheet.openCustomItemsManager(); document.getElementById('ci-mgr-create').click()`); await sleep(150);
+    check('Basics, Bonuses, and Spells & Charges', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab')].map(t => t.dataset.tab).join()`)) === 'basics,bonuses,powers');
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = ''; document.querySelector('.ci-tab[data-tab="bonuses"]').click(); document.getElementById('custom-item-submit').click(); })()`); await sleep(60);
+    check('saving without a name goes back to the name, and says so', await b.evaluate(`document.querySelector('.ci-tab.active').dataset.tab === 'basics' && document.querySelector('#custom-item-form [name=name]').classList.contains('is-invalid') && /name/.test(document.getElementById('custom-item-status').textContent) && !document.getElementById('custom-item-modal').hidden`));
+    const rangeShown = () => b.evaluate(`!document.querySelector('#custom-item-form .ci-range-row').hidden`);
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = 'Storm Spear'; f.category.value = 'weapon'; f.category.dispatchEvent(new Event('change')); f.damage.value = '1d6 piercing'; })()`);
+    const rangeBefore = await rangeShown();
+    await b.evaluate(`(() => { const s = document.getElementById('ci-prop-select'); s.value = 'Thrown'; s.dispatchEvent(new Event('change')); s.value = 'Versatile'; s.dispatchEvent(new Event('change')); })()`); await sleep(30);
+    check('the range fields come with a range property, the two-handed damage with Versatile, and an added property is greyed', !rangeBefore && (await rangeShown()) && await b.evaluate(`!document.querySelector('#custom-item-form .ci-versatile-only').hidden && document.querySelector('#ci-prop-select option[value="Thrown"]').disabled`));
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.versatileDamage.value = '1d8'; f.rangeNormal.value = 20; f.rangeLong.value = 60; f.fx_ac.value = 1; f.charges.value = 3; f.dispatchEvent(new Event('input')); document.getElementById('ci-add-spell').click(); })()`); await sleep(30);
+    check('each tab counts what it holds, and a charge cost column shows with charges', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1' && await b.evaluate(`!document.getElementById('custom-item-form').classList.contains('ci-no-charges')`), await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`));
+    check('a spell is picked from the themed list', await b.evaluate(`document.querySelector('#ci-spell-rows .ci-spell-name').dataset.combo === 'ci-spell-list' && document.getElementById('ci-spell-list').options.length > 300`));
+    await b.evaluate(`document.querySelector('#ci-spell-rows .ci-dyn-del').click(); document.getElementById('custom-item-save-add').click()`); await sleep(150);
+    const spear = await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => x.name === 'Storm Spear'); return i ? [i.properties, i.rangeNormal, i.rangeLong].join(' | ') : 'missing'; })()`);
+    check('Save & Add puts a copy in the inventory, its two-handed damage with it', spear === 'Thrown, Versatile (1d8) | 20 | 60' && (await b.evaluate(`Sheet._versatileDice('Storm Spear')`)) === '1d8', spear);
+    await b.evaluate(`(() => { Sheet.openCustomItemModal(); const f = document.getElementById('custom-item-form'); f.name.value = 'Tower Shield'; f.category.value = 'armor'; f.category.dispatchEvent(new Event('change')); f.armorType.value = 'S'; f.armorType.dispatchEvent(new Event('change')); f.baseArmorAC.value = 3; f.description.value = 'Heavy and tall.'; document.getElementById('custom-item-save-add').click(); })()`); await sleep(150);
+    check('a shield is a shield: its kind is kept, and it reads as an AC bonus', await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => x.name === 'Tower Shield'); return i.typeCode === 'S' && i.ac === 3 && Sheet._isShield(i); })()`));
+    const shieldDef = await b.evaluate(`CharStore.lv('customItems').find(d => d.name === 'Tower Shield').id`);
+    await b.evaluate(`Sheet.editCustomLibraryItem('${shieldDef}')`); await sleep(60);
+    check('editing an item brings back its description, kind and AC', (await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); return [f.description.value, f.armorType.value, f.baseArmorAC.value, document.querySelector('.ci-armor-ac-label').textContent, document.getElementById('custom-item-save-add').hidden].join('|'); })()`)) === 'Heavy and tall.|S|3|AC bonus|true', await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); return [f.description.value, f.armorType.value, f.baseArmorAC.value].join('|'); })()`));
+    await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await sleep(60);
+    check('Escape closes it', await b.evaluate(`document.getElementById('custom-item-modal').hidden`));
+    check('the library names kinds as the builder does', /(^|\|)Shield\b/.test(await b.evaluate(`[...document.querySelectorAll('#ci-manager-list .ci-mgr-meta')].map(m => m.textContent).join('|')`)), await b.evaluate(`[...document.querySelectorAll('#ci-manager-list .ci-mgr-meta')].map(m => m.textContent).join('|')`));
+    await b.evaluate(`Sheet._closeCustomItemsManager()`);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
@@ -2741,6 +2806,13 @@ async function driveWizard(spec) {
   if (spec.featChoices) d()._raceFeatChoices = spec.featChoices;
   if (Wizard._raceMixedCount()) d()._raceMixedChoices = spec.raceMixed || ALL_SKILL_KEYS.slice(0, Wizard._raceMixedCount()).map(sk => 'skill:' + _normalizeSkillKey(sk));
   if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
+  const ancestryTile = document.querySelector('#wiz-race-preview [data-pick="raceResist"]');
+  if (ancestryTile) {
+    ancestryTile.click(); await wait(80);
+    const opts = [...document.querySelectorAll('.choice-overlay .cp-option')];
+    (opts.find(o => o.textContent.includes(spec.ancestry || 'Red')) || opts[0])?.click(); await wait(30);
+    document.querySelector('.choice-overlay .cp-done')?.click(); await wait(80);
+  }
   await window.__fillNeeds(/^Tool/);
   if (!(await next('race'))) return { blocked };
   setInput('wiz-bg-search', bg); await wait(100);
@@ -2798,6 +2870,7 @@ async function driveWizard(spec) {
     finalStep, opened: !!CharStore.activeId, cls: CharStore.lv('charClass'), subclass: CharStore.lv('charSubclass'), sub: CharStore.lv('charSubrace'),
     scores: ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(a => CharStore.lv(a)).join(),
     resources: (CharStore.lv('resources', []) || []).map(r => r.name + ':' + r.max),
+    resist: (CharStore.lv('resistances', []) || []).join(),
     spells: names, dup: names.filter((n, i) => names.indexOf(n) !== i), hp: CharStore.lv('hpMax'), prompt,
     bg: document.getElementById('full-background-text')?.textContent.length || 0,
   };
@@ -2819,7 +2892,7 @@ async function wizardEveryClass() {
       { race: 'Halfling', lineage: 'Lightfoot', bg: 'Criminal', cls: 'Druid', scores: '15,16,13,12,10,9' },
       { race: 'Half-Orc', lineage: 'Standard', bg: 'Soldier', cls: 'Fighter', scores: '17,14,14,12,10,8', res: ['Second Wind:1', 'Relentless Endurance:1'] },
       { race: 'Tiefling', lineage: 'Zariel', bg: 'Noble', cls: 'Monk', scores: '16,14,13,12,10,10' },
-      { race: 'Dragonborn', lineage: 'Standard', bg: 'Noble', cls: 'Paladin', scores: '17,14,13,12,10,9', res: ['Divine Sense:1', 'Lay on Hands:5', 'Breath Weapon:1'] },
+      { race: 'Dragonborn', lineage: 'Standard', bg: 'Noble', cls: 'Paladin', scores: '17,14,13,12,10,9', res: ['Divine Sense:1', 'Lay on Hands:5', 'Breath Weapon:1'], ancestry: 'Silver', resist: 'cold' },
       { race: 'Half-Elf', lineage: 'Standard', bg: 'Folk Hero', cls: 'Ranger', abilityPicks: ['str', 'con'], scores: '16,14,14,12,10,10' },
       { race: 'Gnome', lineage: 'Rock', bg: 'Guild Artisan', cls: 'Rogue', scores: '15,14,14,14,10,8' },
       { race: 'Human', lineage: 'Variant', bg: 'Hermit', cls: 'Sorcerer', subclass: 'Divine Soul', abilityPicks: ['str', 'dex'], scores: '16,15,13,12,10,8' },
@@ -2837,6 +2910,7 @@ async function wizardEveryClass() {
       check('  background details on the Features tab', r.bg > 20, String(r.bg));
       if (spec.subclass) check('  has its subclass from the wizard', r.subclass === spec.subclass, String(r.subclass));
       (spec.res || []).forEach(x => check('  has ' + x, r.resources.includes(x), r.resources.join()));
+      if (spec.resist) check('  the ancestry chosen in the wizard gives its resistance', r.resist === spec.resist, r.resist);
       check('  no script errors', b.errors.length === 0, b.errors.splice(0).slice(0, 2).join(' | ').slice(0, 400));
       await dismissPrompts(b);
     }

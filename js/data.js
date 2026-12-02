@@ -1560,7 +1560,7 @@ function getRaceInfo(name, source) {
           _src: race._src,
           darkvision: impl.darkvision || 0,
           speed: impl.speed || null,
-          resist: Array.isArray(impl.resist) ? impl.resist : [],
+          resist: Array.isArray(impl.resist) ? impl.resist : (Array.isArray(impl._variables?.resist) ? impl._variables.resist : []),
           additionalSpells: null,
           entries: [],
         });
@@ -1646,6 +1646,8 @@ function getRaceInfo(name, source) {
     traitsHtml: entriesToHtml(race.entries),
     traitsRaw: race.entries || [],
     resist: race.resist || [],
+    immune: race.immune || [],
+    vulnerable: race.vulnerable || [],
     languageProf: race.languageProficiencies || [],
     skillProficiencies: race.skillProficiencies || [],
     toolProf: race.toolProficiencies?.[0] || {},
@@ -1980,6 +1982,35 @@ function getLineageSpells(raceInfo, subrace) {
   if (subrace?.additionalSpells?.length) return subrace.additionalSpells;
   if (subrace?.entries?.some(e => e?.data?.overwrite)) return [];
   return raceInfo?.additionalSpells || [];
+}
+
+// What a race and its lineage do to damage: the types it resists, is immune to and is vulnerable to,
+// and resistChoice, the types to choose one resistance from (a Dragonborn's), or null. With a table
+// of dragons, ancestry lists each dragon with its damage type and breath. A lineage's own resistance
+// replaces the race's, and one that replaces the Damage Resistance trait (Draconblood, Ravenite) has none.
+function getRaceDefenses(raceInfo, subrace) {
+  const out = { resist: [], immune: [], vulnerable: [], resistChoice: null, ancestry: null };
+  if (!raceInfo) return out;
+  const types = list => (list || []).filter(t => typeof t === 'string').map(t => t.toLowerCase());
+  const dropped = (subrace?.entries || []).some(e => /^damage resistance$/i.test(e?.data?.overwrite || ''));
+  const resist = subrace?.resist?.length ? subrace.resist : (dropped ? [] : raceInfo.resist || []);
+  out.resist = types(resist);
+  out.immune = types(subrace?.immune?.length ? subrace.immune : raceInfo.immune);
+  out.vulnerable = types(subrace?.vulnerable?.length ? subrace.vulnerable : raceInfo.vulnerable);
+  const choice = resist.find(r => r?.choose?.from);
+  if (choice) {
+    out.resistChoice = types(choice.choose.from);
+    const table = (raceInfo.traitsRaw || [])
+      .filter(e => /^draconic ancestry$/i.test(e?.name || ''))
+      .flatMap(e => e.entries || [])
+      .find(x => x?.type === 'table' && x.rows?.length);
+    if (table) {
+      out.ancestry = table.rows
+        .map(r => ({ dragon: stripTags(String(r[0])), type: stripTags(String(r[1])).toLowerCase(), breath: stripTags(String(r[2] || '')) }))
+        .filter(a => out.resistChoice.includes(a.type));
+    }
+  }
+  return out;
 }
 
 // What the lineage picker compares: { ability, spells, traits, darkvision, speed, resist, source }.

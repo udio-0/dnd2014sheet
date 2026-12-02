@@ -1611,9 +1611,25 @@ window.Sheet = {
     saved.forEach(a => this.addAttackRow(a));
     this._fitAttackTypeCol();
     this._initAttackDragDrop();
+    this._initAttackAbilityMenu();
     this._initAttackFeatTips();
     this._refreshFeatTip?.();
     CastRolls.renderExtras();
+  },
+
+  // An attack's ability menu names each ability in full, with its modifier as it is now.
+  _initAttackAbilityMenu() {
+    const tbody = this.$('attacks-body');
+    if (!tbody || tbody._abilityMenuInited) return;
+    tbody._abilityMenuInited = true;
+    tbody.addEventListener('comboopen', e => {
+      if (!e.target.matches('.atk-ability')) return;
+      [...e.target.options].forEach(o => {
+        const m = this.getEffectiveMod(o.value);
+        o.dataset.label = this.ABILITY_NAMES[o.value] || o.textContent;
+        o.dataset.note = `${m < 0 ? '−' : '+'}${Math.abs(m)}`;
+      });
+    });
   },
 
   _initAttackDragDrop() {
@@ -1686,7 +1702,7 @@ window.Sheet = {
     tr.innerHTML = `
       <td class="atk-drag-cell"><span class="atk-drag-handle" title="Drag to reorder">⠿</span></td>
       <td><input type="text" class="atk-name" maxlength="60" placeholder="${data.isSpell ? 'Spell' : 'Choose a weapon'}" value="${data.name || ''}" data-combo="${data.isSpell ? 'attack-spell-list' : 'attack-list'}" data-combo-pick readonly title="${data.isSpell ? 'Remove this spell from your attacks' : 'Change the weapon, or remove this attack'}"></td>
-      <td class="atk-ability-cell"><select class="atk-ability">${abilityOpts}</select></td>
+      <td class="atk-ability-cell"><select class="atk-ability" data-combo-select aria-label="Ability for this attack">${abilityOpts}</select></td>
       <td class="atk-prof-cell"><span class="skill-state-toggle atk-prof-cb" data-state="${data.prof ? '1' : '0'}" title="Add proficiency bonus to attack roll"></span></td>
       <td class="atk-bonus-cell"><button class="atk-bonus-btn" title="Click to roll attack">+0</button></td>
       <td class="atk-dice-cell">
@@ -2875,13 +2891,15 @@ window.Sheet = {
   },
 
   applyRaceSelection(name, subraceOverride) {
-    if (!name || !DndData.loaded) return;
-    const info = getRaceInfo(name);
-    if (!info) return;
+    if (!DndData.loaded) return;
+    const info = name ? getRaceInfo(name) : null;
+    // No race, or one the rules don't know: what the last race gave comes off.
+    if (!info) { this._syncRaceDefenses(null, null); return; }
 
     // If this race has subraces and none chosen yet, show picker
     const savedSubrace = subraceOverride || this.lv('charSubrace', '');
     if (info.subraces.length > 0 && !savedSubrace) {
+      this._syncRaceDefenses(info, null);
       this._showSubracePicker(info);
       return;
     }
@@ -2891,6 +2909,9 @@ window.Sheet = {
     if (savedSubrace && info.subraces.length > 0) {
       subraceInfo = info.subraces.find(sr => sr.name === savedSubrace);
     }
+
+    // Resistances, immunities and vulnerabilities the race gives.
+    this._syncRaceDefenses(info, subraceInfo);
 
     const speedInput = this.$('speed');
     if (speedInput && !speedInput.value) {
@@ -2919,6 +2940,62 @@ window.Sheet = {
     }
 
     this._renderRaceTraits(info, subraceInfo);
+  },
+
+  // A race's resistances, immunities and vulnerabilities go on the sheet by themselves, like a
+  // Tiefling's resistance to fire. What the race gave is remembered (raceDefenses: for each list, what
+  // it gave and what it added), so another race takes off only what this one added, and one the player
+  // took off by hand stays off.
+  _syncRaceDefenses(info, subraceInfo) {
+    const d = info && typeof getRaceDefenses === 'function' ? getRaceDefenses(info, subraceInfo) : null;
+    const choice = this.lv('raceResistChoice', '');
+    const known = new Set(this.DAMAGE_TYPES.map(t => t.key));
+    const want = {
+      resistances: [...(d?.resist || []), ...(d?.resistChoice?.includes(choice) ? [choice] : [])],
+      immunities: d?.immune || [],
+      vulnerabilities: d?.vulnerable || [],
+    };
+    const record = { ...(this.lv('raceDefenses', null) || {}) };
+    let changed = false;
+    Object.entries(want).forEach(([cat, types]) => {
+      const wanted = [...new Set(types.filter(t => known.has(t)))];
+      let given = [...(record[cat]?.given || [])];
+      let added = [...(record[cat]?.added || [])];
+      let list = [...(this.lv(cat, []) || [])];
+      const before = JSON.stringify([given, added, list]);
+      given.filter(t => !wanted.includes(t)).forEach(t => {
+        if (added.includes(t)) list = list.filter(x => x !== t);
+        given = given.filter(x => x !== t);
+        added = added.filter(x => x !== t);
+      });
+      wanted.filter(t => !given.includes(t)).forEach(t => {
+        given.push(t);
+        if (!list.includes(t)) { list.push(t); added.push(t); }
+      });
+      if (JSON.stringify([given, added, list]) === before) return;
+      changed = true;
+      record[cat] = { given, added };
+      this.sv(cat, list);
+    });
+    if (!changed) return;
+    this.sv('raceDefenses', record);
+    this._updateResistSummary();
+  },
+
+  // Whether the race gave this damage type to this list (resistances, immunities, vulnerabilities).
+  _raceGave(cat, key) {
+    return (this.lv('raceDefenses', null)?.[cat]?.given || []).includes(key);
+  },
+
+  // A Dragonborn's ancestry, chosen (or changed) from the race's traits on the sheet.
+  _chooseRaceResist(info, subraceInfo) {
+    const defenses = getRaceDefenses(info, subraceInfo);
+    if (!defenses.resistChoice) return;
+    Wizard.chooseRaceResist(defenses, { dragon: this.lv('draconicAncestry', ''), type: this.lv('raceResistChoice', '') }, (type, dragon) => {
+      this.sv('raceResistChoice', type);
+      this.sv('draconicAncestry', dragon);
+      this.applyRaceSelection(info.name, subraceInfo?.name);
+    });
   },
 
   _applyRacialSpells(info, subraceName) {
@@ -3037,11 +3114,13 @@ window.Sheet = {
     const darkvision = ((sr?.darkvision ?? info.darkvision) || 0) + featDark;
     const flySpeed = sr?.speed?.fly ?? info.flySpeed;
     const swimSpeed = sr?.speed?.swim ?? info.swimSpeed;
-    const rawResist = (sr?.resist?.length ? sr.resist : info.resist) || [];
-    const formatResistEntry = r => typeof r === 'string'
-      ? r.charAt(0).toUpperCase() + r.slice(1)
-      : (r?.choose?.from ? r.choose.from.map(x => x.charAt(0).toUpperCase() + x.slice(1)).join(', ') + ' (choose one)' : null);
-    const resist = rawResist.map(formatResistEntry).filter(Boolean);
+    const defenses = getRaceDefenses(info, sr);
+    const capType = x => x.charAt(0).toUpperCase() + x.slice(1);
+    const choice = this.lv('raceResistChoice', '');
+    const chosen = defenses.resistChoice?.includes(choice) ? choice : '';
+    const resist = [...defenses.resist, ...(chosen ? [chosen] : [])].map(capType);
+    const immune = defenses.immune.map(capType);
+    const vulnerable = defenses.vulnerable.map(capType);
 
     const box = this.$('race-info-box');
     const textEl = this.$('race-traits-text');
@@ -3057,7 +3136,17 @@ window.Sheet = {
       if (flySpeed) stats.push(stat('fly', 'Fly', `${flySpeed} ft.`));
       if (swimSpeed) stats.push(stat('swim', 'Swim', `${swimSpeed} ft.`));
       if (darkvision) stats.push(stat('darkvision', 'Darkvision', `${darkvision} ft.`, `You see in dim light within ${darkvision} feet as if it were bright, and in darkness as if it were dim light (shades of gray only).`));
-      if (resist.length) stats.push(stat('resist', 'Resists', resist.join(', '), `Resistance: you take half damage of ${resist.length > 1 ? 'these types' : 'this type'}.`));
+      if (defenses.resistChoice) {
+        // A Dragonborn's ancestry: chosen here, and changed here.
+        const dragon = chosen ? this.lv('draconicAncestry', '') : '';
+        const value = chosen ? `${capType(chosen)}${dragon ? ` · ${dragon} dragon` : ''}` : 'Choose';
+        const tip = chosen
+          ? `Resistance: you take half damage of this type. Click to change your ${defenses.ancestry ? 'draconic ancestry' : 'resistance'}.`
+          : `Choose your ${defenses.ancestry ? 'draconic ancestry: it decides the damage you resist' : 'damage resistance'}.`;
+        stats.push(`<button type="button" class="trait-stat is-pick${chosen ? '' : ' is-needed'}" data-kind="resist" id="race-resist-pick" title="${esc(tip)}"><span class="trait-stat-label">${chosen ? 'Resists' : (defenses.ancestry ? 'Ancestry' : 'Resists')}</span><span class="trait-stat-value">${esc(value)}</span></button>`);
+      } else if (resist.length) stats.push(stat('resist', 'Resists', resist.join(', '), `Resistance: you take half damage of ${resist.length > 1 ? 'these types' : 'this type'}.`));
+      if (immune.length) stats.push(stat('resist', 'Immune', immune.join(', '), `Immunity: you take no damage of ${immune.length > 1 ? 'these types' : 'this type'}.`));
+      if (vulnerable.length) stats.push(stat('resist', 'Vulnerable', vulnerable.join(', '), `Vulnerability: you take double damage of ${vulnerable.length > 1 ? 'these types' : 'this type'}.`));
       if (subraceInfo && subraceInfo.name !== STANDARD_SUBRACE) stats.push(stat('lineage', 'Lineage', subraceInfo.name));
       const parts = [`<div class="trait-stats">${stats.join('')}</div>`];
       // Extract trait names from race entries for the compact box
@@ -3100,6 +3189,7 @@ window.Sheet = {
       if (core.length) parts.push(`<div class="trait-list">${core.map(card).join('')}</div>`);
       if (about.length) parts.push(`<details class="trait-lore"><summary>${about.map(e => esc(e.name)).join(' · ')}</summary><div class="trait-list">${about.map(card).join('')}</div></details>`);
       textEl.innerHTML = parts.join('');
+      textEl.querySelector('#race-resist-pick')?.addEventListener('click', () => this._chooseRaceResist(info, subraceInfo));
     }
 
     const fullEl = this.$('full-race-traits');
@@ -3114,6 +3204,8 @@ window.Sheet = {
       if (swimSpeed) statsHtml += ` &nbsp;|&nbsp; <strong>Swim:</strong> ${swimSpeed} ft.`;
       if (darkvision) statsHtml += ` &nbsp;|&nbsp; <strong>Darkvision:</strong> ${darkvision} ft.`;
       if (resist.length) statsHtml += `</p><p><strong>Resistances:</strong> ${resist.join(', ')}`;
+      if (immune.length) statsHtml += `</p><p><strong>Immunities:</strong> ${immune.join(', ')}`;
+      if (vulnerable.length) statsHtml += `</p><p><strong>Vulnerabilities:</strong> ${vulnerable.join(', ')}`;
       statsHtml += '</p>';
       div.innerHTML = `
         <div class="feature-entry-header">
@@ -4830,50 +4922,49 @@ window.Sheet = {
     if (!modal || !form || modal._ciInited) return;
     modal._ciInited = true;
 
-    // Build the ability-score and saving-throw effect grids once.
+    // Ability scores: a bonus row and a "set to" row under the six abilities. Saving throws: all of
+    // them, then each. Both grids have seven columns, so the abilities line up.
     const abGrid = this.$('ci-abilities');
     if (abGrid) {
-      abGrid.innerHTML = this.ABILITIES.map(ab => `
-        <div class="ci-ability-cell">
-          <span class="ci-ab-label" title="${this.ABILITY_NAMES[ab]}">${ab.toUpperCase()}</span>
-          <input type="number" class="ci-ab-bonus" data-ab="${ab}" placeholder="+0" title="Bonus to ${this.ABILITY_NAMES[ab]}">
-          <input type="number" class="ci-ab-set" data-ab="${ab}" placeholder="set" min="1" max="30" title="Set ${this.ABILITY_NAMES[ab]} to a fixed score">
-        </div>`).join('');
+      const head = this.ABILITIES.map(ab => `<span class="ci-ab-label" title="${this.ABILITY_NAMES[ab]}">${ab.toUpperCase()}</span>`).join('');
+      abGrid.innerHTML = `<span class="ci-row-label" aria-hidden="true"></span>${head}
+        <span class="ci-row-label">Bonus</span>${this.ABILITIES.map(ab => `<input type="number" class="ci-ab-bonus" data-ab="${ab}" placeholder="+0" aria-label="Bonus to ${this.ABILITY_NAMES[ab]}">`).join('')}
+        <span class="ci-row-label">Set to</span>${this.ABILITIES.map(ab => `<input type="number" class="ci-ab-set" data-ab="${ab}" placeholder="—" min="1" max="30" aria-label="Set ${this.ABILITY_NAMES[ab]} to" title="Makes ${this.ABILITY_NAMES[ab]} this score, when it's higher than yours">`).join('')}`;
     }
     const saveGrid = this.$('ci-saves');
     if (saveGrid) {
-      const cells = [{ key: 'all', label: 'All' }, ...this.ABILITIES.map(ab => ({ key: ab, label: ab.toUpperCase() }))];
-      saveGrid.innerHTML = cells.map(c => `
-        <div class="ci-ability-cell">
-          <span class="ci-ab-label">${c.label}</span>
-          <input type="number" class="ci-save-bonus" data-ci-save="${c.key}" placeholder="+0" title="Bonus to ${c.label === 'All' ? 'all saving throws' : c.label + ' saves'}">
-        </div>`).join('');
+      const cells = [{ key: 'all', label: 'All', name: 'all saving throws' }, ...this.ABILITIES.map(ab => ({ key: ab, label: ab.toUpperCase(), name: `${this.ABILITY_NAMES[ab]} saves` }))];
+      saveGrid.innerHTML = cells.map(c => `<span class="ci-ab-label${c.key === 'all' ? ' is-all' : ''}">${c.label}</span>`).join('')
+        + cells.map(c => `<input type="number" class="ci-save-bonus${c.key === 'all' ? ' is-all' : ''}" data-ci-save="${c.key}" placeholder="+0" aria-label="Bonus to ${c.name}">`).join('');
     }
 
     const close = () => this._closeCustomItemModal();
     this.$('custom-item-close')?.addEventListener('click', close);
     this.$('custom-item-cancel')?.addEventListener('click', close);
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
+    // Escape closes it (an open dropdown takes the Escape first).
+    modal.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
 
     // Category → show/hide weapon & armor fields
     form.category.addEventListener('change', () => this._ciSyncCategory());
+    form.armorType.addEventListener('change', () => this._ciSyncCategory());
     // Attunement → show/hide condition field
     form.reqAttune.addEventListener('change', () => {
       const cond = form.querySelector('.ci-attune-cond');
       if (cond) cond.style.display = form.reqAttune.checked ? '' : 'none';
     });
 
-    this.$('ci-add-skill')?.addEventListener('click', () => this._addCiSkillRow());
-    this.$('ci-add-adv')?.addEventListener('click', () => this._addCiAdvRow());
-    this.$('ci-add-spell')?.addEventListener('click', () => this._addCiSpellRow());
-    this.$('ci-add-power')?.addEventListener('click', () => this._addCiPowerRow());
+    this.$('ci-add-skill')?.addEventListener('click', () => { this._addCiSkillRow(); this._ciFocusLast('ci-skills-rows'); });
+    this.$('ci-add-adv')?.addEventListener('click', () => { this._addCiAdvRow(); this._ciFocusLast('ci-adv-rows'); });
+    this.$('ci-add-spell')?.addEventListener('click', () => { this._addCiSpellRow(); this._ciFocusLast('ci-spell-rows'); });
+    this.$('ci-add-power')?.addEventListener('click', () => { this._addCiPowerRow(); this._ciFocusLast('ci-power-rows'); });
 
     // Tab switching
     this.$('ci-tabs')?.querySelectorAll('.ci-tab').forEach(btn => {
       btn.addEventListener('click', () => this._ciShowTab(btn.dataset.tab));
     });
 
-    // Weapon properties: pick from dropdown → chip
+    // Weapon properties: pick from the menu → chip
     const propSel = this.$('ci-prop-select');
     if (propSel) {
       propSel.addEventListener('change', () => {
@@ -4881,7 +4972,20 @@ window.Sheet = {
       });
     }
 
+    // What each tab holds is counted on it, and the charge columns show only with charges.
+    form.addEventListener('input', e => {
+      if (e.target === form.name) { form.name.classList.remove('is-invalid'); this.$('custom-item-status').textContent = ''; }
+      this._ciRefreshCounts();
+    });
+    form.addEventListener('change', () => this._ciRefreshCounts());
+
     form.addEventListener('submit', e => { e.preventDefault(); this.saveCustomItem(); });
+    this.$('custom-item-save-add')?.addEventListener('click', () => this.saveCustomItem({ addToSheet: true }));
+  },
+
+  // The newest row's first field, ready to fill.
+  _ciFocusLast(mountId) {
+    this.$(mountId)?.lastElementChild?.querySelector('input, select')?.focus();
   },
 
   // Normalize a granted-spell entry (legacy string or {name, cost}) to {name, cost}.
@@ -4893,8 +4997,35 @@ window.Sheet = {
   _ciShowTab(tab) {
     const modal = this.$('custom-item-modal');
     if (!modal) return;
-    modal.querySelectorAll('.ci-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    modal.querySelectorAll('.ci-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+      b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    });
     modal.querySelectorAll('.ci-tab-panel').forEach(p => p.classList.toggle('active', p.dataset.panel === tab));
+    const body = modal.querySelector('.ci-tab-body');
+    if (body) body.scrollTop = 0;
+  },
+
+  // How many things each tab sets, shown on the tab; and whether the item has charges.
+  _ciRefreshCounts() {
+    const form = this.$('custom-item-form');
+    if (!form) return;
+    const set = el => el.value.trim() !== '' && el.value.trim() !== '0';
+    const bonuses = [form.fx_ac, form.fx_initiative, form.fx_spellAtk, form.fx_spellDc,
+      ...form.querySelectorAll('.ci-ab-bonus, .ci-ab-set, .ci-save-bonus')].filter(set).length
+      + this.$('ci-skills-rows').children.length + this.$('ci-adv-rows').children.length;
+    const charges = parseInt(form.charges.value) > 0;
+    const powers = [...this.$('ci-spell-rows').querySelectorAll('.ci-spell-name'), ...this.$('ci-power-rows').querySelectorAll('.ci-power-name')]
+      .filter(el => el.value.trim()).length + (charges ? 1 : 0);
+    const show = (tab, n) => {
+      const badge = form.querySelector(`.ci-tab[data-tab="${tab}"] .ci-tab-count`);
+      if (!badge) return;
+      badge.hidden = !n;
+      badge.textContent = n || '';
+    };
+    show('bonuses', bonuses);
+    show('powers', powers);
+    form.classList.toggle('ci-no-charges', !charges);
   },
 
   _addCiPropChip(name) {
@@ -4905,7 +5036,7 @@ window.Sheet = {
     const chip = document.createElement('span');
     chip.className = 'ci-chip';
     chip.dataset.val = name;
-    chip.innerHTML = `${name}<button type="button" class="ci-chip-x" title="Remove">✕</button>`;
+    chip.innerHTML = `${this._esc(name)}<button type="button" class="ci-chip-x" title="Remove ${this._esc(name)}" aria-label="Remove ${this._esc(name)}">✕</button>`;
     chip.querySelector('.ci-chip-x').addEventListener('click', () => { chip.remove(); this._ciSyncRangeFields(true); });
     mount.appendChild(chip);
     this._ciSyncRangeFields();
@@ -4922,16 +5053,27 @@ window.Sheet = {
     return this._ciPropChipValues().some(v => this._RANGE_PROPS.includes(v.toLowerCase()));
   },
 
-  // The Range fields are editable only while a range-granting property is selected.
+  // The range fields appear with a property that gives a range (Range, Thrown, Ammunition), and the
+  // two-handed damage with Versatile. A property already added is greyed in the menu.
   _ciSyncRangeFields(clearIfDisabled = false) {
     const form = this.$('custom-item-form');
     if (!form) return;
     const enabled = this._ciHasRangeProp();
+    const row = form.querySelector('.ci-range-row');
+    if (row) row.hidden = !enabled;
     [form.rangeNormal, form.rangeLong].forEach(el => {
       if (!el) return;
       el.disabled = !enabled;
-      el.closest('.ci-field')?.classList.toggle('ci-field-disabled', !enabled);
       if (!enabled && clearIfDisabled) el.value = '';
+    });
+    const chips = this._ciPropChipValues().map(v => v.toLowerCase());
+    const versatile = chips.includes('versatile');
+    form.querySelector('.ci-versatile-only')?.toggleAttribute('hidden', !versatile);
+    if (!versatile && clearIfDisabled) form.versatileDamage.value = '';
+    [...(this.$('ci-prop-select')?.options || [])].forEach(o => {
+      if (!o.value) return;
+      o.disabled = chips.includes(o.value.toLowerCase());
+      o.dataset.note = o.disabled ? 'added' : '';
     });
   },
 
@@ -4944,7 +5086,7 @@ window.Sheet = {
     dl.innerHTML = spells
       .slice()
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map(s => `<option value="${s.name.replace(/"/g, '&quot;')}">${s.level === 0 ? 'Cantrip' : 'Lvl ' + s.level}</option>`)
+      .map(s => `<option value="${s.name.replace(/"/g, '&quot;')}">${s.level === 0 ? 'Cantrip' : 'Level ' + s.level}</option>`)
       .join('');
   },
 
@@ -4954,6 +5096,11 @@ window.Sheet = {
     const cat = form.category.value;
     form.querySelectorAll('.ci-weapon-only').forEach(el => el.style.display = cat === 'weapon' ? '' : 'none');
     form.querySelectorAll('.ci-armor-only').forEach(el => el.style.display = cat === 'armor' ? '' : 'none');
+    // A shield adds to the AC; armor sets it.
+    const shield = form.armorType.value === 'S';
+    const acLabel = form.querySelector('.ci-armor-ac-label');
+    if (acLabel) acLabel.textContent = shield ? 'AC bonus' : 'Base AC';
+    form.baseArmorAC.placeholder = shield ? 'e.g. 2' : 'e.g. 14';
     this._ciSyncRangeFields();
   },
 
@@ -4964,24 +5111,27 @@ window.Sheet = {
     row.className = 'ci-dyn-row';
     const opts = this.SKILLS.map(s => `<option value="${s.key}"${s.key === skillKey ? ' selected' : ''}>${s.label}</option>`).join('');
     row.innerHTML = `
-      <select class="ci-skill-key">${opts}</select>
-      <input type="number" class="ci-skill-bonus" placeholder="+0" value="${bonus}">
-      <button type="button" class="ci-dyn-del" title="Remove">✕</button>`;
-    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+      <select class="ci-skill-key" data-combo-select aria-label="Skill">${opts}</select>
+      <input type="number" class="ci-skill-bonus" placeholder="+0" value="${bonus}" aria-label="Bonus">
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this skill bonus">✕</button>`;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
+    this._ciRefreshCounts();
   },
 
   _addCiSpellRow(name = '', cost = '') {
     const mount = this.$('ci-spell-rows');
     if (!mount) return;
+    this._populateCiSpellList();
     const row = document.createElement('div');
     row.className = 'ci-dyn-row ci-spell-row';
     row.innerHTML = `
-      <input type="text" class="ci-spell-name" list="ci-spell-list" placeholder="Spell name (e.g. Magic Missile)" value="${String(name).replace(/"/g, '&quot;')}">
-      <input type="number" class="ci-spell-cost" min="0" placeholder="0" title="Charges this spell spends when cast" value="${cost === 0 ? '' : cost}">
-      <button type="button" class="ci-dyn-del" title="Remove">✕</button>`;
-    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+      <input type="text" class="ci-spell-name" data-combo="ci-spell-list" placeholder="Spell name, e.g. Magic Missile" value="${String(name).replace(/"/g, '&quot;')}" aria-label="Spell">
+      <input type="number" class="ci-spell-cost ci-cost-col" min="0" placeholder="0" title="Charges this spell spends when cast" aria-label="Charges it spends" value="${cost === 0 ? '' : cost}">
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this spell">✕</button>`;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
+    this._ciRefreshCounts();
   },
 
   _addCiPowerRow(name = '', cost = '', desc = '') {
@@ -4991,13 +5141,14 @@ window.Sheet = {
     row.className = 'ci-power-row';
     row.innerHTML = `
       <div class="ci-power-head">
-        <input type="text" class="ci-power-name" placeholder="Ability name (e.g. Ram)" value="${String(name).replace(/"/g, '&quot;')}">
-        <input type="number" class="ci-power-cost" min="0" placeholder="0" title="Charges this ability spends when used" value="${cost === 0 ? '' : cost}">
-        <button type="button" class="ci-dyn-del" title="Remove">✕</button>
+        <input type="text" class="ci-power-name" placeholder="Name, e.g. Ram" value="${String(name).replace(/"/g, '&quot;')}" aria-label="Ability name">
+        <input type="number" class="ci-power-cost ci-cost-col" min="0" placeholder="0" title="Charges this ability spends when used" aria-label="Charges it spends" value="${cost === 0 ? '' : cost}">
+        <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this ability">✕</button>
       </div>
-      <textarea class="ci-power-desc" rows="2" maxlength="600" placeholder="What it does…">${String(desc).replace(/</g, '&lt;')}</textarea>`;
-    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+      <textarea class="ci-power-desc" rows="2" maxlength="600" placeholder="What it does" aria-label="What it does">${String(desc).replace(/</g, '&lt;')}</textarea>`;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
+    this._ciRefreshCounts();
   },
 
   _addCiAdvRow(entry = {}) {
@@ -5006,15 +5157,15 @@ window.Sheet = {
     const row = document.createElement('div');
     row.className = 'ci-dyn-row';
     row.innerHTML = `
-      <select class="ci-adv-type">
+      <select class="ci-adv-type" data-combo-select aria-label="Advantage on">
         <option value="attack">Attack rolls</option>
         <option value="initiative">Initiative</option>
-        <option value="save">Saving throw</option>
-        <option value="skill">Skill check</option>
+        <option value="save">Saving throws</option>
+        <option value="skill">A skill</option>
         <option value="check">Ability checks</option>
       </select>
-      <select class="ci-adv-target"></select>
-      <button type="button" class="ci-dyn-del" title="Remove">✕</button>`;
+      <select class="ci-adv-target" data-combo-select aria-label="Which one"></select>
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this advantage">✕</button>`;
     const typeSel = row.querySelector('.ci-adv-type');
     const targetSel = row.querySelector('.ci-adv-target');
     const syncTarget = () => {
@@ -5027,16 +5178,17 @@ window.Sheet = {
         targetSel.innerHTML = this.SKILLS.map(s => `<option value="${s.key}">${s.label}</option>`).join('');
       } else { // save or check
         targetSel.style.display = '';
-        targetSel.innerHTML = `<option value="all">All</option>` +
+        targetSel.innerHTML = `<option value="all">All of them</option>` +
           this.ABILITIES.map(ab => `<option value="${ab}">${this.ABILITY_NAMES[ab]}</option>`).join('');
       }
     };
     typeSel.addEventListener('change', syncTarget);
-    row.querySelector('.ci-dyn-del').addEventListener('click', () => row.remove());
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
     // Preset values (when editing)
     if (entry.roll) { typeSel.value = entry.roll; syncTarget(); if (entry.key) targetSel.value = entry.key; }
     else syncTarget();
+    this._ciRefreshCounts();
   },
 
   openCustomItemModal(existing = null) {
@@ -5044,6 +5196,7 @@ window.Sheet = {
     const form = this.$('custom-item-form');
     if (!modal || !form) return;
     form.reset();
+    form.name.classList.remove('is-invalid');
     this.$('ci-skills-rows').innerHTML = '';
     this.$('ci-adv-rows').innerHTML = '';
     this.$('ci-spell-rows').innerHTML = '';
@@ -5057,10 +5210,15 @@ window.Sheet = {
 
     this.$('custom-item-title').textContent = existing ? '✦ Edit Custom Item' : '✦ Create Custom Item';
     this.$('custom-item-submit').textContent = existing ? 'Save Changes' : 'Save to Library';
+    // Copies already on the sheet change with the item, so adding one is for new items.
+    const saveAdd = this.$('custom-item-save-add');
+    if (saveAdd) saveAdd.hidden = !!existing;
 
     if (existing) this._populateCustomItemForm(existing);
 
     this._ciSyncCategory();
+    this._ciSyncRangeFields();
+    this._ciRefreshCounts();
     const cond = form.querySelector('.ci-attune-cond');
     if (cond) cond.style.display = form.reqAttune.checked ? '' : 'none';
 
@@ -5072,6 +5230,7 @@ window.Sheet = {
   _closeCustomItemModal() {
     const modal = this.$('custom-item-modal');
     if (!modal) return;
+    if (typeof Combo !== 'undefined') Combo.close();
     modal.hidden = true;
     modal.style.display = 'none';
     this._editingLibraryId = null;
@@ -5088,14 +5247,23 @@ window.Sheet = {
     form.qty.value = item.qty || 1;
     form.damage.value = item.damage || '';
     form.properties.value = item.properties || '';
-    (item.properties || '').split(',').map(s => s.trim()).filter(Boolean).forEach(p => this._addCiPropChip(p));
+    // "Versatile (1d10)" was the only way to give the two-handed damage before it had its own field.
+    let versatile = item.versatileDamage || '';
+    (item.properties || '').split(',').map(s => s.trim()).filter(Boolean).forEach(p => {
+      const v = p.match(/^versatile\s*\((\d+d\d+)\)$/i);
+      if (v) { versatile = versatile || v[1]; p = 'Versatile'; }
+      this._addCiPropChip(p);
+    });
+    form.versatileDamage.value = versatile;
     // Backfill a Range property for items that stored a range before it was gated.
     if ((parseInt(item.rangeNormal) || 0) > 0 && !this._ciHasRangeProp()) this._addCiPropChip('Range');
     form.rangeNormal.value = item.rangeNormal || '';
     form.rangeLong.value = item.rangeLong || '';
     this._ciSyncRangeFields();
-    form.baseArmorAC.value = item.ac || '';
-    form.description.value = item._rawDescription || '';
+    // Items saved before armor had a kind were all treated as light armor; a shield named so is one.
+    form.armorType.value = item.armorType || (/shield/i.test(item.name || '') ? 'S' : 'LA');
+    form.baseArmorAC.value = item.baseArmorAC || item.ac || '';
+    form.description.value = item.description ?? item._rawDescription ?? '';
     form.reqAttune.checked = !!item.reqAttune;
     form.attuneCond.value = (typeof item.reqAttune === 'string') ? item.reqAttune : '';
     form.fx_ac.value = e.ac || '';
@@ -5126,7 +5294,14 @@ window.Sheet = {
   _readCustomItemForm() {
     const form = this.$('custom-item-form');
     const name = form.name.value.trim();
-    if (!name) { this.$('custom-item-status').textContent = 'Please enter an item name.'; return null; }
+    if (!name) {
+      // The name is on the first tab: go there, so it can be filled in.
+      this.$('custom-item-status').textContent = 'Give the item a name first.';
+      this._ciShowTab('basics');
+      form.name.classList.add('is-invalid');
+      form.name.focus();
+      return null;
+    }
 
     const num = el => { const v = parseInt(el.value); return isNaN(v) ? 0 : v; };
     const effects = this._emptyItemEffects();
@@ -5175,6 +5350,7 @@ window.Sheet = {
     const reqAttune = form.reqAttune.checked
       ? (form.attuneCond.value.trim() || true)
       : false;
+    const props = this._ciPropChipValues();
 
     return {
       name,
@@ -5184,9 +5360,11 @@ window.Sheet = {
       value: form.value.value.trim(),
       qty: Math.max(1, parseInt(form.qty.value) || 1),
       damage: form.damage.value.trim(),
-      properties: this._ciPropChipValues().join(', '),
+      properties: props.join(', '),
+      versatileDamage: props.some(p => /^versatile$/i.test(p)) ? form.versatileDamage.value.trim() : '',
       rangeNormal: this._ciHasRangeProp() ? (parseInt(form.rangeNormal.value) || 0) : 0,
       rangeLong: this._ciHasRangeProp() ? (parseInt(form.rangeLong.value) || 0) : 0,
+      armorType: form.category.value === 'armor' ? form.armorType.value : '',
       baseArmorAC: parseInt(form.baseArmorAC.value) || 0,
       description: form.description.value.trim(),
       reqAttune,
@@ -5207,12 +5385,18 @@ window.Sheet = {
       const costTxt = p.cost ? ` <em>(${p.cost} charge${p.cost > 1 ? 's' : ''})</em>` : '';
       descHtml += `<p><strong>${esc(p.name)}.</strong>${costTxt} ${esc(p.desc || '')}</p>`;
     });
+    const armorType = def.category === 'armor' ? (def.armorType || 'LA') : '';
+    // "Versatile (1d10)": how the sheet finds the damage in two hands.
+    const props = def.category === 'weapon'
+      ? String(def.properties || '').split(',').map(p => p.trim()).filter(Boolean)
+        .map(p => (/^versatile$/i.test(p) && def.versatileDamage ? `Versatile (${def.versatileDamage})` : p)).join(', ')
+      : '';
     return {
       name: def.name,
-      type: catType[def.category] || 'Item',
-      typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? 'LA' : 'G',
+      type: armorType === 'S' ? 'Shield' : (catType[def.category] || 'Item'),
+      typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? armorType : 'G',
       damage: def.category === 'weapon' ? def.damage : '',
-      properties: def.category === 'weapon' ? def.properties : '',
+      properties: props,
       rangeNormal: def.category === 'weapon' ? (def.rangeNormal || 0) : 0,
       rangeLong: def.category === 'weapon' ? (def.rangeLong || 0) : 0,
       weight: def.weight || 0,
@@ -5264,7 +5448,7 @@ window.Sheet = {
 
   // Save the builder form to the custom-items LIBRARY (not directly to inventory).
   // Editing updates the definition and propagates to any copies already on the sheet.
-  saveCustomItem() {
+  saveCustomItem({ addToSheet = false } = {}) {
     const def = this._readCustomItemForm();
     if (!def) return;
     const lib = this._ensureLibraryIds();
@@ -5284,6 +5468,10 @@ window.Sheet = {
     }
 
     this._closeCustomItemModal();
+    if (addToSheet) {
+      this.addCustomLibraryItem(def.name);
+      this._toastMsg(`${def.name} saved, and added to your inventory.`);
+    }
     this._renderCustomItemsList();
   },
 
@@ -5393,9 +5581,13 @@ window.Sheet = {
       const tr = document.createElement('tr');
       tr.className = 'ci-mgr-row';
       tr.dataset.id = def.id;
+      // In the builder's words: "Wondrous item", "Shield", "Rare".
+      const kind = def.category === 'armor'
+        ? ({ S: 'Shield', MA: 'Medium armor', HA: 'Heavy armor' }[def.armorType] || 'Light armor')
+        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear' }[def.category] || def.category || 'Gear');
       const meta = [
-        def.category,
-        def.rarity && def.rarity !== 'none' ? def.rarity : '',
+        kind,
+        def.rarity && def.rarity !== 'none' ? def.rarity.replace(/w/g, c => c.toUpperCase()) : '',
         this._customEffectSummary(def.effects),
         def.charges ? `${def.charges} charges` : '',
       ].filter(Boolean).join(' · ');
@@ -5406,7 +5598,7 @@ window.Sheet = {
         <td class="ci-mgr-meta" title="${this._esc(meta)}">${this._esc(meta)}</td>
         <td class="ci-mgr-row-actions">
           <button type="button" class="ci-mgr-add" title="${onSheet ? 'Add another copy to this character' : "Add a copy to this character's inventory"}">+ Add</button>
-          <button type="button" class="ci-mgr-edit" title="Edit">✎</button>
+          <button type="button" class="ci-mgr-edit" title="Edit ${this._esc(def.name)}" aria-label="Edit ${this._esc(def.name)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </td>`;
       tr.querySelector('.ci-mgr-check').addEventListener('change', () => this._ciMgrUpdateSelection());
       tr.querySelector('.ci-mgr-add').addEventListener('click', () => { this.addCustomLibraryItem(def.name); this._renderCustomItemsList(); this._toastMsg(`${def.name} added to your inventory.`); });
@@ -5488,7 +5680,9 @@ window.Sheet = {
       if (def.properties) out.properties = def.properties;
       if (def.rangeNormal) out.rangeNormal = def.rangeNormal;
       if (def.rangeLong) out.rangeLong = def.rangeLong;
+      if (def.versatileDamage) out.versatileDamage = def.versatileDamage;
     }
+    if (def.category === 'armor' && def.armorType) out.armorType = def.armorType;
     if (def.category === 'armor' && def.baseArmorAC) out.baseArmorAC = def.baseArmorAC;
     if (def.description) out.description = def.description;
     if (def.reqAttune) out.reqAttune = def.reqAttune;
@@ -11447,9 +11641,11 @@ window.Sheet = {
       const state = this._getResistState(key);
       const options = this._RESIST_STATES.filter(o => !o.physical || this._PHYSICAL.includes(key));
       const now = options.find(o => o.key === state) || options[0];
+      const cat = { res: 'resistances', 'res-nm': 'resistances', imm: 'immunities', vul: 'vulnerabilities' }[state];
+      const race = cat && this._raceGave(cat, key) ? ` · ${this.lv('charRace', '') || 'race'}` : '';
       return `<div class="resist-row${state ? ' is-set' : ''}" data-type="${key}" data-state="${state}" style="--dt-c:${dt.color}">
           <span class="resist-icon">${this._giIconHtml(dt)}</span>
-          <span class="resist-name">${dt.label}<span class="resist-now">${now.label}</span></span>
+          <span class="resist-name">${dt.label}<span class="resist-now">${now.label}${this._esc(race)}</span></span>
           <span class="resist-seg" role="radiogroup" aria-label="${dt.label} damage">${options.map(o =>
             `<button type="button" role="radio" class="resist-opt${o.sub ? ' has-sub' : ''}" data-state="${o.key}" aria-checked="${o.key === state}" title="${o.label}: ${o.desc}">${o.short}${o.sub ? `<small>${o.sub}</small>` : ''}</button>`).join('')}</span>
         </div>`;
@@ -11475,6 +11671,7 @@ window.Sheet = {
   // Show compact summary pills below the edit button
   _updateResistSummary() {
     this._migrateNonmagicalFlag();
+    this._markResistButton();
     const container = this.$('resist-summary');
     if (!container) return;
     container.innerHTML = '';
@@ -11493,11 +11690,42 @@ window.Sheet = {
         const pill = document.createElement('span');
         pill.className = `resist-summary-pill ${cls}${nonmagical ? ' is-nonmagical' : ''}`;
         pill.style.background = dt.color;
-        pill.title = `${label}: ${dt.label}${nonmagical ? ' (nonmagical attacks only)' : ''}`;
+        pill.title = `${label}: ${dt.label}${nonmagical ? ' (nonmagical attacks only)' : ''}${this._raceGave(key, typeKey) ? `, from your race (${this.lv('charRace', '')})` : ''}`;
         pill.innerHTML = this._giIconHtml(dt, true);
         container.appendChild(pill);
       });
     });
+  },
+
+  // The Resistances button carries a small mark for each damage type that's set (up to four, then
+  // a count), so a Tiefling's fire resistance shows on the sheet without opening it.
+  _markResistButton() {
+    const btn = this.$('btn-edit-resistances');
+    if (!btn) return;
+    const cats = [['immunities', 'i', 'Immune to'], ['resistances', 'r', 'Resistant to'], ['vulnerabilities', 'v', 'Vulnerable to']];
+    const set = [];
+    cats.forEach(([key, cat, words]) => (this.lv(key, []) || []).forEach(typeKey => {
+      const dt = this.DAMAGE_TYPES.find(d => d.key === String(typeKey).replace(/-nonmagical$/, ''));
+      if (dt) set.push({ dt, cat, words, nonmagical: /-nonmagical$/.test(typeKey), race: this._raceGave(key, typeKey) });
+    }));
+    let marks = btn.querySelector('.resist-btn-marks');
+    if (!set.length) {
+      marks?.remove();
+      btn.title = 'Edit resistances, vulnerabilities & immunities';
+      return;
+    }
+    if (!marks) {
+      marks = document.createElement('span');
+      marks.className = 'resist-btn-marks';
+      marks.setAttribute('aria-hidden', 'true');
+      btn.appendChild(marks);
+    }
+    const shown = set.slice(0, set.length > 4 ? 3 : 4);
+    marks.innerHTML = shown.map(({ dt, cat }) => {
+      const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
+      return `<span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span>`;
+    }).join('') + (set.length > shown.length ? `<span class="resist-btn-more">+${set.length - shown.length}</span>` : '');
+    btn.title = set.map(({ dt, words, nonmagical, race }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : ''}`).join('\n') + '\n\nClick to edit.';
   },
 
   // ---- Damage Type Modal ----

@@ -486,7 +486,7 @@
               <div class="resource-add-row" id="resource-add-row" hidden>
                 <input type="text" id="res-name" maxlength="60" class="res-name-input" placeholder="e.g. Second Wind" autocomplete="off">
                 <input type="number" id="res-max" class="res-max-input" min="1" max="999" value="1" title="Max uses">
-                <select id="res-refresh" class="res-refresh-select" title="When does this resource refresh?">
+                <select id="res-refresh" class="res-refresh-select" data-combo-select title="When does this resource refresh?">
                   <option value="lr">Long Rest</option>
                   <option value="sr">Short Rest</option>
                   <option value="dawn">At Dawn</option>
@@ -967,7 +967,7 @@
         <span class="dmg-modal-title" id="custom-items-title">✦ Custom Items</span>
         <button class="dmg-modal-close" id="custom-items-close" title="Close">✕</button>
       </div>
-      <div class="dmg-modal-subtitle">Your library of homebrew items. Add one to this character from the inventory search bar, or with “Add to sheet”.</div>
+      <div class="dmg-modal-subtitle">This character's homebrew items. Put one in the inventory with <strong>+ Add</strong>, or find it in the inventory search. To use them with another character, export them and import them there.</div>
       <div class="ci-manager-toolbar">
         <button type="button" class="btn btn-sm btn-primary" id="ci-mgr-create">✦ Create Item</button>
         <span class="ci-manager-toolbar-spacer"></span>
@@ -998,31 +998,30 @@
         <span class="dmg-modal-title" id="custom-item-title">✦ Create Custom Item</span>
         <button class="dmg-modal-close" id="custom-item-close" title="Close">✕</button>
       </div>
-      <div class="dmg-modal-subtitle">Build a homebrew item. Effects apply to your sheet live while the item is active (or attuned).</div>
-      <form id="custom-item-form" class="custom-item-form" autocomplete="off">
-        <div class="ci-tabs" id="ci-tabs">
-          <button type="button" class="ci-tab active" data-tab="basics">Basics</button>
-          <button type="button" class="ci-tab" data-tab="bonuses">Bonuses</button>
-          <button type="button" class="ci-tab" data-tab="powers">Spells &amp; Powers</button>
-          <button type="button" class="ci-tab" data-tab="charges">Charges</button>
+      <div class="dmg-modal-subtitle">A homebrew item for your library. What it gives counts on the sheet while a copy in your inventory is active, or attuned if it needs attunement.</div>
+      <form id="custom-item-form" class="custom-item-form" autocomplete="off" novalidate>
+        <div class="ci-tabs" id="ci-tabs" role="tablist" aria-label="Parts of the item">
+          <button type="button" class="ci-tab active" data-tab="basics" role="tab" aria-selected="true">Basics</button>
+          <button type="button" class="ci-tab" data-tab="bonuses" role="tab" aria-selected="false">Bonuses<span class="ci-tab-count" hidden></span></button>
+          <button type="button" class="ci-tab" data-tab="powers" role="tab" aria-selected="false">Spells &amp; Charges<span class="ci-tab-count" hidden></span></button>
         </div>
 
         <div class="ci-tab-body">
           <!-- ===== BASICS ===== -->
-          <div class="ci-tab-panel active" data-panel="basics">
+          <div class="ci-tab-panel active" data-panel="basics" role="tabpanel">
             <div class="ci-grid">
-              <label class="ci-field ci-col-2"><span>Name <span class="bug-report-required">*</span></span><input type="text" name="name" required maxlength="80" placeholder="e.g. Ring of Protection"></label>
+              <label class="ci-field ci-col-3"><span>Name <span class="bug-report-required">*</span></span><input type="text" name="name" required maxlength="80" placeholder="e.g. Ring of Protection"></label>
               <label class="ci-field"><span>Category</span>
-                <select name="category">
-                  <option value="magic">Wondrous / Magic</option>
+                <select name="category" data-combo-select>
+                  <option value="magic">Wondrous item</option>
                   <option value="weapon">Weapon</option>
-                  <option value="armor">Armor &amp; Shield</option>
+                  <option value="armor">Armor or shield</option>
                   <option value="gear">Gear</option>
                 </select>
               </label>
               <label class="ci-field"><span>Rarity</span>
-                <select name="rarity">
-                  <option value="none">—</option>
+                <select name="rarity" data-combo-select>
+                  <option value="none">None</option>
                   <option value="common">Common</option>
                   <option value="uncommon">Uncommon</option>
                   <option value="rare">Rare</option>
@@ -1031,102 +1030,128 @@
                   <option value="artifact">Artifact</option>
                 </select>
               </label>
-              <label class="ci-field"><span>Weight (lb.)</span><input type="number" name="weight" min="0" step="0.1" placeholder="0"></label>
+              <label class="ci-field"><span>Quantity</span><input type="number" name="qty" min="1" value="1" title="How many a copy adds to the inventory"></label>
+              <label class="ci-field"><span>Weight <span class="ci-hint">lb.</span></span><input type="number" name="weight" min="0" step="0.1" placeholder="0"></label>
               <label class="ci-field"><span>Value</span><input type="text" name="value" maxlength="30" placeholder="e.g. 500 gp"></label>
-              <label class="ci-field"><span>Quantity</span><input type="number" name="qty" min="1" value="1"></label>
-              <label class="ci-field ci-weapon-only"><span>Damage</span><input type="text" name="damage" maxlength="40" placeholder="e.g. 1d8 slashing"></label>
-              <label class="ci-field ci-weapon-only"><span>Magic bonus <span class="ci-hint">(+X hit &amp; dmg)</span></span><input type="number" name="fx_weaponBonus" min="0" max="9" placeholder="0"></label>
-              <label class="ci-field ci-weapon-only"><span>Range – normal <span class="ci-hint">(ft.)</span></span><input type="number" name="rangeNormal" min="0" max="9999" placeholder="e.g. 150" title="Add the Range, Thrown, or Ammunition property to enable"></label>
-              <label class="ci-field ci-weapon-only"><span>Range – long <span class="ci-hint">(ft.)</span></span><input type="number" name="rangeLong" min="0" max="9999" placeholder="e.g. 600" title="Add the Range, Thrown, or Ammunition property to enable"></label>
-              <label class="ci-field ci-armor-only"><span>Base AC</span><input type="number" name="baseArmorAC" min="0" max="30" placeholder="e.g. 14"></label>
             </div>
-            <div class="ci-field ci-col-full ci-weapon-only" id="ci-properties-field">
-              <span>Properties</span>
-              <div class="ci-chip-input">
-                <div class="ci-chips" id="ci-prop-chips"></div>
-                <select class="ci-prop-select" id="ci-prop-select">
-                  <option value="">+ Add property…</option>
-                  <option value="Ammunition">Ammunition</option>
-                  <option value="Finesse">Finesse</option>
-                  <option value="Heavy">Heavy</option>
-                  <option value="Light">Light</option>
-                  <option value="Loading">Loading</option>
-                  <option value="Range">Range</option>
-                  <option value="Reach">Reach</option>
-                  <option value="Special">Special</option>
-                  <option value="Thrown">Thrown</option>
-                  <option value="Two-Handed">Two-Handed</option>
-                  <option value="Versatile">Versatile</option>
-                </select>
+
+            <!-- Weapon -->
+            <section class="ci-section ci-weapon-only">
+              <div class="ci-subtitle">Weapon</div>
+              <div class="ci-grid">
+                <label class="ci-field ci-col-2"><span>Damage</span><input type="text" name="damage" maxlength="40" placeholder="e.g. 1d8 slashing"></label>
+                <label class="ci-field" title="A magic weapon's bonus: added to its attack and damage rolls"><span>Magic bonus</span><input type="number" name="fx_weaponBonus" min="0" max="9" placeholder="+0"></label>
+                <label class="ci-field ci-versatile-only" title="The damage die when it's held in two hands"><span>Two-handed</span><input type="text" name="versatileDamage" maxlength="20" placeholder="e.g. 1d10"></label>
               </div>
-              <input type="hidden" name="properties">
-            </div>
-            <label class="ci-field ci-col-full"><span>Description</span><textarea name="description" rows="6" maxlength="2000" placeholder="Flavor text and rules..."></textarea></label>
-            <div class="ci-attune-row">
-              <label class="ci-check"><input type="checkbox" name="reqAttune"> <span>Requires attunement</span></label>
-              <label class="ci-field ci-attune-cond" style="display:none"><span>Condition (optional)</span><input type="text" name="attuneCond" maxlength="80" placeholder="e.g. by a spellcaster"></label>
-            </div>
+              <div class="ci-field ci-col-full" id="ci-properties-field">
+                <span>Properties</span>
+                <div class="ci-chip-input">
+                  <div class="ci-chips" id="ci-prop-chips"></div>
+                  <select class="ci-prop-select" id="ci-prop-select" data-combo-select aria-label="Add a property">
+                    <option value="" hidden selected>+ Add property</option>
+                    <option value="Ammunition">Ammunition</option>
+                    <option value="Finesse">Finesse</option>
+                    <option value="Heavy">Heavy</option>
+                    <option value="Light">Light</option>
+                    <option value="Loading">Loading</option>
+                    <option value="Range">Range</option>
+                    <option value="Reach">Reach</option>
+                    <option value="Special">Special</option>
+                    <option value="Thrown">Thrown</option>
+                    <option value="Two-Handed">Two-Handed</option>
+                    <option value="Versatile">Versatile</option>
+                  </select>
+                </div>
+                <input type="hidden" name="properties">
+              </div>
+              <div class="ci-grid ci-range-row" hidden>
+                <label class="ci-field"><span>Range <span class="ci-hint">ft.</span></span><input type="number" name="rangeNormal" min="0" max="9999" placeholder="e.g. 80"></label>
+                <label class="ci-field" title="Out to this far with disadvantage"><span>Long range <span class="ci-hint">ft.</span></span><input type="number" name="rangeLong" min="0" max="9999" placeholder="e.g. 320"></label>
+              </div>
+            </section>
+
+            <!-- Armor -->
+            <section class="ci-section ci-armor-only">
+              <div class="ci-subtitle">Armor</div>
+              <div class="ci-grid">
+                <label class="ci-field ci-col-2"><span>Kind</span>
+                  <select name="armorType" data-combo-select>
+                    <option value="LA" data-note="AC + Dex">Light armor</option>
+                    <option value="MA" data-note="AC + Dex, up to +2">Medium armor</option>
+                    <option value="HA" data-note="AC, no Dex">Heavy armor</option>
+                    <option value="S" data-note="adds to your AC">Shield</option>
+                  </select>
+                </label>
+                <label class="ci-field"><span class="ci-armor-ac-label">Base AC</span><input type="number" name="baseArmorAC" min="0" max="30" placeholder="e.g. 14"></label>
+              </div>
+            </section>
+
+            <section class="ci-section">
+              <label class="ci-field ci-col-full"><span>Description</span><textarea name="description" rows="5" maxlength="2000" placeholder="What it looks like, and what it does."></textarea></label>
+              <div class="ci-attune-row">
+                <label class="ci-check"><input type="checkbox" name="reqAttune"> <span>Requires attunement</span></label>
+                <label class="ci-field ci-attune-cond" style="display:none"><span>By <span class="ci-hint">optional</span></span><input type="text" name="attuneCond" maxlength="80" placeholder="e.g. a spellcaster"></label>
+              </div>
+            </section>
           </div>
 
           <!-- ===== BONUSES ===== -->
-          <div class="ci-tab-panel" data-panel="bonuses">
-            <div class="ci-hint ci-panel-hint">All optional — applied live to your sheet while the item is active (or attuned).</div>
+          <div class="ci-tab-panel" data-panel="bonuses" role="tabpanel">
+            <p class="ci-panel-hint">All optional. They count on the sheet while the item is active, or attuned if it needs attunement.</p>
             <div class="ci-grid">
-              <label class="ci-field"><span>AC bonus</span><input type="number" name="fx_ac" placeholder="0"></label>
-              <label class="ci-field"><span>Initiative bonus</span><input type="number" name="fx_initiative" placeholder="0"></label>
-              <label class="ci-field"><span>Spell attack bonus</span><input type="number" name="fx_spellAtk" placeholder="0"></label>
-              <label class="ci-field"><span>Spell save DC bonus</span><input type="number" name="fx_spellDc" placeholder="0"></label>
+              <label class="ci-field"><span>Armor Class</span><input type="number" name="fx_ac" placeholder="+0"></label>
+              <label class="ci-field"><span>Initiative</span><input type="number" name="fx_initiative" placeholder="+0"></label>
+              <label class="ci-field"><span>Spell attack</span><input type="number" name="fx_spellAtk" placeholder="+0"></label>
+              <label class="ci-field"><span>Spell save DC</span><input type="number" name="fx_spellDc" placeholder="+0"></label>
             </div>
 
-            <div class="ci-subtitle">Ability Scores <span class="ci-hint">— bonus adds to your score; "set to" fixes it (uses the higher)</span></div>
+            <div class="ci-subtitle">Ability scores <span class="ci-hint">a bonus adds to the score; “set to” makes it that score when that's higher, like a Belt of Giant Strength</span></div>
             <div class="ci-ability-grid" id="ci-abilities"></div>
 
-            <div class="ci-subtitle">Saving Throw bonuses</div>
+            <div class="ci-subtitle">Saving throws</div>
             <div class="ci-ability-grid" id="ci-saves"></div>
 
-            <div class="ci-subtitle">Skill bonuses</div>
-            <div id="ci-skills-rows"></div>
+            <div class="ci-subtitle">Skills</div>
+            <div id="ci-skills-rows" class="ci-rows"></div>
             <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-skill">+ Skill bonus</button>
 
             <div class="ci-subtitle">Advantage</div>
-            <div id="ci-adv-rows"></div>
+            <div id="ci-adv-rows" class="ci-rows"></div>
             <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-adv">+ Advantage</button>
           </div>
 
-          <!-- ===== SPELLS & POWERS ===== -->
-          <div class="ci-tab-panel" data-panel="powers">
-            <div class="ci-subtitle">Grants spells <span class="ci-hint">— added to your Spells tab (always prepared)</span></div>
-            <div class="ci-dyn-head ci-spell-head"><span>Spell</span><span>Charges</span><span></span></div>
-            <div id="ci-spell-rows"></div>
-            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-spell">+ Spell</button>
-            <datalist id="ci-spell-list"></datalist>
-
-            <div class="ci-subtitle">Custom abilities <span class="ci-hint">— non-spell powers (e.g. "Ram", "Ignite")</span></div>
-            <div id="ci-power-rows"></div>
-            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-power">+ Ability</button>
-          </div>
-
-          <!-- ===== CHARGES ===== -->
-          <div class="ci-tab-panel" data-panel="charges">
-            <div class="ci-hint ci-panel-hint">Charges are tracked in your Limited Resources. Set how many each spell/ability spends on the Spells &amp; Powers tab.</div>
-            <div class="ci-grid">
-              <label class="ci-field"><span>Max charges</span><input type="number" name="charges" min="0" placeholder="0 = none"></label>
-              <label class="ci-field"><span>Recharge</span>
-                <select name="chargeRefresh">
+          <!-- ===== SPELLS & CHARGES ===== -->
+          <div class="ci-tab-panel" data-panel="powers" role="tabpanel">
+            <div class="ci-subtitle">Charges <span class="ci-hint">for an item used a few times a day. They're kept in your Limited Resources.</span></div>
+            <div class="ci-grid ci-charge-grid">
+              <label class="ci-field"><span>Charges</span><input type="number" name="charges" min="0" placeholder="None"></label>
+              <label class="ci-field ci-needs-charges"><span>Recharge</span>
+                <select name="chargeRefresh" data-combo-select>
                   <option value="dawn">At dawn</option>
                   <option value="lr">Long rest</option>
                   <option value="sr">Short rest</option>
                 </select>
               </label>
-              <label class="ci-field"><span>Recharge amount</span><input type="text" name="chargeRoll" maxlength="20" placeholder="optional, e.g. 1d6+1"></label>
+              <label class="ci-field ci-col-2 ci-needs-charges" title="Leave it empty to regain them all"><span>Regains <span class="ci-hint">optional</span></span><input type="text" name="chargeRoll" maxlength="20" placeholder="All, or e.g. 1d6+1"></label>
             </div>
+
+            <div class="ci-subtitle">Spells it casts <span class="ci-hint">added to your Spells tab, always prepared</span></div>
+            <div class="ci-dyn-head ci-spell-head"><span>Spell</span><span class="ci-cost-col">Charges</span><span></span></div>
+            <div id="ci-spell-rows" class="ci-rows"></div>
+            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-spell">+ Spell</button>
+            <datalist id="ci-spell-list"></datalist>
+
+            <div class="ci-subtitle">Abilities <span class="ci-hint">anything else it does, like a Ram or an Ignite</span></div>
+            <div id="ci-power-rows" class="ci-rows"></div>
+            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-power">+ Ability</button>
           </div>
         </div>
 
-        <div id="custom-item-status" class="bug-report-status"></div>
+        <div id="custom-item-status" class="bug-report-status ci-status" role="alert"></div>
         <div class="dmg-modal-footer">
           <button type="button" class="btn btn-sm" id="custom-item-cancel">Cancel</button>
-          <button type="submit" class="btn btn-sm btn-primary" id="custom-item-submit">Add Item</button>
+          <button type="button" class="btn btn-sm ci-save-add" id="custom-item-save-add" title="Save it to your library, and put a copy in this character's inventory">Save &amp; Add to Inventory</button>
+          <button type="submit" class="btn btn-sm btn-primary" id="custom-item-submit">Save to Library</button>
         </div>
       </form>
     </div>

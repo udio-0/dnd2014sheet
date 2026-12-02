@@ -198,6 +198,30 @@ window.Wizard = {
     return DetailBoard.html(this._raceBoard(info, subrace, spells, picks));
   },
 
+  // The pop-up for a race's one resistance to choose. With a table of dragons (a Dragonborn's ancestry),
+  // the dragon is chosen and decides the damage type. onPick(type, dragon).
+  chooseRaceResist(defenses, current, onPick) {
+    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+    const dragons = defenses.ancestry;
+    ChoicePopup.open({
+      title: dragons ? 'Draconic Ancestry' : 'Damage Resistance',
+      sections: [{
+        key: 'pick', label: 'Choose 1', count: 1,
+        note: dragons ? 'Your dragon decides the damage you resist, and the damage your breath weapon deals.' : '',
+        selected: dragons ? (current.dragon ? [current.dragon] : []) : (current.type ? [current.type] : []),
+        options: dragons
+          ? dragons.map(a => ({ value: a.dragon, label: `${a.dragon} dragon · ${cap(a.type)}`, detail: `Resistance to ${a.type} damage. Breath weapon: ${a.type} damage, ${a.breath}.` }))
+          : defenses.resistChoice.map(t => ({ value: t, label: cap(t), detail: 'You take half damage of this type.' })),
+      }],
+      onDone: result => {
+        const v = result.pick[0];
+        if (!v) return;
+        const dragon = dragons?.find(a => a.dragon === v);
+        onPick(dragon ? dragon.type : v, dragon ? dragon.dragon : '');
+      },
+    });
+  },
+
   _raceBoard(info, subrace, spells, picks = {}) {
     const text = e => (e ? entriesToText(e.entries) : '');
     let traits = this._raceTraits(info, subrace);
@@ -215,9 +239,10 @@ window.Wizard = {
     const swim = (typeof subrace?.speed === 'object' && subrace.speed?.swim) ? subrace.speed.swim : info.swimSpeed;
     const walk = fly === true || swim === true ? info.speed : null;
     const darkvision = subrace?.darkvision || info.darkvision;
-    const resist = (subrace?.resist?.length ? subrace.resist : info.resist) || [];
+    const defenses = getRaceDefenses(info, subrace);
     const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
-    const resistText = resist.map(r => (typeof r === 'string' ? cap(r) : (r?.choose?.from ? `${r.choose.from.map(cap).join(' or ')} (choose one)` : ''))).filter(Boolean).join(', ');
+    const resistText = [...defenses.resist.map(cap), ...(defenses.resistChoice ? [`${defenses.resistChoice.map(cap).join(' or ')} (choose one)`] : [])].join(', ');
+    const immuneText = defenses.immune.map(cap).join(', ');
     const tiles = [
       { label: 'Abilities', value: (subrace ? getLineageSummary(info, subrace).ability : info.abilityBonus) || 'None', tip: DetailBoard.tip('abilities'), ...picks.abilities },
       { label: 'Size', value: info.size, tip: DetailBoard.tip('size', text(sizeTrait)), ...picks.size },
@@ -225,7 +250,8 @@ window.Wizard = {
       ...(fly ? [{ label: 'Fly', value: `${fly === true ? walk : fly} ft.`, kind: 'dice', tip: DetailBoard.tip('fly') }] : []),
       ...(swim ? [{ label: 'Swim', value: `${swim === true ? walk : swim} ft.`, kind: 'dice', tip: DetailBoard.tip('swim') }] : []),
       ...(darkvision ? [{ label: 'Darkvision', value: `${darkvision} ft.`, kind: 'dice', tip: DetailBoard.tip('darkvision', text(darkTrait)) }] : []),
-      ...(resistText ? [{ label: 'Resistance', value: resistText, kind: 'dmg', tip: DetailBoard.tip('resistance') }] : []),
+      ...(resistText ? [{ label: 'Resistance', value: resistText, kind: 'dmg', tip: DetailBoard.tip('resistance'), ...picks.resist }] : []),
+      ...(immuneText ? [{ label: 'Immunity', value: immuneText, kind: 'dmg', tip: 'You take no damage of this type.' }] : []),
       ...(picks.more || []),
     ];
     // Spells by level. The trait they come from goes behind the ladder's title.
@@ -404,6 +430,8 @@ window.Wizard = {
         ? parseRacialSpells(addSpells, d.charSubrace || '', null, d._racialCantripChoice) : null;
       if (racialSpells?.abilityChoices?.length && !d._racialSpellAbility) return 'Please choose a spellcasting ability for your racial spells.';
       if (racialSpells?.cantripChoices?.length && d._racialCantripChoice == null) return 'Please choose a racial cantrip.';
+      const defenses = getRaceDefenses(d._raceInfo, subraceObj);
+      if (defenses.resistChoice && !defenses.resistChoice.includes(d._raceResistChoice)) return defenses.ancestry ? 'Please choose your draconic ancestry.' : 'Please choose a damage resistance for your race.';
       if ((d._raceInfo?.sizes?.length || 0) > 1 && !d._raceSizeChoice) return 'Please choose a size for your race.';
       const _needSkillChoices = this._raceSkillChoice();
       if (_needSkillChoices) {
@@ -877,6 +905,9 @@ window.Wizard = {
 
     // Apply race size choice
     if (d._raceSizeChoice) d.charSize = d._raceSizeChoice;
+    // A Dragonborn's ancestry. The sheet puts the resistance on when it opens.
+    if (d._raceResistChoice) d.raceResistChoice = d._raceResistChoice;
+    if (d._draconicAncestry) d.draconicAncestry = d._draconicAncestry;
 
     // Apply race skill proficiencies (fixed ones like Astral Elf -> Perception, and chosen ones like Changeling)
     const _specSkills = this._raceSkillEntries();
@@ -1353,6 +1384,22 @@ window.Wizard = {
         };
       }
 
+      // ---- A resistance to choose: a Dragonborn's ancestry ----
+      const defenses = lineageChosen ? getRaceDefenses(info, subraceInfo) : null;
+      if (defenses?.resistChoice) {
+        const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+        const chosen = defenses.resistChoice.includes(d._raceResistChoice);
+        picks.resist = {
+          value: chosen ? `${cap(d._raceResistChoice)}${d._draconicAncestry ? ` (${d._draconicAncestry} dragon)` : ''}` : 'Nothing chosen yet',
+          pick: { key: 'raceResist', ...this._pickState(1, chosen ? 1 : 0) },
+        };
+        handlers.raceResist = () => Wizard.chooseRaceResist(defenses, { dragon: d._draconicAncestry, type: d._raceResistChoice }, (type, dragon) => {
+          d._raceResistChoice = type;
+          d._draconicAncestry = dragon;
+          redraw();
+        });
+      }
+
       // ---- Spells (Astral Elf's cantrip, and spell abilities some races choose) ----
       if (lineageChosen && racialSpells.cantripChoices) {
         const chosen = d._racialCantripChoice;
@@ -1410,7 +1457,7 @@ window.Wizard = {
         d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
-      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; }
+      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; d._raceResistChoice = null; d._draconicAncestry = null; }
       d.charRace = name;
       d._raceInfo = info;
       this._renderProgress();

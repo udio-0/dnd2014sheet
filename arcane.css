@@ -3749,6 +3749,240 @@
       font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.04em; color: var(--ink-light);
     }
 
+    /* ---------- Custom items: the builder and the library in the Arcane frame. Fields are dark wells
+       with a gold rim, each section opens with a gem, the tabs are a gilt bar, and what a tab holds is
+       counted on it. ---------- */
+    & .custom-item-dialog { width: min(720px, calc(100vw - 24px)); height: min(90vh, 820px); }
+    & :is(.custom-item-dialog, .ci-manager-dialog) .dmg-modal-subtitle { padding: 6px 30px 12px; font: 500 0.86rem/1.5 var(--font-ui); color: var(--ink-light); }
+    & .ci-manager-dialog .dmg-modal-subtitle strong { font: inherit; font-weight: 700; color: var(--text-accent); }
+    & .custom-item-form { gap: 0; padding: 0 22px; }
+    & .custom-item-form .ci-tab-body {
+      padding: 2px 4px 18px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 55%, transparent) transparent;
+    }
+    & .ci-tab-panel.active { animation: fx-rise 0.25s var(--fx-ease) both; }
+
+    & .ci-tabs {
+      align-self: center; gap: 4px; margin: 0 0 14px; padding: 4px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+      border-radius: 999px; background: color-mix(in srgb, #000 22%, transparent); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35);
+    }
+    & .ci-tab {
+      display: inline-flex; align-items: center; gap: 7px; margin: 0; padding: 8px 16px; border: none; border-radius: 999px;
+      font: 700 0.7rem/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-light);
+      transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    & .ci-tab:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); color: var(--text-accent); }
+    & .ci-tab.active {
+      color: #2b1d08; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 70%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 14px -4px var(--fx-glow);
+    }
+    & .ci-tab:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & .ci-tab-count {
+      display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin: 0; padding: 0 5px; border-radius: 999px;
+      font: 800 0.62rem/1 var(--font-ui); letter-spacing: 0; text-shadow: none;
+      background: color-mix(in srgb, var(--gold) 22%, transparent); color: var(--gold-light); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
+    }
+    & .ci-tab.active .ci-tab-count { background: rgba(43, 29, 8, 0.85); color: var(--gold-light); box-shadow: none; }
+
+    & .ci-grid { gap: 14px 12px; }
+    & .ci-section { margin-top: 22px; padding: 0; border: none; }
+    & .ci-subtitle {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 22px 0 10px;
+      font: 700 0.98rem/1.2 var(--font-title); letter-spacing: 0.04em; color: var(--text-accent);
+    }
+    & .ci-subtitle::before {
+      content: ''; flex: none; width: 8px; height: 8px; rotate: 45deg; border-radius: 1px;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
+    }
+    & :is(.ci-section, .ci-tab-panel) > .ci-subtitle:first-child { margin-top: 0; }
+    & .ci-subtitle .ci-hint { flex-basis: 100%; padding-left: 18px; font: 500 0.76rem/1.45 var(--font-ui); letter-spacing: 0; color: var(--ink-faint); }
+    & .ci-panel-hint {
+      margin: 0 0 16px; padding: 9px 12px 9px 14px; border-radius: 10px; border-left: 3px solid var(--gold);
+      background: color-mix(in srgb, var(--gold) 8%, transparent); font: 500 0.8rem/1.45 var(--font-ui); color: var(--ink-light);
+    }
+
+    /* Fields */
+    & .ci-field { gap: 6px; font-size: inherit; }
+    & :is(.ci-field > span, .ci-row-label, .ci-dyn-head) {
+      font: 700 0.62rem/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-faint);
+    }
+    & .ci-field > span .ci-hint { font: 600 0.62rem/1.2 var(--font-ui); letter-spacing: 0.04em; text-transform: none; color: color-mix(in srgb, var(--ink-faint) 80%, transparent); }
+    & .custom-item-form .bug-report-required { color: #ff8a80; }
+    & .custom-item-form :is(input[type="text"], input[type="number"], select, textarea) {
+      box-sizing: border-box; width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent); background: rgba(0, 0, 0, 0.24); color: var(--ink);
+      font: 500 0.95rem/1.3 var(--font-body); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+      transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+    }
+    & .custom-item-form :is(input, textarea)::placeholder { color: color-mix(in srgb, var(--ink-faint) 75%, transparent); font-style: italic; }
+    & .custom-item-form :is(input, select, textarea):hover:not(:disabled, :focus) { border-color: color-mix(in srgb, var(--gold) 58%, transparent); }
+    & .custom-item-form :is(input, select, textarea):focus, & .custom-item-form select[aria-expanded="true"] {
+      outline: none; border-color: var(--gold-light); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3), 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent);
+    }
+    & .custom-item-form input.is-invalid { border-color: #e0564f; box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3), 0 0 0 3px rgba(224, 86, 79, 0.28); animation: fx-shake 0.4s ease-in-out; }
+    & .custom-item-form input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+    & .custom-item-form input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    & .custom-item-form input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    & .custom-item-form select[data-combo-select] {
+      -webkit-appearance: none; appearance: none; cursor: pointer; padding-right: 34px;
+      background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%209l6%206%206-6%27%20fill%3D%27none%27%20stroke%3D%27%23e8cf8f%27%20stroke-opacity%3D%270.8%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") right 12px center / 11px no-repeat, rgba(0, 0, 0, 0.24);
+    }
+    & .custom-item-form textarea { resize: vertical; line-height: 1.5; }
+
+    /* Ability scores and saves: a column for each ability */
+    & .ci-ability-grid { gap: 7px; }
+    & .ci-ab-label { font: 700 0.74rem/1 var(--font-title); letter-spacing: 0.12em; color: var(--gold-light); }
+    & .ci-ab-label.is-all { color: var(--text-accent); }
+    & .custom-item-form .ci-ability-grid input { min-height: 38px; padding: 6px 2px; text-align: center; font: 700 1rem/1 var(--font-title); }
+    & .custom-item-form .ci-ability-grid .ci-ab-set { border-style: dashed; background-color: transparent; box-shadow: none; }
+    & .custom-item-form .ci-ability-grid input.is-all { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background-color: color-mix(in srgb, var(--gold) 10%, rgba(0, 0, 0, 0.2)); }
+
+    /* Properties: gold chips, and the menu to add one as a dashed pill */
+    & .ci-chip-input {
+      min-height: 46px; padding: 6px; gap: 6px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
+      background: rgba(0, 0, 0, 0.24); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+    }
+    & .ci-chip {
+      gap: 6px; padding: 4px 5px 4px 11px; border: none; border-radius: 999px; font: 700 0.74rem/1.2 var(--font-ui); letter-spacing: 0.04em; color: #2b1d08;
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 60%, color-mix(in srgb, var(--gold) 75%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 6px -2px rgba(0, 0, 0, 0.5); animation: fx-pop 0.3s var(--fx-spring) both;
+    }
+    & .ci-chip-x { display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border-radius: 50%; background: rgba(43, 29, 8, 0.18); color: #2b1d08; font-size: 0.58rem; opacity: 1; }
+    & .ci-chip-x:hover { background: rgba(43, 29, 8, 0.42); }
+    & .custom-item-form .ci-chip-input .ci-prop-select {
+      width: auto; min-height: 32px; padding: 5px 30px 5px 13px; border-radius: 999px; border-style: dashed; box-shadow: none;
+      background-color: transparent; background-position: right 11px center; font: 700 0.72rem/1.2 var(--font-ui); letter-spacing: 0.06em; color: var(--gold-light);
+    }
+
+    /* Rows: skills, advantages, spells, abilities */
+    & .ci-rows { display: flex; flex-direction: column; gap: 8px; }
+    & .ci-rows:not(:empty) { margin-bottom: 10px; }
+    & .ci-dyn-row { gap: 8px; margin: 0; }
+    & .custom-item-form :is(.ci-skill-bonus, .ci-spell-cost, .ci-power-cost) { width: 78px; flex: 0 0 78px; text-align: center; font-family: var(--font-title); font-weight: 700; }
+    & .ci-dyn-del {
+      display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%;
+      border: 1px solid color-mix(in srgb, #e0564f 40%, transparent); background: transparent; color: #ff8a80; font-size: 0.78rem;
+      transition: background 0.15s, transform 0.2s var(--fx-spring);
+    }
+    & .ci-dyn-del:hover { background: rgba(224, 86, 79, 0.16); transform: rotate(90deg); }
+    & .ci-dyn-head { gap: 8px; margin: 0 0 6px; padding: 0 2px; }
+    & .ci-spell-head span:nth-child(2) { width: 78px; }
+    & .ci-spell-head span:nth-child(3) { width: 32px; }
+    & .ci-power-row {
+      margin: 0; padding: 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+      background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 3%, transparent);
+    }
+    & .ci-power-head { gap: 8px; margin-bottom: 8px; }
+    & .custom-item-form .ci-add-btn.btn.btn-sm {
+      display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin: 0; padding: 8px 12px;
+      border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--gold) 50%, transparent); background: color-mix(in srgb, var(--gold) 5%, transparent);
+      color: var(--gold-light); font: 700 0.72rem/1.2 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; box-shadow: none;
+      transition: background 0.2s, border-color 0.2s, color 0.2s;
+    }
+    & .custom-item-form .ci-add-btn.btn.btn-sm:hover { transform: none; border-style: solid; border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--text-accent); }
+
+    /* Attunement: a gilt checkbox */
+    & .ci-attune-row { align-items: center; gap: 12px 20px; margin-top: 14px; }
+    & .ci-check { gap: 10px; font: 600 0.9rem/1.2 var(--font-ui); color: var(--ink); }
+    & .ci-check input {
+      -webkit-appearance: none; appearance: none; display: grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 6px; cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); background: rgba(0, 0, 0, 0.24); transition: background 0.15s, box-shadow 0.15s;
+    }
+    & .ci-check input::after { content: ''; width: 10px; height: 5px; border: solid #2b1d08; border-width: 0 0 2.5px 2.5px; rotate: -45deg; translate: 0 -1px; opacity: 0; }
+    & .ci-check input:checked { border-color: var(--gold-light); background: linear-gradient(180deg, var(--gold-light), var(--gold)); box-shadow: 0 0 10px -2px var(--fx-glow); }
+    & .ci-check input:checked::after { opacity: 1; }
+    & .ci-check input:focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+    & .ci-attune-cond { flex: 1 1 220px; }
+
+    /* Footer: saving is gold, cancelling a ghost, saving with a copy for the inventory a gilt outline */
+    & .ci-status { min-height: 0; margin: 0; padding: 0 4px; text-align: center; font: 600 0.82rem/1.4 var(--font-ui); color: #ff8a80; }
+    & .ci-status:not(:empty) { padding: 8px 4px 0; }
+    & #custom-item-form .dmg-modal-footer { flex-wrap: wrap; margin: 10px -22px 0; padding: 12px 22px 16px; }
+    & :is(#custom-item-submit, #ci-mgr-create) {
+      padding: 8px 20px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 75%, #000);
+      font: 700 0.86rem/1.2 var(--font-ui); color: #2b1d08; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, color-mix(in srgb, var(--gold) 70%, #000));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 3px 0 rgba(0, 0, 0, 0.25), 0 0 18px -6px var(--fx-glow);
+    }
+    & :is(#custom-item-cancel, #custom-item-save-add) {
+      padding: 8px 18px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+      background: transparent; color: var(--ink-light); box-shadow: none; font: 600 0.86rem/1.2 var(--font-ui);
+    }
+    & #custom-item-save-add { border-color: color-mix(in srgb, var(--gold) 75%, transparent); color: var(--gold-light); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+    & :is(#custom-item-submit, #ci-mgr-create, #custom-item-cancel, #custom-item-save-add):hover { transform: translateY(-1px); filter: brightness(1.08); border-color: var(--gold); }
+    & :is(#custom-item-cancel, #custom-item-save-add):hover { color: var(--text-accent); }
+
+    /* The library */
+    & .ci-manager-dialog { width: min(700px, calc(100vw - 24px)); }
+    & .ci-manager-toolbar { gap: 8px; padding: 4px 22px 14px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); }
+    & .ci-mgr-iconbtn {
+      width: 34px; height: 34px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+      background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--gold-light); transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    & .ci-mgr-iconbtn:hover:not(:disabled) { border-color: var(--gold-light); background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text-accent); box-shadow: 0 0 12px -4px var(--fx-glow); }
+    & .ci-mgr-iconbtn:disabled { opacity: 0.35; }
+    & .ci-mgr-trash { width: auto; min-width: 34px; padding: 0 10px; border-radius: 999px; }
+    & .ci-mgr-trash:hover:not(:disabled) { color: #ff8a80; border-color: #e0564f; background: rgba(224, 86, 79, 0.12); box-shadow: none; }
+    & .ci-mgr-table { margin: 4px 0 10px; }
+    & .ci-mgr-table thead th {
+      padding: 12px 8px 8px; background: transparent; border-bottom: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
+      font: 700 0.62rem/1.2 var(--font-ui); letter-spacing: 0.12em; color: var(--ink-faint);
+    }
+    & .ci-mgr-row { transition: background 0.15s; }
+    & .ci-mgr-row:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 10%, transparent), transparent 80%); }
+    & .ci-mgr-row td { padding: 11px 8px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); }
+    & .ci-mgr-name { font: 600 0.98rem/1.25 var(--font-body); color: var(--ink); }
+    & .ci-mgr-meta { font: 500 0.76rem/1.3 var(--font-ui); color: var(--ink-faint); }
+    & .ci-mgr-onsheet {
+      padding: 2px 7px; border: 1px solid rgba(63, 196, 119, 0.5); background: rgba(63, 196, 119, 0.12); color: #5fd892;
+      font: 800 0.52rem/1.3 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase;
+    }
+    & .ci-mgr-add {
+      padding: 5px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+      background: color-mix(in srgb, var(--gold) 10%, transparent); color: var(--gold-light); font: 700 0.66rem/1.2 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase;
+      transition: background 0.2s, color 0.2s, border-color 0.2s;
+    }
+    & .ci-mgr-add:hover { border-color: var(--gold-light); background: linear-gradient(180deg, var(--gold-light), var(--gold)); color: #2b1d08; }
+    & .ci-mgr-edit { width: 30px; height: 30px; padding: 0; border-radius: 50%; color: var(--gold-light); }
+    & .ci-mgr-edit:hover { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text-accent); }
+    & :is(.ci-mgr-check, #ci-mgr-selectall) { accent-color: var(--gold); }
+    & .ci-manager-empty { padding: 34px 24px 30px; font: 500 0.9rem/1.5 var(--font-ui); color: var(--ink-faint); }
+    & .ci-manager-empty strong { color: var(--text-accent); }
+
+    /* Phones: the builder fills the screen. */
+    @media (max-width: 700px) {
+      & .custom-item-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; }
+      & .custom-item-form { padding: 0 14px; }
+      & .ci-tab { padding: 8px 11px; letter-spacing: 0.08em; }
+      & :is(.custom-item-dialog, .ci-manager-dialog) .dmg-modal-title { padding: 6px 20px 5px; letter-spacing: 0.1em; }
+      & :is(.custom-item-dialog, .ci-manager-dialog) .dmg-modal-subtitle { padding: 4px 16px 10px; font-size: 0.8rem; }
+      & #custom-item-form .dmg-modal-footer { margin: 10px -14px 0; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); }
+      & #custom-item-form .dmg-modal-footer .btn { flex: 1 1 auto; }
+    }
+
+    /* ---------- A menu (an attack's ability, an item's kind) opens the same Arcane list ---------- */
+    & .combo-opt.is-disabled { opacity: 0.4; }
+    & .combo-opt.is-disabled::before { background: color-mix(in srgb, var(--ink-faint) 40%, transparent); box-shadow: none; }
+    & .combo-pop.is-menu .combo-opt-note { font: 700 0.78rem/1 var(--font-title); letter-spacing: 0; color: var(--ink-light); }
+    & .combo-pop.is-menu .combo-opt.is-current .combo-opt-note { color: var(--gold-light); }
+    & #attacks-body .atk-ability[aria-expanded="true"] { border-color: var(--gold-light); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
+
+    /* ---------- What the Resistances button carries: a gem for each damage type that's set ---------- */
+    & #btn-edit-resistances { gap: 8px; }
+    & .resist-btn-mark {
+      width: 19px; height: 19px;
+      background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--dt-c) 65%, #fff), var(--dt-c) 60%, color-mix(in srgb, var(--dt-c) 60%, #000));
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 8px -2px var(--dt-c);
+    }
+    & .resist-btn-mark[data-cat="i"] { box-shadow: 0 0 0 1.5px var(--gold-light), 0 0 8px -2px var(--dt-c); }
+    & .resist-btn-mark[data-cat="v"] { box-shadow: 0 0 0 1.5px #ff6b5a, 0 0 8px -2px #ff6b5a; }
+    & .resist-btn-more { font: 700 0.66rem/1 var(--font-ui); color: var(--ink-light); }
+
+    /* A Dragonborn's ancestry, to choose among the trait chips */
+    & button.trait-stat { cursor: pointer; font: inherit; color: var(--ink); transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s var(--fx-spring); }
+    & button.trait-stat:hover { transform: translateY(-1px); border-color: var(--gold); box-shadow: 0 0 12px -4px var(--fx-glow); }
+    & .trait-stat.is-needed { border-style: dashed; border-color: var(--gold-light); animation: fx-cta 3.2s ease-in-out infinite; }
+
     /* ---------- Pop-ups ---------- */
     & .choice-overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: fx-fade-in 0.2s both; }
     & .choice-modal {
