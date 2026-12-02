@@ -442,6 +442,8 @@ window.Sheet = {
         const redoBtn = this.$('btn-redo');
         if (undoBtn) undoBtn.style.display = isNotes ? 'none' : '';
         if (redoBtn) redoBtn.style.display = isNotes ? 'none' : '';
+        // The notes fill the window to its bottom edge once they show.
+        if (isNotes && typeof NotesManager !== 'undefined') requestAnimationFrame(() => NotesManager.fitHeight());
       });
     });
   },

@@ -4245,8 +4245,9 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 
 /* Folder tree: it scrolls on its own, so the delete zone under it stays in view. */
+/* The tree takes the room there is, so the delete zone stays at the bottom of the sidebar. */
 .notes-folder-tree {
-  flex: 0 1 auto; min-height: 0;
+  flex: 1 1 auto; min-height: 0;
   overflow-y: auto;
   padding: 4px 0; border-bottom: 1px solid var(--border);
 }

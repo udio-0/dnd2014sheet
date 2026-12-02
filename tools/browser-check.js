@@ -2525,6 +2525,24 @@ async function mainProfile() {
     const xpDown = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('charXP')].join()`);
     check('a level taken off sets XP to the least the new level needs', xpDown === '4,2700', xpDown);
 
+    console.log('\n-- Features apart, the notes filling the window');
+    // A multiclass groups its features by class: apart within each group too.
+    await openFixture(b, { charClass: 'Rogue', charLevel: '3', charSubclass: 'Assassin', multiclasses: [{ className: 'Ranger', level: 1 }] });
+    await dismissPrompts(b);
+    await b.evaluate(`document.querySelector('.tab[data-tab="features"]').click()`); await sleep(400);
+    const featGap = await b.evaluate(`(() => { const e = [...document.querySelectorAll('#full-class-features .features-class > .feature-entry')]; return Math.round(e[1].getBoundingClientRect().top - e[0].getBoundingClientRect().bottom); })()`);
+    check('each class feature is its own card, a little apart', featGap >= 4, String(featGap));
+    for (const [w, h] of [[1650, 900], [1280, 720]]) {
+      await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      await b.evaluate(`scrollTo(0, 0); document.querySelector('.tab[data-tab="notes"]').click()`); await sleep(900);
+      const fit = await b.evaluate(`(() => { const s = document.querySelector('.notes-sidebar').getBoundingClientRect(), e = document.querySelector('.notes-editor').getBoundingClientRect(), t = document.getElementById('notes-trash').getBoundingClientRect(); return [Math.round(innerHeight - s.bottom), Math.round(innerHeight - e.bottom), document.documentElement.scrollHeight - innerHeight, Math.round(s.bottom - t.bottom) < 20].join(); })()`);
+      check(`at ${w}x${h} the notes reach the bottom of the window, the delete zone at the foot of the sidebar, and the page does not scroll`, fit === '14,14,0,true', fit);
+    }
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    const ioIcon = await b.evaluate(`(() => { const s = getComputedStyle(document.getElementById('notes-btn-export'), '::before'); return s.position + ' ' + s.translate; })()`);
+    check('the Save and Load icons sit in the middle of their buttons', /^absolute -50% -50%/.test(ioIcon), ioIcon);
+    await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(200);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

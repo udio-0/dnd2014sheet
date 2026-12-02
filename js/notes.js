@@ -115,7 +115,40 @@ window.NotesManager = {
   getFolderById(id) { return this.getFolders().find(f => f.id === id) || null; },
 
   // ---- INIT ----
+  // The notes reach the bottom of the window, whatever the header above them takes: their height is
+  // the window's below where they start, less whatever the page keeps under them. A phone stacks
+  // them instead, at their own height.
+  fitHeight() {
+    const body = document.querySelector('#tab-notes .notes-body');
+    if (!body) return;
+    if (!body.offsetParent || matchMedia('(max-width: 768px)').matches) { body.style.height = ''; return; }
+    // Where they start, from the layout: the tab's slide-in moves them for a moment, and that isn't it.
+    const panel = body.closest('.tab-panel') || body;
+    const top = panel.getBoundingClientRect().top + scrollY + (body.offsetParent === panel.offsetParent ? body.offsetTop - panel.offsetTop : 0);
+    body.style.height = `${Math.max(420, innerHeight - top)}px`;
+    const over = document.documentElement.scrollHeight - innerHeight;
+    if (over > 0) body.style.height = `${Math.max(420, innerHeight - top - over)}px`;
+    // The tab's slide-in makes the page a little taller while it plays: once it's done, measure again.
+    // (Only one still playing: a finished one that holds its end stays listed.)
+    const moving = (body.getAnimations?.() || []).filter(a => a.playState === 'running');
+    if (moving.length && !this._refitQueued) {
+      this._refitQueued = true;
+      Promise.allSettled(moving.map(a => a.finished)).then(() => { this._refitQueued = false; this.fitHeight(); });
+    }
+  },
+
   init() {
+    // The window's size, and the fonts once they've loaded, decide the notes' height.
+    if (!this._fitWired) {
+      this._fitWired = true;
+      let queued = false;
+      window.addEventListener('resize', () => {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(() => { queued = false; this.fitHeight(); });
+      });
+      document.fonts?.ready?.then(() => this.fitHeight());
+    }
     // Build reverse lookup: tag → symbol
     Object.entries(this.SYMBOL_MAP).forEach(([sym, tag]) => { this.TAG_SYMBOL[tag] = sym; });
     this.TAG_SYMBOL.player = '@';
