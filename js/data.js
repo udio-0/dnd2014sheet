@@ -1193,13 +1193,12 @@ function getClassInfo(className) {
   // Prepared spells progression (indexed by level-1) — some classes have this instead of formula
   const preparedSpellsProgression = cls.preparedSpellsProgression || null;
 
-  // Spellbook caster detection (Wizard): starts with 6 spells, gains 2 per level
-  // Check feature name, feature entries text, and class name as fallback
+  // Spellbook caster detection (Wizard): starts with 6 spells, gains 2 per level. A level 1 feature,
+  // or a part of one, named Spellbook. Text that only mentions one doesn't count: an Artificer's
+  // Spellcasting says "you don't study a spellbook".
+  const namedSpellbook = e => !!e && typeof e === 'object' && (/^spellbook$/i.test(e.name || '') || (e.entries || []).some(namedSpellbook));
   const isSpellbookCaster = className.toLowerCase() === 'wizard'
-    || details.features.some(f => f.level === 1 && (
-      /\bspellbook\b/i.test(f.name || '')
-      || (f.entries || []).some(e => typeof e === 'string' ? /\bspellbook\b/i.test(e) : /\bspellbook\b/i.test(JSON.stringify(e)))
-    ));
+    || details.features.some(f => f.level === 1 && (/\bspellbook\b/i.test(f.name || '') || (f.entries || []).some(namedSpellbook)));
   const spellbookSpellsAtL1 = isSpellbookCaster ? 6 : null;
   const spellbookSpellsPerLevel = isSpellbookCaster ? 2 : null;
 

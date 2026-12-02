@@ -150,7 +150,9 @@ window.LevelUp = {
     return Math.max(1, 20 - otherLevels);
   },
 
-  open() {
+  // levels: how many levels to put in to start with (the Level Up button: 1; XP: the levels it
+  // reached). With none, the window starts at the current level.
+  open({ levels = 0 } = {}) {
     // Restore the last leveled class tab, falling back to the primary class.
     const primary    = CharStore.lv('charClass', '');
     const lastClass  = Sheet.lv('lastLeveledClass', '') || primary;
@@ -164,8 +166,15 @@ window.LevelUp = {
     this._pending = {};
     this._statsByClass = {};
     this._cantripRenderers = [];
+    this._spellbookRenderers = [];
     this._preparedRenderers = [];
     this._hp = { rolls: [] };
+    // Classes added in this window (they go again on Cancel), and the levels put in by the window,
+    // not the player: a class added takes one of those, so multiclassing is taking that level in it.
+    this._added = new Set();
+    this._autoTab = this._getActiveClass();
+    this._newLevel = Math.max(this._startLevel, Math.min(this._startLevel + levels, this._getMaxLevelForClass(this._autoTab)));
+    this._auto = this._newLevel - this._startLevel;
     this._buildModal();
     document.getElementById('levelup-backdrop').style.display = 'flex';
     const levelupBody = document.getElementById('levelup-body');
@@ -186,6 +195,7 @@ window.LevelUp = {
 
     this._activeClassTab = className;
     this._cantripRenderers = [];
+    this._spellbookRenderers = [];
     this._preparedRenderers = [];
 
     // Restore saved state for this tab, or initialize fresh
@@ -219,7 +229,7 @@ window.LevelUp = {
     const primaryClass = CharStore.lv('charClass', '');
     const multiclasses = typeof Multiclass !== 'undefined' ? Multiclass.getMulticlasses() : [];
     const active       = this._getActiveClass();
-    const atCap        = this._getPendingTotalLevel() >= 20;
+    const atCap        = this._atCap();
 
     let html = '';
 
@@ -266,8 +276,10 @@ window.LevelUp = {
     });
     document.getElementById('lu-tab-add')?.addEventListener('click', () => {
       if (typeof Multiclass !== 'undefined') {
-        Multiclass._pendingTotalLevel = this._getPendingTotalLevel();
+        Multiclass._pendingTotalLevel = this._getPendingTotalLevel() - (this._auto ? 1 : 0);
         Multiclass._pendingTabCallback = (newClass) => {
+          this._added.add(newClass);
+          this._releaseAutoLevel();
           this._selectTab(newClass, true); // isNew=true: start at level 0→1
         };
         Multiclass._openPicker();
@@ -275,13 +287,41 @@ window.LevelUp = {
     });
   },
 
+  // A level the window put in by itself (the Level Up button's, or one XP reached) goes to a class
+  // added now: one level, in the new class, not one more on top.
+  _releaseAutoLevel() {
+    if (!this._auto) return;
+    const live = this._getActiveClass() === this._autoTab;
+    const st = live ? this : this._statsByClass[this._autoTab];
+    if (!st || st._newLevel === undefined && st.newLevel === undefined) { this._auto = 0; return; }
+    const key = live ? '_newLevel' : 'newLevel';
+    const start = live ? this._startLevel : st.startLevel;
+    const pending = live ? this._pending : st.pending;
+    const hp = live ? this._hp : st.hp;
+    if (st[key] <= start) { this._auto = 0; return; }
+    delete pending[st[key]];
+    st[key]--;
+    if (hp.rolls.length > st[key] - start) hp.rolls = hp.rolls.slice(0, st[key] - start);
+    this._auto--;
+  },
+
+  // Whether the character is at level 20 with what's chosen (not counting a level the window put in,
+  // which a new class would take).
+  _atCap() {
+    return this._getPendingTotalLevel() - (this._auto ? 1 : 0) >= 20;
+  },
+
   // Remove a multiclass and switch back to the primary class tab.
   _removeMulticlassTab(className) {
     if (typeof Multiclass === 'undefined') return;
+    this._added?.delete(className);
+    delete this._statsByClass[className];
     const held = this._getClassCurrentLevel(className);
     const { lose, restore } = this._spellsLostGoingDown(className, held, 0);
     this._applySpellLoss(className, 0, lose.map(s => s.name), restore);
     this._applyExpertiseLoss(className, 0, this._expertiseLostGoingDown(className, held, 0).recorded.map(e => e.key));
+    this._takeBackLevels(className, held, 0);
+    this._afterOptionsChange();
     Multiclass.removeMulticlass(className);
     Sheet._syncFeatureSpells();
     Sheet._syncRacialSpells();
@@ -310,6 +350,13 @@ window.LevelUp = {
       this._xpBeforeLevelUp = undefined;
       // The XP bar slides back with it.
       window.FX?._levelReady?.();
+    }
+    // A class added in the window and not confirmed comes off again.
+    if (this._added?.size && typeof Multiclass !== 'undefined') {
+      this._added.forEach(c => Multiclass.removeMulticlass(c));
+      this._added = new Set();
+      Sheet._syncFeatureSpells?.();
+      Sheet.restoreSpells?.();
     }
     document.getElementById('levelup-backdrop').style.display = 'none';
   },
@@ -1123,7 +1170,9 @@ window.LevelUp = {
   _drawTitleLevel() {
     const el = document.getElementById('levelup-total-level');
     if (!el) return;
-    const before = (typeof Multiclass !== 'undefined') ? Multiclass.getTotalLevel() : this._startLevel;
+    // A class added in this window is already kept with the character, at level 1; it isn't yet.
+    const added = [...(this._added || [])].reduce((s, c) => s + this._getClassCurrentLevel(c), 0);
+    const before = ((typeof Multiclass !== 'undefined') ? Multiclass.getTotalLevel() : this._startLevel) - added;
     const after = this._getPendingTotalLevel();
     el.innerHTML = after === before ? `Character level <b>${after}</b>`
       : `Character level <b class="lu-lvl-from">${before}</b><span class="lu-lvl-arrow" aria-label="to">→</span><b>${after}</b>`;
@@ -1137,6 +1186,30 @@ window.LevelUp = {
       html += `<i class="${state}"${i === nl ? ' data-now' : ''}></i>`;
     }
     return html;
+  },
+
+  // Scrolls to a choice still to make: its section when one is named in the message, else its level.
+  _showChoice({ msg, lvl, section }) {
+    const named = section && document.getElementById(section);
+    if (named) {
+      named.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      named.classList.remove('lu-wants-choice');
+      void named.offsetWidth;
+      named.classList.add('lu-wants-choice');
+      return;
+    }
+    if (lvl == null) return;
+    const sections = [
+      [/spellbook/i, 'lu-spellbook-section'], [/Expertise/, 'lu-expertise-section'], [/Additional Fighting Style/, 'lu-add-fs-section'],
+      [/Fighting Style/, 'lu-base-fs-section'], [/Favored Enemy/, 'lu-fav-enemy-section'], [/Favored Terrain/, 'lu-fav-terrain-section'],
+    ];
+    const hit = sections.find(([re]) => re.test(msg));
+    const el = (hit && document.getElementById(`${hit[1]}-${lvl}`)) || document.getElementById(`lu-level-section-${lvl}`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('lu-wants-choice');
+    void el.offsetWidth;
+    el.classList.add('lu-wants-choice');
   },
 
   // A choice still to make, said in the window above its buttons (not a browser alert); the Confirm
@@ -1184,12 +1257,16 @@ window.LevelUp = {
     if (track) track.innerHTML = this._levelTrackHtml(cl, nl, maxLvl);
     this._updateHpSection();
     const addBtn = document.getElementById('lu-tab-add');
-    if (addBtn) addBtn.disabled = this._getPendingTotalLevel() >= 20;
+    if (addBtn) addBtn.disabled = this._atCap();
   },
 
   _incLevel() {
+    // Raising another class takes the level the window put in (Level Up's, or XP's) from where it was:
+    // the level goes to this class instead of one more on top.
+    if (this._auto && this._getActiveClass() !== this._autoTab) this._releaseAutoLevel();
     const maxLvl = this._getMaxLevelForClass(this._getActiveClass());
     if (this._newLevel >= maxLvl) return;
+    this._auto = 0;
     const cl = this._startLevel;
     this._newLevel++;
     this._updatePickerUI();
@@ -1210,6 +1287,7 @@ window.LevelUp = {
 
   _decLevel() {
     if (this._newLevel <= 1) return;
+    this._auto = 0;
     const cl = this._startLevel;
     const removingLevel = this._newLevel;
 
@@ -1637,6 +1715,328 @@ window.LevelUp = {
     }
     // Inject subclass spell picks (e.g. Illusion Savant) and conditional cantrip grants
     this._injectSubclassSpellPicksSections(sectionEl, level, className, existingSubclass);
+    // Class options (Infusions, Invocations...) and subclass feature choices this level asks for.
+    this._renderLevelChoices(level);
+  },
+
+  // ---- Class options and subclass feature choices, asked in the window ----
+  // Cards to choose from: a class's options (Infusions, Invocations, Maneuvers...), a subclass's
+  // features (Hunter's Prey), or spells. Each has its name, book, what stands in its way, and what it
+  // does. Once enough are chosen the rest close, so no more can be taken than the level gives.
+  // items: [{ value, label, src, desc, unmet: [], notes: [] }].
+  _optionCardsHtml(items, { picked = [], need = 1, multi = true, label = '' } = {}) {
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const full = picked.length >= need;
+    if (!items.length) return '<div class="lu-opt-none">Nothing to choose from.</div>';
+    return `<div class="lu-sc-cards lu-opt-cards" role="${multi ? 'group' : 'radiogroup'}"${label ? ` aria-label="${esc(label)}"` : ''}>${items.map(it => {
+      const on = picked.includes(it.value);
+      const closed = !on && (it.unmet?.length > 0 || (multi && full));
+      const why = it.unmet?.length ? `${it.unmet.join('. ')}.` : (closed ? `You've chosen ${need}. Take one off to choose this.` : '');
+      return `<button type="button" class="lu-sc-card lu-opt-card${on ? ' is-on' : ''}${closed ? ' is-closed' : ''}" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on}"${closed ? ' aria-disabled="true"' : ''} data-opt="${esc(it.value)}"${it.desc || why ? ` title="${esc([why, it.desc].filter(Boolean).join('\n\n'))}"` : ''}>
+        <span class="lu-sc-name">${esc(it.label)}</span>${it.src ? `<span class="lu-sc-src">${esc(it.src)}</span>` : ''}
+        ${it.unmet?.length ? `<span class="lu-opt-why">${esc(it.unmet.join('. '))}.</span>` : ''}
+        ${it.notes?.length ? `<span class="lu-opt-note">${esc(it.notes.join('. '))}.</span>` : ''}
+        ${it.desc ? `<span class="lu-sc-blurb">${esc(it.desc)}</span>` : ''}</button>`;
+    }).join('')}</div>`;
+  },
+
+  // A card pressed: on or off. With several to choose, no more than the number; with one, it replaces.
+  _toggleOption(list, value, need, multi = true) {
+    if (list.includes(value)) return list.filter(v => v !== value);
+    if (!multi) return [value];
+    return list.length < need ? [...list, value] : list;
+  },
+
+  // The class options a level asks for (Infusions, Invocations, Maneuvers, a Pact Boon...), each with
+  // how many to choose there: what the level allows, less what's held, required, or chosen at the
+  // levels before it in this window.
+  _optionPicksAt(level) {
+    if (typeof getOptionalFeaturePicks !== 'function') return [];
+    const className = this._getActiveClass();
+    const held = Sheet.lv('optionalPicks', {}) || {};
+    return getOptionalFeaturePicks([{ className, level, subclassName: this._getEffectiveSubclass(level) }]).map(pick => {
+      const required = Object.entries(pick.required || {}).filter(([at]) => level >= parseInt(at)).flatMap(([, names]) => names.map(n => n.split('|')[0]));
+      const earlier = Object.entries(this._pending).filter(([l]) => Number(l) < level).flatMap(([, p]) => p?.options?.[pick.key] || []);
+      const have = [...new Set([...(held[pick.key] || []), ...required, ...earlier])];
+      return { ...pick, level, required, have, need: Math.max(0, pick.count - have.length) };
+    }).filter(p => p.need > 0);
+  },
+
+  // What a class option can be, as cards: what's held already isn't offered, and what can't be taken
+  // yet (a level, a Pact Boon, a spell) shows why. A Pact Boon chosen in this window counts.
+  _optionItems(pick) {
+    const chosen = { ...(Sheet.lv('optionalPicks', {}) || {}) };
+    Object.entries(this._pending).forEach(([l, p]) => {
+      if (Number(l) > pick.level) return;
+      Object.entries(p?.options || {}).forEach(([k, names]) => { chosen[k] = [...(chosen[k] || []), ...names]; });
+    });
+    const known = (Sheet.lv('charSpells', []) || []).map(s => s.name);
+    return getOptionalFeaturesFor(pick)
+      .filter(o => !pick.have.includes(o.name))
+      .map(o => {
+        const { unmet, notes } = getOptionPrerequisites(o, pick, chosen, known);
+        return { value: o.name, label: o.name, src: o.source, desc: entriesToText(o.entries), unmet, notes };
+      })
+      .sort((a, b) => (a.unmet.length > 0) - (b.unmet.length > 0) || a.label.localeCompare(b.label));
+  },
+
+  // A subclass's feature choices (a Hunter's Prey) a level asks for: each at the first level in the
+  // window that reaches it, unless it's made already.
+  _subclassChoicesAt(level) {
+    const className = this._getActiveClass();
+    const sub = this._getEffectiveSubclass(level);
+    const pack = sub && typeof ContentPacks !== 'undefined' ? ContentPacks.get(className, sub) : null;
+    if (!pack?.choices) return [];
+    const saved = Sheet.lv('subclassChoices', {}) || {};
+    return pack.choices
+      .filter(c => c.options && level === Math.max(c.level, this._startLevel + 1))
+      .map(c => ({ pack, choice: c, key: ContentPacks._choiceKey(className, sub, c.id) }))
+      .filter(({ key }) => saved[key] === undefined);
+  },
+
+  // The id of a choice's section in the window.
+  _choiceSectionId(level, key) { return `lu-choice-${level}-${String(key).replace(/[^a-z0-9]+/gi, '-')}`; },
+
+  // A level's class options and subclass choices, drawn (again) into its section. They follow the
+  // subclass chosen and the levels before, so a change there draws the later levels again.
+  _renderLevelChoices(level) {
+    const sectionEl = document.getElementById(`lu-level-section-${level}`);
+    if (!sectionEl) return;
+    const p = this._pending[level] ??= {};
+    p.options ??= {};
+    p.choices ??= {};
+    const picks = this._optionPicksAt(level);
+    const choices = this._subclassChoicesAt(level);
+    // Choices that aren't asked here any more (another subclass) go.
+    Object.keys(p.options).forEach(k => { if (!picks.some(x => x.key === k)) delete p.options[k]; });
+    Object.keys(p.choices).forEach(k => { if (!choices.some(x => x.key === k)) delete p.choices[k]; });
+    let host = sectionEl.querySelector(':scope > .lu-choices-host');
+    if (!picks.length && !choices.length) { host?.remove(); return; }
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'lu-choices-host';
+      sectionEl.appendChild(host);
+      host.addEventListener('click', e => {
+        const card = e.target.closest('.lu-opt-card');
+        if (!card || card.classList.contains('is-closed')) return;
+        const sec = card.closest('[data-choice-key]');
+        const key = sec.dataset.choiceKey;
+        const pend = this._pending[level];
+        if (sec.dataset.choiceKind === 'option') {
+          const pick = this._optionPicksAt(level).find(x => x.key === key);
+          if (!pick) return;
+          pend.options[key] = this._toggleOption(pend.options[key] || [], card.dataset.opt, pick.need, true);
+        } else if (pend.choices[key] === card.dataset.opt) delete pend.choices[key];
+        else pend.choices[key] = card.dataset.opt;
+        // Later levels follow: what's left to choose, and what a Pact Boon opens.
+        for (let l = level; l <= this._newLevel; l++) this._renderLevelChoices(l);
+        document.getElementById('levelup-body')?.dispatchEvent(new Event('change'));
+      });
+    }
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    host.innerHTML = [
+      ...picks.map(pick => {
+        const items = this._optionItems(pick);
+        const picked = (p.options[pick.key] = (p.options[pick.key] || []).filter(n => items.some(i => i.value === n)).slice(0, pick.need));
+        return `<div class="lu-section lu-choice-section" id="${this._choiceSectionId(level, pick.key)}" data-choice-kind="option" data-choice-key="${esc(pick.key)}">
+          <div class="lu-section-title">${esc(pick.name)}</div>
+          <div class="lu-choice-hint">Choose ${pick.need}${pick.have.length ? ` more (you have ${pick.have.length})` : ''}. ${esc(pick.className)} level ${level} lets you have ${pick.count}.</div>
+          ${this._optionCardsHtml(items, { picked, need: pick.need, label: pick.name })}
+          <div class="lu-points-left">${picked.length} of ${pick.need} chosen</div>
+        </div>`;
+      }),
+      ...choices.map(({ pack, choice, key }) => {
+        const items = Object.keys(choice.options).map(name => ({ value: name, label: name, desc: Sheet._subclassFeatureSummary(pack.className, pack.name, name) }));
+        const picked = p.choices[key] ? [p.choices[key]] : [];
+        return `<div class="lu-section lu-choice-section" id="${this._choiceSectionId(level, key)}" data-choice-kind="subclass" data-choice-key="${esc(key)}">
+          <div class="lu-section-title">${esc(choice.label.split(':')[0])}</div>
+          <div class="lu-choice-hint">${esc(choice.label.split(':').slice(1).join(':').trim() || 'Choose one.')}</div>
+          ${this._optionCardsHtml(items, { picked, need: 1, multi: false, label: choice.label })}
+        </div>`;
+      }),
+    ].join('');
+  },
+
+  // Going down: the class options and subclass choices the removed levels gave. Recorded ones go
+  // by the record; options held beyond what the lower level allows, unrecorded, are the player's to
+  // pick. [{ key, name, gone: [names], need, offer: [names], picked: [] }] and subclass choice keys.
+  _choicesLostGoingDown(className, from, to) {
+    const levelLog = (Sheet.lv('levelLog', {}) || {})[className] || {};
+    const held = Sheet.lv('optionalPicks', {}) || {};
+    const subNow = _activeSubclassOf(className);
+    const subclassGoes = to < (this.SUBCLASS_LEVELS[className] || 3);
+    const subAfter = subclassGoes ? '' : subNow;
+    const recordedGone = {};
+    for (let lvl = from; lvl > to; lvl--) {
+      Object.entries(levelLog[lvl]?.options || {}).forEach(([k, names]) => { (recordedGone[k] ??= []).push(...names); });
+    }
+    const before = typeof getOptionalFeaturePicks === 'function' ? getOptionalFeaturePicks([{ className, level: from, subclassName: subNow }]) : [];
+    const after = to > 0 && typeof getOptionalFeaturePicks === 'function' ? getOptionalFeaturePicks([{ className, level: to, subclassName: subAfter }]) : [];
+    const options = before.map(pick => {
+      const have = held[pick.key] || [];
+      const gone = (recordedGone[pick.key] || []).filter(n => have.includes(n));
+      const left = have.filter(n => !gone.includes(n));
+      const allowed = after.find(x => x.key === pick.key)?.count || 0;
+      const need = Math.max(0, left.length - allowed);
+      return { key: pick.key, name: pick.name, gone, need, offer: need ? left : [], picked: need && need === left.length ? [...left] : [] };
+    }).filter(o => o.gone.length || o.need);
+    // A subclass choice goes with its level, or with the subclass.
+    const pack = subNow && typeof ContentPacks !== 'undefined' ? ContentPacks.get(className, subNow) : null;
+    const saved = Sheet.lv('subclassChoices', {}) || {};
+    const choices = (pack?.choices || [])
+      .map(c => ({ key: ContentPacks._choiceKey(className, subNow, c.id), label: c.label.split(':')[0], level: c.level }))
+      .filter(c => saved[c.key] !== undefined && (subclassGoes || c.level > to))
+      .map(c => ({ ...c, value: Array.isArray(saved[c.key]) ? saved[c.key].join(', ') : saved[c.key] }));
+    return { options, choices };
+  },
+
+  // What the removed levels gave that the window takes back, from the record: ability increases,
+  // feats, Fighting Styles, Favored Enemies and Terrains, class feature variants, Metamagic, skills.
+  // Levels taken before the record existed are listed for the player to change.
+  _levelGainsGoingDown(className, from, to) {
+    const levelLog = (Sheet.lv('levelLog', {}) || {})[className] || {};
+    const lines = [];
+    const unrecordedAsi = [];
+    for (let lvl = from; lvl > to; lvl--) {
+      const rec = levelLog[lvl];
+      if (!rec) {
+        if (this._isAsiLevel(lvl, className)) unrecordedAsi.push(lvl);
+        continue;
+      }
+      const asi = Object.entries(rec.asi || {}).filter(([, d]) => d).map(([ab, d]) => `${Sheet.ABILITY_NAMES[ab] || ab} −${d}`);
+      if (asi.length) lines.push(`Level ${lvl}: ${asi.join(', ')}`);
+      if (rec.feat) lines.push(`Level ${lvl}: the ${rec.feat} feat`);
+      (rec.styles || []).forEach(s => lines.push(`Level ${lvl}: Fighting Style: ${s}`));
+      if (rec.favoredEnemy) lines.push(`Level ${lvl}: Favored Enemy: ${rec.favoredEnemy}`);
+      if (rec.favoredTerrain) lines.push(`Level ${lvl}: Favored Terrain: ${rec.favoredTerrain}`);
+      (rec.variants || []).forEach(v => lines.push(`Level ${lvl}: ${v}`));
+      (rec.metamagic?.added || []).forEach(m => lines.push(`Level ${lvl}: Metamagic: ${m}`));
+      if (rec.metamagic?.swapIn) lines.push(`Level ${lvl}: Metamagic ${rec.metamagic.swapIn} goes back to ${rec.metamagic.swapOut}`);
+      (rec.skills || []).forEach(k => lines.push(`Level ${lvl}: proficiency in ${FeatRules.skillLabel(k)}`));
+    }
+    return { lines, unrecordedAsi };
+  },
+
+  // Takes back what a level gave, by its record. Returns whether it had one.
+  _undoLevel(className, lvl) {
+    const log = Sheet.lv('levelLog', {}) || {};
+    const rec = log[className]?.[lvl];
+    if (!rec) return false;
+    Object.entries(rec.asi || {}).forEach(([ab, d]) => {
+      if (!d) return;
+      const v = Math.max(1, Sheet.getAbilityScore(ab) - d);
+      const el = document.getElementById(ab);
+      if (el) el.value = v;
+      Sheet.sv(ab, v);
+    });
+    const dropFeat = name => {
+      const entry = (Sheet.lv('feats', []) || []).find(f => Sheet._featName(f) === name);
+      if (entry) Sheet.removeFeat(entry);
+    };
+    if (rec.feat) dropFeat(rec.feat);
+    (rec.styles || []).forEach(dropFeat);
+    const dropOne = (key, value) => {
+      const list = [...(Sheet.lv(key, []) || [])];
+      const at = list.lastIndexOf(value);
+      if (at >= 0) { list.splice(at, 1); Sheet.sv(key, list); }
+    };
+    if (rec.favoredEnemy) dropOne('favoredEnemies', rec.favoredEnemy);
+    if (rec.favoredTerrain) dropOne('favoredTerrains', rec.favoredTerrain);
+    (rec.variants || []).forEach(v => dropOne('optionalFeatures', v));
+    if (rec.metamagic) {
+      let mm = [...(Sheet.lv('charMetamagic', []) || [])].filter(m => !(rec.metamagic.added || []).includes(m));
+      if (rec.metamagic.swapIn) mm = mm.map(m => (m === rec.metamagic.swapIn ? rec.metamagic.swapOut : m));
+      Sheet.sv('charMetamagic', mm);
+    }
+    (rec.skills || []).forEach(k => {
+      Sheet.sv(`skillProf_${k}`, false);
+      const toggle = document.querySelector(`.skill-state-toggle[data-skill="${k}"]`);
+      if (toggle) toggle.dataset.state = Sheet.lv(`skillExpert_${k}`, false) ? '2' : '0';
+    });
+    if (rec.options) {
+      const picks = { ...(Sheet.lv('optionalPicks', {}) || {}) };
+      Object.entries(rec.options).forEach(([k, names]) => { if (picks[k]) picks[k] = picks[k].filter(n => !names.includes(n)); });
+      Sheet.sv('optionalPicks', picks);
+    }
+    if (rec.choices?.length) {
+      const saved = { ...(Sheet.lv('subclassChoices', {}) || {}) };
+      rec.choices.forEach(k => delete saved[k]);
+      Sheet.sv('subclassChoices', saved);
+    }
+    delete log[className][lvl];
+    Sheet.sv('levelLog', log);
+    return true;
+  },
+
+  // All a class's levels from one to another come off: what each recorded level gave, then class
+  // options and subclass choices beyond what the lower level allows.
+  _takeBackLevels(className, from, to, lost = this._choicesLostGoingDown(className, from, to)) {
+    for (let lvl = from; lvl > to; lvl--) this._undoLevel(className, lvl);
+    const picks = { ...(Sheet.lv('optionalPicks', {}) || {}) };
+    lost.options.forEach(o => {
+      const drop = new Set([...o.gone, ...o.picked]);
+      if (picks[o.key]) picks[o.key] = picks[o.key].filter(n => !drop.has(n));
+      if (picks[o.key] && !picks[o.key].length) delete picks[o.key];
+    });
+    if (to === 0) Object.keys(picks).forEach(k => { if (k.startsWith(`${className}:`)) delete picks[k]; });
+    Sheet.sv('optionalPicks', picks);
+    const saved = { ...(Sheet.lv('subclassChoices', {}) || {}) };
+    lost.choices.forEach(c => delete saved[c.key]);
+    if (to === 0) Object.keys(saved).forEach(k => { if (k.startsWith(`${className}:`)) delete saved[k]; });
+    Sheet.sv('subclassChoices', saved);
+    const log = Sheet.lv('levelLog', {}) || {};
+    if (log[className]) {
+      Object.keys(log[className]).forEach(l => { if (parseInt(l) > to) delete log[className][l]; });
+      Sheet.sv('levelLog', log);
+    }
+  },
+
+  // What happens after class options change: their resources, spells, and the Features tab.
+  _afterOptionsChange() {
+    if (typeof ClassResources !== 'undefined') {
+      ClassResources.reconcileResources(CharStore.activeData);
+      Sheet.sv('resources', CharStore.activeData.resources);
+      Sheet.renderResources?.();
+    }
+    Sheet._syncOptionSpells?.();
+    Sheet._renderChosenOptions?.();
+  },
+
+  // The level-down's section for class options and subclass choices that go.
+  _choicesDownHtml() {
+    const lost = this._pending._downChoices;
+    if (!lost || (!lost.options.length && !lost.choices.length)) return '';
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const rows = [
+      ...lost.choices.map(c => `<li><div class="lu-feature-name">${esc(c.label)}: ${esc(c.value)}</div></li>`),
+      ...lost.options.flatMap(o => [...o.gone, ...(o.need && o.offer.length === o.need ? o.offer : [])].map(n => `<li><div class="lu-feature-name">${esc(o.name)}: ${esc(n)}</div></li>`)),
+    ].join('');
+    const asks = lost.options.filter(o => o.need && o.offer.length > o.need).map(o => `
+      <div class="lu-down-hint">The levels you're removing allowed ${o.need} more ${esc(o.name)}, and the app has no record of which. Choose ${o.need} to give up.</div>
+      <div class="lu-down-choose" data-down-option="${esc(o.key)}">${o.offer.map(n => `
+        <label class="lu-down-spell"><input type="checkbox" data-down-option-pick="${esc(n)}"${o.picked.includes(n) ? ' checked' : ''}><span class="lu-down-spell-name">${esc(n)}</span></label>`).join('')}</div>`).join('');
+    return `<div class="lu-section lu-down-choices" id="lu-down-choices">
+        <div class="lu-section-title" style="color:var(--red)">Class Options That Go</div>
+        ${rows ? `<ul class="lu-features-list">${rows}</ul>` : ''}${asks}
+      </div>`;
+  },
+
+  _bindChoicesDown(body) {
+    const lost = this._pending._downChoices;
+    body.querySelectorAll('[data-down-option]').forEach(box => {
+      const o = lost.options.find(x => x.key === box.dataset.downOption);
+      box.addEventListener('change', e => {
+        const cb = e.target.closest('[data-down-option-pick]');
+        if (!cb || !o) return;
+        const name = cb.dataset.downOptionPick;
+        if (cb.checked) {
+          if (o.picked.length >= o.need) { cb.checked = false; return; }
+          o.picked.push(name);
+        } else o.picked = o.picked.filter(n => n !== name);
+        box.querySelectorAll('[data-down-option-pick]').forEach(x => { x.disabled = !x.checked && o.picked.length >= o.need; });
+      });
+      box.querySelectorAll('[data-down-option-pick]').forEach(x => { x.disabled = !x.checked && o.picked.length >= o.need; });
+    });
   },
 
   // ---- Spellbook spell selection for level-up ----
@@ -1672,8 +2072,14 @@ window.LevelUp = {
       const filtered = eligible.filter(s =>
         s.level === activeTabLevel && (!q || s.name.toLowerCase().includes(q))
       );
+      // A spell chosen for another level in this window is taken: the same one twice would be one.
+      const chosenAt = new Map();
+      Object.entries(this._pending).forEach(([l, pend]) => {
+        if (Number(l) !== level) (pend?.newSpells || []).forEach(n => chosenAt.set(n.toLowerCase(), l));
+      });
       filtered.forEach(spell => {
-        const alreadyKnown = currentSpells.has(spell.name.toLowerCase());
+        const takenAt = chosenAt.get(spell.name.toLowerCase());
+        const alreadyKnown = currentSpells.has(spell.name.toLowerCase()) || !!takenAt;
         const isSelected = (this._pending[level].newSpells || []).includes(spell.name);
         const atMax = !isSelected && (this._pending[level].newSpells || []).length >= maxPicks;
         const row = document.createElement('label');
@@ -1682,7 +2088,7 @@ window.LevelUp = {
         const warnBadge1 = alreadyKnown ? '' : this._subclassWarnBadge(_scOverlapMap1, spell.name, _curSc1);
         row.innerHTML = `
           <span class="wiz-spell-col-check"><input type="checkbox" ${isSelected ? 'checked' : ''} ${atMax || alreadyKnown ? 'disabled' : ''}></span>
-          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? ' <span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${warnBadge1}${alreadyKnown ? ' <small>(known)</small>' : ''}</span>
+          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? ' <span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${warnBadge1}${takenAt ? ` <small>(chosen at level ${takenAt})</small>` : alreadyKnown ? ' <small>(known)</small>' : ''}</span>
           <span class="wiz-spell-col-school">${spell._schoolName || ''}</span>
           <span class="wiz-spell-col-cast">${spell._castTime || ''}</span>
           <span class="wiz-spell-col-range">${spell._rangeStr || ''}</span>
@@ -1699,7 +2105,8 @@ window.LevelUp = {
           } else {
             this._pending[level].newSpells = this._pending[level].newSpells.filter(n => n !== spell.name);
           }
-          renderList(searchEl?.value || '');
+          // Every level's list redraws: a spell taken here is closed at the others.
+          this._spellbookRenderers.forEach(fn => fn());
           const leftEl = document.getElementById(`lu-spell-left-${level}`);
           if (leftEl) leftEl.textContent = maxPicks - this._pending[level].newSpells.length;
         });
@@ -1722,6 +2129,7 @@ window.LevelUp = {
 
     renderList('');
     searchEl?.addEventListener('input', () => renderList(searchEl.value));
+    this._spellbookRenderers.push(() => { if (listEl.isConnected) renderList(searchEl?.value || ''); });
   },
 
   // ---- Prepared spell gain + swap for level-up (Bard, Ranger, etc.) ----
@@ -2016,6 +2424,7 @@ window.LevelUp = {
   // Cross-level re-render registries
   _cantripRenderers: [],
   _preparedRenderers: [],
+  _spellbookRenderers: [],
 
   _rerenderAllCantrips() {
     this._cantripRenderers.forEach(fn => fn());
@@ -2888,28 +3297,33 @@ window.LevelUp = {
       const sc = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
       lostItems.push(`Subclass${sc ? ' (' + sc + ')' : ''}`);
     }
-    for (let lvl = nl + 1; lvl <= cl; lvl++) {
-      if (this._isAsiLevel(lvl, className)) lostItems.push(`Level ${lvl}: Ability Score Improvement / Feat`);
-    }
+    const escD = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const gains = this._levelGainsGoingDown(className, cl, nl);
+    lostItems.push(...gains.lines.map(escD));
+    gains.unrecordedAsi.forEach(lvl => lostItems.push(`Level ${lvl}: Ability Score Improvement or feat`));
     getFeatureSpellTables(className).forEach(table => {
       if (!this._optionalFeatureOn(table.feature)) return;
       table.spells.filter(s => s.level > nl && s.level <= cl).forEach(s => lostItems.push(`Level ${s.level}: ${s.name} (${table.feature})`));
     });
     this._pending._down = this._spellsLostGoingDown(className, cl, nl);
     this._pending._downExpert = this._expertiseLostGoingDown(className, cl, nl);
+    this._pending._downChoices = this._choicesLostGoingDown(className, cl, nl);
 
     const lostHtml = lostItems.length
       ? `<div class="lu-section">
           <div class="lu-section-title" style="color:var(--red)">Features That Will Be Removed</div>
           <ul class="lu-features-list">${lostItems.map(i => `<li><div class="lu-feature-name">${i}</div></li>`).join('')}</ul>
-          <div style="font-size:0.8rem;color:var(--ink-faint);margin-top:0.4rem;">ASI / feat changes must be reverted manually.</div>
+          <div class="lu-down-hint">${gains.unrecordedAsi.length
+            ? `These come off when you confirm, except the Ability Score Improvement or feat from level${gains.unrecordedAsi.length > 1 ? 's' : ''} ${gains.unrecordedAsi.join(', ')}: it was taken before the app kept a record, so change it yourself.`
+            : 'These come off when you confirm.'}</div>
         </div>`
       : '';
 
-    body.insertAdjacentHTML('beforeend', lostHtml + this._expertiseSectionHtml() + this._levelDownSpellsHtml(className, nl));
+    body.insertAdjacentHTML('beforeend', lostHtml + this._choicesDownHtml() + this._expertiseSectionHtml() + this._levelDownSpellsHtml(className, nl));
 
     this._bindLevelDownSpells(body, className, nl);
     this._bindLevelDownExpertise(body);
+    this._bindChoicesDown(body);
   },
 
   // ---- Refresh the consolidated subclass feature desc when level range changes ----
@@ -3052,6 +3466,8 @@ window.LevelUp = {
       // Re-render spell/cantrip pickers so subclass-granted spells update their warning badges
       (this._preparedRenderers || []).forEach(fn => fn());
       (this._cantripRenderers || []).forEach(fn => fn());
+      // A subclass brings its own options (Maneuvers) and choices (Hunter's Prey).
+      for (let l = this._startLevel + 1; l <= this._newLevel; l++) this._renderLevelChoices(l);
 
       // Remove generic "Subclass Feature" placeholders and inject per-level subclass features
       const chosenSubclass = sel.value || existingSubclass || '';
@@ -3234,6 +3650,162 @@ window.LevelUp = {
   },
 
   // ---- Confirm ----
+  // The first choice still to make for the class on screen: { msg, lvl } (lvl is the level it's
+  // at, when it has one), or null. Some checks look for a section in the window, so its tab is shown.
+  _missingChoice() {
+    const newLevel     = this._newLevel;
+    const currentLevel = this._startLevel;
+    const className    = this._getActiveClass();
+    const classInfo    = className ? getClassInfo(className) : null;
+    if (newLevel < currentLevel) {
+      const downExpert = this._pending._downExpert;
+      if (downExpert && downExpert.picked.length < downExpert.need) {
+        return { msg: `Please choose ${downExpert.need} skill${downExpert.need > 1 ? 's' : ''} to give up Expertise in.`, lvl: null };
+      }
+      const short = this._pending._downChoices?.options.find(o => o.picked.length < o.need);
+      if (short) return { msg: `Please choose ${short.need} ${short.name} to give up.`, lvl: null, section: 'lu-down-choices' };
+      return null;
+    }
+    for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
+      const p = this._pending[lvl] || {};
+      const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
+      const showsSubclass = this._showsSubclassPicker(lvl, subclassLevel, (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()) && classInfo?.subclasses?.length > 0;
+      const existingSubclass = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
+      if (showsSubclass && !p.subclass && !existingSubclass) {
+        return { msg: `Please choose a subclass at level ${lvl} before confirming.`, lvl };
+      }
+      if (this._isAsiLevel(lvl, className)) {
+        if (!p.asi?.type) { return { msg: `Please make an ASI choice for level ${lvl}.`, lvl }; }
+        if (p.asi.type === 'asi') {
+          const total = Object.values(p.asi.deltas || {}).reduce((s, v) => s + v, 0);
+          if (total < 2) { return { msg: `Please spend all 2 ASI points at level ${lvl}.`, lvl }; }
+        }
+        if (p.asi.type === 'feat' && !p.asi.feat) { return { msg: `Please select a feat for level ${lvl}.`, lvl }; }
+        if (p.asi.type === 'feat' && p.asi.feat) {
+          const feat = FeatRules.find(p.asi.feat);
+          const char = this._featCharacterAt(lvl);
+          const pr = FeatRules.checkPrereqs(feat, char);
+          if (!pr.met && !p.asi.prereqOverride) {
+            return { msg: `"${p.asi.feat}": ${pr.text}.`, lvl };
+          }
+          if (!FeatRules.isComplete(feat, p.asi.featChoices || {}, char)) {
+            return { msg: `Please finish the choices for ${p.asi.feat} at level ${lvl}.`, lvl };
+          }
+        }
+      }
+      if (this._isExpertiseLevel(lvl, className)) {
+        const needed = this._expertiseCount(className);
+        if (!p.expertise || p.expertise.length < needed) {
+          return { msg: `Please select ${needed} skill${needed > 1 ? 's' : ''} for Expertise at level ${lvl}.`, lvl };
+        }
+      }
+      // Spellbook spells — must pick the required number
+      const _classInfoLu = classInfo || (className ? getClassInfo(className) : null);
+      if (_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
+        const needed = _classInfoLu.spellbookSpellsPerLevel;
+        if (!p.newSpells || p.newSpells.length < needed) {
+          return { msg: `Please choose ${needed} new spellbook spell${needed > 1 ? 's' : ''} at level ${lvl}.`, lvl };
+        }
+      }
+      // Additional Fighting Style — must pick one if section was shown
+      if (p.additionalFightingStyle === null && document.getElementById(`lu-add-fs-section-${lvl}`)) {
+        return { msg: `Please choose an Additional Fighting Style at level ${lvl}.`, lvl };
+      }
+      // Base Fighting Style — must pick one if section was shown
+      if (!p.fightingStyle && document.getElementById(`lu-base-fs-section-${lvl}`)) {
+        return { msg: `Please choose a Fighting Style at level ${lvl}.`, lvl };
+      }
+      // Favored Enemy — must pick one (or enter custom) if section was shown
+      if (!p.favoredEnemy && document.getElementById(`lu-fav-enemy-section-${lvl}`)) {
+        return { msg: `Please choose a Favored Enemy at level ${lvl}.`, lvl };
+      }
+      // Favored Terrain — must pick one (or enter custom) if section was shown
+      if (!p.favoredTerrain && document.getElementById(`lu-fav-terrain-section-${lvl}`)) {
+        return { msg: `Please choose a Favored Terrain at level ${lvl}.`, lvl };
+      }
+      // Cantrip gain — must pick the required number
+      if (_classInfoLu?.cantripProgression && lvl > 1) {
+        const prevC = _classInfoLu.cantripProgression[lvl - 2] ?? 0;
+        const newC = _classInfoLu.cantripProgression[lvl - 1] ?? 0;
+        const gain = newC - prevC;
+        if (gain > 0 && (!p.newCantrips || p.newCantrips.length < gain)) {
+          return { msg: `Please choose ${gain} new cantrip${gain > 1 ? 's' : ''} at level ${lvl}.`, lvl };
+        }
+      }
+      // Cantrip swap — if one side is set, both must be
+      if (_classInfoLu?.cantripSwapAllowed && lvl > 1) {
+        if (p.cantripSwapOut && !p.cantripSwapIn) {
+          return { msg: `Please choose a replacement cantrip at level ${lvl}.`, lvl };
+        }
+      }
+      // Metamagic gain — must pick required number
+      const mmGainNeeded = className === 'Sorcerer' ? this._metamagicGain(lvl) : 0;
+      if (mmGainNeeded > 0 && (!p.newMetamagic || p.newMetamagic.length < mmGainNeeded)) {
+        return { msg: `Please choose ${mmGainNeeded} Metamagic option${mmGainNeeded > 1 ? 's' : ''} at level ${lvl}.`, lvl };
+      }
+      // Metamagic swap — if one side is set, both must be
+      if (className === 'Sorcerer' && lvl >= 2 && p.mmSwapOut && !p.mmSwapIn) {
+        return { msg: `Please choose a replacement Metamagic option at level ${lvl}.`, lvl };
+      }
+      // Prepared/known spell gain — must pick the required number
+      const _spellProg = _classInfoLu?.preparedSpellsProgression || _classInfoLu?.spellsKnownProgression;
+      if (_spellProg && !_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
+        const prevMax = _spellProg[lvl - 2] ?? 0;
+        const newMax = _spellProg[lvl - 1] ?? 0;
+        const gain = Math.max(0, newMax - prevMax);
+        const _isKnown = !_classInfoLu?.preparedSpellsProgression && !!_classInfoLu?.spellsKnownProgression;
+        if (gain > 0 && (!p.newPreparedSpells || p.newPreparedSpells.length < gain)) {
+          return { msg: `Please choose ${gain} new ${_isKnown ? 'known' : 'prepared'} spell${gain > 1 ? 's' : ''} at level ${lvl}.`, lvl };
+        }
+        // Validate swap: if one is set, both must be
+        if ((p.swapOut && !p.swapIn) || (!p.swapOut && p.swapIn)) {
+          return { msg: `Please complete the spell swap (select both a spell to replace and its replacement) or leave both empty.`, lvl };
+        }
+      }
+      // Subclass spell picks (e.g. Illusion Savant)
+      const _scKeyVal = `${className}:${p.subclass || existingSubclass || (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()}`;
+      const _scGrantsVal = this.SUBCLASS_GRANTS[_scKeyVal]?.[lvl] || {};
+      if (_scGrantsVal.spellPicks) {
+        const needed = _scGrantsVal.spellPicks.count || 1;
+        if (!p.subclassSpellPicks || p.subclassSpellPicks.length < needed) {
+          const lbl = _scGrantsVal.spellPicks.label || 'subclass';
+          return { msg: `Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`, lvl };
+        }
+      }
+      // Conditional cantrip (e.g. Improved Illusions)
+      if (_scGrantsVal.conditionalCantrip && 'conditionalCantrip' in p && !p.conditionalCantrip) {
+        return { msg: `Please choose a bonus cantrip from Improved Illusions at level ${lvl}.`, lvl };
+      }
+      // Subclass skill proficiency picks (e.g. College of Lore)
+      if (_scGrantsVal.skillProficiencyChoices) {
+        const needed = typeof _scGrantsVal.skillProficiencyChoices === 'number'
+          ? _scGrantsVal.skillProficiencyChoices : (_scGrantsVal.skillProficiencyChoices.count || 3);
+        if (!p.subclassSkillPicks || p.subclassSkillPicks.length < needed) {
+          return { msg: `Please choose ${needed} skill proficienc${needed > 1 ? 'ies' : 'y'} at level ${lvl}.`, lvl };
+        }
+      }
+      // Magical Discoveries spell picks (e.g. College of Lore level 6)
+      if (_scGrantsVal.magicalDiscoveries) {
+        const needed = _scGrantsVal.magicalDiscoveries.count || 2;
+        if (!p.magicalDiscoveries || p.magicalDiscoveries.length < needed) {
+          const lbl = _scGrantsVal.magicalDiscoveries.label || 'Magical Discoveries';
+          return { msg: `Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`, lvl };
+        }
+      }
+      // Class options and subclass feature choices this level asks for.
+      for (const pick of this._optionPicksAt(lvl)) {
+        if ((p.options?.[pick.key] || []).length < pick.need) {
+          return { msg: `Please choose ${pick.need} ${pick.name} at level ${lvl}.`, lvl, section: this._choiceSectionId(lvl, pick.key) };
+        }
+      }
+      for (const { choice, key } of this._subclassChoicesAt(lvl)) {
+        if (!p.choices?.[key]) return { msg: `Please choose ${choice.label.split(':')[0]} at level ${lvl}.`, lvl, section: this._choiceSectionId(lvl, key) };
+      }
+    }
+
+    return null;
+  },
+
   confirm() {
     // Save current tab, then process every tab that has a pending level change
     const _activeNow = this._getActiveClass();
@@ -3243,13 +3815,33 @@ window.LevelUp = {
       newLevel:   this._newLevel,
       startLevel: this._startLevel,
     };
-    const tabs = Object.entries(this._statsByClass).filter(([, s]) => s.newLevel !== s.startLevel);
+    let tabs = Object.entries(this._statsByClass).filter(([, s]) => s.newLevel !== s.startLevel);
     if (tabs.length === 0) { this.close(); return; }
+    // Every class's choices are checked before anything changes. One still to make opens its class's
+    // tab at it, so it can be made there; nothing is applied until all of them are.
+    for (const [cls] of tabs) {
+      if (cls !== this._getActiveClass()) this._selectTab(cls);
+      const missing = this._missingChoice();
+      if (missing) {
+        this._needChoice(tabs.length > 1 ? `${cls}: ${missing.msg}` : missing.msg);
+        this._showChoice(missing);
+        return;
+      }
+    }
+    // Checking may have changed tabs: save the one on screen again, and take the states as they are.
+    const _shownNow = this._getActiveClass();
+    this._statsByClass[_shownNow] = {
+      pending:    this._pending,
+      hp:         { ...this._hp, rolls: [...this._hp.rolls] },
+      newLevel:   this._newLevel,
+      startLevel: this._startLevel,
+    };
+    tabs = Object.entries(this._statsByClass).filter(([, s]) => s.newLevel !== s.startLevel);
     // Rolled hit points are rolled now, before anything changes; then the level-up carries on.
     if (this._hpMethod() === 'roll') {
       const toRoll = tabs.filter(([, st]) => st.newLevel > st.startLevel && st.hp.rolls.length < st.newLevel - st.startLevel);
       // The open tab's rolls go back into its live state, which confirm() saves again.
-      if (toRoll.length) { this._rollHitPoints(toRoll, () => { this._hp.rolls = [...this._statsByClass[_activeNow].hp.rolls]; this._updateHpSection(); this.confirm(); }); return; }
+      if (toRoll.length) { this._rollHitPoints(toRoll, () => { this._hp.rolls = [...this._statsByClass[_shownNow].hp.rolls]; this._updateHpSection(); this.confirm(); }); return; }
     }
     const hpRolled = { rolls: [], modifier: 0, total: 0 };
     const primaryClass = CharStore.lv('charClass', '');
@@ -3269,12 +3861,12 @@ window.LevelUp = {
 
     if (isLevelDown) {
       const downExpert = this._pending._downExpert;
-      if (downExpert && downExpert.picked.length < downExpert.need) {
-        this._needChoice(`Please choose ${downExpert.need} skill${downExpert.need > 1 ? 's' : ''} to give up Expertise in.`);
-        return;
-      }
       const down = this._pending._down;
       if (down) this._applySpellLoss(className, newLevel, down.lose.filter(s => s.ticked).map(s => s.name), down.restore);
+      // What the removed levels gave comes back off: by their record, and class options and subclass
+      // choices beyond what the lower level allows.
+      const recordedLevels = new Set(Object.keys((Sheet.lv('levelLog', {}) || {})[className] || {}).map(Number));
+      this._takeBackLevels(className, currentLevel, newLevel, this._pending._downChoices || this._choicesLostGoingDown(className, currentLevel, newLevel));
       // Hit points go down by what the levels gave (Tough's share is taken off with the level).
       const hpDown = this._hpPlan()?.change || 0;
       if (hpDown) {
@@ -3287,9 +3879,13 @@ window.LevelUp = {
       // Clear subclass if dropping below its unlock level
       const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
       if (newLevel < subclassLevel) {
-        const subInput = document.getElementById('charSubclass');
-        if (subInput) subInput.value = '';
-        Sheet.sv('charSubclass', '');
+        // This class's subclass (a multiclass keeps its own), not the main class's.
+        const scKey = this._getActiveSubclassKey();
+        if (scKey === 'charSubclass') {
+          const subInput = document.getElementById('charSubclass');
+          if (subInput) subInput.value = '';
+        }
+        Sheet.sv(scKey, '');
         // Clear subclass-granted mechanical bonuses
         Sheet.sv('subclassSpeedBonus', 0);
         Sheet.sv('subclassUnarmoredDefense', null);
@@ -3302,12 +3898,13 @@ window.LevelUp = {
       }
       // Ranger: pop Favored Enemy / Favored Terrain choices gained at removed levels
       if (className === 'Ranger') {
-        const dropEnemies = [1, 6, 14].filter(l => l > newLevel && l <= currentLevel).length;
+        // Levels with a record took theirs back above.
+        const dropEnemies = [1, 6, 14].filter(l => l > newLevel && l <= currentLevel && !recordedLevels.has(l)).length;
         if (dropEnemies) {
           const list = Sheet.lv('favoredEnemies', []) || [];
           Sheet.sv('favoredEnemies', list.slice(0, Math.max(0, list.length - dropEnemies)));
         }
-        const dropTerrains = [1, 6, 10].filter(l => l > newLevel && l <= currentLevel).length;
+        const dropTerrains = [1, 6, 10].filter(l => l > newLevel && l <= currentLevel && !recordedLevels.has(l)).length;
         if (dropTerrains) {
           const list = Sheet.lv('favoredTerrains', []) || [];
           Sheet.sv('favoredTerrains', list.slice(0, Math.max(0, list.length - dropTerrains)));
@@ -3323,141 +3920,13 @@ window.LevelUp = {
         }
       }
     } else {
-      // Validate per-level choices
-      for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
-        const p = this._pending[lvl] || {};
-        const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
-        const showsSubclass = this._showsSubclassPicker(lvl, subclassLevel, (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()) && classInfo?.subclasses?.length > 0;
-        const existingSubclass = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
-        if (showsSubclass && !p.subclass && !existingSubclass) {
-          this._needChoice(`Please choose a subclass at level ${lvl} before confirming.`); return;
-        }
-        if (this._isAsiLevel(lvl, className)) {
-          if (!p.asi?.type) { this._needChoice(`Please make an ASI choice for level ${lvl}.`); return; }
-          if (p.asi.type === 'asi') {
-            const total = Object.values(p.asi.deltas || {}).reduce((s, v) => s + v, 0);
-            if (total < 2) { this._needChoice(`Please spend all 2 ASI points at level ${lvl}.`); return; }
-          }
-          if (p.asi.type === 'feat' && !p.asi.feat) { this._needChoice(`Please select a feat for level ${lvl}.`); return; }
-          if (p.asi.type === 'feat' && p.asi.feat) {
-            const feat = FeatRules.find(p.asi.feat);
-            const char = this._featCharacterAt(lvl);
-            const pr = FeatRules.checkPrereqs(feat, char);
-            if (!pr.met && !p.asi.prereqOverride) {
-              this._needChoice(`"${p.asi.feat}": ${pr.text}.`);
-              return;
-            }
-            if (!FeatRules.isComplete(feat, p.asi.featChoices || {}, char)) {
-              this._needChoice(`Please finish the choices for ${p.asi.feat} at level ${lvl}.`);
-              return;
-            }
-          }
-        }
-        if (this._isExpertiseLevel(lvl, className)) {
-          const needed = this._expertiseCount(className);
-          if (!p.expertise || p.expertise.length < needed) {
-            this._needChoice(`Please select ${needed} skill${needed > 1 ? 's' : ''} for Expertise at level ${lvl}.`); return;
-          }
-        }
-        // Spellbook spells — must pick the required number
-        const _classInfoLu = classInfo || (className ? getClassInfo(className) : null);
-        if (_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
-          const needed = _classInfoLu.spellbookSpellsPerLevel;
-          if (!p.newSpells || p.newSpells.length < needed) {
-            this._needChoice(`Please choose ${needed} new spellbook spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
-          }
-        }
-        // Additional Fighting Style — must pick one if section was shown
-        if (p.additionalFightingStyle === null && document.getElementById(`lu-add-fs-section-${lvl}`)) {
-          this._needChoice(`Please choose an Additional Fighting Style at level ${lvl}.`); return;
-        }
-        // Base Fighting Style — must pick one if section was shown
-        if (!p.fightingStyle && document.getElementById(`lu-base-fs-section-${lvl}`)) {
-          this._needChoice(`Please choose a Fighting Style at level ${lvl}.`); return;
-        }
-        // Favored Enemy — must pick one (or enter custom) if section was shown
-        if (!p.favoredEnemy && document.getElementById(`lu-fav-enemy-section-${lvl}`)) {
-          this._needChoice(`Please choose a Favored Enemy at level ${lvl}.`); return;
-        }
-        // Favored Terrain — must pick one (or enter custom) if section was shown
-        if (!p.favoredTerrain && document.getElementById(`lu-fav-terrain-section-${lvl}`)) {
-          this._needChoice(`Please choose a Favored Terrain at level ${lvl}.`); return;
-        }
-        // Cantrip gain — must pick the required number
-        if (_classInfoLu?.cantripProgression && lvl > 1) {
-          const prevC = _classInfoLu.cantripProgression[lvl - 2] ?? 0;
-          const newC = _classInfoLu.cantripProgression[lvl - 1] ?? 0;
-          const gain = newC - prevC;
-          if (gain > 0 && (!p.newCantrips || p.newCantrips.length < gain)) {
-            this._needChoice(`Please choose ${gain} new cantrip${gain > 1 ? 's' : ''} at level ${lvl}.`); return;
-          }
-        }
-        // Cantrip swap — if one side is set, both must be
-        if (_classInfoLu?.cantripSwapAllowed && lvl > 1) {
-          if (p.cantripSwapOut && !p.cantripSwapIn) {
-            this._needChoice(`Please choose a replacement cantrip at level ${lvl}.`); return;
-          }
-        }
-        // Metamagic gain — must pick required number
-        const mmGainNeeded = className === 'Sorcerer' ? this._metamagicGain(lvl) : 0;
-        if (mmGainNeeded > 0 && (!p.newMetamagic || p.newMetamagic.length < mmGainNeeded)) {
-          this._needChoice(`Please choose ${mmGainNeeded} Metamagic option${mmGainNeeded > 1 ? 's' : ''} at level ${lvl}.`); return;
-        }
-        // Metamagic swap — if one side is set, both must be
-        if (className === 'Sorcerer' && lvl >= 2 && p.mmSwapOut && !p.mmSwapIn) {
-          this._needChoice(`Please choose a replacement Metamagic option at level ${lvl}.`); return;
-        }
-        // Prepared/known spell gain — must pick the required number
-        const _spellProg = _classInfoLu?.preparedSpellsProgression || _classInfoLu?.spellsKnownProgression;
-        if (_spellProg && !_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
-          const prevMax = _spellProg[lvl - 2] ?? 0;
-          const newMax = _spellProg[lvl - 1] ?? 0;
-          const gain = Math.max(0, newMax - prevMax);
-          const _isKnown = !_classInfoLu?.preparedSpellsProgression && !!_classInfoLu?.spellsKnownProgression;
-          if (gain > 0 && (!p.newPreparedSpells || p.newPreparedSpells.length < gain)) {
-            this._needChoice(`Please choose ${gain} new ${_isKnown ? 'known' : 'prepared'} spell${gain > 1 ? 's' : ''} at level ${lvl}.`); return;
-          }
-          // Validate swap: if one is set, both must be
-          if ((p.swapOut && !p.swapIn) || (!p.swapOut && p.swapIn)) {
-            this._needChoice(`Please complete the spell swap (select both a spell to replace and its replacement) or leave both empty.`); return;
-          }
-        }
-        // Subclass spell picks (e.g. Illusion Savant)
-        const _scKeyVal = `${className}:${p.subclass || existingSubclass || (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()}`;
-        const _scGrantsVal = this.SUBCLASS_GRANTS[_scKeyVal]?.[lvl] || {};
-        if (_scGrantsVal.spellPicks) {
-          const needed = _scGrantsVal.spellPicks.count || 1;
-          if (!p.subclassSpellPicks || p.subclassSpellPicks.length < needed) {
-            const lbl = _scGrantsVal.spellPicks.label || 'subclass';
-            this._needChoice(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
-          }
-        }
-        // Conditional cantrip (e.g. Improved Illusions)
-        if (_scGrantsVal.conditionalCantrip && 'conditionalCantrip' in p && !p.conditionalCantrip) {
-          this._needChoice(`Please choose a bonus cantrip from Improved Illusions at level ${lvl}.`); return;
-        }
-        // Subclass skill proficiency picks (e.g. College of Lore)
-        if (_scGrantsVal.skillProficiencyChoices) {
-          const needed = typeof _scGrantsVal.skillProficiencyChoices === 'number'
-            ? _scGrantsVal.skillProficiencyChoices : (_scGrantsVal.skillProficiencyChoices.count || 3);
-          if (!p.subclassSkillPicks || p.subclassSkillPicks.length < needed) {
-            this._needChoice(`Please choose ${needed} skill proficienc${needed > 1 ? 'ies' : 'y'} at level ${lvl}.`); return;
-          }
-        }
-        // Magical Discoveries spell picks (e.g. College of Lore level 6)
-        if (_scGrantsVal.magicalDiscoveries) {
-          const needed = _scGrantsVal.magicalDiscoveries.count || 2;
-          if (!p.magicalDiscoveries || p.magicalDiscoveries.length < needed) {
-            const lbl = _scGrantsVal.magicalDiscoveries.label || 'Magical Discoveries';
-            this._needChoice(`Please choose ${needed} ${lbl} spell${needed > 1 ? 's' : ''} at level ${lvl}.`); return;
-          }
-        }
-      }
-
+      // The choices were checked before anything changed: _missingChoice().
       // Apply per-level choices
       for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
         const p = this._pending[lvl] || {};
         const spellsBefore = (Sheet.lv('charSpells', []) || []).map(s => ({ ...s }));
+        // What this level gives, kept so taking the level off can take exactly that back.
+        const rec = {};
 
         // Apply subclass (update even if same, allows changing mind)
         if (p.subclass) {
@@ -3484,39 +3953,43 @@ window.LevelUp = {
                 const el = document.getElementById(ab);
                 if (el) el.value = Math.min(20, cur + delta);
                 Sheet.sv(ab, Math.min(20, cur + delta));
+                (rec.asi ??= {})[ab] = Math.min(20, cur + delta) - cur;
               }
             });
           } else if (p.asi.type === 'feat' && p.asi.feat) {
             Sheet.addFeat({ name: p.asi.feat, choices: p.asi.featChoices || {} });
+            rec.feat = p.asi.feat;
           }
         }
 
         // Apply additional fighting style (e.g. Champion Fighter)
         if (p.additionalFightingStyle) {
           if (typeof Sheet.addFeatByName === 'function') Sheet.addFeatByName(p.additionalFightingStyle);
+          (rec.styles ??= []).push(p.additionalFightingStyle);
         }
 
         // Apply base (non-subclass) fighting style (e.g. Ranger level 2)
         if (p.fightingStyle) {
           if (typeof Sheet.addFeatByName === 'function') Sheet.addFeatByName(p.fightingStyle);
+          (rec.styles ??= []).push(p.fightingStyle);
         }
 
         // Apply Favored Enemy / Favored Terrain (Ranger), appending each choice.
         if (p.favoredEnemy) {
           const list = Sheet.lv('favoredEnemies', []) || [];
-          if (!list.includes(p.favoredEnemy)) list.push(p.favoredEnemy);
+          if (!list.includes(p.favoredEnemy)) { list.push(p.favoredEnemy); rec.favoredEnemy = p.favoredEnemy; }
           Sheet.sv('favoredEnemies', list);
         }
         if (p.favoredTerrain) {
           const list = Sheet.lv('favoredTerrains', []) || [];
-          if (!list.includes(p.favoredTerrain)) list.push(p.favoredTerrain);
+          if (!list.includes(p.favoredTerrain)) { list.push(p.favoredTerrain); rec.favoredTerrain = p.favoredTerrain; }
           Sheet.sv('favoredTerrains', list);
         }
 
         // Apply enabled optional class-feature variants (e.g. Steady Aim)
         if (p.optionalFeatures?.length) {
           const list = Sheet.lv('optionalFeatures', []) || [];
-          p.optionalFeatures.forEach(n => { if (!list.includes(n)) list.push(n); });
+          p.optionalFeatures.forEach(n => { if (!list.includes(n)) { list.push(n); (rec.variants ??= []).push(n); } });
           Sheet.sv('optionalFeatures', list);
         }
 
@@ -3560,9 +4033,10 @@ window.LevelUp = {
         if (p.newMetamagic?.length || (p.mmSwapOut && p.mmSwapIn)) {
           const mm = CharStore.lv('charMetamagic', []) || [];
           if (p.newMetamagic?.length) {
-            p.newMetamagic.forEach(name => { if (!mm.includes(name)) mm.push(name); });
+            p.newMetamagic.forEach(name => { if (!mm.includes(name)) { mm.push(name); ((rec.metamagic ??= {}).added ??= []).push(name); } });
           }
           if (p.mmSwapOut && p.mmSwapIn) {
+            rec.metamagic = { ...rec.metamagic, swapOut: p.mmSwapOut, swapIn: p.mmSwapIn };
             const idx = mm.indexOf(p.mmSwapOut);
             if (idx !== -1) mm.splice(idx, 1);
             if (!mm.includes(p.mmSwapIn)) mm.push(p.mmSwapIn);
@@ -3624,6 +4098,7 @@ window.LevelUp = {
         // Apply subclass skill proficiency picks (e.g. College of Lore)
         if (p.subclassSkillPicks?.length) {
           p.subclassSkillPicks.forEach(sk => {
+            if (!Sheet.lv(`skillProf_${sk}`, false)) (rec.skills ??= []).push(sk);
             Sheet.sv(`skillProf_${sk}`, true);
             const toggle = document.querySelector(`.skill-state-toggle[data-skill="${sk}"]`);
             if (toggle && parseInt(toggle.dataset.state || '0') < 1) toggle.dataset.state = '1';
@@ -3662,6 +4137,26 @@ window.LevelUp = {
             }
           }
         }
+        // Class options (with any the level requires) and subclass feature choices.
+        if (typeof getOptionalFeaturePicks === 'function') {
+          const picks = { ...(Sheet.lv('optionalPicks', {}) || {}) };
+          const added = {};
+          getOptionalFeaturePicks([{ className, level: lvl, subclassName: activeSubclass }]).forEach(pick => {
+            const required = Object.entries(pick.required || {}).filter(([at]) => lvl >= parseInt(at)).flatMap(([, names]) => names.map(n => n.split('|')[0]));
+            const list = picks[pick.key] || [];
+            const fresh = [...new Set([...required, ...(p.options?.[pick.key] || [])])].filter(n => !list.includes(n));
+            if (fresh.length) { picks[pick.key] = [...list, ...fresh]; added[pick.key] = fresh; }
+          });
+          if (Object.keys(added).length) { Sheet.sv('optionalPicks', picks); rec.options = added; }
+        }
+        const madeChoices = Object.entries(p.choices || {}).filter(([, v]) => v);
+        if (madeChoices.length) {
+          Sheet.sv('subclassChoices', { ...(Sheet.lv('subclassChoices', {}) || {}), ...Object.fromEntries(madeChoices) });
+          rec.choices = madeChoices.map(([k]) => k);
+        }
+        const levelLog = Sheet.lv('levelLog', {}) || {};
+        (levelLog[className] ??= {})[lvl] = rec;
+        Sheet.sv('levelLog', levelLog);
         this._logSpellChanges(className, lvl, spellsBefore);
       }
 
@@ -3728,6 +4223,7 @@ window.LevelUp = {
     Sheet.migrateSubclassGrants();
     Sheet._syncFeatureSpells();
     Sheet._syncRacialSpells();
+    this._afterOptionsChange();
 
     // Final cleanup — runs once after all tabs are confirmed
     const totalLevel = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : Sheet.getLevel();
@@ -3743,6 +4239,7 @@ window.LevelUp = {
     Sheet.refreshProfLanguages();
     this._statsByClass = {};
     this._xpBeforeLevelUp = undefined;
+    this._added = new Set();
     // Apply long rest effects on level up
     if (typeof Combat !== 'undefined') Combat._doLongRest(null);
     this.close();
@@ -3750,7 +4247,18 @@ window.LevelUp = {
     if (hpRolled.rolls.length) Dice.showResult('Hit points', { rolls: hpRolled.rolls, kept: hpRolled.rolls, dropped: [], modifier: hpRolled.modifier, total: hpRolled.total, expr: '' }, null, { always: true });
   },
 
+  // The Level Up button is in the sheet, which is put back fresh for each character opened, so it's
+  // wired again each time (the window's own buttons are outside it, and wired once).
+  _wireLevelButton() {
+    const btn = document.getElementById('btn-level-up');
+    if (!btn || btn._luWired) return;
+    btn._luWired = true;
+    // A milestone: the button puts the next level in, and XP comes up to it when it's confirmed.
+    btn.addEventListener('click', () => this.open({ levels: 1 }));
+  },
+
   init() {
+    this._wireLevelButton();
     if (this._initialized) {
       const stored     = parseInt(CharStore.lv('charLevel', 1)) || 1;
       const totalLevel = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : stored;
@@ -3762,7 +4270,6 @@ window.LevelUp = {
     }
     this._initialized = true;
 
-    document.getElementById('btn-level-up')?.addEventListener('click', () => this.open());
     document.getElementById('levelup-close')?.addEventListener('click', () => this.close());
     document.getElementById('levelup-cancel')?.addEventListener('click', () => this.close());
     document.getElementById('levelup-confirm')?.addEventListener('click', () => this.confirm());

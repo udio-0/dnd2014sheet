@@ -78,9 +78,9 @@ body {
 
 /* While a window is open over the sheet, the sheet's own animations wait. The window then scrolls
    smoothly, and a blurred backdrop needn't be drawn again on every frame. */
-:root:has(:is(#levelup-backdrop, #hp-recalc-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *,
-:root:has(:is(#levelup-backdrop, #hp-recalc-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::before,
-:root:has(:is(#levelup-backdrop, #hp-recalc-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::after {
+:root:has(:is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *,
+:root:has(:is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::before,
+:root:has(:is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::after {
   animation-play-state: paused !important;
 }
 
@@ -4604,6 +4604,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .combo-opt-text { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A choice's note gives way to its name: it shortens first. */
 .combo-opt.is-disabled { opacity: 0.45; cursor: not-allowed; }
+/* The level-up's choice still to make, when Confirm takes you to it: a gold ring that fades. */
+@keyframes lu-wants-choice { 0%, 40% { box-shadow: 0 0 0 2px var(--gold), 0 0 24px -4px var(--gold); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.lu-wants-choice { animation: lu-wants-choice 2s ease-out; border-radius: var(--radius); }
 .combo-opt-note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 0.72rem; color: var(--ink-faint); }
 .combo-opt.is-danger { color: #b03; }
 .feature-entry-change { margin-top: 8px; }
@@ -10697,6 +10700,13 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .lu-sc-card { display: grid; align-content: start; gap: 3px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--white); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
 .lu-sc-card:hover { border-color: var(--gold-dark); }
 .lu-sc-card.is-on { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+/* Class options and subclass choices: once enough are chosen the rest dim; one that can't be taken says why. */
+.lu-opt-card.is-closed { opacity: 0.45; cursor: not-allowed; border-style: dashed; }
+.lu-opt-why { font-size: 0.74rem; font-weight: 700; color: var(--red); }
+.lu-opt-note { font-size: 0.74rem; font-style: italic; color: var(--ink-faint); }
+.lu-choice-hint { margin-bottom: 8px; font-size: 0.85rem; color: var(--ink-light); }
+.lu-choice-section .lu-points-left { margin-top: 8px; }
+.levelup-btn-confirm:disabled { opacity: 0.5; cursor: not-allowed; }
 .lu-sc-name { font-weight: 700; }
 .lu-sc-src { font-size: 0.65rem; color: var(--ink-faint); }
 .lu-sc-blurb { font-size: 0.75rem; line-height: 1.4; color: var(--ink-light); }

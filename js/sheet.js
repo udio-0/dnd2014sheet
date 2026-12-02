@@ -1521,10 +1521,8 @@ window.Sheet = {
           const before = xpSnapshot;
           // The levels XP gives go to the class being levelled (the main one, or the last levelled).
           const open = () => {
-            LevelUp.open();
+            LevelUp.open({ levels: xpLevel - currentLevel });
             LevelUp._xpBeforeLevelUp = before;
-            LevelUp._newLevel = LevelUp._startLevel + (xpLevel - currentLevel);
-            LevelUp._buildModal();
           };
           if (wait) setTimeout(open, wait); else open();
         } else {
@@ -8830,57 +8828,89 @@ window.Sheet = {
     return null;
   },
 
-  _showOptionalPick(pick) {
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-    const needed = pick.count - pick.chosen.length;
-    const knownSpells = (this.lv('charSpells', []) || []).map(s => s.name);
-    const options = getOptionalFeaturesFor(pick)
-      .filter(o => !pick.chosen.includes(o.name))
-      .map(o => ({ o, ...getOptionPrerequisites(o, pick, this.lv('optionalPicks', {}), knownSpells) }))
-      // What you can take comes first; what you can't stays visible, with the reason.
-      .sort((a, b) => (a.unmet.length > 0) - (b.unmet.length > 0));
+  // A choice the sheet still needs, in the level-up window's frame, with its cards: no more than the
+  // number can be chosen, and Confirm waits for them. "Later" leaves it until the sheet next opens.
+  // A level-up asks for these itself; this is for one left from before, or changed on the Features tab.
+  _showPickModal({ title, sub, hint, items, need, multi, onDone, onLater }) {
+    document.getElementById('subclass-choice-modal')?.remove();
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    let picked = [];
     const modal = document.createElement('div');
     modal.id = 'subclass-choice-modal';
     modal.className = 'levelup-backdrop';
     modal.style.display = 'flex';
     modal.innerHTML = `
-      <div class="levelup-modal">
-        <div class="levelup-header"><h2 class="levelup-title">${esc(pick.name)}</h2></div>
+      <div class="levelup-modal pick-modal" role="dialog" aria-modal="true" aria-labelledby="pick-modal-title">
+        <div class="levelup-title-bar">
+          <span class="levelup-title-label" id="pick-modal-title">${esc(title)}</span>
+          <span class="levelup-total-level">${esc(sub)}</span>
+        </div>
         <div class="levelup-body">
-          <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">Choose ${needed} (${esc(pick.className)} level ${pick.level}).</p>
-          <div class="lu-subclass-list">${options.map(({ o, unmet, notes }) => `
-            <label class="lu-subclass-option${unmet.length ? ' option-unmet' : ''}">
-              <input type="checkbox" name="optional-pick" value="${esc(o.name)}"${unmet.length ? ' disabled' : ''}>
-              <div>
-                <div class="lu-subclass-name">${esc(o.name)} <span class="wiz-lineage-source">${esc(o.source)}</span></div>
-                ${unmet.length ? `<div class="option-reason">${esc(unmet.join('. '))}.</div>` : ''}
-                ${notes.length ? `<div class="option-note">${esc(notes.join('. '))}.</div>` : ''}
-                <div class="lu-subclass-src">${esc(entriesToText(o.entries))}</div>
-              </div>
-            </label>`).join('')}</div>
+          <div class="lu-section lu-choice-section">
+            <div class="lu-choice-hint">${esc(hint)}</div>
+            <div class="pick-modal-cards"></div>
+            ${multi ? '<div class="lu-points-left pick-modal-count"></div>' : ''}
+          </div>
         </div>
         <div class="levelup-footer">
-          <button class="btn levelup-btn-cancel" id="subclass-choice-later">Later</button>
-          <button class="btn levelup-btn-confirm" id="subclass-choice-confirm">Confirm</button>
+          <button type="button" class="btn levelup-btn-cancel" id="subclass-choice-later">Later</button>
+          <button type="button" class="btn levelup-btn-confirm" id="subclass-choice-confirm">Confirm</button>
         </div>
       </div>`;
     document.body.appendChild(modal);
-    modal.querySelector('#subclass-choice-later').addEventListener('click', () => {
-      (this._deferredChoices ??= new Set()).add(pick.key);
-      modal.remove();
-      this._promptSubclassChoices();
+    const cards = modal.querySelector('.pick-modal-cards');
+    const confirm = modal.querySelector('#subclass-choice-confirm');
+    const draw = () => {
+      cards.innerHTML = LevelUp._optionCardsHtml(items, { picked, need, multi, label: title });
+      const count = modal.querySelector('.pick-modal-count');
+      if (count) count.textContent = `${picked.length} of ${need} chosen`;
+      confirm.disabled = picked.length !== need;
+      confirm.title = picked.length === need ? '' : `Choose ${need - picked.length} more`;
+    };
+    cards.addEventListener('click', e => {
+      const card = e.target.closest('.lu-opt-card');
+      if (!card || card.classList.contains('is-closed')) return;
+      picked = LevelUp._toggleOption(picked, card.dataset.opt, need, multi);
+      draw();
     });
-    modal.querySelector('#subclass-choice-confirm').addEventListener('click', () => {
-      const picked = [...modal.querySelectorAll('input[name="optional-pick"]:checked')].map(el => el.value);
-      if (picked.length !== needed) { alert(`Please choose ${needed}.`); return; }
-      this.sv('optionalPicks', { ...this.lv('optionalPicks', {}), [pick.key]: [...pick.chosen, ...picked] });
-      ClassResources.reconcileResources(CharStore.activeData);
-      this.sv('resources', CharStore.activeData.resources);
-      this.renderResources();
-      this._syncOptionSpells();
+    modal.querySelector('#subclass-choice-later').addEventListener('click', () => { modal.remove(); onLater(); });
+    confirm.addEventListener('click', () => {
+      if (picked.length !== need) return;
       modal.remove();
-      this._renderChosenOptions();
-      this._promptSubclassChoices();
+      onDone(picked);
+    });
+    draw();
+  },
+
+  _showOptionalPick(pick) {
+    const knownSpells = (this.lv('charSpells', []) || []).map(s => s.name);
+    const items = getOptionalFeaturesFor(pick)
+      .filter(o => !pick.chosen.includes(o.name))
+      .map(o => {
+        const { unmet, notes } = getOptionPrerequisites(o, pick, this.lv('optionalPicks', {}), knownSpells);
+        return { value: o.name, label: o.name, src: o.source, desc: entriesToText(o.entries), unmet, notes };
+      })
+      // What you can take comes first; what you can't stays visible, with the reason.
+      .sort((a, b) => (a.unmet.length > 0) - (b.unmet.length > 0) || a.label.localeCompare(b.label));
+    const later = () => { (this._deferredChoices ??= new Set()).add(pick.key); this._promptSubclassChoices(); };
+    // Never more than can be taken: with none open yet (a level or a Pact Boon to come), it waits.
+    const need = Math.min(pick.count - pick.chosen.length, items.filter(i => !i.unmet.length).length);
+    if (need <= 0) { later(); return; }
+    this._showPickModal({
+      title: pick.name,
+      sub: `${pick.className} level ${pick.level}`,
+      hint: `Choose ${need}${pick.chosen.length ? ` more (you have ${pick.chosen.length})` : ''}.`,
+      items, need, multi: true,
+      onLater: later,
+      onDone: picked => {
+        this.sv('optionalPicks', { ...this.lv('optionalPicks', {}), [pick.key]: [...pick.chosen, ...picked] });
+        ClassResources.reconcileResources(CharStore.activeData);
+        this.sv('resources', CharStore.activeData.resources);
+        this.renderResources();
+        this._syncOptionSpells();
+        this._renderChosenOptions();
+        this._promptSubclassChoices();
+      },
     });
   },
 
@@ -8931,58 +8961,36 @@ window.Sheet = {
 
   _showSubclassChoice({ pack, choice, key }) {
     const isOption = !!choice.options;
-    const inputType = !isOption && choice.count > 1 ? 'checkbox' : 'radio';
-    const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    const need = isOption ? 1 : choice.count;
     const items = isOption
       ? Object.keys(choice.options).map(name => ({ value: name, label: name, desc: pack.className ? this._subclassFeatureSummary(pack.className, pack.name, name) : '' }))
-      : this._subclassChoiceSpells(choice).map(s => ({ value: s.name, label: `${s.name}${s.level ? ` (level ${s.level})` : ' (cantrip)'}` }));
-    const modal = document.createElement('div');
-    modal.id = 'subclass-choice-modal';
-    modal.className = 'levelup-backdrop';
-    modal.style.display = 'flex';
-    modal.innerHTML = `
-      <div class="levelup-modal">
-        <div class="levelup-header">
-          <h2 class="levelup-title">${esc(pack.name)}</h2>
-        </div>
-        <div class="levelup-body">
-          <p style="margin-bottom:0.8rem;font-size:0.9rem;color:var(--ink-faint)">${esc(choice.label)}</p>
-          <div class="lu-subclass-list">${items.map(it => `
-            <label class="lu-subclass-option">
-              <input type="${inputType}" name="subclass-choice" value="${esc(it.value)}">
-              <div><div class="lu-subclass-name">${esc(it.label)}</div>${it.desc ? `<div class="lu-subclass-desc">${esc(it.desc)}</div>` : ''}</div>
-            </label>`).join('')}</div>
-        </div>
-        <div class="levelup-footer">
-          <button class="btn levelup-btn-cancel" id="subclass-choice-later">Later</button>
-          <button class="btn levelup-btn-confirm" id="subclass-choice-confirm">Confirm</button>
-        </div>
-      </div>`;
-    document.body.appendChild(modal);
-    modal.querySelector('#subclass-choice-later').addEventListener('click', () => {
-      (this._deferredChoices ??= new Set()).add(key);
-      modal.remove();
-      this._promptSubclassChoices();
-    });
-    modal.querySelector('#subclass-choice-confirm').addEventListener('click', () => {
-      const picked = [...modal.querySelectorAll('input[name="subclass-choice"]:checked')].map(el => el.value);
-      const needed = isOption ? 1 : choice.count;
-      if (picked.length !== needed) { alert(`Please choose ${needed}.`); return; }
-      const choices = { ...this.lv('subclassChoices', {}), [key]: isOption ? picked[0] : picked };
-      this.sv('subclassChoices', choices);
-      if (!isOption) {
-        const spells = this.lv('charSpells', []) || [];
-        picked.forEach(name => {
-          const spell = DndData.spells.find(s => s.name === name);
-          if (spell && !spells.some(s => s.name === name)) spells.push(...ContentPacks.spells([[name, spell.level]]));
-        });
-        this.sv('charSpells', spells);
-      }
-      modal.remove();
-      // A choice between features shows the one picked.
-      this.displayClassFeatures(this.lv('charClass', ''));
-      this.migrateSubclassGrants();
-      if (typeof this.renderSpells === 'function') this.renderSpells();
+      : this._subclassChoiceSpells(choice).map(s => ({ value: s.name, label: s.name, src: s.level ? `Level ${s.level}` : 'Cantrip', desc: DetailBoard?.shortText ? DetailBoard.shortText(s.entries) : '' }));
+    const [head, ...rest] = String(choice.label).split(':');
+    this._showPickModal({
+      title: isOption ? head : pack.name,
+      sub: [pack.className, pack.name].filter(Boolean).join(' · '),
+      hint: isOption ? (rest.join(':').trim() || 'Choose one.') : choice.label,
+      items, need, multi: !isOption && need > 1,
+      onLater: () => {
+        (this._deferredChoices ??= new Set()).add(key);
+        this._promptSubclassChoices();
+      },
+      onDone: picked => {
+        const choices = { ...this.lv('subclassChoices', {}), [key]: isOption ? picked[0] : picked };
+        this.sv('subclassChoices', choices);
+        if (!isOption) {
+          const spells = this.lv('charSpells', []) || [];
+          picked.forEach(name => {
+            const spell = DndData.spells.find(s => s.name === name);
+            if (spell && !spells.some(s => s.name === name)) spells.push(...ContentPacks.spells([[name, spell.level]]));
+          });
+          this.sv('charSpells', spells);
+        }
+        // A choice between features shows the one picked.
+        this.displayClassFeatures(this.lv('charClass', ''));
+        this.migrateSubclassGrants();
+        if (typeof this.renderSpells === 'function') this.renderSpells();
+      },
     });
   },
 

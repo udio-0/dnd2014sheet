@@ -2378,6 +2378,113 @@ async function mainProfile() {
     check('the library names kinds as the builder does', /(^|\|)Shield\b/.test(await b.evaluate(`[...document.querySelectorAll('#ci-manager-list .ci-mgr-meta')].map(m => m.textContent).join('|')`)), await b.evaluate(`[...document.querySelectorAll('#ci-manager-list .ci-mgr-meta')].map(m => m.textContent).join('|')`));
     await b.evaluate(`Sheet._closeCustomItemsManager()`);
 
+    console.log('\n-- Milestones, and multiclassing in the level-up');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', charXP: 2700, hpMethod: 'fixed', hpMax: 36, hpCurrent: 36 });
+    await dismissPrompts(b);
+    await b.evaluate(`scrollTo(0, 0); document.getElementById('btn-level-up').click()`); await sleep(500);
+    const milestone = await b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._startLevel + '->' + LevelUp._newLevel, !!document.getElementById('lu-level-section-5')].join(' | ')`);
+    check('the Level Up button puts the next level in, without XP (on a character opened after another, too)', milestone === 'Character level 4→5 | 4->5 | true', milestone);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    const reached = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('charXP')].join()`);
+    check('confirmed, XP comes up to the new level', reached === '5,6500', reached);
+
+    const wizard4 = { charClass: 'Wizard', charLevel: '4', charSubclass: 'School of Evocation', charXP: 2700, int: 16, hpMethod: 'fixed', hpMax: 22, hpCurrent: 22, spellcastingAbility: 'int', charSpells: [{ name: 'Magic Missile', level: 1, prepared: true }, { name: 'Shield', level: 1, prepared: true }] };
+    const addArtificer = async () => {
+      await b.evaluate(`document.getElementById('lu-tab-add').click()`); await sleep(300);
+      await b.evaluate(`[...document.querySelectorAll('#mc-picker-backdrop .mc-class-card')].find(c => /Artificer/.test(c.textContent)).click()`); await sleep(500);
+    };
+    const luState = () => b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._getActiveClass(), document.querySelector('.lu-tab-active')?.dataset.luTab, ...Object.entries(LevelUp._statsByClass).map(([k, v]) => k + ' ' + v.startLevel + '->' + v.newLevel)].join(' | ')`);
+    await openFixture(b, wizard4);
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await addArtificer();
+    const moved = await luState();
+    check('adding a class takes the level the button put in: one level, in the new class', moved === 'Character level 4→5 | Artificer | Artificer | Wizard 4->4', moved);
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(400);
+    const afterCancel = await b.evaluate(`JSON.stringify(CharStore.lv('multiclasses', []))`);
+    check('Cancel takes the class added in the window off again', afterCancel === '[]', afterCancel);
+
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
+    await addArtificer();
+    const twoClasses = await luState();
+    check('raised by hand, the Wizard keeps its levels, and the title counts the level before right', twoClasses === 'Character level 4→7 | Artificer | Artificer | Wizard 4->6', twoClasses);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(600);
+    const sentBack = await b.evaluate(`[document.getElementById('lu-need')?.textContent, LevelUp._getActiveClass(), document.querySelector('.lu-tab-active')?.dataset.luTab, !!document.getElementById('lu-spellbook-section-5'), CharStore.lv('charLevel')].join(' | ')`);
+    check('a choice missing on another class opens that class at it, named, and nothing is applied', sentBack === 'Wizard: Please choose 2 new spellbook spells at level 5. | Wizard | Wizard | true | 4', sentBack);
+    await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
+    const onArtificer = await b.evaluate(`LevelUp._getActiveClass()`);
+    await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Wizard"]').click()`); await sleep(400);
+    check('after it, the tabs still switch both ways', onArtificer === 'Artificer' && (await b.evaluate(`LevelUp._getActiveClass() + ':' + !!document.getElementById('lu-spellbook-section-5')`)) === 'Wizard:true');
+    const pickTwo = lvl => b.evaluate(`(() => { for (let k = 0; k < 2; k++) document.querySelector('#lu-spellbook-list-${lvl} .wiz-spell-row:not(.disabled):not(.selected) input')?.click(); return LevelUp._pending[${lvl}].newSpells.join(); })()`);
+    const at5 = await pickTwo(5); await sleep(100);
+    const closedAt6 = await b.evaluate(`[...document.querySelectorAll('#lu-spellbook-list-6 .wiz-spell-row')].filter(r => /chosen at level 5/.test(r.textContent) && r.querySelector('input').disabled).length`);
+    check('a spell chosen for level 5 is closed at level 6, so the same one can\'t be taken twice', closedAt6 === 2 && at5.split(',').length === 2, closedAt6 + ' ' + at5);
+    await pickTwo(6); await sleep(100);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const done = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('multiclasses', []).map(m => m.className + m.level).join(), Multiclass.getTotalLevel(), CharStore.lv('charXP'), new Set(CharStore.lv('charSpells').map(s => s.name)).size].join(' | ')`);
+    check('then it all goes through: Wizard 6, Artificer 1, level 7, its XP, four new spells', done === '6 | Artificer1 | 7 | 23000 | 6', done);
+    await dismissPrompts(b);
+
+    console.log('\n-- Class options in the level-up, and taking a level back');
+    const artFix = { charClass: 'Wizard', charLevel: '6', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, spellcastingAbility: 'int', multiclasses: [{ className: 'Artificer', level: 1 }], lastLeveledClass: 'Artificer', charSpells: [{ name: 'Magic Missile', level: 1, prepared: true }] };
+    await openFixture(b, artFix);
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    const infSec = '[data-choice-key="Artificer:Infusions"]';
+    const infAsk = await b.evaluate(`[LevelUp._getActiveClass() + ' ' + LevelUp._startLevel + '->' + LevelUp._newLevel, !!document.querySelector('${infSec}'), document.querySelectorAll('${infSec} .lu-opt-card').length > 8, !!document.getElementById('lu-spellbook-section-2')].join(' | ')`);
+    check('an Artificer reaching level 2 chooses its Infusions in the window, and has no spellbook to fill', infAsk === 'Artificer 1->2 | true | true | false', infAsk);
+    await b.evaluate(`(() => { for (let k = 0; k < 5; k++) document.querySelector('${infSec} .lu-opt-card:not(.is-on):not(.is-closed)')?.click(); })()`); await sleep(100);
+    const capped = await b.evaluate(`(() => { const s = document.querySelector('${infSec}'); const cards = s.querySelectorAll('.lu-opt-card'); return [s.querySelectorAll('.lu-opt-card.is-on').length, s.querySelectorAll('.lu-opt-card.is-closed').length === cards.length - 4, LevelUp._pending[2].options['Artificer:Infusions'].length].join(); })()`);
+    check('no more than four: once four are chosen the rest close', capped === '4,true,4', capped);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const infDone = await b.evaluate(`[Multiclass.getMulticlasses()[0].level, (CharStore.lv('optionalPicks', {})['Artificer:Infusions'] || []).length, !!document.getElementById('subclass-choice-modal'), document.getElementById('levelup-backdrop').style.display].join()`);
+    check('confirmed, they are on the sheet and nothing pops up after', infDone === '2,4,false,none', infDone);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
+    const infGo = await b.evaluate(`(document.getElementById('lu-down-choices')?.textContent.match(/Infusions: /g) || []).length`);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const infBack = await b.evaluate(`[Multiclass.getMulticlasses()[0].level, (CharStore.lv('optionalPicks', {})['Artificer:Infusions'] || []).length].join()`);
+    check('taking the level back says the Infusions go, and takes them back', infGo === 4 && infBack === '1,0', infGo + ' ' + infBack);
+
+    // The leftover pop-up: the same cards in the level-up frame, capped, Confirm waiting for the count.
+    await b.evaluate(`(() => { CharStore.sv('multiclasses', [{ className: 'Artificer', level: 2 }]); Sheet._deferredChoices = new Set(); Sheet._promptSubclassChoices(); })()`); await sleep(400);
+    const pop = await b.evaluate(`(() => { const m = document.getElementById('subclass-choice-modal'); if (!m) return 'none'; const before = m.querySelector('#subclass-choice-confirm').disabled; for (let k = 0; k < 6; k++) m.querySelector('.lu-opt-card:not(.is-on):not(.is-closed)')?.click(); return [m.querySelector('.levelup-title-label')?.textContent, before, m.querySelectorAll('.lu-opt-card.is-on').length, m.querySelector('#subclass-choice-confirm').disabled].join(' | '); })()`);
+    check('a choice left for later asks in the level-up frame, with the same cap', pop === 'Infusions | true | 4 | false', pop);
+    await dismissPrompts(b);
+
+    // An ability increase comes off with its level.
+    await openFixture(b, { charClass: 'Wizard', charLevel: '3', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, spellcastingAbility: 'int', charSpells: [{ name: 'Magic Missile', level: 1, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true }] });
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`(() => { const p = LevelUp._pending[4]; p.asi = { type: 'asi', deltas: { int: 2 } }; p.newCantrips = ['Light']; p.newSpells = ['Sleep', 'Grease']; document.getElementById('levelup-confirm').click(); })()`); await sleep(1500);
+    const asiUp = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('int')].join()`);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
+    const asiSaid = await b.evaluate(`/Level 4: Intelligence −2/.test(document.getElementById('levelup-body').textContent)`);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const asiDown = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('int'), CharStore.lv('charSpells').map(s => s.name).sort().join('+')].join()`);
+    check('an ability increase, and the spells, come off with their level', asiUp === '4,18' && asiSaid && asiDown === '3,16,Fire Bolt+Magic Missile', asiUp + ' ' + asiSaid + ' ' + asiDown);
+
+    // A multiclass dropping below its subclass level loses its subclass, not the main class's.
+    await openFixture(b, { charClass: 'Wizard', charLevel: '4', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, spellcastingAbility: 'int', multiclasses: [{ className: 'Artificer', level: 3 }], mcSubclass_Artificer: 'Alchemist', lastLeveledClass: 'Artificer', optionalPicks: { 'Artificer:Infusions': ['Enhanced Defense', 'Enhanced Weapon', 'Repeating Shot', 'Returning Weapon'] } });
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const subs = await b.evaluate(`[CharStore.lv('charSubclass'), CharStore.lv('mcSubclass_Artificer'), Multiclass.getMulticlasses()[0].level].join(' | ')`);
+    check('a multiclass below its subclass level loses its own subclass, and the main class keeps its', subs === 'School of Evocation |  | 2', subs);
+
+    // The level the button puts in moves to the class you raise.
+    await openFixture(b, { charClass: 'Wizard', charLevel: '4', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, multiclasses: [{ className: 'Artificer', level: 1 }], lastLeveledClass: 'Wizard' });
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
+    const moved2 = await b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._statsByClass.Wizard.startLevel + '->' + LevelUp._statsByClass.Wizard.newLevel, LevelUp._startLevel + '->' + LevelUp._newLevel].join(' | ')`);
+    check('raising another class takes the level the button put in: one level, not two', moved2 === 'Character level 5→6 | 4->4 | 1->2', moved2);
+    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
@@ -2471,7 +2578,7 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.lu-opt-feat-check[data-feat="Primal Awareness"]').click()`); await sleep(100);
     await b.evaluate(`${rowOf('Hail of Thorns')}.querySelector('input').click()`); await sleep(100);
     b.dialogs.length = 0;
-    await b.evaluate(`LevelUp._pending[3].subclass = 'Hunter'; document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    await b.evaluate(`LevelUp._pending[3].subclass = 'Hunter'; LevelUp._pending[3].choices = { 'Ranger:Hunter:hunters-prey': 'Colossus Slayer' }; document.getElementById('levelup-confirm').click()`); await sleep(1200);
     await dismissPrompts(b);
     check('reaching level 3 with it completes', b.dialogs.length === 0, b.dialogs.join(' | '));
     check('Primal Awareness teaches Speak with Animals', await hasSpell('Speak with Animals'));
@@ -2638,19 +2745,19 @@ async function mainProfile() {
     console.log('\n-- Choices made on the sheet');
     await openFixture(b, { charClass: 'Druid', charLevel: '3', charSubclass: 'Circle of the Land' });
     check('Circle of the Land asks for a land', await b.evaluate(`!!document.getElementById('subclass-choice-modal') && document.getElementById('subclass-choice-modal').textContent.includes('Arctic')`));
-    await b.evaluate(`document.querySelector('#subclass-choice-modal input[value="Arctic"]').click(); document.getElementById('subclass-choice-confirm').click()`);
+    await b.evaluate(`document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="Arctic"]').click(); document.getElementById('subclass-choice-confirm').click()`);
     await sleep(500);
     const land = await b.evaluate(`CharStore.lv('charSpells').filter(s => s.alwaysPrepared).map(s => s.name).sort().join()`);
     check('the chosen land grants its spells', land === 'Hold Person,Spike Growth', land);
     check('it asks for the bonus cantrip next', await b.evaluate(`document.getElementById('subclass-choice-modal')?.textContent.includes('cantrip') === true`));
-    await b.evaluate(`document.querySelector('#subclass-choice-modal input[value="Druidcraft"]').click(); document.getElementById('subclass-choice-confirm').click()`);
+    await b.evaluate(`document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="Druidcraft"]').click(); document.getElementById('subclass-choice-confirm').click()`);
     await sleep(500);
     check('the chosen cantrip is added', await b.evaluate(`CharStore.lv('charSpells').some(s => s.name === 'Druidcraft' && s.level === 0)`));
     check('no more prompts once decided', await b.evaluate(`!document.getElementById('subclass-choice-modal')`));
 
     await openFixture(b, { charClass: 'Sorcerer', charLevel: '1', charSubclass: 'Divine Soul', spellcastingAbility: 'cha' });
     check('Divine Soul asks for an affinity', await b.evaluate(`document.getElementById('subclass-choice-modal')?.textContent.includes('Neutrality') === true`));
-    await b.evaluate(`document.querySelector('#subclass-choice-modal input[value="Law"]').click(); document.getElementById('subclass-choice-confirm').click()`);
+    await b.evaluate(`document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="Law"]').click(); document.getElementById('subclass-choice-confirm').click()`);
     await sleep(500);
     check('the affinity grants its spell', await b.evaluate(`CharStore.lv('charSpells').some(s => s.name === 'Bless' && s.alwaysPrepared)`));
     check('Divine Soul can pick from the Cleric list', await b.evaluate(`getSpellsForClass('Sorcerer').some(s => s.name === 'Bless') && !getSpellsForClass('Sorcerer', '').some(s => s.name === 'Bless')`));
@@ -3649,27 +3756,28 @@ async function wizardEveryClass() {
 
     console.log('\n-- Optional class features');
     await openFixture(b, { charClass: 'Warlock', charLevel: '3', charSubclass: 'The Fiend', spellcastingAbility: 'cha' });
-    const firstAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent");
+    const firstAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title-label')?.textContent");
     check('Warlock 3 is asked for a Pact Boon first', firstAsk === 'Pact Boon', String(firstAsk));
-    await b.evaluate(String.raw`(() => { document.querySelector('#subclass-choice-modal input[value="Pact of the Tome"]').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    await b.evaluate(String.raw`(() => { document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="Pact of the Tome"]').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
     await sleep(300);
-    const tomeAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title')?.textContent");
+    const tomeAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.querySelector('.levelup-title-label')?.textContent");
     check('then for Invocations', tomeAsk === 'Eldritch Invocations', String(tomeAsk));
     const inv = await b.evaluate(String.raw`(() => {
-      const row = n => document.querySelector('#subclass-choice-modal input[value="' + n + '"]');
-      const reason = n => row(n)?.closest('label').querySelector('.option-reason')?.textContent;
-      return { step: { off: row('Ascendant Step')?.disabled, why: reason('Ascendant Step') }, tome: row('Book of Ancient Secrets')?.disabled, blast: { off: row('Agonizing Blast')?.disabled, why: reason('Agonizing Blast') }, mask: row('Mask of Many Faces')?.disabled };
+      const row = n => document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="' + n + '"]');
+      const off = n => row(n)?.classList.contains('is-closed');
+      const reason = n => row(n)?.querySelector('.lu-opt-why')?.textContent;
+      return { step: { off: off('Ascendant Step'), why: reason('Ascendant Step') }, tome: off('Book of Ancient Secrets'), blast: { off: off('Agonizing Blast'), why: reason('Agonizing Blast') }, mask: off('Mask of Many Faces') };
     })()`);
     check('options above your level show why they are closed', inv.step.off === true && /level 9/.test(inv.step.why || ''), JSON.stringify(inv.step));
     check('your pact opens its own option', inv.tome === false, JSON.stringify(inv));
     check('Agonizing Blast needs Eldritch Blast', inv.blast.off === true && /Eldritch Blast/.test(inv.blast.why || ''), JSON.stringify(inv.blast));
-    await b.evaluate(String.raw`(() => { document.querySelector('#subclass-choice-modal input[value="Mask of Many Faces"]').click(); document.querySelector('#subclass-choice-modal input[value="Book of Ancient Secrets"]').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    await b.evaluate(String.raw`(() => { document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="Mask of Many Faces"]').click(); document.querySelector('#subclass-choice-modal .lu-opt-card[data-opt="Book of Ancient Secrets"]').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
     await sleep(300);
     check('a picked option adds its spell', await b.evaluate("CharStore.lv('charSpells').some(s => s.name === 'Disguise Self' && s.optionSource === 'Mask of Many Faces')"));
     const nextAsk = await b.evaluate("document.getElementById('subclass-choice-modal')?.textContent.replace(/\\s+/g, ' ').slice(0, 120)");
     check('an option that asks for spells asks for them', /ritual level 1 spell|cantrip/.test(nextAsk || ''), String(nextAsk));
     for (let i = 0; i < 3 && await b.evaluate("!!document.getElementById('subclass-choice-modal')"); i++) {
-      await b.evaluate(String.raw`(() => { const m = document.getElementById('subclass-choice-modal'); const need = parseInt((m.textContent.match(/Choose (\d+)/) || [])[1]) || 1; [...m.querySelectorAll('input:not([disabled])')].slice(0, need).forEach(x => x.click()); document.getElementById('subclass-choice-confirm').click(); })()`);
+      await b.evaluate(String.raw`(() => { const m = document.getElementById('subclass-choice-modal'); const need = parseInt((m.textContent.match(/Choose (\d+)/) || [])[1]) || 1; for (let k = 0; k < need; k++) m.querySelector('.lu-opt-card:not(.is-on):not(.is-closed)')?.click(); document.getElementById('subclass-choice-confirm').click(); })()`);
       await sleep(300);
     }
     check('Tome cantrips and ritual spells are added', await b.evaluate("CharStore.lv('charSpells').filter(s => s.level === 0).length >= 3 && CharStore.lv('charSpells').filter(s => s.level === 1).length >= 3"), JSON.stringify(await b.evaluate("CharStore.lv('charSpells').map(s => s.name)")));
@@ -3685,7 +3793,7 @@ async function wizardEveryClass() {
     check('options track their own uses', optRes['Tomb of Levistus']?.refresh === 'sr' && optRes['Minions of Chaos']?.refresh === 'lr' && optRes['Pact of the Talisman']?.max === 5, JSON.stringify(optRes));
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Rune Knight' });
-    await b.evaluate(String.raw`(() => { const boxes = document.querySelectorAll('#subclass-choice-modal input'); boxes[0].click(); boxes[1].click(); document.getElementById('subclass-choice-confirm').click(); })()`);
+    await b.evaluate(String.raw`(() => { for (let k = 0; k < 2; k++) document.querySelector('#subclass-choice-modal .lu-opt-card:not(.is-on):not(.is-closed)').click(); document.getElementById('subclass-choice-confirm').click(); })()`);
     await sleep(300);
     let res = await resources(b);
     check('each rune gets its own uses', Object.keys(res).filter(n => n.startsWith('Rune: ')).length === 2, Object.keys(res).join());
