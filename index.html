@@ -576,10 +576,9 @@
             <div class="spell-prepared-display"><span id="spellPreparedCount">0</span><span class="spell-prepared-sep">/</span><input type="number" id="spellPreparedMax" class="spell-prepared-max" min="0" max="99" data-save="spellPreparedMax" placeholder="--"></div>
             <div class="field-label">Prepared</div>
           </div>
+          <!-- With spells from more than one source: a seal for each, with its own ability, save DC and attack -->
+          <div class="spell-origins" id="spell-origins" hidden></div>
         </div>
-
-        <!-- With spells from more than one source: each source, with its own ability, save DC and attack -->
-        <div class="spell-origins" id="spell-origins" hidden></div>
 
         <div class="spell-panels">
           <div class="sheet-box spell-panel" id="spell-slots-panel">
@@ -598,7 +597,7 @@
           <button class="btn btn-sm spell-edit-btn" id="btn-edit-spells" aria-pressed="false">Edit List</button>
           <button class="btn btn-sm scroll-btn" id="spell-tab-learn-scroll" title="Learn a spell from a scroll in your inventory">Learn Scroll</button>
           <button class="btn btn-sm scroll-btn" id="spell-tab-cast-scroll" title="Cast a spell from a scroll in your inventory">Cast Scroll</button>
-          <div class="spell-view-toggle" id="spell-view-toggle" role="group" aria-label="How the spells are grouped" hidden><button type="button" class="carry-toggle-btn spell-view-btn carry-toggle-on" data-view="all" aria-pressed="true" title="Every spell together, by level">All together</button><button type="button" class="carry-toggle-btn spell-view-btn" data-view="source" aria-pressed="false" title="Each class, race, feat or item's spells on their own, with its save DC and attack">By source</button></div>
+          <button type="button" class="carry-toggle-btn spell-view-btn" id="btn-spells-together" aria-pressed="false" hidden title="Every spell together, by level. Off: each class, race, feat or item's spells on their own">All together</button>
           <div class="spell-filters">
             <button class="spell-filter-btn active" data-filter="all" title="Show all spells">All</button>
             <button class="spell-filter-btn" data-filter="prepared" title="Show only prepared spells">Prepared</button>

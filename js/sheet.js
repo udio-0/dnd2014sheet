@@ -4441,10 +4441,7 @@ window.Sheet = {
   // ---- SPELL FILTERS ----
   _initSpellFilters() {
     this._initSpellEditor();
-    this.$('spell-view-toggle')?.addEventListener('click', e => {
-      const btn = e.target.closest('.spell-view-btn');
-      if (btn && btn.dataset.view !== this._spellView()) this._setSpellView(btn.dataset.view);
-    });
+    this.$('btn-spells-together')?.addEventListener('click', () => this._setSpellView(this._spellView() === 'all' ? 'source' : 'all'));
     this.$('tab-spells')?.addEventListener('click', e => {
       const atk = e.target.closest('.spell-origin-atk');
       if (!atk) return;
@@ -9001,15 +8998,15 @@ window.Sheet = {
     return CastRolls.spellStats({ featSpellAbility: origin.ability || undefined });
   },
 
-  // How the spell list is grouped: all together by level, or by source. Kept on this device.
+  // How the spell list is grouped: by source (the way it starts), or all together by level. Kept on this device.
   _spellView() {
     if (this._spellViewNow) return this._spellViewNow;
-    try { return localStorage.getItem('dnd14_spellView') === 'source' ? 'source' : 'all'; } catch { return 'all'; }
+    try { return localStorage.getItem('dnd14_spellsTogether') === '1' ? 'all' : 'source'; } catch { return 'source'; }
   },
 
   _setSpellView(view) {
     this._spellViewNow = view;
-    try { localStorage.setItem('dnd14_spellView', view); } catch { /* kept for this visit only */ }
+    try { if (view === 'all') localStorage.setItem('dnd14_spellsTogether', '1'); else localStorage.removeItem('dnd14_spellsTogether'); } catch { /* kept for this visit only */ }
     this.restoreSpells();
   },
 
@@ -9025,15 +9022,35 @@ window.Sheet = {
     return [...byKey.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || classOrder.indexOf(a.key) - classOrder.indexOf(b.key));
   },
 
-  // A source as a chip above the list: its name, ability, save DC and attack (which rolls).
+  // A source as a seal in the nameplate: its name and ability over its save DC (a shield) and its
+  // attack (a coin, which rolls).
   _originChipHtml(o) {
     const s = this._originStats(o);
     const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const color = o.ability ? `--org-c: var(--ab-${o.ability}, var(--gold))` : '--org-c: var(--gold)';
     const stats = s
-      ? `<span class="spell-origin-ab">${this.ABILITY_NAMES[s.ability] || ''}</span><span class="spell-origin-dc" title="Spell save DC">DC <b>${s.dc}</b></span><button type="button" class="spell-origin-atk" data-origin="${esc(o.key)}" title="Roll a ${esc(o.label)} spell attack">${this.fmtMod(s.attack)}</button>`
+      ? `<span class="spell-origin-ab">${this.ABILITY_NAMES[s.ability] || ''}</span><span class="spell-origin-dc"><small>DC</small><b>${s.dc}</b></span><button type="button" class="spell-origin-atk" data-origin="${esc(o.key)}" aria-label="Roll a ${esc(o.label)} spell attack, ${this.fmtMod(s.attack)}">${this.fmtMod(s.attack)}</button>`
       : '<span class="spell-origin-note">The item\'s own DC, or yours</span>';
     return `<div class="spell-origin-chip" data-kind="${o.kind}" data-origin="${esc(o.key)}" style="${color}"><span class="spell-origin-name">${esc(o.label)}</span>${stats}</div>`;
+  },
+
+  // What a seal's DC and attack are made of, in the window that shows on hover.
+  _originCalcTips(strip) {
+    const prof = this._totalProfBonus();
+    strip.querySelectorAll('.spell-origin-chip').forEach(chip => {
+      const o = (this._spellOriginList || []).find(x => x.key === chip.dataset.origin);
+      const s = o && this._originStats(o);
+      if (!s) return;
+      const abName = this.ABILITY_NAMES[s.ability] || s.ability;
+      const why = o.kind === 'class' ? `the ${o.label}'s spellcasting ability` : o.kind === 'race' ? 'your race\'s spellcasting ability' : 'spellcasting ability';
+      const itemsDc = s.dc - 8 - prof - s.mod, itemsAtk = s.attack - prof - s.mod;
+      const dcParts = [{ label: 'Base', value: 8, signed: false }, { label: 'Proficiency bonus', value: prof }, { label: `${abName} modifier`, value: s.mod, note: why }];
+      if (itemsDc) dcParts.push({ label: 'Magic items', value: itemsDc, note: 'attuned items' });
+      const atkParts = [{ label: 'Proficiency bonus', value: prof }, { label: `${abName} modifier`, value: s.mod, note: why }];
+      if (itemsAtk) atkParts.push({ label: 'Magic items', value: itemsAtk, note: 'attuned items' });
+      this._setCalcTip(chip.querySelector('.spell-origin-dc'), { title: `${o.label} Spell Save DC`, subtitle: '8 + proficiency + spellcasting modifier', parts: dcParts, total: s.dc, totalFormatted: String(s.dc), signedTotal: false, footer: 'A creature that has to save against this spell rolls against this number.' });
+      this._setCalcTip(chip.querySelector('.spell-origin-atk'), { title: `${o.label} Spell Attack`, subtitle: 'proficiency + spellcasting modifier', parts: atkParts, total: s.attack, totalFormatted: this.fmtMod(s.attack), footer: 'Click to roll a spell attack.' });
+    });
   },
 
   // Draws the sources above the list and, grouped by source, moves each card under its source.
@@ -9041,21 +9058,21 @@ window.Sheet = {
     const body = this.qs('#tab-spells .spells-body');
     const mount = this.$('spell-origin-mount');
     const strip = this.$('spell-origins');
-    const toggle = this.$('spell-view-toggle');
+    const toggle = this.$('btn-spells-together');
     const origins = this._spellOriginList || [];
     const multi = origins.length > 1;
     const view = multi ? this._spellView() : 'all';
     if (toggle) {
       toggle.hidden = !multi;
-      toggle.querySelectorAll('.spell-view-btn').forEach(btn => {
-        const on = btn.dataset.view === view;
-        btn.classList.toggle('carry-toggle-on', on);
-        btn.setAttribute('aria-pressed', String(on));
-      });
+      toggle.classList.toggle('carry-toggle-on', view === 'all');
+      toggle.setAttribute('aria-pressed', String(view === 'all'));
     }
+    // With more than one source, the nameplate shows a seal for each in place of its one DC and attack.
+    this.qs('#tab-spells .spells-header')?.classList.toggle('has-sources', multi);
     if (strip) {
       strip.hidden = !multi;
       strip.innerHTML = multi ? origins.map(o => this._originChipHtml(o)).join('') : '';
+      if (multi) this._originCalcTips(strip);
     }
     if (mount) mount.innerHTML = '';
     body?.classList.toggle('is-by-source', view === 'source');

@@ -2755,32 +2755,69 @@
     & #spell-section-9 { --fx-lvl: '9'; }
 
     /* ---------- Spells from more than one source ----------
-       Each source is a seal above the list in its ability's colour: its name, its ability, its save DC,
-       and its attack, which rolls. Grouped by source, each heads its own spells; all together, each
-       spell wears its source's tag. */
-    & .spell-origins { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 2px; padding-inline: 16px; }
+       The nameplate's middle holds a seal for each source, in its ability's colour: the name and the
+       ability over a DC shield and an attack coin (which rolls), like the nameplate's own two, which
+       they replace. Grouped by source, each heads its own spells; all together, each spell wears its
+       source's tag. */
+    & .spells-header.has-sources { grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto; grid-template-areas: "sigil class seals prep" "sigil ability seals prep"; }
+    & .spells-header.has-sources .spell-info-field:is(:nth-child(3), :nth-child(4)) { display: none; }
+    & .spell-origins { grid-area: seals; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-width: 0; }
+    & .spell-origins[hidden] { display: none; }
     & .spell-origin-chip {
-      position: relative; display: inline-flex; align-items: center; gap: 11px; padding: 6px 6px 6px 15px; border-radius: 12px; overflow: hidden;
-      border: 1px solid color-mix(in srgb, var(--org-c) 45%, transparent);
-      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--org-c) 20%, transparent), transparent 70%), var(--fx-panel);
-      box-shadow: var(--fx-shadow);
+      position: relative; display: grid; grid-template-columns: auto auto; grid-template-areas: "name name" "ab ab" "dc atk";
+      justify-items: center; align-items: center; column-gap: 10px; row-gap: 3px; padding: 8px 14px 9px; border-radius: 14px; overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--org-c) 60%, transparent);
+      background: radial-gradient(90% 60px at 50% 0, color-mix(in srgb, var(--org-c) 30%, transparent), transparent), rgba(0, 0, 0, 0.26);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 18px -12px rgba(0, 0, 0, 0.8);
+      animation: fx-rise 0.35s var(--fx-spring) both;
     }
-    & .spell-origin-chip::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--org-c); box-shadow: 0 0 10px var(--org-c); }
-    & .spell-origin-chip .spell-origin-name { font: 700 0.98rem/1.1 var(--font-title); color: color-mix(in srgb, var(--org-c) 72%, var(--ink)); }
-    & .spell-origin-ab { font: 700 0.58rem/1 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-light); }
-    & .spell-origin-dc { font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.1em; color: var(--ink-light); }
-    & .spell-origin-dc b { margin-left: 3px; font: 700 1.1rem/1 var(--font-title); letter-spacing: 0; color: var(--text-accent); }
+    & .spell-origin-chip:nth-child(2) { animation-delay: 0.05s; }
+    & .spell-origin-chip:nth-child(3) { animation-delay: 0.1s; }
+    & .spell-origin-chip:nth-child(n+4) { animation-delay: 0.15s; }
+    & .spell-origin-chip::before { content: ''; position: absolute; left: 18%; right: 18%; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--org-c); box-shadow: 0 0 10px var(--org-c); }
+    & .spell-origin-chip .spell-origin-name { grid-area: name; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 0.95rem/1.15 var(--font-title); letter-spacing: 0.04em; color: color-mix(in srgb, var(--org-c) 45%, #fff3d6); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
+    & .spell-origin-ab { grid-area: ab; font: 700 0.52rem/1 var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-light); opacity: 0.85; margin-bottom: 3px; }
+    & .spell-origin-dc {
+      grid-area: dc; display: grid; place-items: center; align-content: center; width: 44px; height: 44px; padding-top: 1px;
+      border-radius: 10px 10px 50% 50% / 8px 8px 62% 62%; color: #fff3d6; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+      background: linear-gradient(180deg, color-mix(in srgb, var(--red) 70%, #fff 12%), color-mix(in srgb, var(--red) 80%, #000));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gold) 85%, transparent), inset 0 -7px 12px rgba(0, 0, 0, 0.35), 0 4px 10px -5px rgba(0, 0, 0, 0.7);
+      cursor: help;
+    }
+    & .spell-origin-dc small { font: 700 0.42rem/1 var(--font-ui); letter-spacing: 0.14em; color: var(--gold-light); }
+    & .spell-origin-dc b { font: 700 1.2rem/1 var(--font-title); }
     & .spell-origin-atk {
-      min-width: 44px; height: 30px; padding: 0 10px; border-radius: 999px; cursor: pointer;
-      border: 1px solid color-mix(in srgb, var(--org-c) 55%, transparent); background: color-mix(in srgb, var(--org-c) 16%, transparent);
-      font: 700 1rem/1 var(--font-title); color: var(--ink);
-      transition: transform 0.2s var(--fx-spring), background 0.2s, box-shadow 0.2s;
+      grid-area: atk; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
+      font: 700 1.1rem/1 var(--font-title); color: #2a1a05; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+      background: radial-gradient(circle at 38% 30%, #fff6d8, var(--gold-light) 32%, var(--gold) 62%, var(--gold-dark));
+      box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #fff 35%, transparent), inset 0 -5px 10px rgba(0, 0, 0, 0.25), 0 0 0 2px rgba(0, 0, 0, 0.22), 0 0 14px -4px var(--fx-glow);
+      transition: transform 0.25s var(--fx-spring), box-shadow 0.25s;
     }
-    & .spell-origin-atk:hover { transform: scale(1.08); background: color-mix(in srgb, var(--org-c) 28%, transparent); box-shadow: 0 0 12px -3px var(--org-c); }
-    & .spell-origin-atk:active { transform: scale(0.95); }
-    & .spell-origin-note { padding-right: 8px; font: italic 500 0.72rem/1.2 var(--font-ui); color: var(--ink-light); }
-    & .spell-view-toggle { display: inline-flex; gap: 4px; }
-    & .spell-view-toggle[hidden] { display: none; }
+    & .spell-origin-atk:hover { transform: scale(1.1) rotate(-5deg); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #fff 45%, transparent), inset 0 -5px 10px rgba(0, 0, 0, 0.2), 0 0 0 2px rgba(0, 0, 0, 0.22), 0 0 20px -2px var(--fx-glow); }
+    & .spell-origin-atk:active { transform: scale(0.94); }
+    & .spell-origin-note { grid-area: dc / dc / atk / atk; max-width: 13ch; text-align: center; font: italic 500 0.7rem/1.25 var(--font-ui); color: #fff3d6; opacity: 0.85; }
+    & .spell-view-btn[hidden] { display: none; }
+    /* Narrower: the seals take a row of their own under the name. On a phone they're smaller, side by
+       side, with the prepared count beside the name. */
+    @media (min-width: 701px) and (max-width: 1200px) {
+      & .spells-header.has-sources { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "sigil class prep" "sigil ability prep" "seals seals seals"; row-gap: 6px; }
+      & .spell-origins { justify-content: flex-start; padding-top: 8px; }
+    }
+    @media (max-width: 700px) {
+      & .spells-header.has-sources { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "class prep" "ability prep" "seals seals"; }
+      & .spell-origins { justify-content: flex-start; gap: 8px; padding-top: 6px; }
+      & .spell-origin-chip { column-gap: 8px; padding: 7px 10px 8px; }
+      & .spell-origin-chip .spell-origin-name { font-size: 0.85rem; }
+      & :is(.spell-origin-dc, .spell-origin-atk) { width: 38px; height: 38px; }
+      & .spell-origin-dc b { font-size: 1.05rem; }
+      & .spell-origin-atk { font-size: 0.98rem; }
+    }
+    /* The slots panel is as wide as its slots; Concentration takes the rest. */
+    @media (min-width: 861px) {
+      & .spell-panels:not(:has(#spell-slots-panel[hidden])) { grid-template-columns: minmax(0, max-content) minmax(340px, 1fr); }
+      & .slot-tiles { display: flex; flex-wrap: wrap; }
+      & .slot-tile { flex: 0 0 172px; }
+    }
     & .spell-origin-section {
       margin-top: 22px; padding: 14px 16px 6px; border-radius: 14px;
       border: 1px solid color-mix(in srgb, var(--org-c) 32%, transparent);
@@ -3096,7 +3133,7 @@
       background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M5%2012.5l7-7%207%207M5%2019.5l7-7%207%207%27%20fill%3D%27none%27%20stroke%3D%27%233a2410%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / 28px no-repeat,
         radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--gold-light) 70%, #fff), var(--gold) 52%, var(--gold-dark));
       box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35), 0 0 0 4px color-mix(in srgb, var(--gold) 16%, transparent), 0 0 26px -2px var(--fx-glow), 0 6px 14px -6px rgba(0, 0, 0, 0.7);
-      animation: fx-lu-medal 3s ease-in-out infinite;
+      animation: fx-lu-medal 3s ease-in-out 2;
     }
     & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .levelup-title-bar::after {
       content: ''; position: absolute; z-index: -1; left: 51px; top: 49px; width: 150px; height: 150px; translate: -50% -50%; pointer-events: none;
@@ -3184,7 +3221,7 @@
     & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-have { border-color: var(--gold-dark); background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); }
     & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-new {
       border-color: #fff3c4; background: linear-gradient(135deg, #fffbe8, #ffd66e); box-shadow: 0 0 10px 1px rgba(255, 214, 120, 0.8);
-      animation: fx-lu-gem 1.6s ease-in-out infinite;
+      animation: fx-lu-gem 1.6s ease-in-out 3;
     }
     & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-lost { border-color: #ff8a80; background: color-mix(in srgb, #e0564f 55%, transparent); }
     & :is(#levelup-backdrop, #hp-recalc-modal) .levelup-modal .lu-level-track i.is-out { opacity: 0.25; }

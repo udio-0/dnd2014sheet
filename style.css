@@ -71,6 +71,17 @@ body {
 
 .loading-overlay.hidden {
   opacity: 0; pointer-events: none;
+  /* Gone once faded, so it isn't a layer over the page (and its sword stops pulsing). */
+  visibility: hidden; transition: opacity 0.5s, visibility 0s linear 0.5s;
+}
+.loading-overlay.hidden .loading-dragon { animation: none; }
+
+/* While a window is open over the sheet, the sheet's own animations wait. The window then scrolls
+   smoothly, and a blurred backdrop needn't be drawn again on every frame. */
+:root:has(:is(#levelup-backdrop, #hp-recalc-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *,
+:root:has(:is(#levelup-backdrop, #hp-recalc-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::before,
+:root:has(:is(#levelup-backdrop, #hp-recalc-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::after {
+  animation-play-state: paused !important;
 }
 
 .loading-box { text-align: center; }
@@ -3345,15 +3356,15 @@ textarea::placeholder { color: var(--ink-faint); }
 /* Spells from more than one source: each source with its ability, save DC and attack; a tag on each
    spell says which; grouped by source, each heads its own spells. */
 .spell-badge-origin { width: auto; height: auto; padding: 1px 4px; border-radius: 3px; border: 1px solid currentColor; font-size: 0.58rem; letter-spacing: 0.04em; color: var(--org-c, var(--gold-dark)); background: transparent; }
-.spell-origins { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; padding-inline: 16px; }
+.spell-origins { display: flex; flex-wrap: wrap; gap: 6px; align-self: center; }
 .spell-origins[hidden] { display: none; }
+.spells-header.has-sources .spell-info-field:nth-child(3), .spells-header.has-sources .spell-info-field:nth-child(4) { display: none; }
 .spell-origin-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-left: 3px solid var(--org-c, var(--gold)); border-radius: var(--radius); background: var(--white); font-size: 0.78rem; }
 .spell-origin-name { font-weight: 700; color: var(--text-accent); }
 .spell-origin-ab, .spell-origin-note { color: var(--ink-faint); font-size: 0.72rem; }
 .spell-origin-dc b { font-size: 0.9rem; }
 .spell-origin-atk { padding: 1px 7px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--parchment); color: var(--ink); font-weight: 700; cursor: pointer; }
-.spell-view-toggle { display: inline-flex; gap: 4px; }
-.spell-view-toggle[hidden] { display: none; }
+.spell-view-btn[hidden] { display: none; }
 .spells-body.is-by-source > #spell-section-0, .spells-body.is-by-source > #spell-levels-mount { display: none !important; }
 .spell-origin-section { margin-top: 14px; }
 .spell-origin-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 4px; padding-bottom: 3px; border-bottom: 2px solid var(--org-c, var(--gold)); font-size: 1.05rem; color: var(--text-accent); }

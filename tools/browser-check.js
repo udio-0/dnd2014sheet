@@ -2159,15 +2159,29 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Cleric', charLevel: '3', charSubclass: 'Life Domain', spellcastingAbility: 'wis', multiclasses: [{ className: 'Wizard', level: 2 }], mcSubclass_Wizard: 'School of Evocation', int: 16, wis: 14,
       charSpells: [{ name: 'Sacred Flame', level: 0, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true, cls: 'Wizard' }, { name: 'Bless', level: 1, prepared: true }, { name: 'Magic Missile', level: 1, prepared: true }] });
     await b.evaluate(`document.querySelector('[data-tab="spells"]').click()`); await sleep(400);
-    const cw = await b.evaluate(`(() => ({ cls: document.getElementById('spellcastingClass').value, chips: [...document.querySelectorAll('.spell-origin-chip')].map(c => c.dataset.origin + ' ' + c.querySelector('.spell-origin-dc b')?.textContent + ' ' + c.querySelector('.spell-origin-atk')?.textContent).join(' | '), toggle: !document.getElementById('spell-view-toggle').hidden, mm: document.querySelector('.spell-card[data-spell-name="Magic Missile"] .spell-badge-origin')?.textContent }))()`);
+    const cw = await b.evaluate(`(() => ({ cls: document.getElementById('spellcastingClass').value, chips: [...document.querySelectorAll('.spell-origin-chip')].map(c => c.dataset.origin + ' ' + c.querySelector('.spell-origin-dc b')?.textContent + ' ' + c.querySelector('.spell-origin-atk')?.textContent).join(' | '), toggle: !document.getElementById('btn-spells-together').hidden, mm: document.querySelector('.spell-card[data-spell-name="Magic Missile"] .spell-badge-origin')?.textContent }))()`);
     check('spells from two classes: each class with its own save DC and attack, and each spell says whose it is', cw.cls === 'Cleric · Wizard' && cw.chips === 'class:Cleric 13 +5 | class:Wizard 14 +6' && cw.toggle && cw.mm === 'WIZ', JSON.stringify(cw));
-    await b.evaluate(`document.querySelector('.spell-view-btn[data-view="source"]').click()`); await sleep(300);
+    const startView = await b.evaluate(`(() => { const h = document.querySelector('#tab-spells .spells-header'); return { bySource: document.querySelector('#tab-spells .spells-body').classList.contains('is-by-source'), seals: h.classList.contains('has-sources') && !document.getElementById('spell-origins').hidden, oneDcGone: getComputedStyle(document.getElementById('spellSaveDC').closest('.spell-info-field')).display === 'none', together: document.getElementById('btn-spells-together').getAttribute('aria-pressed') }; })()`);
+    check('the spells start grouped by source, and the nameplate shows a seal for each source in place of its one DC and attack', startView.bySource && startView.seals && startView.oneDcGone && startView.together === 'false', JSON.stringify(startView));
     const bySrc = await b.evaluate(`[...document.querySelectorAll('.spell-origin-section')].map(s => s.dataset.origin + ':' + [...s.querySelectorAll('.spell-card')].map(c => c.dataset.spellName).filter(n => ['Fire Bolt', 'Magic Missile', 'Bless', 'Sacred Flame'].includes(n)).join('+')).join(' | ')`);
     check('grouped by source, each class heads its own spells', bySrc === 'class:Cleric:Sacred Flame+Bless | class:Wizard:Fire Bolt+Magic Missile', bySrc);
     const castStats = await b.evaluate(`['Magic Missile', 'Bless'].map(n => { const sp = DndData.spells.find(s => s.name === n); const s = CastRolls.spellStats(SpellPopup._saved(sp), sp); return n + ' ' + s.ability + ' ' + s.dc; }).join(' | ')`);
     check('a spell is cast with its own class\'s ability and DC', castStats === 'Magic Missile int 14 | Bless wis 13', castStats);
-    await b.evaluate(`document.querySelector('.spell-view-btn[data-view="all"]').click()`); await sleep(200);
+    await b.evaluate(`document.getElementById('btn-spells-together').click()`); await sleep(250);
+    const together = await b.evaluate(`[document.querySelector('#tab-spells .spells-body').classList.contains('is-by-source'), document.getElementById('btn-spells-together').getAttribute('aria-pressed'), document.querySelectorAll('.spell-origin-section').length].join()`);
+    await b.evaluate(`document.getElementById('btn-spells-together').click()`); await sleep(250);
+    const apartAgain = await b.evaluate(`document.querySelector('#tab-spells .spells-body').classList.contains('is-by-source') && document.getElementById('btn-spells-together').getAttribute('aria-pressed') === 'false'`);
+    check('All together is one toggle: on, every spell by level; off, by source again', together === 'false,true,0' && apartAgain, together);
     await b.evaluate(`document.querySelector('[data-tab="main"]').click()`); await sleep(200);
+    const calm = await b.evaluate(`(async () => {
+      const sheen = () => getComputedStyle(document.getElementById('hp-bar-fill'), '::before').animationPlayState;
+      const before = sheen();
+      LevelUp.open(); await new Promise(r => setTimeout(r, 400));
+      const during = sheen(), medal = getComputedStyle(document.querySelector('#levelup-backdrop .levelup-title-bar'), '::before').animationIterationCount;
+      document.getElementById('levelup-close').click(); await new Promise(r => setTimeout(r, 300));
+      return { before, during, after: sheen(), medal, loading: getComputedStyle(document.getElementById('loading-overlay')).visibility };
+    })()`);
+    check('while the level-up window is open the sheet\'s animations wait, its own glow doesn\'t loop for ever, and the loading screen is gone', calm.before === 'running' && calm.during === 'paused' && calm.after === 'running' && calm.medal === '2' && calm.loading === 'hidden', JSON.stringify(calm));
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
     console.log('\n-- The level-up window');
