@@ -923,6 +923,11 @@ body {
   display: block;
 }
 .ability-score-input:focus { outline: none; border-color: var(--gold); }
+/* The modifier is a button: it rolls a plain check with the ability. */
+.ability-mod-circle { cursor: pointer; transition: box-shadow 0.15s, transform 0.15s; }
+.ability-mod-circle:hover { box-shadow: 0 0 0 3px rgba(201, 173, 106, 0.45); }
+.ability-mod-circle:active { transform: scale(0.95); }
+.ability-mod-circle:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
 /* ---- SHEET BOX (generic section) ---- */
 .sheet-box {
@@ -3914,6 +3919,7 @@ textarea::placeholder { color: var(--ink-faint); }
 }
 .inv-tooltip-name { font-family: var(--font-display, serif); font-size: 0.92rem; font-weight: bold; margin-bottom: 2px; color: var(--text-accent); }
 .inv-tooltip-meta { font-size: 0.68rem; color: var(--ink-faint, #8a7060); margin-bottom: 6px; }
+.inv-tooltip-tag + .inv-tooltip-tag::before { content: ' · '; }
 .inv-tooltip-body p { margin: 0 0 4px; }
 .inv-tooltip-body p:last-child { margin-bottom: 0; }
 [data-theme="dark"] #inv-tooltip { background: var(--parchment, #2a2015); border-color: var(--gold-dark, #a07840); color: var(--ink-light, #e8dcc8); }

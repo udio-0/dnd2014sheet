@@ -50,6 +50,7 @@
 @keyframes fx-angle { to { --fx-angle: 360deg; } }
 @keyframes fx-ripple { to { transform: scale(1); opacity: 0; } }
 @keyframes fx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fx-tip-in { from { opacity: 0; transform: translateY(5px) scale(0.97); } }
 @keyframes fx-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fx-pop { 0% { transform: scale(0.45); } 60% { transform: scale(1.16); } 100% { transform: scale(1); } }
 @keyframes fx-bump { 0% { transform: scale(1); } 35% { transform: scale(1.22); filter: brightness(1.35); } 100% { transform: scale(1); } }
@@ -1383,8 +1384,9 @@
     & .ability-block:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--ab) 80%, transparent); box-shadow: var(--fx-shadow), 0 12px 24px -14px color-mix(in srgb, var(--ab) 75%, transparent); }
     & .ability-block:hover::after { opacity: 0.13; transform: scale(1.08) rotate(8deg); }
     & .ability-name { color: color-mix(in srgb, var(--ab) 78%, var(--ink)); }
+    /* Room around the medallion for the ring that turns on hover, so the ring clears the name and the score. */
     & .ability-mod-circle {
-      position: relative;
+      position: relative; margin-block: 9px; cursor: pointer;
       border-color: color-mix(in srgb, var(--ab) 40%, var(--fx-frame));
       background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--white) 78%, #fff 22%), var(--white) 55%, color-mix(in srgb, var(--white) 80%, var(--ab) 20%));
       box-shadow: 0 0 0 3px var(--white), 0 0 0 4px color-mix(in srgb, var(--ab) 65%, transparent), inset 0 -3px 8px color-mix(in srgb, var(--ab) 18%, transparent), 0 8px 16px -10px rgba(0, 0, 0, 0.6);
@@ -1406,6 +1408,10 @@
       transition: transform 0.35s var(--fx-spring);
     }
     & .ability-block:hover .ability-mod-circle::after { transform: scale(1.15) rotate(-10deg); }
+    /* The medallion rolls a plain check: it glows under the pointer and sinks when pressed. */
+    & .ability-mod-circle:hover { filter: brightness(1.12) drop-shadow(0 0 7px color-mix(in srgb, var(--ab) 60%, transparent)); }
+    & .ability-mod-circle:active { transform: scale(0.94); }
+    & .ability-mod-circle:focus-visible { outline: 2px solid var(--ab); outline-offset: 5px; }
     & .ability-block .ability-score-input { border-color: color-mix(in srgb, var(--ab) 35%, var(--border)); }
     & .ability-block .ability-score-input:focus { border-color: var(--ab); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ab) 30%, transparent); }
     /* Skills wear their ability's colour on its tag; grouped by ability, each heading shows its sign. */
@@ -2476,6 +2482,57 @@
     & .calc-tip-cond.type-adv { --ce: #3fc477; }
     & .calc-tip-cond .calc-tip-cond-kw { font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.12em; color: color-mix(in srgb, var(--ce) 80%, var(--ink)); }
     & .calc-tip-footer { padding: 8px 14px 10px; border-top: 1px dashed color-mix(in srgb, var(--gold) 35%, transparent); background: none; color: var(--ink-light); font: 500 0.7rem/1.4 var(--font-ui); }
+
+    /* ---------- An item's description on hover: the same Arcane card as the number windows ----------
+       A gem by the name, the source and the kind of item on rune tags, the text under a gilded rule. */
+    & #inv-tooltip {
+      max-width: min(330px, calc(100vw - 16px)); padding: 12px 15px 13px; border-radius: 12px; overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+      background: radial-gradient(120% 70px at 0 0, color-mix(in srgb, var(--gold) 14%, transparent), transparent 70%), var(--fx-panel);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 18px 36px -14px rgba(0, 0, 0, 0.75), 0 0 22px -10px var(--fx-glow);
+      color: var(--ink); font: 500 0.78rem/1.5 var(--font-ui);
+      transform-origin: 0 0; animation: fx-tip-in 0.24s var(--fx-spring);
+    }
+    & #inv-tooltip::before {
+      content: ''; position: absolute; inset: 0 0 auto; height: 2px; pointer-events: none;
+      background: linear-gradient(90deg, transparent, var(--gold) 28%, var(--gold-light) 50%, var(--gold) 72%, transparent);
+    }
+    & .inv-tooltip-name { display: flex; align-items: center; gap: 8px; margin: 0; font: 700 1rem/1.25 var(--font-title); letter-spacing: 0.02em; color: var(--text-accent); }
+    & .inv-tooltip-name::before {
+      content: ''; flex: none; width: 8px; height: 8px; border-radius: 1px; rotate: 45deg;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
+    }
+    & .inv-tooltip-meta { display: flex; flex-wrap: wrap; gap: 5px; margin: 7px 0 0 16px; }
+    & .inv-tooltip-tag {
+      padding: 2px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent);
+      background: color-mix(in srgb, var(--gold) 10%, transparent); font: 600 0.64rem/1.35 var(--font-ui); letter-spacing: 0.03em; color: var(--ink-light);
+    }
+    & .inv-tooltip-tag + .inv-tooltip-tag::before { content: none; }
+    & .inv-tooltip-body { position: relative; margin-top: 10px; padding-top: 10px; }
+    & .inv-tooltip-body::before {
+      content: ''; position: absolute; inset: 0 0 auto; height: 1px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 60%, transparent), transparent);
+    }
+    & .inv-tooltip-body p { margin: 0 0 6px; }
+    & .inv-tooltip-body p:last-child { margin-bottom: 0; }
+    & .inv-tooltip-body strong { color: var(--text-accent); }
+    & .inv-tooltip-body ul { margin: 4px 0 6px; padding-left: 14px; list-style: none; }
+    & .inv-tooltip-body li { position: relative; margin-top: 3px; }
+    & .inv-tooltip-body li::before {
+      content: ''; position: absolute; left: -12px; top: 0.6em; width: 5px; height: 5px; rotate: 45deg;
+      background: color-mix(in srgb, var(--gold) 70%, transparent);
+    }
+    & .inv-tooltip-body table { width: 100%; margin: 6px 0; border: 0; border-collapse: collapse; background: none; font-size: 0.72rem; }
+    & .inv-tooltip-body :is(thead, tbody, tr, th, td) { border: 0; background: none; }
+    & .inv-tooltip-body caption {
+      padding-bottom: 4px; text-align: left; font: 700 0.6rem/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase;
+      color: color-mix(in srgb, var(--gold) 75%, var(--ink));
+    }
+    & .inv-tooltip-body th {
+      padding: 3px 6px; text-align: left; color: color-mix(in srgb, var(--gold) 75%, var(--ink));
+      border-bottom: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent);
+    }
+    & .inv-tooltip-body td { padding: 3px 6px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); color: var(--ink); }
 
     /* ---------- Conditions on the stats: a soft aura in the effect's colour and a small pill badge
        saying what it does, in place of square rings and stickers. ---------- */

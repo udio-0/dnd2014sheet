@@ -455,14 +455,33 @@ window.Sheet = {
       const savedScore = this.lv(ab, 10);
       block.innerHTML = `
         <div class="ability-name">${this.ABILITY_NAMES[ab]}</div>
-        <div class="ability-mod-circle" id="${ab}-mod">${this.fmtMod(this.getModFromScore(savedScore))}</div>
+        <div class="ability-mod-circle" id="${ab}-mod" role="button" tabindex="0">${this.fmtMod(this.getModFromScore(savedScore))}</div>
         <div class="spin-wrap">
           <button class="spin-btn spin-minus" tabindex="-1">−</button>
           <input type="number" class="ability-score-input" id="${ab}" value="${savedScore}" min="1" max="30" data-save="${ab}">
           <button class="spin-btn spin-plus" tabindex="-1">+</button>
         </div>`;
       container.appendChild(block);
+      // The modifier rolls a plain check with the ability, for when the DM asks for one.
+      const medal = block.querySelector('.ability-mod-circle');
+      medal.addEventListener('click', () => this._rollAbilityCheck(ab));
+      medal.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._rollAbilityCheck(ab); } });
     });
+  },
+
+  // Jack of All Trades (Bard 2nd level) adds half the proficiency bonus to any ability check made
+  // without proficiency, whichever of the character's classes the Bard is.
+  _hasJackOfAllTrades() {
+    return this._characterClasses().some(c => c.className === 'Bard' && c.level >= 2);
+  },
+
+  // A plain ability check: the modifier, and Jack of All Trades.
+  _abilityCheckMod(ab) {
+    return this.getEffectiveMod(ab) + (this._hasJackOfAllTrades() ? Math.floor(this._totalProfBonus() / 2) : 0);
+  },
+
+  _rollAbilityCheck(ab) {
+    this._conditionRollD20(`${this.ABILITY_NAMES[ab]} Check`, this._abilityCheckMod(ab), 'check', ab);
   },
 
   // ---- BUILD SAVES ----
@@ -945,19 +964,26 @@ window.Sheet = {
 
     // Aggregate active custom-item effects once for this recalc pass.
     const itemFx = this._itemEffectsCache = this._activeItemEffects();
+    // Jack of All Trades: Bard level 2+ adds half proficiency (rounded down) to non-proficient ability checks
+    const _jackOfAllTrades = this._hasJackOfAllTrades();
+    const halfProf = Math.floor(prof / 2);
 
     this.ABILITIES.forEach(ab => {
       const score = this.getEffectiveAbilityScore(ab);
       mods[ab] = this.getModFromScore(score);
       const el = this.$(`${ab}-mod`);
       if (el) {
+        const name = this.ABILITY_NAMES[ab];
+        const check = mods[ab] + (_jackOfAllTrades ? halfProf : 0);
         el.textContent = this.fmtMod(mods[ab]);
+        el.setAttribute('aria-label', `${name} ${this.fmtMod(mods[ab])}. Roll a ${name} check`);
         this._setCalcTip(el, {
-          title: `${this.ABILITY_NAMES[ab]} Modifier`,
+          title: `${name} Modifier`,
           subtitle: `(score − 10) ÷ 2, rounded down`,
           parts: this._abilityScoreTipParts(ab, itemFx),
           total: mods[ab],
           totalFormatted: this.fmtMod(mods[ab]),
+          footer: `Click to roll a ${name} check: d20 ${this.fmtMod(check)}${check !== mods[ab] ? `, with ${this.fmtMod(halfProf)} from Jack of All Trades` : ''}.`,
         });
       }
     });
@@ -975,11 +1001,6 @@ window.Sheet = {
         totalFormatted: this.fmtMod(prof),
       });
     }
-
-    // Jack of All Trades: Bard level 2+ adds half proficiency (rounded down) to non-proficient ability checks
-    const _className = this.lv('charClass', '');
-    const _jackOfAllTrades = _className === 'Bard' && level >= 2;
-    const halfProf = Math.floor(prof / 2);
 
     const initEl = this.$('initiative');
     let _hasAlert = false;
@@ -6269,9 +6290,11 @@ window.Sheet = {
       tip.className = 'inv-tooltip';
       document.body.appendChild(tip);
     }
+    // The source and the kind of item, each a tag.
+    const tags = (meta || '').split(' · ').filter(Boolean).map(t => `<span class="inv-tooltip-tag">${t}</span>`).join('');
     tip.innerHTML = `
       <div class="inv-tooltip-name">${name}</div>
-      ${meta ? `<div class="inv-tooltip-meta">${meta}</div>` : ''}
+      ${tags ? `<div class="inv-tooltip-meta">${tags}</div>` : ''}
       ${descHtml ? `<div class="inv-tooltip-body">${descHtml}</div>` : ''}`;
     tip.style.display = 'block';
     this._positionInvTooltip(e);
@@ -8755,13 +8778,11 @@ window.Sheet = {
     }
     const { className, subclassName } = classes[0];
     const ability = (getClassInfoFor(className, subclassName)?.spellcastingAbility || this.lv('spellcastingAbility', '') || 'int').toLowerCase();
-    // Jack of All Trades adds to any ability check you aren't proficient in.
-    const bard = this._characterClasses().some(c => c.className === 'Bard' && c.level >= 2);
     return {
       dc: 10 + spell.level,
       ability,
       abilityName: this.ABILITY_NAMES[ability] || ability,
-      mod: this.getEffectiveMod(ability) + (bard ? Math.floor(this._totalProfBonus() / 2) : 0),
+      mod: this._abilityCheckMod(ability), // an ability check, so Jack of All Trades counts
     };
   },
 

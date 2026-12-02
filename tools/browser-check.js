@@ -2073,6 +2073,43 @@ async function mainProfile() {
     check('each stat\'s icon has its own hover animation: a crackle, a stride, a turning star, the spell sigil, a rising star', statAnims.join() === 'fx-zap,fx-stride,fx-star-turn,fx-spin,fx-inspire', statAnims.join());
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
 
+    console.log('\n-- Ability checks from the medallion, the ring round it, the item card');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', multiclasses: [{ className: 'Bard', level: 2 }], str: 16 });
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    await b.evaluate(`document.querySelector('.ability-block[data-ab="str"]').scrollIntoView({ block: 'center' })`); await sleep(150);
+    const strTile = await b.evaluate(`(() => { const r = document.querySelector('.ability-block[data-ab="str"]').getBoundingClientRect(); return { x: r.left + 8, y: r.bottom - 8 }; })()`);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: strTile.x, y: strTile.y }); await sleep(450);
+    const abRing = await b.evaluate(`(() => {
+      const bl = document.querySelector('.ability-block[data-ab="str"]'), c = bl.querySelector('.ability-mod-circle'), cs = getComputedStyle(c), ring = getComputedStyle(c, '::before');
+      const r = c.getBoundingClientRect(), top = r.top + parseFloat(cs.borderTopWidth) + parseFloat(ring.top), bottom = r.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(ring.bottom);
+      return { shown: parseFloat(ring.opacity) > 0, clearName: top >= bl.querySelector('.ability-name').getBoundingClientRect().bottom, clearScore: bottom <= bl.querySelector('.ability-score-input').getBoundingClientRect().top };
+    })()`);
+    check('the ring that turns round an ability on hover clears its name and its score', abRing.shown && abRing.clearName && abRing.clearScore, JSON.stringify(abRing));
+    await b.evaluate(`(() => { window.__rolls = []; const show = Dice.showResult; Dice.__show = show; Dice.showResult = function (label, result, ...rest) { window.__rolls.push(label + ' ' + result.modifier); return show.call(this, label, result, ...rest); }; })()`);
+    const medal = await b.evaluate(`(() => { const r = document.getElementById('str-mod').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: medal.x, y: medal.y }); await sleep(200);
+    const medalFoot = await b.evaluate(`document.querySelector('#calc-tip-active .calc-tip-footer')?.textContent || ''`);
+    check('the medallion\'s window says a click rolls the check, and what the roll adds', medalFoot === 'Click to roll a Strength check: d20 +4, with +1 from Jack of All Trades.', medalFoot);
+    await b.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: medal.x, y: medal.y, button: 'left', clickCount: 1 });
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: medal.x, y: medal.y, button: 'left', clickCount: 1 }); await sleep(150);
+    await b.evaluate(`(() => { const m = document.getElementById('wis-mod'); m.focus(); m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await sleep(100);
+    const abRolls = await b.evaluate(`window.__rolls.join(' / ')`);
+    check('clicking an ability\'s medallion rolls a plain check with it, and Enter does too', abRolls === 'Strength Check 4 / Wisdom Check 2', abRolls);
+    await b.evaluate(`(() => { Dice.showResult = Dice.__show; delete Dice.__show; document.querySelectorAll('.roll-toast').forEach(t => t.remove()); })()`);
+    const athletics = await b.evaluate(`document.getElementById('skill-athletics').textContent`);
+    check('Jack of All Trades counts when the Bard is not the first class', athletics === '+4', athletics);
+    await b.evaluate(`Sheet.addItemToInventory({ ...DndData.allItems.find(i => i.name === 'Torch') })`); await sleep(200);
+    await b.evaluate(`[...document.querySelectorAll('.inv-card')].find(c => c.textContent.includes('Torch')).scrollIntoView({ block: 'center' })`); await sleep(200);
+    const torchAt = await b.evaluate(`(() => { const r = [...document.querySelectorAll('.inv-card')].find(c => c.textContent.includes('Torch')).getBoundingClientRect(); return { x: r.left + 30, y: r.top + r.height / 2 }; })()`);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await sleep(60);
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: torchAt.x, y: torchAt.y }); await sleep(250);
+    const itemCard = await b.evaluate(`(() => { const t = document.getElementById('inv-tooltip'), cs = getComputedStyle(t);
+      return { shown: cs.display === 'block', radius: cs.borderTopLeftRadius, tags: [...t.querySelectorAll('.inv-tooltip-tag')].map(x => x.textContent).join(' | '),
+        chip: getComputedStyle(t.querySelector('.inv-tooltip-tag')).borderTopLeftRadius, gem: getComputedStyle(t.querySelector('.inv-tooltip-name'), '::before').rotate, rule: getComputedStyle(t.querySelector('.inv-tooltip-body'), '::before').height }; })()`);
+    check('an item\'s description shows on an Arcane card: a gem by its name, its source and kind on tags', itemCard.shown && itemCard.radius === '12px' && itemCard.tags === 'PHB p153 | Adventuring Gear' && itemCard.chip === '999px' && itemCard.gem === '45deg' && itemCard.rule === '1px', JSON.stringify(itemCard));
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await sleep(60);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
