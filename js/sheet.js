@@ -5954,6 +5954,20 @@ window.Sheet = {
 
   // A condition the item guards against (or makes you weak to): advantage or disadvantage on saves
   // against it, or immunity.
+  // The kinds, as toggles under the basics.
+  _drawCiKinds(on = []) {
+    const mount = this.$('ci-kind-chips');
+    if (!mount) return;
+    mount.innerHTML = this.ITEM_KINDS.map(k => `<button type="button" class="ci-kind-chip" data-kind="${k.key}" aria-pressed="${on.includes(k.key)}" title="${this._escA(k.tip)}"><span class="item-kind-badge" data-kind="${k.key}" aria-hidden="true"></span>${this._esc(k.label)}</button>`).join('');
+    if (mount._wired) return;
+    mount._wired = true;
+    mount.addEventListener('click', e => {
+      const chip = e.target.closest('.ci-kind-chip');
+      if (chip) chip.setAttribute('aria-pressed', chip.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+    });
+  },
+  _ciKinds() { return [...(this.$('ci-kind-chips')?.querySelectorAll('.ci-kind-chip[aria-pressed="true"]') || [])].map(c => c.dataset.kind); },
+
   _addCiCondRow(entry = {}) {
     const mount = this.$('ci-cond-rows');
     if (!mount) return;
@@ -6348,6 +6362,7 @@ window.Sheet = {
     this.$('ci-skills-rows').innerHTML = '';
     this.$('ci-adv-rows').innerHTML = '';
     if (this.$('ci-cond-rows')) this.$('ci-cond-rows').innerHTML = '';
+    this._drawCiKinds([]);
     this.$('ci-spell-rows').innerHTML = '';
     this.$('ci-power-rows').innerHTML = '';
     this.$('ci-prop-chips').innerHTML = '';
@@ -6444,6 +6459,7 @@ window.Sheet = {
     Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
     (e.advantage || []).forEach(a => this._addCiAdvRow(a));
     (e.condDefenses || []).forEach(d => this._addCiCondRow(d));
+    this._drawCiKinds(item.tags || []);
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); this._addCiSpellRow(n.name, n.cost); });
     (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || '', p.uses || null));
     // Rechargeable charges (stored on the definition)
@@ -6540,6 +6556,7 @@ window.Sheet = {
       armorType: form.category.value === 'armor' ? form.armorType.value : '',
       baseArmorAC: parseInt(form.baseArmorAC.value) || 0,
       description: form.description.value.trim(),
+      tags: this._ciKinds(),
       reqAttune,
       effects,
       charges: Math.max(0, parseInt(form.charges.value) || 0),
@@ -6590,6 +6607,7 @@ window.Sheet = {
       isContainer: false, containerOpen: true, containerId: null,
       itemId: base.itemId || (Date.now().toString(36) + Math.random().toString(36).slice(2)),
       custom: true,
+      tags: [...(def.tags || [])],
       effects: def.effects,
       ...(def.charges > 0 ? { charges: def.charges, chargeRefresh: def.chargeRefresh || 'dawn', chargeRoll: def.chargeRoll || '', chargeNote: def.chargeNote || '' } : {}),
       ...(def.id ? { defId: def.id } : {}),
@@ -7718,7 +7736,9 @@ window.Sheet = {
     // no greying). Non-attunement items keep their Active/Off toggle.
     if (item.custom) {
       card.classList.add('inv-card-custom');
-      if (!item.reqAttune) {
+      // Its Active switch, only when it gives something (a bonus, a spell, an ability...): an item
+      // for selling or a quest has nothing to switch.
+      if (!item.reqAttune && item.effects && this._hasAnyEffect(item.effects)) {
         const gated = this._itemEffectActive(item);
         if (item.effects && this._hasAnyEffect(item.effects) && !gated) card.classList.add('inv-card-inactive');
         const on = item.active !== false;
@@ -7756,6 +7776,18 @@ window.Sheet = {
       pick.title = `${item.name} is made from ${this._variantWords(word).a}. Choose which, and it can be equipped.`;
       pick.addEventListener('click', e => { e.stopPropagation(); this._setVariantBase(item.itemId); });
       card.insertBefore(pick, card.querySelector('.inv-card-qty'));
+    }
+
+    // Its badges: made in the builder, and what kind of item it is.
+    const badges = this._itemBadgesHtml(item);
+    if (badges) {
+      let line = card.querySelector('.inv-card-detail');
+      if (!line) {
+        line = document.createElement('div');
+        line.className = 'inv-card-detail';
+        card.querySelector('.inv-card-info')?.appendChild(line);
+      }
+      line.insertAdjacentHTML('afterbegin', badges);
     }
 
     // Equip toggle. Armor and shields count towards AC, and weapons are what attacks offer.
@@ -7943,9 +7975,45 @@ window.Sheet = {
   },
 
   // True if an effects object carries at least one live effect.
+  // Kinds an item can be (more than one at once), each a badge in the inventory.
+  ITEM_KINDS: [
+    { key: 'sell', label: 'To sell', tip: 'Treasure or trade goods: its value is what it\'s for.' },
+    { key: 'quest', label: 'Quest item', tip: 'The story needs it: keep it safe.' },
+    { key: 'mystery', label: 'Unidentified', tip: 'You don\'t know what it does yet.' },
+    { key: 'usable', label: 'Usable', tip: 'It can be used: its description says how.' },
+    { key: 'consumable', label: 'Consumable', tip: 'It\'s used up when it\'s used.' },
+    { key: 'keepsake', label: 'Keepsake', tip: 'Worth more to you than to anyone else.' },
+  ],
+
+  // The badges an inventory item wears: made in the builder, its kinds, and for an item from the
+  // rules, what its type says (a potion or a scroll is used up; gems, art and trade goods are sold).
+  _itemBadges(item) {
+    const out = [];
+    const kind = key => this.ITEM_KINDS.find(k => k.key === key);
+    if (item.custom) out.push({ key: 'custom', label: 'Custom', tip: 'An item you made in the builder.' });
+    const tags = new Set(item.tags || []);
+    if (!item.custom) {
+      const type = String(item.typeCode || '').toUpperCase();
+      if (/^(P|SC)$/.test(type)) tags.add('consumable');
+      if (/^(\$|\$G|\$A|\$C|TG)$/.test(type)) tags.add('sell');
+    }
+    this.ITEM_KINDS.forEach(k => {
+      if (!tags.has(k.key)) return;
+      const tip = k.key === 'sell' && item.value ? `${k.tip} Worth ${item.value}.` : k.tip;
+      out.push({ key: k.key, label: kind(k.key).label, tip });
+    });
+    return out;
+  },
+  _itemBadgesHtml(item) {
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const badges = this._itemBadges(item);
+    return badges.length ? `<span class="inv-badges">${badges.map(b => `<span class="item-kind-badge" data-kind="${b.key}" role="img" aria-label="${esc(b.label)}" title="${esc(`${b.label}: ${b.tip}`)}"></span>`).join('')}</span>` : '';
+  },
+
   _hasAnyEffect(e) {
     if (!e) return false;
     if (e.ac || e.spellAtk || e.spellDc || e.initiative || e.weaponBonus) return true;
+    if (e.speed || e.hpMax || e.profBonus || e.concentration || e.checks || e.bowDamage) return true;
     if (this.ABILITIES.some(ab => e.abilities?.[ab] || e.abilitiesSet?.[ab] != null || e.saves?.[ab])) return true;
     if (e.saves?.all) return true;
     if (Object.values(e.skills || {}).some(Boolean)) return true;

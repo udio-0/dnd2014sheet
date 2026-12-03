@@ -3154,6 +3154,32 @@ async function mainProfile() {
     await b.evaluate(`Sheet.removeFromInventory(CharStore.lv('inventory').find(i => i.name === 'Ward of the Steadfast').itemId)`); await sleep(100);
     check('and the item\'s go with it', (await b.evaluate(`Sheet._conditionDefenses().map(d => d.cond + ':' + d.kind).join(',')`)) === 'Charmed:adv,Stunned:dis,Magical sleep:imm');
 
+    console.log('\n-- What kind of item it is: badges in the inventory');
+    await openFixture(b, { charClass: 'Rogue', charLevel: '3' });
+    await dismissPrompts(b);
+    await b.evaluate(`(() => {
+      const E = () => Sheet._emptyItemEffects();
+      CharStore.sv('customItems', [
+        { id: 'k1', name: 'Ruby Necklace', category: 'gear', rarity: 'none', qty: 1, value: '500 gp', tags: ['sell'], effects: E() },
+        { id: 'k2', name: 'Sealed Letter', category: 'gear', rarity: 'none', qty: 1, tags: ['quest', 'mystery'], effects: E() },
+        { id: 'k3', name: 'Ring of Warding', category: 'magic', rarity: 'uncommon', qty: 1, tags: ['mystery'], effects: { ...E(), ac: 1 } },
+      ]);
+      ['Ruby Necklace', 'Sealed Letter', 'Ring of Warding'].forEach(n => Sheet.addCustomLibraryItem(n));
+      Sheet.addItemToInventory(DndData.allItems.find(i => i.name === 'Potion of Healing'));
+    })()`); await sleep(300);
+    const kindCards = await b.evaluate(`[...document.querySelectorAll('.inv-card')].map(c => c.querySelector('.inv-card-name').textContent + ':' + [...c.querySelectorAll('.inv-card-detail .item-kind-badge')].map(x => x.dataset.kind).join(',') + (c.querySelector('.inv-fx-toggle') ? ':active' : '')).sort().join(' | ')`);
+    check('a made item wears a Custom badge and its kinds; a potion is consumable; only an item that gives something has Active', kindCards === 'Potion of Healing:consumable | Ring of Warding:custom,mystery:active | Ruby Necklace:custom,sell | Sealed Letter:custom,quest,mystery', kindCards);
+    check('a badge says what it means, a sale its worth', await b.evaluate(`(b => /^To sell: .*Worth 500 gp\\.$/.test(b.title) && b.getAttribute('aria-label') === 'To sell')(document.querySelector('.inv-card .item-kind-badge[data-kind="sell"]'))`));
+    const kindBuilder = await b.evaluate(`(() => {
+      Sheet.editCustomLibraryItem('k2');
+      const shown = [...document.querySelectorAll('.ci-kind-chip')].map(c => c.dataset.kind + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(',');
+      document.querySelector('.ci-kind-chip[data-kind="mystery"]').click();
+      document.querySelector('.ci-kind-chip[data-kind="usable"]').click();
+      document.getElementById('custom-item-submit').click();
+      return [shown, JSON.stringify(CharStore.lv('customItems').find(d => d.id === 'k2').tags), JSON.stringify(CharStore.lv('inventory').find(i => i.name === 'Sealed Letter').tags)].join(' | ');
+    })()`); await sleep(150);
+    check('the builder shows an item\'s kinds as toggles, and its copies follow a change', kindBuilder === 'sell,quest*,mystery*,usable,consumable,keepsake | ["quest","usable"] | ["quest","usable"]', kindBuilder);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

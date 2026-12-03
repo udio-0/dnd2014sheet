@@ -1042,6 +1042,10 @@
               <label class="ci-field"><span>Weight <span class="ci-hint">lb.</span></span><input type="number" name="weight" min="0" step="0.1" placeholder="0"></label>
               <label class="ci-field"><span>Value</span><input type="text" name="value" maxlength="30" placeholder="e.g. 500 gp"></label>
             </div>
+            <div class="ci-kinds" role="group" aria-label="What kind of item it is">
+              <span class="ci-kinds-label">Kind of item <span class="ci-hint">as many as fit; each is a badge in the inventory</span></span>
+              <div class="ci-kind-chips" id="ci-kind-chips"></div>
+            </div>
 
             <!-- Weapon -->
             <section class="ci-section ci-weapon-only">
