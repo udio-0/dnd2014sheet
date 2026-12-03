@@ -10976,3 +10976,5 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .ci-power-count, .ci-power-cost { width: 64px; text-align: center; }
 .ci-power-unit { font-size: 0.8rem; color: var(--ink-light); }
 .ci-power-note { margin: 2px 0 6px; font-size: 0.74rem; color: var(--ink-faint); line-height: 1.35; }
+/* Sneak Attack's switch: a dagger. */
+:is(.atk-feat, .atk-feat-tip-ic)[data-feat="sneak"] { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.5%203.5l-1%204.2-8.6%208.6-3.2-3.2%208.6-8.6z%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M6.3%2013.2l4.5%204.5M5.2%2016.6l2.2%202.2M3.3%2020.7l2.5-2.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }

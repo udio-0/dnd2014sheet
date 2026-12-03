@@ -510,24 +510,24 @@ async function mainProfile() {
     await b.evaluate(`SpellPopup.close()`);
 
     console.log('\n-- Sneak Attack');
-    await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10, inventory: [{ ...sword, equipped: true }, { itemId: 'w4', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true }] });
-    check('a Rogue finds Sneak Attack in an attack\'s weapon list, with dice for their level, and no button of its own', await b.evaluate(`[...document.getElementById('attack-list').options].some(o => o.value === 'Sneak Attack' && /^\\+3d6/.test(o.label)) && !document.getElementById('btn-sneak-attack')`));
-    await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const i = document.querySelector('#attacks-body tr:last-child .atk-name'); i.value = 'Sneak Attack'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
-
-    const sneakAsk = await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].map(r => r.querySelector('.sp-list-name').firstChild.textContent.trim() + (r.disabled ? ' (can' + String.fromCharCode(39) + 't)' : '')).join(', ')`);
-    check('picked, it asks which weapon: one that can\'t (not finesse or ranged) is shown but can\'t be chosen', sneakAsk === 'Longsword (can' + String.fromCharCode(39) + 't), Rapier', sneakAsk);
-    await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].find(r => /Rapier/.test(r.textContent)).click()`); await sleep(100);
-    const sneakRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'); return [tr.querySelector('.atk-name').value, tr.querySelector('.atk-sub')?.textContent, tr.querySelector('.atk-dice-btn').dataset.expr, CharStore.lv('attacks').slice(-1)[0].sneak].join(' | '); })()`);
-    check('the row becomes that weapon, its damage with the Sneak Attack dice', sneakRow === 'Rapier | Sneak +3d6 | 1d8+3d6+3 | true', sneakRow);
-    await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(60);
+    await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10,
+      inventory: [{ ...sword, equipped: true }, { itemId: 'w4', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true }],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }, { name: 'Rapier', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] });
+    const sneakRowOf = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
+    const sneakOffer = await b.evaluate(`[!!${sneakRowOf('Longsword')}.querySelector('.atk-feat[data-feat="sneak"]'), !!${sneakRowOf('Rapier')}.querySelector('.atk-mods-cell .atk-feat[data-feat="sneak"]'), [...document.getElementById('attack-list').options].some(o => o.value === 'Sneak Attack'), !!document.getElementById('btn-sneak-attack')].join(' | ')`);
+    check('a Rogue\'s Sneak Attack is a switch in the column after the name, on finesse and ranged weapons only (not an entry in the weapon list)', sneakOffer === 'false | true | false | false', sneakOffer);
+    await b.evaluate(`${sneakRowOf('Rapier')}.querySelector('.atk-feat[data-feat="sneak"]').click()`); await sleep(60);
+    const sneakOn = await b.evaluate(`(r => [r.querySelector('.atk-dice-btn').dataset.expr, r.querySelector('.atk-dice-btn').textContent, r.querySelector('.atk-sub')?.textContent || '-', JSON.stringify(CharStore.lv('attacks').find(a => a.name === 'Rapier').featToggles), /\\+3d6/.test(r.querySelector('.atk-feat[data-feat="sneak"]').getAttribute('aria-label'))].join(' | '))(${sneakRowOf('Rapier')})`);
+    check('switched on, the weapon\'s damage takes the dice for the Rogue\'s level, and the line under the name stays clear', sneakOn === '1d8+3d6+3 | 7–29 | - | ["sneak"] | true', sneakOn);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); ${sneakRowOf('Rapier')}.querySelector('.atk-dice-btn').click()`); await sleep(60);
     check('its damage rolls with the Sneak Attack dice', await b.evaluate(`/Rapier Damage \\(with Sneak Attack\\)/.test(document.querySelector('.roll-toast')?.textContent || '')`), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`));
-    await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, inventory: [{ itemId: 'w5', name: 'Shortbow', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true }, { itemId: 'w6', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1 }] });
-    await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const i = document.querySelector('#attacks-body tr:last-child .atk-name'); i.value = 'Sneak Attack'; i.dispatchEvent(new Event('change')); })()`); await sleep(100);
-    const packAsk = await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row:not([disabled]) .sp-list-name')].map(n => n.textContent).join(', ')`);
-    check('with only a bow equipped, it still asks, and offers the rapier in the pack', packAsk === 'ShortbowEquipped, Rapier', packAsk);
-    await b.evaluate(`document.querySelector('.weapon-pick-cancel').click()`); await sleep(50);
-    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int' });
-    check('other classes do not see it', await b.evaluate(`![...(document.getElementById('attack-list')?.options || [])].some(o => o.value === 'Sneak Attack')`));
+    await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16,
+      inventory: [{ itemId: 'w6', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true }],
+      attacks: [{ name: 'Rapier', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing', sneak: true }] });
+    const oldRow = await b.evaluate(`(r => { Sheet.saveAttacks(); return [r.querySelector('.atk-feat[data-feat="sneak"]').getAttribute('aria-pressed'), r.querySelector('.atk-dice-btn').dataset.expr, 'sneak' in CharStore.lv('attacks')[0] ? 'kept' : 'gone', JSON.stringify(CharStore.lv('attacks')[0].featToggles)].join(' | '); })(${sneakRowOf('Rapier')})`);
+    check('an attack saved as a Sneak Attack row comes back with the switch on', oldRow === 'true | 1d8+3d6+3 | gone | ["sneak"]', oldRow);
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', inventory: [{ itemId: 'w7', name: 'Dagger', category: 'weapon', damage: '1d4 piercing', qty: 1, equipped: true }], attacks: [{ name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }] });
+    check('other classes do not see it', await b.evaluate(`!document.querySelector('#attacks-body .atk-feat[data-feat="sneak"]') && ![...(document.getElementById('attack-list')?.options || [])].some(o => o.value === 'Sneak Attack')`));
 
     console.log('\n-- Versatile weapons');
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, inventory: [{ ...sword, damage: '1d8 slashing (1d10 versatile)', equipped: true }], attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] });

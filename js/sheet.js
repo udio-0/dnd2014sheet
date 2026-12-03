@@ -1893,7 +1893,7 @@ window.Sheet = {
     tr.dataset.id = id;
     if (data.isSpell) tr.dataset.isSpell = '1';
     if (data.twoHanded) tr.dataset.twoHanded = '1';
-    if (data.sneak) tr.dataset.sneak = '1';
+    if (data.sneak && !(data.featToggles || []).includes('sneak')) data = { ...data, featToggles: [...(data.featToggles || []), 'sneak'] };
     if (data.riderOff?.length) tr.dataset.ridersOff = data.riderOff.join('|');
 
     const abilities = ['str','dex','con','int','wis','cha'];
@@ -1979,10 +1979,10 @@ window.Sheet = {
           const bow = this._bowDamageBonus(name);
           if (bow) out.push({ label: 'An item for bows', flat: bow, kind: 'main' });
           switched.forEach(f => { if (f.damage) out.push({ label: f.feat, flat: f.damage, kind: 'main' }); });
+          const sneakDice = switched.some(f => f.sneak) ? CastRolls._sneakDice() : '';
           const duel = this._duelingBonus(tr, name);
           if (duel) out.push({ label: 'Dueling', flat: duel, kind: 'main', note: 'One weapon, in one hand' });
-          const sneak = tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
-          if (sneak) out.push({ label: 'Sneak Attack', dice: sneak, kind: 'main', note: 'Once a turn' });
+          if (sneakDice) out.push({ label: 'Sneak Attack', dice: sneakDice, kind: 'main', note: 'Once a turn' });
         }
       }
       if (!isSpell) this._extraDamageParts(name).forEach(p => out.push({ label: `+ ${this._damageTypeLabel(p.type) || 'More damage'}`, dice: p.dice || '', flat: parseInt(p.flat) || 0, type: p.type, kind: 'extra', note: 'The weapon\'s extra damage' }));
@@ -2020,7 +2020,7 @@ window.Sheet = {
       // A weapon with a range shows it; Archery adds +2 to attacks with ranged weapons.
       const weapon = isSpellRow ? null : this._weaponProfile(nameInput.value);
       const extras = isSpellRow ? [] : this._extraDamageParts(nameInput.value);
-      this._drawAttackSub(nameInput, weapon, !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '', extras);
+      this._drawAttackSub(nameInput, weapon, '', extras);
       if (weapon?.ranged && this._hasFightingStyle('Archery')) { bonus += 2; tipParts.push({ label: 'Archery', value: 2, note: 'Fighting Style: ranged weapons' }); }
       if (isSpellRow) {
         const inv = this.lv('inventory', []) || [];
@@ -2101,7 +2101,7 @@ window.Sheet = {
       const gwf = !isSpellRow && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value) ? 'Great Weapon Fighting: a 1 or 2 on a damage die is rolled again. ' : '';
       const offhandOn = !isSpellRow && this._attackFeats(tr).on.some(f => f.offhand);
       const offNote = offhandOn ? (this._hasFightingStyle('Two-Weapon Fighting') ? 'Off-hand attack: Two-Weapon Fighting keeps your ability modifier on the damage. ' : 'Off-hand attack: no ability modifier on the damage. ') : '';
-      const sneakDice = !isSpellRow && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
+      const sneakDice = !isSpellRow && this._attackFeats(tr).on.some(f => f.sneak) ? CastRolls._sneakDice() : '';
       const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
       const extraNote = extras.length ? `Also on every hit: ${extras.map(p => this._damagePartText(p)).join(', ')}. ` : '';
       const magicNote = !isSpellRow && this._isMagicalWeapon(nameInput.value) ? 'Magical damage. ' : '';
@@ -2152,7 +2152,7 @@ window.Sheet = {
       const crit = tr.dataset.crit === '1';
       const expr = crit ? CastRolls._doubled(plain) : plain;
       const magical = tr.dataset.isSpell !== '1' && this._isMagicalWeapon(nameInput.value);
-      const label = `${nameInput.value || 'Attack'} Damage${crit ? ' — critical hit' : ''}${magical ? ' (magical)' : ''}${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
+      const label = `${nameInput.value || 'Attack'} Damage${crit ? ' — critical hit' : ''}${magical ? ' (magical)' : ''}${tr.dataset.isSpell !== '1' && this._attackFeats(tr).on.some(f => f.sneak) && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
       const beside = damageSources().filter(s => s.kind !== 'main');
       const extras = beside.map(s => ({ dice: s.dice, flat: s.flat || 0, type: s.type, ...(s.kind === 'rider' && { label: `+ ${s.label}${s.type ? ` (${s.type})` : ''}` }) }));
       const show = (text, result) => (extras.length ? this._showDamageParts(nameInput.value || 'Attack', text, result, extras, crit) : Dice.showResult(text, result));
@@ -2251,20 +2251,6 @@ window.Sheet = {
         return;
       }
 
-      // Sneak Attack: which finesse or ranged weapon makes it? The row becomes that weapon, its damage
-      // with the Sneak Attack dice. (The weapon goes back to what it was until one is picked.)
-      if (val === 'sneak attack') {
-        nameInput.value = tr.dataset.prevName || '';
-        if (typeof CastRolls === 'undefined' || !CastRolls._sneakDice()) return;
-        CastRolls.chooseSneakWeapon(weapon => {
-          nameInput.value = weapon.name;
-          tr._sneakPick = true;
-          nameInput.dispatchEvent(new Event('change'));
-        });
-        return;
-      }
-      // A weapon picked the usual way is a plain attack again.
-      if (tr._sneakPick) { tr.dataset.sneak = '1'; tr._sneakPick = false; } else delete tr.dataset.sneak;
 
       if (val === 'unarmed strike') {
         abilitySelect.value = 'str'; diceEdit.value = '';
@@ -2415,7 +2401,6 @@ window.Sheet = {
         damageType: tr.querySelector('.atk-type')?.value || '',
         _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
         ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
-        ...(tr.dataset.sneak === '1' && { sneak: true }),
         ...(tr.dataset.icon && { icon: tr.dataset.icon }),
         ...(tr.dataset.color && { iconColor: tr.dataset.color }),
         ...(tr.dataset.feats && { featToggles: tr.dataset.feats.split(',').filter(Boolean) }),
@@ -2487,6 +2472,10 @@ window.Sheet = {
       does: 'The bonus-action attack with the weapon in your other hand, after you attack with the first. Its damage leaves out your ability modifier (unless that\'s negative).',
       rule: 'A light melee weapon in each hand; any one-handed melee weapons with Dual Wielder. The Two-Weapon Fighting style keeps the modifier.',
       onText: 'The damage here leaves out your ability modifier.' },
+    { key: 'sneak', feat: 'Sneak Attack', sneak: true, fits: w => w.finesse || w.ranged,
+      does: 'Once a turn, extra damage on a hit when you have advantage on the attack, or an ally of yours is next to the target (and you don\'t have disadvantage).',
+      rule: 'A finesse or ranged weapon. Its dice grow with your Rogue level.',
+      onText: 'The damage here includes the Sneak Attack dice. Switch it off once you\'ve used it this turn.' },
     { key: 'charge', feat: 'Charger', damage: 5, fits: w => w.melee,
       does: '+5 damage on the bonus-action melee attack you make after you Dash.', rule: 'You must move at least 10 feet straight toward the target first.',
       onText: 'The damage here includes the +5.' },
@@ -2496,10 +2485,15 @@ window.Sheet = {
   _weaponFacts(name) {
     if (typeof DndData === 'undefined' || !name) return null;
     const data = this._findDndItem(name);
-    if (!data?.weaponCategory) return null;
-    const type = String(data.type || '').split('|')[0];
-    const props = (data.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0]);
-    return { ranged: type === 'R', melee: type === 'M', heavy: props.includes('H') };
+    if (data?.weaponCategory) {
+      const type = String(data.type || '').split('|')[0];
+      const props = (data.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0]);
+      return { ranged: type === 'R', melee: type === 'M', heavy: props.includes('H'), finesse: props.includes('F') };
+    }
+    const own = (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === String(name).trim().toLowerCase());
+    if (!own) return null;
+    const w = this._weaponProfile(name) || {};
+    return { ranged: !!w.ranged, melee: !w.ranged, heavy: /\bheavy\b/i.test(own.properties || ''), finesse: !!w.finesse };
   },
 
   // The feat choices a weapon attack offers, and those switched on. Shared with attacks a spell makes.
@@ -2509,7 +2503,9 @@ window.Sheet = {
     const owned = new Set((this.lv('feats', []) || []).map(f => this._featName(f)));
     // The off-hand attack needs no feat: a weapon in each hand.
     const offhand = this._canOffhand(name);
-    const offered = this.ATTACK_FEATS.filter(f => (f.offhand || owned.has(f.feat)) && f.fits({ ...facts, prof, offhand }));
+    // The off-hand attack needs no feat, and Sneak Attack is a Rogue's.
+    const rogue = typeof CastRolls !== 'undefined' && !!CastRolls._sneakDice();
+    const offered = this.ATTACK_FEATS.filter(f => (f.offhand || (f.sneak && rogue) || owned.has(f.feat)) && f.fits({ ...facts, prof, offhand }));
     return { offered, on: offered.filter(f => chosen.includes(f.key)) };
   },
 
@@ -2535,14 +2531,14 @@ window.Sheet = {
     const keys = [...offered.map(f => 'f:' + f.key), ...riders.map(r => 'r:' + r.key)].join();
     if (box.dataset.keys !== keys) {
       box.dataset.keys = keys;
-      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : '');
+      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : f.sneak ? `+${CastRolls._sneakDice()} damage, once a turn` : '');
       box.innerHTML = offered.map(f => `<span class="atk-mod"><button type="button" class="atk-feat" data-feat="${f.key}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(f.feat)}</b><small>${esc(effect(f))}</small></span></span>`).join('')
         + riders.map(r => `<span class="atk-mod"><button type="button" class="atk-rider" data-rider="${esc(r.key)}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(r.name)}</b><small>+${esc(r.dice.join(' + '))}${r.type ? ' ' + esc(r.type) : ''} on a hit${r.once ? ', this one' : ''}</small></span></span>`).join('');
     }
     offered.forEach((f, i) => {
       const btn = box.children[i].querySelector('button');
       btn.setAttribute('aria-pressed', on.includes(f));
-      btn.setAttribute('aria-label', `${f.feat}: ${f.does}`);
+      btn.setAttribute('aria-label', `${f.feat}${f.sneak ? ` (+${CastRolls._sneakDice()})` : ''}: ${f.does}`);
     });
     riders.forEach((r, i) => {
       const btn = box.children[offered.length + i].querySelector('button');
@@ -2730,7 +2726,7 @@ window.Sheet = {
   _featTipHtml(f, on) {
     return `<div class="atk-feat-tip-head"><span class="atk-feat-tip-ic" data-feat="${f.key}" aria-hidden="true"></span>`
       + `<strong>${f.feat}</strong><span class="atk-feat-tip-state${on ? ' is-on' : ''}">${on ? 'On' : 'Off'}</span></div>`
-      + `<p>${f.does}</p><p class="atk-feat-tip-rule">${f.rule}</p>`
+      + `<p>${f.sneak ? `+${CastRolls._sneakDice()}: ` : ''}${f.does}</p><p class="atk-feat-tip-rule">${f.rule}</p>`
       + `<p class="atk-feat-tip-hint">${on ? `${f.offhand && this._hasFightingStyle('Two-Weapon Fighting') ? 'Two-Weapon Fighting keeps your ability modifier on its damage.' : f.onText} Click to switch it off.` : 'Click to use it on this attack.'}</p>`;
   },
 
@@ -8324,14 +8320,6 @@ window.Sheet = {
       opt.value = w.name;
       dl.appendChild(opt);
     });
-    // A Rogue's Sneak Attack: picked here, it asks which finesse or ranged weapon makes it.
-    const sneak = typeof CastRolls !== 'undefined' ? CastRolls._sneakDice() : '';
-    if (sneak) {
-      const opt = document.createElement('option');
-      opt.value = 'Sneak Attack';
-      opt.label = `+${sneak} · finesse/ranged`;
-      dl.appendChild(opt);
-    }
     ['Unarmed Strike', 'Improvised Weapon'].forEach(name => {
       const used = usedCounts[name.toLowerCase()] || 0;
       if (used < 1) {
