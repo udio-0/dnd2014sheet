@@ -262,38 +262,25 @@ const CastRolls = {
     done(out);
   },
 
-  // A rider spell attacks with one weapon at a time. The weapon is remembered, with a button to change it.
-  // "Next hit" spells stop offering an attack once one lands; the rest add to every hit while they last.
+  // A spell cast first that then changes your hits (Hunter's Mark, Hex, Divine Favor, a smite). The
+  // casting doesn't attack: the attack table carries the spell, switched on for each attack it fits,
+  // its dice in the damage there. A button goes to the table.
   _riderButtons(spell, plan, out) {
     const once = ONCE_RIDER_SPELLS.includes(spell.name.toLowerCase());
-    const fits = this._fitsPlan(plan), kind = this._kindText(plan);
-    const extras = plan.dice.length ? [{ label: `${spell.name}${plan.damageType ? ' (' + plan.damageType + ')' : ''}`, dice: plan.dice }] : [];
-    const adds = plan.dice.length ? `It adds ${plan.dice.join(' + ')}${plan.damageType ? ' ' + plan.damageType : ''} on a hit.` : 'It changes your next hit.';
-    const state = { weapon: null };
-    out.hitGroups = new Set();
-    const usedUp = () => once && out.hitGroups.size > 0;
-    Object.defineProperty(out, 'note', {
-      configurable: true,
-      get: () => usedUp()
-        ? 'Your hit used the spell. Remove that attack with × if it didn\'t count.'
-        : once ? `${adds} It works on your next hit only, so a miss keeps it ready.`
-          : `${adds} Every hit while the spell lasts gets it, so roll each attack you make.`,
-    });
-    const attack = (w, add) => {
-      state.weapon = w;
-      // Manual rolls can't tell a hit from a miss, so they never use the spell up.
-      this.rollWeaponHit(w, extras, rows => add(rows, { hit: rows.length > 1 && !Dice.manual }));
-    };
-    const choices = () => this.weapons(fits).list.length;
+    const dice = plan.dice.length ? `${plan.dice.join(' + ')}${plan.damageType ? ' ' + plan.damageType : ''}` : '';
+    const kind = spell.name.toLowerCase() === 'hex' ? 'attacks' : plan.melee ? 'melee weapon attacks' : plan.ranged ? 'ranged weapon attacks' : 'weapon attacks';
+    out.note = !dice ? 'It changes your next hit: make that attack from your attack table.'
+      : once ? `Your next hit adds ${dice}. It's switched on for your ${kind} in the attack table, and goes once that hit's damage is rolled.`
+        : `Every hit adds ${dice} while you concentrate. It's switched on for your ${kind} in the attack table: switch it off there for an attack on another creature.`;
     out.buttons.push({
-      get label() { return state.weapon ? `Attack with ${state.weapon.name}` : 'Attack with a weapon'; },
-      hidden: usedUp,
-      roll: (add, fail) => (state.weapon ? attack(state.weapon, add) : this.chooseWeapon(fits, kind, w => attack(w, add), fail)),
-    });
-    out.buttons.push({
-      label: 'Change weapon',
-      hidden: () => usedUp() || !state.weapon || choices() < 2,
-      roll: (add, fail) => this.chooseWeapon(fits, kind, w => { state.weapon = w; add([]); }, fail),
+      label: 'Go to your attacks',
+      roll: () => {
+        SpellPopup.close();
+        const box = document.getElementById('attacks-box');
+        box?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        box?.classList.add('is-flash');
+        setTimeout(() => box?.classList.remove('is-flash'), 1600);
+      },
     });
   },
 

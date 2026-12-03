@@ -226,6 +226,7 @@ const SpellPopup = {
     const inAttacks = this._inAttacks(spell);
     add.disabled = inAttacks;
     add.textContent = inAttacks ? 'In Your Attacks' : 'Add to Attacks';
+    add.hidden = typeof HIT_RIDER_SPELLS !== 'undefined' && spell.name.toLowerCase() in HIT_RIDER_SPELLS;
   },
 
   // Concentrating on a new spell ends the last one, and Undo puts it back.

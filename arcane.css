@@ -149,6 +149,7 @@
   50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent), 0 0 24px -6px var(--fx-glow); }
 }
 @keyframes fx-ab-coin { 0%, 100% { translate: 0 0; } 50% { translate: 0 -3px; } }
+@keyframes fx-attacks-flash { 0%, 100% { box-shadow: none; } 25%, 60% { box-shadow: 0 0 0 2px var(--gold), 0 0 24px -4px var(--fx-glow); } }
 
 @media screen {
   :root[data-skin="arcane"] {
@@ -5392,6 +5393,26 @@
     /* The gold pill says it here; the word stays for screen readers. */
     & #attacks-body .atk-crit-tag { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 
+    /* ---------- Conditions: in the strip, its card, the Resistances window and the saves box ---------- */
+    & .cond-mark[data-cat="ca"] { --dt-c: #3fb877; }
+    & .cond-mark[data-cat="cd"] { --dt-c: #e0564f; }
+    & .cond-mark[data-cat="ci"] { --dt-c: #c99a2e; }
+    & .resist-tip-group[data-cat="ca"] .resist-tip-head b { color: #6fdc9c; }
+    & .resist-tip-group[data-cat="cd"] .resist-tip-head b { color: #ff7a6e; }
+    & .resist-tip-group[data-cat="ci"] .resist-tip-head b { color: var(--gold-light); }
+    &[data-theme="light"] .resist-tip-group[data-cat="ca"] .resist-tip-head b { color: #1f7a45; }
+    &[data-theme="light"] .resist-tip-group[data-cat="ci"] .resist-tip-head b { color: var(--gold-dark); }
+    & .save-defenses { gap: 6px; margin-top: 10px; padding-top: 10px; }
+    & .save-def { font: 600 0.74rem/1.3 var(--font-ui); }
+    & .save-def-words { font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; }
+    & .save-def[data-kind="adv"] .save-def-words { color: #6fdc9c; }
+    & .save-def[data-kind="dis"] .save-def-words { color: #ff7a6e; }
+    & .save-def[data-kind="imm"] .save-def-words { color: var(--gold-light); }
+    &[data-theme="light"] .save-def[data-kind="adv"] .save-def-words { color: #1f7a45; }
+    &[data-theme="light"] .save-def[data-kind="imm"] .save-def-words { color: var(--gold-dark); }
+    & .save-def-cond { padding: 2px 8px 2px 3px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 25%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+    & .cond-cell.is-immune::after { color: var(--gold-light); }
+
     /* ---------- Reset, Undo and Redo: gilded round buttons with drawn signs ---------- */
     & .tab-undo-btn {
       display: inline-grid; place-items: center; place-content: center; flex: none; width: 32px; height: 32px; padding: 0; margin: 0 2px; border-radius: 50%; align-self: center;
@@ -5416,6 +5437,47 @@
     & #btn-reset-creation:not([hidden]) + #btn-undo { position: relative; margin-left: 9px; }
     & #btn-reset-creation:not([hidden]) + #btn-undo::after { content: ''; position: absolute; left: -10px; top: 5px; bottom: 5px; width: 1px; background: color-mix(in srgb, var(--gold) 45%, transparent); }
     @media (max-width: 700px) { & .tab-undo-btn { width: 30px; height: 30px; margin: 0 1px; } & .tab-undo-btn::before { width: 15px; height: 15px; } }
+
+    /* ---------- A spell's cast column, tidied: one heading, small slots, a one-line status, and the
+       rolls as one panel, a line each, the total last ---------- */
+    & .spell-popup .sp-way-label { display: none; }
+    & .spell-popup .sp-ways { gap: 6px; margin-bottom: 10px; }
+    & .spell-popup .sp-way { min-width: 72px; padding: 6px 10px 5px; border-radius: 10px; font: 700 0.82rem/1.15 var(--font-title); }
+    & .spell-popup .sp-way small { font-size: 0.62rem; }
+    & .spell-popup .sp-way:disabled { opacity: 0.4; }
+    & .spell-popup .sp-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; margin-bottom: 10px; padding: 8px 10px 8px 34px; font: 600 0.8rem/1.4 var(--font-ui); }
+    & .spell-popup .sp-status::before { left: 11px; top: 50%; margin-top: -8px; }
+    & .spell-popup .sp-undo { justify-self: end; }
+    & .spell-popup .sp-note { font: 500 0.78rem/1.45 var(--font-ui); color: var(--ink-light); }
+    & :is(.spell-popup, .roll-result) .sp-rolls {
+      display: grid; gap: 0; margin-bottom: 10px; border-radius: 12px; overflow: hidden;
+      border: 1px solid color-mix(in srgb, var(--fx-frame) 45%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent);
+    }
+    & :is(.spell-popup, .roll-result) .sp-rolls:empty { display: none; }
+    & :is(.spell-popup, .roll-result) .roll-row { position: relative; align-items: center; min-height: 0; padding: 8px 12px; border: none; border-radius: 0; background: none; box-shadow: none; }
+    & :is(.spell-popup, .roll-result) .roll-row + .roll-row { border-top: 1px solid color-mix(in srgb, var(--gold) 16%, transparent); }
+    & :is(.spell-popup, .roll-result) .roll-row-label { font: 700 0.8rem/1.25 var(--font-ui); letter-spacing: 0.01em; color: var(--ink); }
+    & :is(.spell-popup, .roll-result) .roll-row-detail { font: 500 0.72rem/1.35 var(--font-ui); color: var(--ink-faint); }
+    & :is(.spell-popup, .roll-result) .roll-row-detail strong { color: var(--ink-light); }
+    & :is(.spell-popup, .roll-result) .roll-row-note { font: 700 0.68rem/1.35 var(--font-ui); letter-spacing: 0.02em; }
+    & :is(.spell-popup, .roll-result) .roll-row-total { min-width: 2ch; font: 700 1.25rem/1 var(--font-title); text-align: right; text-shadow: none; }
+    /* The attack: a natural 20 in gold, a natural 1 in red, a bar down its side. */
+    & :is(.spell-popup, .roll-result) .roll-row.is-crit { background: color-mix(in srgb, #f5c95a 10%, transparent); box-shadow: inset 3px 0 0 #f5c95a; }
+    & :is(.spell-popup, .roll-result) .roll-row.is-crit .roll-row-total, & :is(.spell-popup, .roll-result) .roll-row.is-crit .roll-row-note { color: #f5c95a; }
+    &[data-theme="light"] :is(.spell-popup, .roll-result) .roll-row.is-crit :is(.roll-row-total, .roll-row-note) { color: #9a6d12; }
+    & :is(.spell-popup, .roll-result) .roll-row.is-miss { background: color-mix(in srgb, #c0392b 10%, transparent); box-shadow: inset 3px 0 0 #e0564f; }
+    & :is(.spell-popup, .roll-result) .roll-row.is-miss .roll-row-total { color: #ff8a80; }
+    /* The total closes the panel. */
+    & :is(.spell-popup, .roll-result) .roll-row.is-total { border-top: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 9%, transparent); box-shadow: none; }
+    & :is(.spell-popup, .roll-result) .roll-row.is-total .roll-row-label { font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-light); }
+    &[data-theme="light"] :is(.spell-popup, .roll-result) .roll-row.is-total .roll-row-label { color: var(--gold-dark); }
+    & :is(.spell-popup, .roll-result) .roll-row.is-total .roll-row-total { font-size: 1.55rem; color: var(--text-accent); text-shadow: 0 0 12px var(--fx-glow); }
+    /* An attack that can be taken back: its × sits small at the start of the line. */
+    & :is(.spell-popup, .roll-result) .roll-row.starts-group { padding-left: 36px; }
+    & :is(.spell-popup, .roll-result) .roll-row-remove { position: absolute; left: 9px; top: 50%; translate: 0 -50%; width: 20px; height: 20px; margin: 0; }
+    & .spell-popup .sp-roll-buttons { justify-content: flex-start; }
+    /* The attacks, when a spell on the hit sends you to them. */
+    & #attacks-box.is-flash { animation: fx-attacks-flash 1.6s var(--fx-ease); }
 
     /* ---------- Home: save slots ---------- */
     & .home-title {

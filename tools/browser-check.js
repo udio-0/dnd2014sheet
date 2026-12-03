@@ -446,10 +446,7 @@ async function mainProfile() {
     await popSpell('Searing Smite'); await sleep(30);
     await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
     await b.evaluate(`document.querySelector('.sp-conc-yes').click()`); await sleep(40);
-    check('a smite waits for the attack', (await rollRows()).length === 0 && await b.evaluate(`/adds 1d6 fire on a hit/.test(document.querySelector('.spell-popup .sp-cast').textContent)`));
-    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(50);
-    rr = await rollRows();
-    check('and adds its dice when you attack', /^Dagger attack/.test(rr[0]) && rr.some(r => /^Searing Smite \(fire\): 4$/.test(r)), JSON.stringify(rr));
+    check('a smite is cast, not attacked with: it waits on the next hit in the attack table', (await rollRows()).length === 0 && await b.evaluate(`/Your next hit adds 1d6 fire.*attack table/.test(document.querySelector('.spell-popup .sp-cast').textContent) && Sheet._activeRider()?.name === 'Searing Smite'`));
     await b.evaluate(`SpellPopup.close()`);
     await popSpell('Scorching Ray'); await sleep(30);
     await b.evaluate(`document.querySelector('.spell-popup [data-cast="3"]').click()`); await sleep(40);
@@ -472,42 +469,32 @@ async function mainProfile() {
     console.log('\n-- Spells that add to your hits');
     await openFixture(b, { charClass: 'Ranger', charLevel: '5', spellcastingAbility: 'wis', wis: 14, dex: 16, str: 12, slotMax_1: 4,
       charSpells: [{ name: "Hunter's Mark", level: 1, prepared: true }, { name: 'Searing Smite', level: 1, prepared: true }],
-      inventory: [{ ...sword, equipped: true }, { ...dagger, equipped: true }] });
-    await fixDie(0.5);
+      inventory: [{ ...sword, equipped: true }, { ...dagger, equipped: true }],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }, { name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }] });
     const riderButtons = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .sp-roll-more')].map(x => x.textContent).join('|')`);
+    const riderRows = () => b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].map(tr => tr.querySelector('.atk-name').value + ':' + [...tr.querySelectorAll('.atk-rider')].map(x => x.dataset.rider + (x.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(',') + ':' + tr.querySelector('.atk-dice-btn').textContent).join(' | ')`);
+    check('before casting, no spell is on the attacks', (await riderRows()) === 'Longsword::2–9 | Dagger::4–7', await riderRows());
     await popSpell("Hunter's Mark"); await sleep(30);
+    const addHidden = await b.evaluate(`document.querySelector('.spell-popup .sp-add-attack').hidden`);
     await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
-    check("Hunter's Mark explains that every hit gets it", await b.evaluate(`/Every hit while the spell lasts gets it/.test(document.querySelector('.spell-popup .sp-cast').textContent)`) && await riderButtons() === 'Attack with a weapon', await riderButtons());
-    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(40);
-    check('the first attack asks which weapon', await b.evaluate(`document.querySelectorAll('.weapon-pick [data-weapon]').length >= 2`));
-    await b.evaluate(`document.querySelector('.weapon-pick [data-weapon="0"]').click()`); await sleep(50);
-    rr = await rollRows();
-    check('one pick makes one attack, with the mark added', rr.filter(r => /attack:/.test(r)).length === 1 && rr.some(r => /^Hunter's Mark: /.test(r)), JSON.stringify(rr));
-    check('the button now names the weapon, and a second one changes it', await riderButtons() === 'Attack with Longsword|Change weapon', await riderButtons());
-    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(50);
-    check('attacking again uses the same weapon without asking', !(await b.evaluate(`!!document.querySelector('.weapon-pick')`)) && (await rollRows()).filter(r => /^Longsword attack/.test(r)).length === 2);
-    await b.evaluate(`document.querySelectorAll('.sp-roll-more')[1].click()`); await sleep(40);
-    await b.evaluate(`[...document.querySelectorAll('.weapon-pick [data-weapon]')].find(x => /Dagger/.test(x.textContent)).click()`); await sleep(40);
-    check('changing the weapon rolls nothing by itself', (await rollRows()).filter(r => /attack:/.test(r)).length === 2 && await riderButtons() === 'Attack with Dagger|Change weapon', await riderButtons());
-    check('every attack can be taken back', await b.evaluate(`document.querySelectorAll('.spell-popup .roll-row-remove').length === 2`));
-    await b.evaluate(`document.querySelector('.spell-popup .roll-row-remove').click()`); await sleep(30);
-    rr = await rollRows();
-    check('the × removes that attack and its damage', rr.filter(r => /attack:/.test(r)).length === 1 && rr.filter(r => /^Hunter's Mark: /.test(r)).length === 1, JSON.stringify(rr));
-    await b.evaluate(`SpellPopup.close()`);
-
+    check("Hunter's Mark is cast, not attacked with: no rolls, and it says the attack table carries it", (await rollRows()).length === 0 && addHidden && await b.evaluate(`/Every hit adds 1d6 while you concentrate.*attack table.*another creature/.test(document.querySelector('.spell-popup .sp-cast').textContent)`) && await riderButtons() === 'Go to your attacks', await riderButtons());
+    check('every weapon attack in the table gets it, switched on, in its damage', (await riderRows()) === "Longsword:hunter's mark*:3–15 | Dagger:hunter's mark*:5–13", await riderRows());
+    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(60);
+    check('the button goes to the attacks', await b.evaluate(`!document.querySelector('.spell-popup')`));
     await popSpell('Searing Smite'); await sleep(30);
     await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
     await b.evaluate(`document.querySelector('.sp-conc-yes')?.click()`); await sleep(40);
-    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(40);
-    await fixDie(0);
-    await b.evaluate(`document.querySelector('.weapon-pick [data-weapon="0"]').click()`); await sleep(50);
-    check('a smite that misses stays ready', (await rollRows()).length === 1 && await riderButtons() === 'Attack with Longsword|Change weapon', await riderButtons());
-    await fixDie(0.5);
-    await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(50);
-    check('a smite that hits is used up', await riderButtons() === '' && await b.evaluate(`/Your hit used the spell/.test(document.querySelector('.spell-popup .sp-cast').textContent)`), await riderButtons());
-    await b.evaluate(`[...document.querySelectorAll('.spell-popup .roll-row-remove')].pop().click()`); await sleep(30);
-    check('taking that hit back makes it ready again', await riderButtons() === 'Attack with Longsword|Change weapon', await riderButtons());
     await b.evaluate(`SpellPopup.close()`);
+    check('a smite goes on the melee weapon attacks, and casting it ends the mark with its concentration', (await riderRows()).startsWith("Longsword:searing smite*:3–15"), await riderRows());
+    const smiteRoll = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      document.querySelectorAll('.roll-result-overlay').forEach(o => o.remove());
+      [...document.querySelectorAll('#attacks-body tr')][0].querySelector('.atk-dice-btn').click(); await wait(60);
+      const rows = [...document.querySelectorAll('.roll-result-overlay .roll-row-label')].map(x => x.textContent);
+      document.querySelector('.roll-result-overlay')?.remove();
+      return rows.join(',');
+    })()`);
+    check('the next damage roll adds the smite, and then it is used up', /\+ Searing Smite \(fire\)/.test(smiteRoll) && (await riderRows()) === 'Longsword::2–9 | Dagger::4–7', smiteRoll + ' → ' + await riderRows());
 
     console.log('\n-- Sneak Attack');
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10,
@@ -1518,7 +1505,7 @@ async function mainProfile() {
     console.log('\n-- Damage modifiers');
     await b.evaluate(`document.getElementById('btn-edit-resistances').click()`); await sleep(50);
     check('the damage modifiers pop-up wears the Arcane frame: a plaque title and choices in a sunken track', await b.evaluate(`document.documentElement.dataset.skin !== 'arcane' || (getComputedStyle(document.querySelector('#resist-editor-modal .dmg-modal-title')).clipPath.startsWith('polygon') && /inset/.test(getComputedStyle(document.querySelector('.resist-seg')).boxShadow))`));
-    check('each damage type has its own row of choices', await b.evaluate(`(() => { const rows = [...document.querySelectorAll('#resist-editor-grid .resist-row')]; const n = t => document.querySelectorAll('.resist-row[data-type="' + t + '"] .resist-opt').length; return rows.length === 13 && n('slashing') === 5 && n('fire') === 4 && !document.querySelector('.resist-nonmagical-toggle'); })()`));
+    check('each damage type has its own row of choices', await b.evaluate(`(() => { const rows = [...document.querySelectorAll('#resist-editor-grid .resist-row:not(.cond-row)')]; const n = t => document.querySelectorAll('.resist-row[data-type="' + t + '"] .resist-opt').length; return rows.length === 13 && n('slashing') === 5 && n('fire') === 4 && !document.querySelector('.resist-nonmagical-toggle'); })()`));
     await b.evaluate(`document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state="res-nm"]').click(); document.querySelector('.resist-row[data-type="cold"] .resist-opt[data-state="imm"]').click()`); await sleep(30);
     check('picking one marks it and saves it', await b.evaluate(`(() => { const r = CharStore.lv('resistances'), i = CharStore.lv('immunities'); return r.includes('piercing-nonmagical') && i.includes('cold') && document.querySelector('.resist-row[data-type="piercing"] .resist-opt[data-state="res-nm"]').getAttribute('aria-checked') === 'true' && /nonmagical/.test(document.querySelector('.resist-row[data-type="piercing"] .resist-now').textContent); })()`));
     check('a magic weapon gets through resistance to nonmagical piercing; an ordinary one does not', await b.evaluate(`/→ 10$/.test(Sheet._calcDamageResult(10, 'piercing-magical')) && /→ 5/.test(Sheet._calcDamageResult(10, 'piercing')) && /→ 0/.test(Sheet._calcDamageResult(10, 'cold'))`));
@@ -3117,6 +3104,53 @@ async function mainProfile() {
     check('the builder shows each ability\'s uses again', builderBack === 'Starlight Step:own:PB:lr:false | Nova:own:fixed:lr:false | Glow:charges:fixed:lr:true', builderBack);
     await b.evaluate(`Sheet.removeFromInventory(CharStore.lv('inventory').find(i => i.name === 'Amulet of the Twin Stars').itemId)`); await sleep(100);
     check('and they go with the item', (await usesRes()) === '', await usesRes());
+
+    console.log('\n-- Conditions: advantage or disadvantage on saves against them, and immunity');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', int: 16, resistances: ['fire'], condDefenses: { Charmed: 'adv', 'Magical sleep': 'imm' } });
+    await dismissPrompts(b);
+    await b.evaluate(`(() => { CharStore.sv('customItems', [{ id: 'ci_ward', name: 'Ward of the Steadfast', category: 'magic', rarity: 'rare', qty: 1, effects: { ...Sheet._emptyItemEffects(), condDefenses: [{ cond: 'Frightened', kind: 'adv' }, { cond: 'Poisoned', kind: 'imm' }] } }]); Sheet.addCustomLibraryItem('Ward of the Steadfast'); })()`); await sleep(300);
+    const condState = () => b.evaluate(`[Sheet._conditionDefenses().map(d => d.cond + ':' + d.kind + (d.sources.some(s => s.from) ? '(item)' : '')).join(','), [...document.querySelectorAll('#resist-strip .cond-mark')].map(m => m.dataset.condMark + '/' + m.dataset.cat).join(','), [...document.querySelectorAll('#save-defenses .save-def')].map(g => g.dataset.kind + '=' + [...g.querySelectorAll('.save-def-cond')].map(c => c.textContent).join('+')).join(' ')].join(' | ')`);
+    const condFirst = await condState();
+    check('yours and an item\'s: marked in the strip by kind, and listed in the saving throws', condFirst === 'Charmed:adv,Frightened:adv(item),Poisoned:imm(item),Magical sleep:imm | Charmed/ca,Frightened/ca,Poisoned/ci,Magical sleep/ci | adv=Charmed+Frightened imm=Poisoned+Magical sleep', condFirst);
+    const condTip = await b.evaluate(`(() => { const s = document.getElementById('resist-strip'); Sheet._showResistTip(s); const t = document.getElementById('resist-tip')?.textContent.replace(/\\s+/g, ' ') || ''; Sheet._hideResistTip(); return t; })()`);
+    check('the strip\'s card lists condition immunities and the saves with advantage, with where they come from', /Condition immunities.*Poisoned\s*from Ward of the Steadfast.*Magical sleep\s*being put to sleep by magic.*Advantage on saves against.*Charmed.*Frightened\s*from Ward of the Steadfast/.test(condTip), condTip);
+    const condEditor = await b.evaluate(`(() => {
+      document.getElementById('btn-edit-resistances').click();
+      const rows = document.querySelectorAll('.resist-group-cond .cond-row');
+      const shown = [rows.length >= 17, document.querySelector('.cond-row[data-cond="Frightened"] .resist-now').textContent, document.querySelector('.cond-row[data-cond="Magical sleep"] .resist-opt[aria-checked="true"]').dataset.state];
+      document.querySelector('.cond-row[data-cond="Stunned"] .resist-opt[data-state="dis"]').click();
+      shown.push(JSON.stringify(CharStore.lv('condDefenses')), document.querySelector('#save-defenses .save-def[data-kind="dis"]')?.textContent.replace(/\\s+/g, ''));
+      document.getElementById('resist-editor-done').click();
+      return shown.join(' | ');
+    })()`);
+    check('the Resistances window sets them, a row for each condition, and shows an item\'s beside them', condEditor === 'true | Advantage on saves · Ward of the Steadfast (Adv) | imm | {"Charmed":"adv","Magical sleep":"imm","Stunned":"dis"} | DisadvantageagainstStunned', condEditor);
+    const condAsk = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const cell = document.querySelector('.cond-cell[data-condition="Poisoned"]');
+      const marked = cell.classList.contains('is-immune');
+      cell.click(); await wait(50);
+      const ask = document.querySelector('.dice-ask-overlay .choice-title')?.textContent || '';
+      document.querySelector('.dice-ask-overlay .dice-ask-no')?.click(); await wait(50);
+      const kept = (CharStore.lv('conditions') || []).includes('Poisoned');
+      document.querySelector('.cond-cell[data-condition="Poisoned"]').click(); await wait(50);
+      document.querySelector('.dice-ask-overlay .dice-ask-yes')?.click(); await wait(50);
+      return [marked, ask, kept, (CharStore.lv('conditions') || []).includes('Poisoned')].join(' | ');
+    })()`);
+    check('a condition you\'re immune to is marked, and adding it asks first', condAsk === "true | You're immune to being poisoned | false | true", condAsk);
+    await b.evaluate(`CharStore.sv('conditions', []); Sheet._renderConditions(); Sheet.applyConditionEffects()`);
+    const condBuilder = await b.evaluate(`(() => {
+      Sheet.editCustomLibraryItem('ci_ward');
+      const rows = [...document.querySelectorAll('.ci-cond-row')].map(r => r.querySelector('.ci-cond-kind').value + ':' + r.querySelector('.ci-cond-name').value);
+      document.getElementById('ci-add-cond').click();
+      const last = [...document.querySelectorAll('.ci-cond-row')].pop();
+      last.querySelector('.ci-cond-kind').value = 'imm'; last.querySelector('.ci-cond-name').value = 'Charmed';
+      document.getElementById('custom-item-submit').click();
+      return [rows.join(','), JSON.stringify(CharStore.lv('customItems')[0].effects.condDefenses), CharStore.lv('inventory').find(i => i.name === 'Ward of the Steadfast').effects.condDefenses.length].join(' | ');
+    })()`); await sleep(200);
+    check('the builder shows an item\'s conditions and adds one; copies on the sheet follow', condBuilder === 'adv:Frightened,imm:Poisoned | [{"cond":"Frightened","kind":"adv"},{"cond":"Poisoned","kind":"imm"},{"cond":"Charmed","kind":"imm"}] | 3', condBuilder);
+    check('an immunity from an item beats your own advantage', (await b.evaluate(`Sheet._conditionDefenses().find(d => d.cond === 'Charmed').kind`)) === 'imm');
+    await b.evaluate(`Sheet.removeFromInventory(CharStore.lv('inventory').find(i => i.name === 'Ward of the Steadfast').itemId)`); await sleep(100);
+    check('and the item\'s go with it', (await b.evaluate(`Sheet._conditionDefenses().map(d => d.cond + ':' + d.kind).join(',')`)) === 'Charmed:adv,Stunned:dis,Magical sleep:imm');
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });

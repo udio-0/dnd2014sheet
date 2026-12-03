@@ -211,6 +211,7 @@ window.Sheet = {
       advantage: [],
       spells: [], // [{name, cost}] spells this item lets you cast (cost = charges used)
       customAbilities: [], // [{name, cost, desc}] non-spell powers
+      condDefenses: [], // [{cond, kind: 'adv'|'dis'|'imm'}] saves against a condition, or immunity to it
       sources: {}, // field -> [{name, value}] for tooltips (e.g. 'ac', 'ability_str', 'save_dex', 'skill_stealth')
     };
   },
@@ -260,8 +261,75 @@ window.Sheet = {
         addSrc('initiative', nm, e.checks);
       }
       (e.advantage || []).forEach(a => agg.advantage.push({ ...a, name: nm }));
+      (e.condDefenses || []).forEach(d => agg.condDefenses.push({ ...d, name: nm }));
     });
     return agg;
+  },
+
+  // ---- Conditions a character is guarded against, or weak to ----
+  // The rules' conditions, exhaustion, magical sleep (an elf's Fey Ancestry) and disease.
+  get DEFENSE_CONDITIONS() {
+    return [...(typeof ConditionRules !== 'undefined' ? ConditionRules.CONDITION_LIST : []), 'Exhaustion', 'Magical sleep', 'Disease'];
+  },
+  _COND_KINDS: [
+    { key: '', short: '—', label: 'Normal' },
+    { key: 'adv', short: 'Adv', label: 'Advantage on saves against it' },
+    { key: 'dis', short: 'Dis', label: 'Disadvantage on saves against it' },
+    { key: 'imm', short: 'Immune', label: 'Immune: it can\'t happen to you' },
+  ],
+  // "being charmed", "being put to sleep by magic", "disease".
+  _condWords(cond) {
+    return { 'Magical sleep': 'being put to sleep by magic', Disease: 'disease', Exhaustion: 'exhaustion' }[cond] || `being ${String(cond).toLowerCase()}`;
+  },
+  // Each condition with a defense: yours (set in the Resistances window) and your items'. Immunity
+  // wins; advantage and disadvantage together cancel out ('both').
+  _conditionDefenses() {
+    const by = new Map();
+    const add = (cond, kind, from) => {
+      if (!cond || !kind) return;
+      const e = by.get(cond) || { cond, kinds: new Set(), sources: [] };
+      e.kinds.add(kind); e.sources.push({ kind, from });
+      by.set(cond, e);
+    };
+    Object.entries(this.lv('condDefenses', {}) || {}).forEach(([c, k]) => add(c, k, ''));
+    ((this._itemEffectsCache || this._activeItemEffects()).condDefenses || []).forEach(d => add(d.cond, d.kind, d.name));
+    const order = this.DEFENSE_CONDITIONS;
+    return [...by.values()].map(e => ({ cond: e.cond, sources: e.sources,
+      kind: e.kinds.has('imm') ? 'imm' : e.kinds.has('adv') && e.kinds.has('dis') ? 'both' : e.kinds.has('adv') ? 'adv' : 'dis' }))
+      .sort((a, b) => order.indexOf(a.cond) - order.indexOf(b.cond));
+  },
+  // The conditions you can be given say which you're immune to.
+  _markImmuneConditions(conds = this._conditionDefenses()) {
+    document.querySelectorAll('.cond-cell[data-condition]').forEach(cell => {
+      const imm = conds.some(d => d.cond === cell.dataset.condition && d.kind === 'imm');
+      cell.classList.toggle('is-immune', imm);
+      if (imm) cell.dataset.immune = 'Immune'; else delete cell.dataset.immune;
+    });
+  },
+
+  _condMark(d) {
+    const cat = { adv: 'ca', dis: 'cd', imm: 'ci', both: 'cb' }[d.kind] || '';
+    return `<span class="resist-btn-mark cond-mark" data-cat="${cat}" data-cond-mark="${this._escA(d.cond)}"></span>`;
+  },
+  _condLine(d) {
+    const what = this._condWords(d.cond);
+    return d.kind === 'imm' ? `Immune to ${what}` : d.kind === 'adv' ? `Advantage on saves against ${what}` : d.kind === 'dis' ? `Disadvantage on saves against ${what}` : `Advantage and disadvantage against ${what} (they cancel out)`;
+  },
+
+  // In the Saving Throws box: what you roll with advantage or disadvantage against, and what can't
+  // happen to you.
+  _renderSaveDefenses(conds = this._conditionDefenses()) {
+    const box = this.$('save-list')?.closest('.saves-box');
+    if (!box) return;
+    let line = this.$('save-defenses');
+    const groups = [['adv', 'Advantage against'], ['dis', 'Disadvantage against'], ['imm', 'Immune to']].map(([k, words]) => {
+      const list = conds.filter(c => c.kind === k);
+      if (!list.length) return '';
+      return `<div class="save-def" data-kind="${k}"><span class="save-def-words">${words}</span>${list.map(c => `<span class="save-def-cond" title="${this._escA(this._condLine(c))}${c.sources.some(s => s.from) ? ' (' + this._escA(c.sources.filter(s => s.from).map(s => s.from).join(', ')) + ')' : ''}">${this._condMark(c)}${this._esc(c.cond)}</span>`).join('')}</div>`;
+    }).join('');
+    if (!groups) { line?.remove(); return; }
+    if (!line) { line = document.createElement('div'); line.id = 'save-defenses'; line.className = 'save-defenses'; box.appendChild(line); }
+    line.innerHTML = groups;
   },
 
   // Effective ability score = max(base, any fixed-score override) + flat item bonuses.
@@ -1071,6 +1139,7 @@ window.Sheet = {
     this._itemEffectsCache = this._activeItemEffects();
     // An item ability's own uses follow the level and modifiers they're counted from.
     this._syncItemAbilityResources();
+    this._markResistButton?.();
     const prof = this.getProfBonus(totalLevel);
     const mods = {};
 
@@ -5534,6 +5603,7 @@ window.Sheet = {
 
     this.$('ci-add-skill')?.addEventListener('click', () => { this._addCiSkillRow(); this._ciFocusLast('ci-skills-rows'); });
     this.$('ci-add-adv')?.addEventListener('click', () => { this._addCiAdvRow(); this._ciFocusLast('ci-adv-rows'); });
+    this.$('ci-add-cond')?.addEventListener('click', () => { this._addCiCondRow(); this._ciFocusLast('ci-cond-rows'); });
     this.$('ci-add-spell')?.addEventListener('click', () => { this._addCiSpellRow(); this._ciFocusLast('ci-spell-rows'); });
     this.$('ci-add-power')?.addEventListener('click', () => { this._addCiPowerRow(); this._ciFocusLast('ci-power-rows'); });
     this.$('ci-add-damage')?.addEventListener('click', () => { this._addCiDamageRow({}, false)?.querySelector('.ci-die')?.focus(); });
@@ -5600,7 +5670,7 @@ window.Sheet = {
     const set = el => el.value.trim() !== '' && el.value.trim() !== '0';
     const bonuses = [form.fx_ac, form.fx_initiative, form.fx_spellAtk, form.fx_spellDc,
       ...form.querySelectorAll('.ci-ab-bonus, .ci-ab-set, .ci-save-bonus')].filter(set).length
-      + this.$('ci-skills-rows').children.length + this.$('ci-adv-rows').children.length;
+      + this.$('ci-skills-rows').children.length + this.$('ci-adv-rows').children.length + (this.$('ci-cond-rows')?.children.length || 0);
     const charges = parseInt(form.charges.value) > 0;
     const powers = [...this.$('ci-spell-rows').querySelectorAll('.ci-spell-name'), ...this.$('ci-power-rows').querySelectorAll('.ci-power-name')]
       .filter(el => el.value.trim()).length + (charges ? 1 : 0);
@@ -5872,6 +5942,28 @@ window.Sheet = {
       return [`<p><strong>${esc(p.name)}</strong>, from your ${esc(item.name)}.</p>`, p.desc ? `<p>${esc(p.desc)}</p>` : '', `<p>${n} use${n === 1 ? '' : 's'}${why}. They come back ${back}.</p>`].join('');
     }
     return null;
+  },
+
+  // A condition the item guards against (or makes you weak to): advantage or disadvantage on saves
+  // against it, or immunity.
+  _addCiCondRow(entry = {}) {
+    const mount = this.$('ci-cond-rows');
+    if (!mount) return;
+    const row = document.createElement('div');
+    row.className = 'ci-dyn-row ci-cond-row';
+    row.innerHTML = `
+      <select class="ci-cond-kind" data-combo-select aria-label="What it gives">
+        <option value="adv">Advantage on saves against</option>
+        <option value="dis">Disadvantage on saves against</option>
+        <option value="imm">Immunity to</option>
+      </select>
+      <select class="ci-cond-name" data-combo-select aria-label="Which condition">${this.DEFENSE_CONDITIONS.map(c => `<option value="${this._escA(c)}">${this._esc(c)}</option>`).join('')}</select>
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this condition">✕</button>`;
+    if (entry.kind) row.querySelector('.ci-cond-kind').value = entry.kind;
+    if (entry.cond) row.querySelector('.ci-cond-name').value = entry.cond;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
+    mount.appendChild(row);
+    this._ciRefreshCounts();
   },
 
   _addCiAdvRow(entry = {}) {
@@ -6179,6 +6271,7 @@ window.Sheet = {
     form.name.classList.remove('is-invalid');
     this.$('ci-skills-rows').innerHTML = '';
     this.$('ci-adv-rows').innerHTML = '';
+    if (this.$('ci-cond-rows')) this.$('ci-cond-rows').innerHTML = '';
     this.$('ci-spell-rows').innerHTML = '';
     this.$('ci-power-rows').innerHTML = '';
     this.$('ci-prop-chips').innerHTML = '';
@@ -6274,6 +6367,7 @@ window.Sheet = {
     });
     Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
     (e.advantage || []).forEach(a => this._addCiAdvRow(a));
+    (e.condDefenses || []).forEach(d => this._addCiCondRow(d));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); this._addCiSpellRow(n.name, n.cost); });
     (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || '', p.uses || null));
     // Rechargeable charges (stored on the definition)
@@ -6324,6 +6418,11 @@ window.Sheet = {
       const targetSel = row.querySelector('.ci-adv-target');
       const key = (roll === 'attack' || roll === 'initiative') ? undefined : targetSel.value;
       effects.advantage.push(key ? { roll, key } : { roll });
+    });
+    effects.condDefenses = [];
+    this.$('ci-cond-rows')?.querySelectorAll('.ci-cond-row').forEach(row => {
+      const cond = row.querySelector('.ci-cond-name').value, kind = row.querySelector('.ci-cond-kind').value;
+      if (cond && kind && !effects.condDefenses.some(d => d.cond === cond && d.kind === kind)) effects.condDefenses.push({ cond, kind });
     });
     effects.spells = [];
     this.$('ci-spell-rows').querySelectorAll('.ci-spell-row').forEach(row => {
@@ -6566,6 +6665,8 @@ window.Sheet = {
   },
 
   _esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); },
+  // For attribute values too: quotes as well.
+  _escA(s) { return this._esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); },
 
   _TRASH_SVG: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5M14 11v5"/></svg>',
 
@@ -6668,6 +6769,7 @@ window.Sheet = {
     if (e.advantage?.length) out.advantage = e.advantage;
     if (e.spells?.length) out.spells = e.spells.map(s => { const n = this._normSpell(s); return n.cost ? { name: n.name, cost: n.cost } : { name: n.name }; });
     if (e.customAbilities?.length) out.customAbilities = e.customAbilities.map(p => { const o = { name: p.name }; if (p.cost) o.cost = p.cost; if (p.desc) o.desc = p.desc; if (p.uses) o.uses = { ...p.uses }; return o; });
+    if (e.condDefenses?.length) out.condDefenses = e.condDefenses.map(d => ({ cond: d.cond, kind: d.kind }));
     return Object.keys(out).length ? out : null;
   },
 
@@ -6817,6 +6919,7 @@ window.Sheet = {
     (e.advantage || []).forEach(a => out.push(this._advLabel(a)));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); out.push(`Casts: ${n.name}${n.cost ? ` (${n.cost}c)` : ''}`); });
     (e.customAbilities || []).forEach(p => out.push(`${p.name}${p.uses ? ` (${this._itemAbilityUsesText(p.uses)})` : p.cost ? ` (${p.cost}c)` : ''}`));
+    (e.condDefenses || []).forEach(d => out.push(d.kind === 'imm' ? `Immune: ${d.cond}` : `${d.kind === 'adv' ? 'Adv' : 'Dis'} vs ${d.cond}`));
     if (item.linkedResourceName) {
       const res = (this.lv('resources', []) || []).find(r => r.name === item.linkedResourceName);
       if (res) out.push(`${res.max} charges`);
@@ -7773,6 +7876,7 @@ window.Sheet = {
     if ((e.advantage || []).length) return true;
     if ((e.spells || []).length) return true;
     if ((e.customAbilities || []).length) return true;
+    if ((e.condDefenses || []).length) return true;
     return false;
   },
 
@@ -12372,8 +12476,9 @@ window.Sheet = {
       cell.textContent = cName;
       cell.dataset.condition = cName;
 
+
       // Click to toggle
-      cell.addEventListener('click', () => {
+      const toggle = () => {
         const conds = this.lv('conditions', []);
         const idx = conds.indexOf(cName);
         if (idx >= 0) {
@@ -12389,6 +12494,16 @@ window.Sheet = {
         this.sv('conditions', conds);
         this._renderConditions();
         this.applyConditionEffects();
+      };
+      // Immune to it (asked when it's clicked, as an item can change it): adding it asks first.
+      cell.addEventListener('click', () => {
+        const immune = this._conditionDefenses().find(d => d.cond === cName && d.kind === 'imm');
+        if (immune && !this.lv('conditions', []).includes(cName) && typeof Dice !== 'undefined' && Dice.askOutcome) {
+          const from = immune.sources.filter(s => s.from).map(s => s.from);
+          Dice.askOutcome({ title: `You're immune to ${this._esc(this._condWords(cName))}`, text: `${from.length ? `From ${from.join(', ')}. ` : ''}It can't happen to you. Add it anyway?`, yes: 'Add it anyway', no: 'Leave it off' }, ok => { if (ok) toggle(); });
+          return;
+        }
+        toggle();
       });
 
       // Tooltip on hover
@@ -12399,6 +12514,7 @@ window.Sheet = {
 
       el.appendChild(cell);
     });
+    this._markImmuneConditions();
 
     // Custom conditions
     custom.forEach(c => {
@@ -12842,17 +12958,46 @@ window.Sheet = {
             `<button type="button" role="radio" class="resist-opt${o.sub ? ' has-sub' : ''}" data-state="${o.key}" aria-checked="${o.key === state}" title="${o.label}: ${o.desc}">${o.short}${o.sub ? `<small>${o.sub}</small>` : ''}</button>`).join('')}</span>
         </div>`;
     };
+    // Conditions: advantage or disadvantage on saves against one, or immunity. An item's shows beside it.
+    const conds = this._conditionDefenses();
+    const condRow = c => {
+      const mine = (this.lv('condDefenses', {}) || {})[c] || '';
+      const now = conds.find(d => d.cond === c);
+      const from = (now?.sources || []).filter(s => s.from).map(s => `${s.from} (${{ adv: 'Adv', dis: 'Dis', imm: 'Immune' }[s.kind]})`);
+      const nowText = now ? { adv: 'Advantage on saves', dis: 'Disadvantage on saves', imm: 'Immune', both: 'Advantage and disadvantage' }[now.kind] : 'Normal';
+      return `<div class="resist-row cond-row${now ? ' is-set' : ''}" data-cond="${this._escA(c)}" data-state="${mine}">
+          <span class="resist-icon">${now ? this._condMark(now) : this._condMark({ cond: c, kind: '' })}</span>
+          <span class="resist-name">${this._esc(c)}<span class="resist-now">${nowText}${from.length ? ' · ' + this._esc(from.join(', ')) : ''}</span></span>
+          <span class="resist-seg" role="radiogroup" aria-label="${this._escA(c)}">${this._COND_KINDS.map(o =>
+            `<button type="button" role="radio" class="resist-opt" data-state="${o.key}" aria-checked="${o.key === mine}" title="${o.label}">${o.short}</button>`).join('')}</span>
+        </div>`;
+    };
     grid.innerHTML = groups.map(([title, keys]) => `
       <section class="resist-group">
         <h4 class="resist-group-title">${title}</h4>
         ${keys.map(row).join('')}
         ${title === 'Physical' ? '<p class="resist-note"><b>½ nonmagic</b> halves hits from ordinary weapons only, so magic weapons hit in full (Stoneskin, many monsters). Plain <b>½</b> halves magic weapons too (a barbarian\'s Rage).</p>' : ''}
-      </section>`).join('');
+      </section>`).join('') + `
+      <section class="resist-group resist-group-cond">
+        <h4 class="resist-group-title">Conditions</h4>
+        ${this.DEFENSE_CONDITIONS.map(condRow).join('')}
+        <p class="resist-note"><b>Adv</b> and <b>Dis</b> are on saving throws against the condition (an elf's Fey Ancestry: Adv against Charmed, Immune to Magical sleep). <b>Immune</b>: it can't happen to you. An item's own show beside them while it's active.</p>
+      </section>`;
     if (grid._wired) return;
     grid._wired = true;
     grid.addEventListener('click', e => {
       const opt = e.target.closest('.resist-opt');
       if (!opt) return;
+      const condRow = opt.closest('.cond-row');
+      if (condRow) {
+        const all = { ...(this.lv('condDefenses', {}) || {}) };
+        if (opt.dataset.state) all[condRow.dataset.cond] = opt.dataset.state; else delete all[condRow.dataset.cond];
+        this.sv('condDefenses', all);
+        this._buildResistEditorGrid();
+        this._updateResistSummary();
+        this.$('resist-editor-grid')?.querySelector(`.cond-row[data-cond="${CSS.escape(condRow.dataset.cond)}"] .resist-opt[aria-checked="true"]`)?.focus();
+        return;
+      }
       this._setResistState(opt.closest('.resist-row').dataset.type, opt.dataset.state);
       this._buildResistEditorGrid();
       this._buildDamageTypeGrid();
@@ -12919,12 +13064,16 @@ window.Sheet = {
       if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this._fitResistStrip()).observe(btn);
       dsBox.appendChild(strip);
     }
+    const conds = this._conditionDefenses();
     this._resistSet = set;
-    if (strip) strip.hidden = !set.length;
-    if (!set.length) {
+    this._resistConds = conds;
+    this._renderSaveDefenses(conds);
+    this._markImmuneConditions(conds);
+    if (strip) strip.hidden = !set.length && !conds.length;
+    if (!set.length && !conds.length) {
       marks?.remove();
       this._hideResistTip();
-      btn.title = 'Edit resistances, vulnerabilities & immunities';
+      btn.title = 'Edit resistances, vulnerabilities, immunities and conditions';
       return;
     }
     if (!marks) {
@@ -12933,18 +13082,14 @@ window.Sheet = {
       marks.setAttribute('aria-hidden', 'true');
       btn.appendChild(marks);
     }
-    const shown = set.slice(0, set.length > 4 ? 3 : 4);
-    marks.innerHTML = shown.map(({ dt, cat }) => {
-      const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
-      return `<span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span>`;
-    }).join('') + (set.length > shown.length ? `<span class="resist-btn-more">+${set.length - shown.length}</span>` : '');
-    btn.title = set.map(({ dt, words, nonmagical, race }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : ''}`).join('\n') + '\n\nClick to edit.';
+    const dmgMark = ({ dt, cat }) => `<span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${this._giCache[dt.gi] || this._GI_BASE + dt.gi}')"></span>`;
+    const all = [...set.map(dmgMark), ...conds.map(d => this._condMark(d))];
+    const shown = all.slice(0, all.length > 4 ? 3 : 4);
+    marks.innerHTML = shown.join('') + (all.length > shown.length ? `<span class="resist-btn-more">+${all.length - shown.length}</span>` : '');
+    btn.title = [...set.map(({ dt, words, nonmagical, race }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : ''}`), ...conds.map(d => this._condLine(d))].join('\n') + '\n\nClick to edit.';
     if (strip) {
       // Every mark goes in; as many as fit the button's width show, then a count of the rest.
-      strip.innerHTML = set.map(({ dt, cat }) => {
-        const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
-        return `<span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span>`;
-      }).join('') + '<span class="resist-btn-more" style="display:none"></span>';
+      strip.innerHTML = all.join('') + '<span class="resist-btn-more" style="display:none"></span>';
       strip.removeAttribute('title');
       strip.setAttribute('aria-label', btn.title.replace(/\n+/g, '. '));
       this._fitResistStrip();
@@ -12975,8 +13120,8 @@ window.Sheet = {
 
   // A card of the damage the character takes differently, by kind, with what each kind does.
   _showResistTip(anchor) {
-    const set = this._resistSet || [];
-    if (!set.length || !anchor?.isConnected) return this._hideResistTip();
+    const set = this._resistSet || [], conds = this._resistConds || [];
+    if ((!set.length && !conds.length) || !anchor?.isConnected) return this._hideResistTip();
     let tip = this._resistTip;
     if (!tip) {
       tip = this._resistTip = document.createElement('div');
@@ -13000,6 +13145,15 @@ window.Sheet = {
           const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
           const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : ''].filter(Boolean).join(' · ');
           return `<div class="resist-tip-row"><span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span><span class="resist-tip-name">${esc(dt.label)}</span>${notes ? `<span class="resist-tip-note">${esc(notes)}</span>` : ''}</div>`;
+        }).join('')}</div>`;
+    }).join('') + [['imm', 'Condition immunities', 'These can\'t happen to you.'], ['adv', 'Advantage on saves against', 'Roll the saving throw twice, keep the higher.'], ['dis', 'Disadvantage on saves against', 'Roll the saving throw twice, keep the lower.'], ['both', 'Advantage and disadvantage', 'Both at once: they cancel out.']].map(([kind, title, does]) => {
+      const rows = conds.filter(d => d.kind === kind);
+      if (!rows.length) return '';
+      return `<div class="resist-tip-group" data-cat="c${kind.charAt(0)}"><div class="resist-tip-head"><b>${title}</b><span>${does}</span></div>
+        ${rows.map(d => {
+          const from = d.sources.filter(s => s.from).map(s => s.from);
+          const notes = [kind === 'imm' && /^(Magical sleep|Disease|Exhaustion)$/.test(d.cond) ? this._condWords(d.cond) : '', from.length ? `from ${from.join(', ')}` : ''].filter(Boolean).join(' · ');
+          return `<div class="resist-tip-row">${this._condMark(d)}<span class="resist-tip-name">${esc(d.cond)}</span>${notes ? `<span class="resist-tip-note">${esc(notes)}</span>` : ''}</div>`;
         }).join('')}</div>`;
     }).join('') + '<div class="resist-tip-foot">Change them with the Resistances button.</div>';
     tip.hidden = false;
