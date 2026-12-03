@@ -2829,6 +2829,83 @@ async function mainProfile() {
     check('a Short Rest still spends hit dice to heal, and lists attunement against the limit', restRoll === 'true | true | true | 1 | true', restRoll);
     await b.evaluate(`Sheet._closeRestModal()`);
 
+    console.log('\n-- A weapon in hand, magic items, resistances, and an item\'s spells');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '6', int: 18, dex: 14,
+      resistances: ['fire', 'cold', 'poison', 'slashing-nonmagical'], immunities: ['psychic'],
+      charSpells: [{ name: 'Fireball', level: 3, prepared: true }],
+      inventory: [
+        { itemId: 'h1', name: 'Dagger', category: 'weapon', type: 'Melee Weapon', typeCode: 'M', damage: '1d4 piercing', properties: 'Finesse, Light, Thrown', qty: 1, equipped: false },
+        { itemId: 'h2', name: 'Quarterstaff', category: 'weapon', type: 'Melee Weapon', typeCode: 'M', damage: '1d6 bludgeoning', qty: 1, equipped: true },
+        { itemId: 'h3', name: 'Cloak of Protection', category: 'magic', type: 'Wondrous Item', rarity: 'uncommon', reqAttune: true, attuned: true, qty: 1 },
+        { itemId: 'h4', name: 'Bag of Holding', category: 'magic', type: 'Wondrous Item', rarity: 'uncommon', qty: 1 },
+      ],
+      attacks: [{ name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }, { name: 'Quarterstaff', ability: 'str', prof: true, damageDice: '1d6', damageType: 'Bludgeoning' }] });
+    await dismissPrompts(b);
+    const hdRow = n => `[...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === '${n}')`;
+    const handIn = await b.evaluate(`(() => {
+      document.querySelectorAll('.roll-toast, .dice-ask-overlay').forEach(x => x.remove());
+      ${hdRow('Quarterstaff')}.querySelector('.atk-bonus-btn').click();
+      const held = [!!document.querySelector('.dice-ask-overlay'), !!document.querySelector('.roll-toast'), !${hdRow('Quarterstaff')}.querySelector('.atk-unheld')];
+      document.querySelectorAll('.roll-toast').forEach(x => x.remove());
+      const tag = ${hdRow('Dagger')}.querySelector('.atk-unheld')?.textContent;
+      ${hdRow('Dagger')}.querySelector('.atk-bonus-btn').click();
+      const ask = document.querySelector('.dice-ask-overlay .choice-title')?.textContent, rolled = !!document.querySelector('.roll-toast');
+      document.querySelector('.dice-ask-overlay .dice-ask-yes').click();
+      return [...held, tag, ask, rolled, !!document.querySelector('.roll-toast'), CharStore.lv('inventory').find(i => i.itemId === 'h1').equipped].join(' | ');
+    })()`); await sleep(150);
+    check('a weapon in hand rolls at once; one in the pack says so, and asks to equip it before it attacks', handIn === 'false | true | true | Not in hand | Dagger isn\'t in your hands | false | true | true', handIn);
+    const resist = await b.evaluate(`(() => {
+      const btn = document.getElementById('btn-edit-resistances'), strip = document.getElementById('resist-strip'), ds = strip.closest('.combat-box');
+      const b = btn.getBoundingClientRect(), s = strip.getBoundingClientRect(), d = ds.getBoundingClientRect(), track = ds.querySelector('.death-saves-grid').getBoundingClientRect();
+      return [btn.scrollWidth <= btn.clientWidth + 1, getComputedStyle(btn.querySelector('.resist-btn-marks')).display, strip.querySelectorAll('.resist-btn-mark').length, strip.querySelector('.resist-btn-more')?.textContent, Math.abs(s.right - b.right) <= 24, s.top > b.bottom, (track.right <= s.left + 1 || s.top >= track.bottom - 1) && track.left >= d.left && s.right <= d.right + 1].join(' | ');
+    })()`);
+    check('the resistances sit in a strip under their button, the button keeps its word, and the death saves make room', resist === 'true | none | 3 | +2 | true | true | true', resist);
+    const magicRow = await b.evaluate(`(() => {
+      const card = [...document.querySelectorAll('#magic-items-list .feat-card')].find(c => /Cloak/.test(c.textContent));
+      const mid = el => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
+      const name = card.querySelector('.feat-card-name').getBoundingClientRect(), cat = card.querySelector('.feat-card-cat').getBoundingClientRect();
+      const ys = [card.querySelector('.attune-check-label'), card.querySelector('.feat-card-toggle'), card.querySelector('.feat-card-del')].map(mid);
+      return [cat.top >= name.bottom - 1, Math.max(...ys) - Math.min(...ys) <= 2, getComputedStyle(card.querySelector('.attune-check-label')).borderTopLeftRadius].join(' | ');
+    })()`);
+    check('a magic item: its rarity under its name, and attunement, open and remove on one line', magicRow === 'true | true | 999px', magicRow);
+    await b.evaluate(`(() => { CharStore.sv('customItems', [{ id: 'ci_flames', name: 'Staff of Flames', category: 'magic', rarity: 'rare', qty: 1, effects: { ...Sheet._emptyItemEffects(), spells: [{ name: 'Fireball', cost: 3 }] }, charges: 10, chargeRefresh: 'dawn' }]); Sheet.addCustomLibraryItem('Staff of Flames'); })()`); await sleep(300);
+    const itemSpell = await b.evaluate(`(() => {
+      const cards = [...document.querySelectorAll('.spell-card')].filter(c => c.dataset.spellName === 'Fireball');
+      const item = cards.find(c => c.dataset.origin === 'item');
+      item?.querySelector('.spell-card-name').click();
+      const pop = document.querySelector('.spell-popup')?.textContent || '';
+      SpellPopup.close();
+      return [cards.length, cards.map(c => c.dataset.origin).sort().join(','), /Staff of Flames/.test(pop) && /3 charges/.test(pop)].join(' | ');
+    })()`);
+    check('a spell an item gives shows beside the same spell known another way, and casts through the item', itemSpell === '2 | class:Wizard,item | true', itemSpell);
+    await openFixture(b, { charClass: 'Cleric', charLevel: '3', wis: 16 });
+    await dismissPrompts(b);
+    await b.evaluate(`(() => { CharStore.sv('customItems', [{ id: 'ci_dawn', name: 'Holy Symbol of Dawn', category: 'magic', rarity: 'uncommon', qty: 1, effects: { ...Sheet._emptyItemEffects(), spells: [{ name: 'Bless', cost: 1 }] }, charges: 3, chargeRefresh: 'dawn' }]); Sheet.addCustomLibraryItem('Holy Symbol of Dawn'); })()`); await sleep(300);
+    const clericDup = await b.evaluate(`(() => {
+      const cards = () => [...document.querySelectorAll('.spell-card')].filter(c => c.dataset.spellName === 'Bless');
+      const own = cards().find(c => c.dataset.origin !== 'item'), box = own?.querySelector('input[type="checkbox"]');
+      if (box) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); }
+      const saved = CharStore.lv('charSpells').filter(s => s.name === 'Bless');
+      return [cards().length, saved.length, saved.filter(s => s.itemSource).length, saved.some(s => !s.itemSource && s.prepared), saved.find(s => s.itemSource).itemSpellCost === 1].join(' | ');
+    })()`);
+    check('a Cleric whose item gives a spell on their list still prepares their own copy of it', clericDup === '2 | 2 | 1 | true | true', clericDup);
+
+    await b.evaluate(`location.hash = '#home'`); await sleep(300);
+    await b.evaluate(`document.getElementById('btn-new-char').click()`); await sleep(500);
+    await b.evaluate(`Wizard.currentStep = 1; Wizard.renderStep()`); await sleep(200);
+    await b.evaluate(`(() => { const i = document.getElementById('wiz-bg-search'); i.value = 'Acolyte'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(300);
+    const reroll = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const btn = () => document.getElementById('wiz-char-roll-all');
+      const picks = () => JSON.stringify(['traits', 'ideals', 'bonds', 'flaws'].map(k => Wizard.draft._bgCharacteristics[k]));
+      const first = btn().textContent;
+      btn().click(); await wait(30);
+      const filled = picks(), second = btn().textContent;
+      btn().click(); await wait(30);
+      return [first, second, filled !== picks(), Wizard.draft._bgCharacteristics.traits.length].join(' | ');
+    })()`);
+    check('suggested characteristics roll again once they are all filled', reroll === 'Roll the rest for me | Roll them again | true | 2', reroll);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

@@ -1247,6 +1247,12 @@
       & .play-status > .sheet-box { flex: 1 1 0; min-width: 0; }
       & .play-status > #char-conc-box { margin-top: 0; padding-top: 0; padding-left: 18px; border-top: none; border-left: 1px solid color-mix(in srgb, var(--fx-frame) 35%, transparent); }
     }
+    /* Too narrow for five across: the HP buttons take two rows, as on a phone. */
+    @media (min-width: 701px) and (max-width: 960px) {
+      & .combat-grid #hp-actions-box .hp-quick { grid-template-columns: 82px minmax(0, 1fr) minmax(0, 1fr); }
+      & .combat-grid #hp-actions-box .hp-quick > .temp-btn { grid-column: 1 / span 1; }
+      & .combat-grid #hp-actions-box .hp-quick > .resist-edit-btn { grid-column: 2 / span 2; }
+    }
 
     /* ---- Phones: the unit frame, then the stat list, then status ---- */
     @media (max-width: 700px) {
@@ -2013,7 +2019,7 @@
     & .feat-card-cat { padding: 2px 8px; border-radius: 999px; font: 700 0.56rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; font-style: normal; background: color-mix(in srgb, var(--ink) 6%, transparent); }
     & .feat-card.magic-attuned { border-color: color-mix(in srgb, var(--gold) 80%, transparent); box-shadow: inset 3px 0 0 var(--gold), 0 0 16px -8px var(--fx-glow); }
     & .feat-card-toggle {
-      display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; font-size: 0; color: var(--ink-light);
+      display: grid; place-items: center; place-content: center; width: 26px; height: 26px; padding: 0; border-radius: 50%; font-size: 0; color: var(--ink-light);
       transition: transform 0.25s var(--fx-spring), background 0.2s, color 0.2s;
     }
     & .feat-card-toggle::before { content: ''; width: 11px; height: 11px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%205l7%207-7%207%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M9%205l7%207-7%207%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%273%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
@@ -5132,6 +5138,49 @@
     /* The charges' regain, like the damage: dice and a number, and what that means in words. */
     & .ci-regain { gap: 8px; }
     & .ci-regain-note { font: 500 0.76rem/1.4 var(--font-ui); color: var(--ink-faint); }
+
+    /* ---------- An attack with a weapon not in hand: said under its name, and asked about when it rolls ---------- */
+    & #attacks-body .atk-unheld { cursor: help; color: color-mix(in srgb, #ff9d92 80%, var(--ink)); font-style: normal; }
+    & #attacks-body .atk-unheld::before { content: '◇ '; }
+    & #attacks-body tr:has(.atk-unheld) .atk-name { opacity: 0.75; }
+
+    /* ---------- Resistances: the button keeps its word; the marks sit in a strip under it, at the end
+       of the death saves' row, which gives the track the rest of the room. ---------- */
+    & #btn-edit-resistances .resist-btn-marks { display: none; }
+    & .combat-grid > .ds-box .resist-strip:not([hidden]) {
+      flex: none; display: inline-flex; align-items: center; gap: 3px; height: 28px; margin-left: auto; padding: 0 6px; border-radius: 999px; cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent);
+      transition: border-color 0.2s, background 0.2s, transform 0.2s var(--fx-spring);
+    }
+    & .combat-grid > .ds-box .resist-strip:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); transform: translateY(-1px); }
+    & .resist-strip .resist-btn-mark { width: 18px; height: 18px; }
+    /* With the strip there, the chevrons may get a little narrower, so the track fits between. */
+    & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) { flex-wrap: wrap; gap: 6px 10px; }
+    /* Where the track wouldn't fit beside it, the strip takes a line of its own, at the right. */
+    & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) .ds-inner { min-width: 200px; }
+    & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) .death-saves-grid { --ds-w: clamp(16px, calc((100cqi - 100px) / 4.8), 50px); }
+    & .resist-strip .resist-btn-more { padding-left: 2px; font: 700 0.68rem/1 var(--font-ui); color: var(--ink-light); }
+
+    /* ---------- Magic items: the name with its rarity under it; on the right, attunement as a pill (as
+       in the inventory), then a round button to open it and a faint ✕, all on one line. ---------- */
+    & #magic-items-list .feat-card-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
+    & #magic-items-list .feat-card-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; }
+    & #magic-items-list .feat-card-cat { margin-left: 21px; }
+    & #magic-items-list .feat-card-actions { display: flex; align-items: center; gap: 6px; }
+    & #magic-items-list .attune-check-label {
+      display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 999px; cursor: help;
+      border: 1px dashed color-mix(in srgb, #a66ee0 45%, transparent); background: transparent;
+      font: 700 0.58rem/1 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-faint);
+    }
+    & #magic-items-list .attune-cb-display { width: 7px; height: 7px; min-width: 0; margin: 0; padding: 0; border: none; border-radius: 1px; rotate: 45deg; background: currentColor; opacity: 0.5; box-shadow: none; }
+    & #magic-items-list .attune-cb-display::after { display: none; }
+    & #magic-items-list .attune-cb-text { color: inherit; font: inherit; }
+    & #magic-items-list .attune-check-label:has(.attuned) { border-style: solid; border-color: color-mix(in srgb, #a66ee0 65%, transparent); background: color-mix(in srgb, #a66ee0 14%, transparent); color: #d8c2ff; }
+    & #magic-items-list .attune-check-label:has(.attuned) .attune-cb-display { opacity: 1; background: linear-gradient(135deg, #f0e6ff, #a66ee0); box-shadow: 0 0 6px #a66ee0; }
+    &[data-theme="light"] #magic-items-list .attune-check-label:has(.attuned) { color: #6b3fb0; }
+    & #magic-items-list .feat-card-toggle { width: 30px; height: 30px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); }
+    & #magic-items-list .feat-card-del { display: grid; place-items: center; width: 30px; height: 30px; font-size: 0.8rem; }
+    & #magic-items-list .feat-card.magic-attuned { box-shadow: inset 3px 0 0 #a66ee0, 0 0 16px -8px #a66ee0; border-color: color-mix(in srgb, #a66ee0 55%, transparent); }
 
     /* ---------- Home: save slots ---------- */
     & .home-title {

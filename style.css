@@ -9662,6 +9662,9 @@ button.trait-stat:hover { border-color: var(--gold); }
 /* What a weapon adds on a hit, under its name in the attack table. */
 .atk-extra { color: #b5651d; font-weight: 700; }
 .atk-magic { color: #7d3cb5; font-weight: 700; }
+.atk-unheld { color: var(--ink-faint); font-style: italic; }
+/* The Arcane look shows the resistances in a strip under their button; the Classic look keeps them on it. */
+.resist-strip { display: none; }
 .atk-sub { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 /* Custom Items manager modal */

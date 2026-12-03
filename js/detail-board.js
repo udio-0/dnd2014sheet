@@ -421,7 +421,9 @@ const ChoicePopup = {
       const s = sections.find(x => x.key === key);
       // Your own words stay; the rest is rolled again.
       const kept = state[key].filter(v => v.startsWith(this.CUSTOM));
-      const pool = s.options.filter(o => !o.disabled && !usedElsewhere(key, o.value)).map(o => o.value);
+      const open = s.options.filter(o => !o.disabled && !usedElsewhere(key, o.value)).map(o => o.value);
+      const fresh = open.filter(v => !state[key].includes(v));
+      const pool = fresh.length >= s.count - kept.length ? fresh : open;
       const out = [...kept];
       while (out.length < s.count && pool.length) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       state[key] = out;

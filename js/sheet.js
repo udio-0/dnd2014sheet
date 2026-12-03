@@ -2079,8 +2079,10 @@ window.Sheet = {
     };
     bonusBtn.addEventListener('click', () => {
       if (openSwingSpell(true)) return;
-      const bonusVal = parseInt(bonusBtn.textContent) || 0;
-      this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, bonusVal, 'attack');
+      // Read when it rolls: taking the weapon in hand first can change the bonus.
+      const attack = () => this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, parseInt(bonusBtn.textContent) || 0, 'attack');
+      if (tr.dataset.isSpell !== '1' && this._askToEquip(nameInput.value, attack)) return;
+      attack();
     });
 
     // ---- damage button: click to roll, double-click to edit ----
@@ -4104,7 +4106,8 @@ window.Sheet = {
       (item.effects?.spells || []).forEach(entry => {
         const { name, cost } = this._normSpell(entry);
         const key = name.toLowerCase();
-        if (kept.some(s => s.name.toLowerCase() === key)) return; // already known from another source
+        // The same spell known another way still shows: this one casts through the item.
+        if (kept.some(s => s.itemSource === item.name && s.name.toLowerCase() === key)) return;
         const data = (typeof DndData !== 'undefined' && DndData.spells)
           ? DndData.spells.find(s => s.name.toLowerCase() === key) : null;
         if (!data) return; // spell data not loaded / unknown name — skip (re-runs after data loads)
@@ -4533,10 +4536,12 @@ window.Sheet = {
     this.restoreSpells();
   },
 
-  renderSpellCard(spell, level) {
+  renderSpellCard(spell, level, savedEntry = null) {
     const container = this.$(`spell-cards-${level}`);
     if (!container) return;
-    const saved = this.lv('charSpells', []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const same = this.lv('charSpells', []).filter(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    // No entry: a card from a full-list preparer's list, so your own copy or none (never an item's).
+    const saved = savedEntry || same.find(s => !s.itemSource);
     const isRacial = saved?.racial || !!saved?.featSource || !!saved?.itemSource || !!saved?.featureSource;
     const isPrepared = isRacial || saved?.prepared;
     const isConc = this._isConcentration(spell);
@@ -4634,7 +4639,7 @@ window.Sheet = {
     card.addEventListener('click', e => {
       if (this._spellEditing) { this._toggleSpellPick(card); return; }
       if (e.target.closest('input, button')) return;
-      SpellPopup.open(spell);
+      SpellPopup.open(spell, { saved });
     });
     card.addEventListener('keydown', e => {
       if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -4669,7 +4674,7 @@ window.Sheet = {
           }
         }
         const spells = CharStore.lv('charSpells', []);
-        let s = spells.find(s => s.name === spell.name);
+        let s = spells.find(s => s.name === spell.name && !s.itemSource);
         if (s) {
           s.prepared = this.checked;
         } else {
@@ -4695,7 +4700,7 @@ window.Sheet = {
     this._spellListMemo = null; // a class's list can differ between characters (a subclass's added spells)
     const spells = this.lv('charSpells', []);
     // Where the spells come from, known before the cards are drawn so each can say so.
-    const savedNames = new Set(spells.map(s => s.name.toLowerCase()));
+    const savedNames = new Set(spells.filter(s => !s.itemSource).map(s => s.name.toLowerCase()));
     this._spellOriginList = this._collectSpellOrigins([
       ...spells.map(s => ({ saved: s, spell: s })),
       ...this._getFullListPreparerSpells().filter(sp => !savedNames.has(sp.name.toLowerCase())).map(sp => ({ saved: null, spell: sp })),
@@ -4704,8 +4709,9 @@ window.Sheet = {
     spells.forEach(s => {
       const spell = DndData.spells.find(sp => sp.name.toLowerCase() === s.name.toLowerCase())
         || { name: s.name, level: s.level, _schoolName: s.racial ? 'Racial' : '', _castTime: '' };
-      this.renderSpellCard(spell, s.level);
-      rendered.add(s.name.toLowerCase());
+      // Each saved spell is its own card: the same spell from a class and from an item are two.
+      this.renderSpellCard(spell, s.level, s);
+      if (!s.itemSource) rendered.add(s.name.toLowerCase());
     });
     // Full-list preparers (cleric/druid/paladin/artificer): render the rest of the class
     // list as unprepared cards so users can toggle prep directly from the sheet.
@@ -4760,7 +4766,8 @@ window.Sheet = {
 
   _toggleSpellPick(card) {
     if (card.dataset.removable !== '1') {
-      const saved = (this.lv('charSpells', []) || []).find(s => s.name === card.dataset.spellName);
+      const same = (this.lv('charSpells', []) || []).filter(s => s.name === card.dataset.spellName);
+      const saved = card.dataset.origin === 'item' ? same.find(s => s.itemSource) : (same.find(s => !s.itemSource) || same[0]);
       const source = saved?.featureSource || saved?.featSource || saved?.itemSource || 'your race';
       this._updateSpellEditBar(`${card.dataset.spellName} comes from ${source}, so it stays while you have that.`);
       return;
@@ -4786,7 +4793,8 @@ window.Sheet = {
   _removePickedSpells() {
     const picks = this._spellPicks;
     if (!picks?.size) return;
-    this.sv('charSpells', (this.lv('charSpells', []) || []).filter(s => !picks.has(s.name.toLowerCase())));
+    // What an item gives stays while the item does, even when the same spell is removed.
+    this.sv('charSpells', (this.lv('charSpells', []) || []).filter(s => s.itemSource || !picks.has(s.name.toLowerCase())));
     this._spellPicks = new Set();
     // A spell a feature teaches comes back as the free copy once your own is gone.
     this._syncFeatureSpells();
@@ -5013,7 +5021,8 @@ window.Sheet = {
     }
 
     // Racial spell ability warning
-    const saved = this.lv('charSpells', []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const same = this.lv('charSpells', []).filter(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const saved = same.find(s => !s.itemSource) || same[0];
     let racialAbNote = '';
     if (saved?.racial) {
       const racialAb = (this.lv('racialSpellAbility', '') || '').toLowerCase();
@@ -5562,6 +5571,30 @@ window.Sheet = {
     return item?.damageParts?.length > 1 ? item.damageParts.slice(1).filter(p => p.dice || parseInt(p.flat)) : [];
   },
   _isMagicalWeapon(name) { return !!this._invWeapon(name)?.magicalDamage; },
+
+  // A weapon in the inventory with none of it in hand. (A typed attack, or one with no weapon behind
+  // it, like an unarmed strike, isn't one.)
+  _weaponNotInHand(name) {
+    const low = String(name || '').trim().toLowerCase();
+    const mine = low ? (this.lv('inventory', []) || []).filter(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low) : [];
+    return mine.length && !mine.some(i => i.equipped) ? mine[0] : null;
+  },
+
+  // Attacking with it: take it in hand first (drawing a weapon is part of an attack), or attack as it
+  // is. True when it asked.
+  _askToEquip(name, attack) {
+    const item = this._weaponNotInHand(name);
+    if (!item || typeof Dice === 'undefined' || !Dice.askOutcome) return false;
+    Dice.askOutcome({
+      title: `${this._esc(item.name)} isn't in your hands`,
+      text: 'It\'s in your inventory but not equipped. Drawing a weapon is part of an attack, so take it in hand and attack, or attack as it is.',
+      yes: 'Equip and attack', no: 'Attack anyway',
+    }, equip => {
+      if (equip) this.toggleEquipArmor(item.itemId);
+      attack();
+    });
+    return true;
+  },
 
   // A damage roll with more than one part: a line for each, then the total.
   _showDamageParts(name, label, result, extras) {
@@ -7213,6 +7246,7 @@ window.Sheet = {
     let sub = cell.querySelector('.atk-sub');
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const parts = [];
+    if (!nameInput.closest('tr')?.dataset.isSpell && this._weaponNotInHand(nameInput.value)) parts.push('<span class="atk-unheld" title="Not in your hands: equip it in the inventory, or when you attack with it.">Not in hand</span>');
     if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage). To make it a plain attack, pick the weapon again in the list.`)}">Sneak Attack +${sneakDice}</span>`);
     if (weapon?.range) {
       const thrown = weapon.thrown && !weapon.ranged;
@@ -8611,7 +8645,8 @@ window.Sheet = {
     const dmgType = dmgArr.length
       ? dmgArr.map(d => d.charAt(0).toUpperCase() + d.slice(1)).join(', ')
       : '';
-    const saved = (this.lv('charSpells', []) || []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const same = (this.lv('charSpells', []) || []).filter(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const saved = same.find(s => !s.itemSource) || same[0];
     const ab = (this._spellOrigin(saved, spell).ability || this.lv('spellcastingAbility', '') || 'int').toLowerCase();
     return {
       name: spell.name,
@@ -12407,6 +12442,19 @@ window.Sheet = {
       if (dt) set.push({ dt, cat, words, nonmagical: /-nonmagical$/.test(typeKey), race: this._raceGave(key, typeKey) });
     }));
     let marks = btn.querySelector('.resist-btn-marks');
+    // A strip of them under the button, at the end of the death saves' row (the Arcane look shows it
+    // there; the button stays as wide as its word). A click on it opens the same editor.
+    let strip = this.$('resist-strip');
+    const dsBox = this.$('btn-death-save-roll')?.closest('.combat-box');
+    if (!strip && dsBox) {
+      strip = document.createElement('button');
+      strip.type = 'button';
+      strip.id = 'resist-strip';
+      strip.className = 'resist-strip';
+      strip.addEventListener('click', () => this.$('btn-edit-resistances')?.click());
+      dsBox.appendChild(strip);
+    }
+    if (strip) strip.hidden = !set.length;
     if (!set.length) {
       marks?.remove();
       btn.title = 'Edit resistances, vulnerabilities & immunities';
@@ -12424,6 +12472,11 @@ window.Sheet = {
       return `<span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span>`;
     }).join('') + (set.length > shown.length ? `<span class="resist-btn-more">+${set.length - shown.length}</span>` : '');
     btn.title = set.map(({ dt, words, nonmagical, race }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : ''}`).join('\n') + '\n\nClick to edit.';
+    if (strip) {
+      strip.innerHTML = marks.innerHTML;
+      strip.title = btn.title;
+      strip.setAttribute('aria-label', btn.title.replace(/\n+/g, '. '));
+    }
   },
 
   // ---- Damage Type Modal ----

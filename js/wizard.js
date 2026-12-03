@@ -2087,11 +2087,13 @@ window.Wizard = {
         bonds: 'The person, place or thing your character cares about most.',
         flaws: 'A weakness or vice that others could use against your character.',
       };
+      // With every list filled, the button rolls them all again (your own words stay).
+      const allFull = () => Object.keys(limits).every(key => !sc?.[key]?.length || texts(key).length >= limits[key]);
       const draw = () => {
         charDiv.innerHTML = `<div class="lu-section" style="margin-top:12px">
           <div class="wiz-char-top">
             <div class="lu-section-title">Suggested Characteristics</div>
-            <button type="button" class="btn btn-sm" id="wiz-char-roll-all">Roll the rest for me</button>
+            <button type="button" class="btn btn-sm" id="wiz-char-roll-all">${allFull() ? 'Roll them again' : 'Roll the rest for me'}</button>
           </div>
           ${notes.map(n => `<div class="wiz-char-note">${n}</div>`).join('')}
           <div class="db-tiles db-char-tiles detail-board">${Object.keys(limits).map(key => {
@@ -2107,9 +2109,17 @@ window.Wizard = {
           }).join('')}</div>
         </div>`;
         charDiv.querySelector('#wiz-char-roll-all').addEventListener('click', () => {
+          const again = allFull();
           Object.keys(limits).forEach(key => {
             const items = sc?.[key] || [];
-            const pool = items.map((_, i) => i).filter(i => !chars[key].includes(i));
+            if (!items.length) return;
+            // Again: the rolled picks go, and new ones are drawn from the rest where there are enough.
+            const before = again ? chars[key] : [];
+            if (again) chars[key] = [];
+            const need = limits[key] - texts(key).length;
+            const open = items.map((_, i) => i).filter(i => !chars[key].includes(i));
+            const fresh = open.filter(i => !before.includes(i));
+            const pool = fresh.length >= need ? fresh : open;
             while (texts(key).length < limits[key] && pool.length) {
               chars[key].push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
             }

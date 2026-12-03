@@ -14,8 +14,11 @@ const SpellPopup = {
     return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   },
 
+  // The spell as the character has it: the card that was opened, else their own copy before an item's.
   _saved(spell) {
-    return (CharStore.lv('charSpells', []) || []).find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    if (this._savedFor && this._savedFor.name.toLowerCase() === spell.name.toLowerCase()) return this._savedFor;
+    const same = (CharStore.lv('charSpells', []) || []).filter(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    return same.find(s => !s.itemSource) || same[0];
   },
 
   _classNames() {
@@ -389,8 +392,9 @@ const SpellPopup = {
     this._drawCast();
   },
 
-  open(spell, { scrollId = null } = {}) {
+  open(spell, { scrollId = null, saved = null } = {}) {
     this.close();
+    this._savedFor = saved;
     this.spell = spell;
     this._scrollId = scrollId;
     this._scrollOverride = false;
@@ -470,6 +474,7 @@ const SpellPopup = {
 
   close() {
     document.querySelector('.spell-popup-overlay')?.remove();
+    this._savedFor = null;
   },
 
   // What the character could cast right now, for the Cast a Spell list.
