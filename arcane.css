@@ -4038,8 +4038,11 @@
     & .ci-weapon-extras { margin-top: 12px; }
     /* What a weapon adds on a hit, under its name in the attack table. */
     & #attacks-body .atk-extra { cursor: help; color: #ffc48a; }
-    & #attacks-body .atk-magic { cursor: help; color: #d8c2ff; text-shadow: 0 0 8px rgba(166, 110, 224, 0.55); }
-    & #attacks-body .atk-magic::before { content: '✦ '; color: #a66ee0; }
+    /* Magical: a star by the damage type (the word is for screen readers and the hover). */
+    & #attacks-body .atk-type-cell { position: relative; }
+    & #attacks-body .atk-type-cell .atk-type { width: 100%; padding-left: 17px; }
+    & #attacks-body .atk-magic { position: absolute; left: 3px; top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center; width: 14px; height: 16px; margin: 0; font-size: 0; cursor: help; }
+    & #attacks-body .atk-magic::before { content: '✦'; font-size: 0.82rem; line-height: 1; color: #b98cff; text-shadow: 0 0 6px rgba(166, 110, 224, 0.85); }
     /* It keeps to the name's cell: what doesn't fit is cut short, and its hover says it all. */
     & #attacks-body .atk-sub { right: 4px; overflow: hidden; }
     & #attacks-body .atk-sub > span { flex: none; }
@@ -5140,19 +5143,25 @@
     & .ci-regain-note { font: 500 0.76rem/1.4 var(--font-ui); color: var(--ink-faint); }
 
     /* ---------- An attack with a weapon not in hand: said under its name, and asked about when it rolls ---------- */
-    & #attacks-body .atk-unheld { cursor: help; color: color-mix(in srgb, #ff9d92 80%, var(--ink)); font-style: normal; }
-    & #attacks-body .atk-unheld::before { content: '◇ '; }
-    & #attacks-body tr:has(.atk-unheld) .atk-name { opacity: 0.75; }
+    /* Not in hand: a pack badge on the weapon's mark, which dims (the words are on the hover). */
+    & #attacks-body .atk-unheld {
+      position: relative; flex: none; width: 15px; height: 15px; margin: 15px 0 0 -18px; z-index: 1; border-radius: 50%; font-size: 0; cursor: help;
+      background: radial-gradient(circle at 35% 30%, #ff8f80, #b8322a); border: 1.5px solid var(--white); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    }
+    & #attacks-body .atk-unheld::before { content: '!'; position: absolute; inset: 0; display: grid; place-items: center; font: 800 9px/1 var(--font-ui); color: #fff; }
+    & #attacks-body .atk-unheld.has-sign::before { content: ''; inset: 2px; background: #fff; -webkit-mask: var(--gi) center / contain no-repeat; mask: var(--gi) center / contain no-repeat; }
+    & #attacks-body tr.is-unheld .atk-icon-btn { opacity: 0.55; filter: saturate(0.5); }
+    & #attacks-body tr.is-unheld .atk-name { opacity: 0.8; }
 
     /* ---------- Resistances: the button keeps its word; the marks sit in a strip under it, at the end
        of the death saves' row, which gives the track the rest of the room. ---------- */
     & #btn-edit-resistances .resist-btn-marks { display: none; }
     & .combat-grid > .ds-box .resist-strip:not([hidden]) {
-      flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; margin-left: auto; padding: 0 8px; border-radius: 8px; cursor: pointer; box-sizing: border-box;
+      flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; margin-left: auto; padding: 0 8px; border-radius: 8px; cursor: help; box-sizing: border-box;
       border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent);
       transition: border-color 0.2s, background 0.2s, transform 0.2s var(--fx-spring);
     }
-    & .combat-grid > .ds-box .resist-strip:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 10%, transparent); transform: translateY(-1px); }
+    & .combat-grid > .ds-box .resist-strip:is(:hover, :focus-visible) { border-color: color-mix(in srgb, var(--gold) 70%, transparent); outline: none; }
     & .resist-strip .resist-btn-mark { width: 18px; height: 18px; }
     /* With the strip there, the chevrons may get a little narrower, so the track fits between. */
     & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) { flex-wrap: wrap; gap: 6px 10px; }
@@ -5335,6 +5344,31 @@
     & .leave-modal-text b { color: var(--ink); }
     & .leave-modal-actions .btn { border-radius: 999px; }
 
+
+    /* ---------- Reset, Undo and Redo: gilded round buttons with drawn signs ---------- */
+    & .tab-undo-btn {
+      display: inline-grid; place-items: center; place-content: center; flex: none; width: 32px; height: 32px; padding: 0; margin: 0 2px; border-radius: 50%; align-self: center;
+      font-size: 0; color: var(--gold-light); cursor: pointer;
+      border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
+      background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--gold) 22%, transparent), color-mix(in srgb, var(--gold) 4%, transparent) 70%);
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold-light) 30%, transparent), 0 2px 5px rgba(0, 0, 0, 0.4);
+      transition: transform 0.18s var(--fx-spring), border-color 0.15s, box-shadow 0.15s, opacity 0.15s, color 0.15s;
+    }
+    & .tab-undo-btn[hidden] { display: none; }
+    & .tab-undo-btn::before { content: ''; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--ub-icon) center / contain no-repeat; mask: var(--ub-icon) center / contain no-repeat; }
+    & #btn-undo { --ub-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/%3E%3C/svg%3E"); }
+    & #btn-redo { --ub-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 14l5-5-5-5'/%3E%3Cpath d='M20 9H9.5a5.5 5.5 0 0 0 0 11H13'/%3E%3C/svg%3E"); }
+    & #btn-reset-creation { --ub-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'/%3E%3Cpath d='M3 3v5h5'/%3E%3Cpath d='M12 7v5l4 2'/%3E%3C/svg%3E"); }
+    & .tab-undo-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--gold); color: #fff; box-shadow: 0 0 14px -3px var(--fx-glow), 0 3px 6px rgba(0, 0, 0, 0.45); }
+    & .tab-undo-btn:active:not(:disabled) { transform: translateY(1px) scale(0.95); }
+    & .tab-undo-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--gold), 0 0 14px -3px var(--fx-glow); }
+    & .tab-undo-btn:disabled { opacity: 0.32; cursor: default; box-shadow: none; filter: grayscale(0.5); }
+    /* Reset goes back to the character as made: it warms to red, and stands apart from Undo and Redo. */
+    & .tab-reset-btn:hover:not(:disabled) { color: #ffb3aa; border-color: #e0564f; box-shadow: 0 0 14px -3px rgba(224, 86, 79, 0.7), 0 3px 6px rgba(0, 0, 0, 0.45); }
+    & #btn-reset-creation:not([hidden]) { margin-right: 9px; }
+    & #btn-reset-creation:not([hidden]) + #btn-undo { position: relative; margin-left: 9px; }
+    & #btn-reset-creation:not([hidden]) + #btn-undo::after { content: ''; position: absolute; left: -10px; top: 5px; bottom: 5px; width: 1px; background: color-mix(in srgb, var(--gold) 45%, transparent); }
+    @media (max-width: 700px) { & .tab-undo-btn { width: 30px; height: 30px; margin: 0 1px; } & .tab-undo-btn::before { width: 15px; height: 15px; } }
 
     /* ---------- Home: save slots ---------- */
     & .home-title {

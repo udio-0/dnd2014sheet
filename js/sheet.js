@@ -7246,14 +7246,38 @@ window.Sheet = {
     let sub = cell.querySelector('.atk-sub');
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const parts = [];
-    if (!nameInput.closest('tr')?.dataset.isSpell && this._weaponNotInHand(nameInput.value)) parts.push('<span class="atk-unheld" title="Not in your hands: equip it in the inventory, or when you attack with it.">Not in hand</span>');
-    if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage). To make it a plain attack, pick the weapon again in the list.`)}">Sneak Attack +${sneakDice}</span>`);
+    const tr = nameInput.closest('tr');
+    // Not in hand: a badge on the weapon's mark (its words for screen readers and on hover), so the
+    // line under the name keeps to what the attack does.
+    const unheld = !!tr && !tr.dataset.isSpell && !!this._weaponNotInHand(nameInput.value);
+    let badge = cell.querySelector('.atk-unheld');
+    if (unheld && !badge) {
+      badge = document.createElement('span');
+      badge.className = 'atk-unheld';
+      badge.title = 'Not in your hands: it\'s in your pack. Equip it in the inventory, or when you attack with it.';
+      badge.textContent = 'Not in hand';
+      (cell.querySelector('.atk-icon-btn') || nameInput).after(badge);
+      this._packBadges(cell);
+    } else if (!unheld) badge?.remove();
+    tr?.classList.toggle('is-unheld', unheld);
+    // Magical: a mark by the damage type, which is what it changes.
+    const magical = this._isMagicalWeapon(nameInput.value);
+    const typeCell = tr?.querySelector('.atk-type')?.parentElement;
+    let mark = typeCell?.querySelector('.atk-magic');
+    if (magical && typeCell && !mark) {
+      mark = document.createElement('span');
+      mark.className = 'atk-magic';
+      mark.title = 'Magical: its damage gets past resistance to nonmagical attacks.';
+      mark.textContent = 'Magical';
+      typeCell.prepend(mark);
+      typeCell.classList.add('atk-type-cell');
+    } else if (!magical) mark?.remove();
+    if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage). To make it a plain attack, pick the weapon again in the list.`)}">Sneak +${sneakDice}</span>`);
     if (weapon?.range) {
       const thrown = weapon.thrown && !weapon.ranged;
       const tip = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;
       parts.push(`<span class="atk-range${thrown ? ' is-thrown' : ''}" title="${esc(tip)}">${this._weaponRangeText(weapon.range).replace(' ft.', ' ft')}</span>`);
     }
-    if (this._isMagicalWeapon(nameInput.value)) parts.push('<span class="atk-magic" title="Magical: its damage gets past resistance to nonmagical attacks.">Magical</span>');
     // The first extra in full, and how many more: all of them are on the hover, and in the roll.
     if (extras.length) {
       const all = extras.map(p => this._damagePartText(p));
@@ -12195,7 +12219,8 @@ window.Sheet = {
   // Fetch all game-icons SVGs, strip the opaque background path, and cache transparent data URLs.
   // Re-renders the damage grid/summary once all are ready.
   async _loadGiIcons() {
-    const unique = [...new Set(this.DAMAGE_TYPES.map(dt => dt.gi))];
+    // The damage types' signs, and the pack on a weapon that isn't in hand.
+    const unique = [...new Set([...this.DAMAGE_TYPES.map(dt => dt.gi), this._PACK_GI])];
     await Promise.all(unique.map(async gi => {
       if (this._giCache[gi]) return;
       try {
@@ -12210,6 +12235,16 @@ window.Sheet = {
     }));
     this._buildDamageTypeGrid();
     this._updateResistSummary();
+    this._packBadges();
+  },
+
+  _PACK_GI: 'delapouite/backpack.svg',
+  // Puts the pack sign on the Not-in-hand badges once it's loaded (as a mask, it has to be the copy
+  // without its square background; until then the badge shows a "!").
+  _packBadges(root = document) {
+    const url = this._giCache[this._PACK_GI];
+    if (!url || !url.startsWith('data:')) return;
+    root.querySelectorAll('.atk-unheld').forEach(b => { b.style.setProperty('--gi', `url('${url}')`); b.classList.add('has-sign'); });
   },
 
   _giIconHtml(dt, pillSize = false) {
@@ -12455,16 +12490,16 @@ window.Sheet = {
     }));
     let marks = btn.querySelector('.resist-btn-marks');
     // A strip of them under the button, at the end of the death saves' row (the Arcane look shows it
-    // there; the button stays as wide as its word). A click on it opens the same editor.
+    // there; the button stays as wide as its word). It only shows them: the button opens the editor.
     let strip = this.$('resist-strip');
     const dsBox = this.$('btn-death-save-roll')?.closest('.combat-box');
     if (!strip && dsBox) {
-      strip = document.createElement('button');
-      strip.type = 'button';
+      strip = document.createElement('div');
       strip.id = 'resist-strip';
       strip.className = 'resist-strip';
-      strip.addEventListener('click', () => { this._hideResistTip(); this.$('btn-edit-resistances')?.click(); });
-      // Hovering or focusing it shows what each one does; it's as wide as the button above it.
+      strip.tabIndex = 0; // so the keyboard can reach its card too
+      strip.setAttribute('role', 'img');
+      // Hovering or focusing it shows what each one does; it's centred under the button above it.
       strip.addEventListener('mouseenter', () => this._showResistTip(strip));
       strip.addEventListener('focus', () => this._showResistTip(strip));
       strip.addEventListener('mouseleave', () => this._hideResistTip());
@@ -12505,23 +12540,25 @@ window.Sheet = {
     }
   },
 
-  // The strip takes the width of the Resistances button above it, whatever the screen, and shows
-  // the marks that fit in it; the rest are counted.
+  // The strip is as wide as its marks, up to the width of the Resistances button above it (then the
+  // marks that fit show and the rest are counted), and it's centred under that button.
   _fitResistStrip() {
     const strip = this.$('resist-strip'), btn = this.$('btn-edit-resistances');
     if (!strip || !btn || strip.hidden) return;
     const w = btn.getBoundingClientRect().width;
     if (!w || getComputedStyle(strip).display === 'none') return;
-    strip.style.width = `${Math.round(w)}px`;
-    // Right edge under the button's, whatever the two boxes' insets (they differ on a phone).
-    strip.style.marginRight = '';
-    const dx = btn.getBoundingClientRect().right - strip.getBoundingClientRect().right;
-    if (Math.abs(dx) > 0.5 && Math.abs(dx) < 40) strip.style.marginRight = `${-dx}px`;
+    strip.style.width = '';
+    strip.style.maxWidth = `${Math.round(w)}px`;
     const marks = [...strip.querySelectorAll('.resist-btn-mark')], more = strip.querySelector('.resist-btn-more');
     const room = Math.max(1, Math.floor((w - 16 + 4) / 22)); // 18px marks, 4px apart, 8px in from each end
     const keep = marks.length > room ? Math.max(1, room - 1) : marks.length;
     marks.forEach((m, i) => { m.style.display = i < keep ? '' : 'none'; });
     if (more) { more.textContent = `+${marks.length - keep}`; more.style.display = keep < marks.length ? '' : 'none'; }
+    // Centred under the button, whatever the two boxes' insets.
+    strip.style.marginRight = '';
+    const b = btn.getBoundingClientRect(), s = strip.getBoundingClientRect();
+    const dx = (b.left + b.width / 2) - (s.left + s.width / 2);
+    if (Math.abs(dx) > 0.5 && Math.abs(dx) < b.width) strip.style.marginRight = `${-dx}px`;
   },
 
   // A card of the damage the character takes differently, by kind, with what each kind does.
@@ -12552,7 +12589,7 @@ window.Sheet = {
           const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : ''].filter(Boolean).join(' · ');
           return `<div class="resist-tip-row"><span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span><span class="resist-tip-name">${esc(dt.label)}</span>${notes ? `<span class="resist-tip-note">${esc(notes)}</span>` : ''}</div>`;
         }).join('')}</div>`;
-    }).join('') + '<div class="resist-tip-foot">Click to change them.</div>';
+    }).join('') + '<div class="resist-tip-foot">Change them with the Resistances button.</div>';
     tip.hidden = false;
     const r = anchor.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
     const left = Math.max(8, Math.min(window.innerWidth - tw - 8, r.right - tw));

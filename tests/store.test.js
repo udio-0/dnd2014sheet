@@ -162,7 +162,11 @@ test('undo and redo walk the edits, and a redraw after an undo leaves Redo alone
   CharStore._flushPendingSnapshot();
   assert.equal(CharStore._undoStack.length, 2);
 
-  // Writing the same value again leaves nothing to undo.
+  // Writing the same value again leaves nothing to undo, even when the save's time has moved on.
+  CharStore.sv('gp', 5);
+  CharStore._flushPendingSnapshot();
+  assert.equal(CharStore._undoStack.length, 2);
+  CharStore.activeData._meta.updatedAt = '2099-01-01T00:00:00.000Z';
   CharStore.sv('gp', 5);
   CharStore._flushPendingSnapshot();
   assert.equal(CharStore._undoStack.length, 2);

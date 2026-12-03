@@ -518,7 +518,7 @@ async function mainProfile() {
     check('picked, it asks which weapon: one that can\'t (not finesse or ranged) is shown but can\'t be chosen', sneakAsk === 'Longsword (can' + String.fromCharCode(39) + 't), Rapier', sneakAsk);
     await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].find(r => /Rapier/.test(r.textContent)).click()`); await sleep(100);
     const sneakRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'); return [tr.querySelector('.atk-name').value, tr.querySelector('.atk-sub')?.textContent, tr.querySelector('.atk-dice-btn').textContent, CharStore.lv('attacks').slice(-1)[0].sneak].join(' | '); })()`);
-    check('the row becomes that weapon, its damage with the Sneak Attack dice', sneakRow === 'Rapier | Sneak Attack +3d6 | 1d8+3d6+3 | true', sneakRow);
+    check('the row becomes that weapon, its damage with the Sneak Attack dice', sneakRow === 'Rapier | Sneak +3d6 | 1d8+3d6+3 | true', sneakRow);
     await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(60);
     check('its damage rolls with the Sneak Attack dice', await b.evaluate(`/Rapier Damage \\(with Sneak Attack\\)/.test(document.querySelector('.roll-toast')?.textContent || '')`), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`));
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, inventory: [{ itemId: 'w5', name: 'Shortbow', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true }, { itemId: 'w6', name: 'Rapier', category: 'weapon', damage: '1d8 piercing', qty: 1 }] });
@@ -2866,9 +2866,9 @@ async function mainProfile() {
       const btn = document.getElementById('btn-edit-resistances'), strip = document.getElementById('resist-strip'), ds = strip.closest('.combat-box');
       const b = btn.getBoundingClientRect(), s = strip.getBoundingClientRect(), d = ds.getBoundingClientRect(), track = ds.querySelector('.death-saves-grid').getBoundingClientRect();
       const shown = [...strip.querySelectorAll('.resist-btn-mark')].filter(m => m.style.display !== 'none').length;
-      return [btn.scrollWidth <= btn.clientWidth + 1, getComputedStyle(btn.querySelector('.resist-btn-marks')).display, strip.querySelectorAll('.resist-btn-mark').length + ':' + (strip.querySelector('.resist-btn-more')?.textContent === '+' + (5 - shown)), Math.abs(s.width - b.width) <= 1 && Math.abs(s.right - b.right) <= 1, s.top > b.bottom, (track.right <= s.left + 1 || s.top >= track.bottom - 1) && track.left >= d.left && s.right <= d.right + 1].join(' | ');
+      return [btn.scrollWidth <= btn.clientWidth + 1, getComputedStyle(btn.querySelector('.resist-btn-marks')).display, strip.querySelectorAll('.resist-btn-mark').length + ':' + (strip.querySelector('.resist-btn-more')?.textContent === '+' + (5 - shown)), s.width <= b.width + 1 && Math.abs((s.left + s.right) / 2 - (b.left + b.right) / 2) <= 1, s.top > b.bottom, (track.right <= s.left + 1 || s.top >= track.bottom - 1) && track.left >= d.left && s.right <= d.right + 1].join(' | ');
     })()`);
-    check('the resistances sit in a strip as wide as their button, under it, with a count of what doesn\'t fit', resist === 'true | none | 5:true | true | true | true', resist);
+    check('the resistances sit in a strip no wider than their button, centred under it, with a count of what doesn\'t fit', resist === 'true | none | 5:true | true | true | true', resist);
     const magicRow = await b.evaluate(`(() => {
       const card = [...document.querySelectorAll('#magic-items-list .feat-card')].find(c => /Cloak/.test(c.textContent));
       const mid = el => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
@@ -3005,18 +3005,18 @@ async function mainProfile() {
     check('a report says which character it was about, and a failed send offers a GitHub issue or a copy', report === 'Zed | Wizard | true | true | true | true', report);
     const resistTip = await b.evaluate(`(() => {
       const s = document.getElementById('resist-strip'), btn = document.getElementById('btn-edit-resistances');
-      const w = Math.abs(s.getBoundingClientRect().width - btn.getBoundingClientRect().width) <= 1;
+      const sr = s.getBoundingClientRect(), br = btn.getBoundingClientRect(), w = sr.width < br.width - 20 && Math.abs((sr.left + sr.right) / 2 - (br.left + br.right) / 2) <= 1;
       s.dispatchEvent(new MouseEvent('mouseenter'));
       const t = document.getElementById('resist-tip');
       const out = [w, s.querySelectorAll('.resist-btn-mark').length, !!t && /Resistant/.test(t.textContent) && /half damage/.test(t.textContent) && /Fire/.test(t.textContent), !s.title];
       s.dispatchEvent(new MouseEvent('mouseleave'));
       out.push(!document.getElementById('resist-tip'));
       s.click();
-      out.push(getComputedStyle(document.getElementById('resist-editor-modal')).display !== 'none');
+      out.push(getComputedStyle(document.getElementById('resist-editor-modal')).display === 'none', s.tagName !== 'BUTTON');
       document.querySelector('#resist-editor-modal .dmg-modal-close')?.click();
       return out.join(' | ');
     })()`);
-    check('one resistance: the strip is still as wide as the button, hovering shows what it does, a click edits', resistTip === 'true | 1 | true | true | true | true', resistTip);
+    check('one resistance: the strip fits its one mark, centred under the button; hovering shows what it does; only the button edits', resistTip === 'true | 1 | true | true | true | true | true', resistTip);
 
     console.log('\n-- Appearance: your own colours');
     const custom = await b.evaluate(`(async () => {

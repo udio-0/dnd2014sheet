@@ -42,6 +42,13 @@ window.CharStore = {
   // count) is caught as well as one saved as a new value.
   _baseline: null,
 
+  // The state as a step keeps it: without the time of the last save, which every save changes, so
+  // a write of the same value (a millisecond later) isn't taken for a change.
+  _stateJson(data = this.activeData) {
+    const meta = data?._meta;
+    return JSON.stringify(data, function (key, value) { return this === meta && key === 'updatedAt' ? undefined : value; });
+  },
+
   _snapshot() {
     // Opening a sheet, and redrawing it after an undo, write what they work out; neither is an edit.
     if (this._skipSnapshot || this._loading || !this.activeId) return;
@@ -57,7 +64,7 @@ window.CharStore = {
   // Keeps a step when something changed since the last one. A write of the same value leaves none.
   _commitPending() {
     this._pendingSnapshot = null;
-    const now = JSON.stringify(this.activeData);
+    const now = this._stateJson();
     if (this._baseline !== null && now !== this._baseline) {
       this._undoStack.push(this._baseline);
       if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
@@ -72,7 +79,7 @@ window.CharStore = {
     this._pendingSnapshot = null;
     this._undoStack = [];
     this._redoStack = [];
-    this._baseline = this.activeId ? JSON.stringify(this.activeData) : null;
+    this._baseline = this.activeId ? this._stateJson() : null;
     this._updateUndoButtons();
   },
 
@@ -89,7 +96,7 @@ window.CharStore = {
     } finally {
       this._skipSnapshot = false;
       this._pendingSnapshot = null;
-      this._baseline = JSON.stringify(this.activeData);
+      this._baseline = this._stateJson();
     }
     this._updateUndoButtons();
   },
@@ -104,7 +111,7 @@ window.CharStore = {
     if (!this.activeId) return;
     this._flushPendingSnapshot();
     if (!this._undoStack.length) return;
-    this._redoStack.push(JSON.stringify(this.activeData));
+    this._redoStack.push(this._stateJson());
     this._applyState(JSON.parse(this._undoStack.pop()));
   },
 
@@ -112,7 +119,7 @@ window.CharStore = {
     if (!this._redoStack.length || !this.activeId) return;
     this._flushPendingSnapshot();
     if (!this._redoStack.length) return; // an edit just made ends what could be redone
-    this._undoStack.push(JSON.stringify(this.activeData));
+    this._undoStack.push(this._stateJson());
     this._applyState(JSON.parse(this._redoStack.pop()));
   },
 
@@ -140,7 +147,7 @@ window.CharStore = {
 
     // Make the reset undoable: commit any pending change, then record the current state.
     this._flushPendingSnapshot();
-    this._undoStack.push(this._baseline ?? JSON.stringify(this.activeData));
+    this._undoStack.push(this._baseline ?? this._stateJson());
     if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
     this._redoStack = [];
 
