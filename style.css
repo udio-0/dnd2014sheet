@@ -10738,6 +10738,11 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
   .spell-popup > .sp-details { grid-column: 1; grid-row: 1; max-height: calc(100vh - 150px); }
   .spell-popup > .sp-cast { grid-column: 2; grid-row: 1; margin-top: 0; padding: 0 0 0 20px; border-top: none; border-left: 1px solid var(--border); max-height: calc(100vh - 150px); }
   .spell-popup > .choice-actions { grid-column: 1 / -1; grid-row: 2; }
+  /* Nothing rolled yet: one column, the slots and buttons under the spell. */
+  .spell-popup.is-single { width: min(660px, 100%); grid-template-columns: minmax(0, 1fr); }
+  .spell-popup.is-single > .sp-details { grid-column: 1; grid-row: 1; max-height: calc(100vh - 300px); }
+  .spell-popup.is-single > .sp-cast { grid-column: 1; grid-row: 2; margin-top: 12px; padding: 12px 0 0; border-left: none; border-top: 1px solid var(--border); max-height: none; }
+  .spell-popup.is-single > .choice-actions { grid-row: 3; }
 }
 .sp-way-pips { display: flex; gap: 3px; margin-top: 5px; }
 .sp-way-pips i { width: 7px; height: 7px; rotate: 45deg; border: 1px solid currentColor; border-radius: 1px; opacity: 0.45; }

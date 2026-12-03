@@ -1220,7 +1220,8 @@
       border-color: transparent; border-radius: 999px; padding: 4px 12px;
       background-color: color-mix(in srgb, var(--gold) 16%, transparent);
     }
-    & .btn.btn-sm:not(.btn-primary, .btn-danger, .spell-add-btn):hover:not(:disabled) { background-color: var(--gold); color: #1A1208; }
+    /* (The spell window's roll buttons are red pills that brighten, like Roll 1d6.) */
+    & .btn.btn-sm:not(.btn-primary, .btn-danger, .spell-add-btn, .sp-roll-more):hover:not(:disabled) { background-color: var(--gold); color: #1A1208; }
 
     /* ---- Tablets: vitals and stats side by side, status underneath ---- */
     @media (max-width: 1250px) {

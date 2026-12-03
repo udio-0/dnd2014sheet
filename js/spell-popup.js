@@ -214,6 +214,8 @@ const SpellPopup = {
     const { spell } = this;
     const cast = overlay.querySelector('.sp-cast');
     cast.innerHTML = this._castHtml(spell);
+    // Until there are rolls to show, casting sits under the spell, so no column stands empty beside it.
+    overlay.querySelector('.spell-popup')?.classList.toggle('is-single', !cast.querySelector('.roll-row'));
     cast.querySelector('.sp-rolls')?.scrollIntoView({ block: 'nearest' });
     // The roll buttons follow the level it was cast at.
     const dice = Sheet._spellDice(spell, this._castLevel);
