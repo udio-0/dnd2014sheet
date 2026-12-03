@@ -25,7 +25,12 @@ function check(label, ok, detail = '') {
 }
 
 // Drive the pick tiles and their pop-up the way a player would.
-const PAGE_HELPERS = String.raw`if (!window.__open) {
+const PAGE_HELPERS = String.raw`if (window.FileSync && !FileSync.askToLeave.auto) {
+  // Like the dialogs accepted below: leaving a sheet with changes doesn't wait on the app's window.
+  const real = FileSync.askToLeave;
+  FileSync.askToLeave = Object.assign(() => Promise.resolve('discard'), { auto: true, real });
+}
+if (!window.__open) {
   const pause = ms => new Promise(r => setTimeout(r, ms));
   window.__tile = label => [...document.querySelectorAll('#wizard-body .is-pick')].find(t => t.querySelector('.db-label').textContent.startsWith(label));
   window.__open = async label => { window.__tile(label).click(); await pause(30); };
@@ -118,6 +123,9 @@ async function launch(port) {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Network.enable');
+  // The page counts as focused, as a window someone is using is, so focus and blur work in checks.
+  // (A headless page has no focus of its own; it used to get it from accepting a confirm() box.)
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   const waitFor = async (expression, timeoutMs = 180000) => {
     const end = Date.now() + timeoutMs;
@@ -2857,9 +2865,10 @@ async function mainProfile() {
     const resist = await b.evaluate(`(() => {
       const btn = document.getElementById('btn-edit-resistances'), strip = document.getElementById('resist-strip'), ds = strip.closest('.combat-box');
       const b = btn.getBoundingClientRect(), s = strip.getBoundingClientRect(), d = ds.getBoundingClientRect(), track = ds.querySelector('.death-saves-grid').getBoundingClientRect();
-      return [btn.scrollWidth <= btn.clientWidth + 1, getComputedStyle(btn.querySelector('.resist-btn-marks')).display, strip.querySelectorAll('.resist-btn-mark').length, strip.querySelector('.resist-btn-more')?.textContent, Math.abs(s.right - b.right) <= 24, s.top > b.bottom, (track.right <= s.left + 1 || s.top >= track.bottom - 1) && track.left >= d.left && s.right <= d.right + 1].join(' | ');
+      const shown = [...strip.querySelectorAll('.resist-btn-mark')].filter(m => m.style.display !== 'none').length;
+      return [btn.scrollWidth <= btn.clientWidth + 1, getComputedStyle(btn.querySelector('.resist-btn-marks')).display, strip.querySelectorAll('.resist-btn-mark').length + ':' + (strip.querySelector('.resist-btn-more')?.textContent === '+' + (5 - shown)), Math.abs(s.width - b.width) <= 1 && Math.abs(s.right - b.right) <= 1, s.top > b.bottom, (track.right <= s.left + 1 || s.top >= track.bottom - 1) && track.left >= d.left && s.right <= d.right + 1].join(' | ');
     })()`);
-    check('the resistances sit in a strip under their button, the button keeps its word, and the death saves make room', resist === 'true | none | 3 | +2 | true | true | true', resist);
+    check('the resistances sit in a strip as wide as their button, under it, with a count of what doesn\'t fit', resist === 'true | none | 5:true | true | true | true', resist);
     const magicRow = await b.evaluate(`(() => {
       const card = [...document.querySelectorAll('#magic-items-list .feat-card')].find(c => /Cloak/.test(c.textContent));
       const mid = el => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
@@ -2905,6 +2914,129 @@ async function mainProfile() {
       return [first, second, filled !== picks(), Wizard.draft._bgCharacteristics.traits.length].join(' | ');
     })()`);
     check('suggested characteristics roll again once they are all filled', reroll === 'Roll the rest for me | Roll them again | true | 2', reroll);
+
+    console.log('\n-- Undo, redo and reset');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '5', int: 16, resistances: ['fire'], resources: [{ name: 'Arcane Recovery', max: 1, used: 0, refresh: 'lr' }] });
+    await dismissPrompts(b);
+    const undoState = `[!document.getElementById('btn-undo').disabled, !document.getElementById('btn-redo').disabled].join('/')`;
+    check('a sheet just opened has nothing to undo', (await b.evaluate(undoState)) === 'false/false', await b.evaluate(undoState));
+    await b.evaluate(`(() => { const i = document.getElementById('charName'); i.value = 'Zed'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(1000);
+    await b.evaluate(`document.getElementById('btn-undo').click()`); await sleep(1300);
+    const undone = await b.evaluate(`[CharStore.lv('charName'), document.getElementById('charName').value, document.getElementById('hero-portrait-initial').textContent, ${undoState}].join(' | ')`);
+    check('Undo takes back a change, the header too, and Redo is still there a moment later', undone === 'Check | Check | C | false/true', undone);
+    await b.evaluate(`document.getElementById('btn-redo').click()`); await sleep(100);
+    check('Redo puts it back', (await b.evaluate(`CharStore.lv('charName') + ' ' + document.getElementById('hero-portrait-initial').textContent`)) === 'Zed Z');
+    await sleep(900);
+    await b.evaluate(`(() => { const r = Sheet.lv('resources'); r[0].used = 1; Sheet.sv('resources', r); Sheet.renderResources(); })()`); await sleep(1000);
+    await b.evaluate(`document.getElementById('btn-undo').click()`); await sleep(100);
+    const inPlace = await b.evaluate(`[CharStore.lv('resources')[0].used, document.querySelector('#resources-list .resource-count b').textContent].join(' | ')`);
+    check('a change made in place (a use spent) can be undone, and the list shows it', inPlace === '0 | 1', inPlace);
+    await b.evaluate(`(() => { const snap = JSON.parse(JSON.stringify(CharStore.activeData)); snap.charName = 'Fresh'; delete snap._creationSnapshot; CharStore.activeData._creationSnapshot = JSON.stringify(snap); CharStore.saveCharacter(CharStore.activeId, CharStore.activeData); })()`);
+    const resetId = await b.evaluate('CharStore.activeId');
+    await b.evaluate(`location.hash = '#home'`); await sleep(400);
+    await b.evaluate(`location.hash = '#sheet/${resetId}'`); await b.waitFor(`CharStore.activeId === '${resetId}' && !CharStore._loading`, 30000); await sleep(1000);
+    await dismissPrompts(b);
+    const resetOpen = await b.evaluate(`(() => { document.getElementById('btn-reset-creation').click(); return !document.getElementById('reset-creation-modal').hidden; })()`);
+    check('the reset button still opens its window after opening the character again', resetOpen);
+    const resetDone = await b.evaluate(`(() => { const c = document.getElementById('reset-creation-confirm'); c.disabled = false; c.click(); const after = CharStore.lv('charName'); document.getElementById('btn-undo').click(); return [after, CharStore.lv('charName')].join(' | '); })()`);
+    check('the reset brings back the character as made, and Undo takes it back', resetDone === 'Fresh | Zed', resetDone);
+
+    console.log('\n-- The dice roller: advantage on one die of any size');
+    const diceAdv = await b.evaluate(`(() => {
+      const p = document.getElementById('dice-panel'), mode = m => p.querySelector('.dice-mode-btn[data-mode="' + m + '"]');
+      document.getElementById('dice-clear-btn').click();
+      mode('advantage').click();
+      p.querySelector('.dice-btn[data-sides="8"]').click();
+      const chip = document.getElementById('dice-formula-chips').textContent.replace('×', '').trim();
+      const before = Dice._rollLog.length;
+      document.getElementById('dice-roll-btn').click();
+      const e = Dice._rollLog[Dice._rollLog.length - 1];
+      const rolled = [Dice._rollLog.length === before + 1, e.mode, /\\(Adv\\)/.test(e.breakdown), e.total >= 1 && e.total <= 8].join(',');
+      p.querySelector('.dice-btn[data-sides="8"]').click();
+      const two = [document.getElementById('dice-formula-chips').textContent.replace('×', '').trim(), mode('advantage').disabled, mode('advantage').classList.contains('active'), mode('normal').classList.contains('active')].join(',');
+      p.querySelector('.dice-chip-remove').click();
+      p.querySelector('.dice-btn[data-sides="20"]').click();
+      mode('disadvantage').click();
+      const d20 = [document.getElementById('dice-formula-chips').textContent.replace('×', '').trim(), mode('disadvantage').disabled].join(',');
+      document.getElementById('dice-clear-btn').click();
+      return [chip, rolled, two, d20].join(' | ');
+    })()`);
+    check('Adv works on a d8, rolls it twice and keeps one; a second die turns it off; it works on a d20 picked after', diceAdv === '1d8 Adv | true,adv,true,true | 2d8,true,false,true | 1d20 Dis,false', diceAdv);
+
+    console.log('\n-- Leaving with changes not saved, the history and the report');
+    await b.evaluate(`FileSync.markDirty(CharStore.activeId)`);
+    const leave = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const auto = FileSync.askToLeave; FileSync.askToLeave = auto.real;
+      const from = location.hash;
+      location.hash = '#home'; await wait(150);
+      const m = document.getElementById('leave-modal');
+      const shown = [!!m, location.hash === from, [...m.querySelectorAll('[data-choice]')].map(x => x.textContent).join('/')].join(',');
+      m.querySelector('[data-choice="stay"]').click(); await wait(150);
+      const stayed = [location.hash === from, CharStore.activeId !== null, !document.getElementById('leave-modal')].join(',');
+      location.hash = '#home'; await wait(150);
+      document.querySelector('#leave-modal [data-choice="discard"]').click(); await wait(400);
+      FileSync.askToLeave = auto;
+      return [shown, stayed, location.hash].join(' | ');
+    })()`);
+    check('leaving a sheet with changes asks in the app\'s window: Stay keeps you, Leave goes', leave === 'true,true,Stay/Leave without saving/Save and leave | true,true,true | #home', leave);
+    await b.evaluate(`location.hash = '#sheet/${resetId}'`); await b.waitFor(`CharStore.activeId === '${resetId}' && !CharStore._loading`, 30000); await sleep(1000);
+    await dismissPrompts(b);
+    const history = await b.evaluate(`(() => {
+      Dice._rollLog = []; Dice.showResult('Test Roll', Dice.rollD20(3, 'advantage'));
+      const row = document.querySelector('#roll-log-list .roll-log-row');
+      return [document.getElementById('roll-log-count').textContent, !!row.querySelector('.roll-log-total'), /\\d\\d:\\d\\d/.test(row.querySelector('.roll-log-time').textContent), row.dataset.mode, row.classList.contains('is-latest')].join(' | ');
+    })()`);
+    check('the roll history shows each total in a medallion, how it was rolled and when', history === '1 | true | true | adv | true', history);
+    const report = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const realFetch = window.fetch;
+      window.fetch = async () => ({ ok: false, status: 500, statusText: 'Server Error', json: async () => ({ success: false, message: 'Nope' }) });
+      document.getElementById('btn-report-bug').click(); await wait(50);
+      const ctx = JSON.parse(document.getElementById('bug-report-context').value).character;
+      const f = document.getElementById('bug-report-form'); f.subject.value = 'Broken thing'; f.message.value = 'It broke.';
+      f.requestSubmit(); await wait(100);
+      const st = document.getElementById('bug-report-status'), link = st.querySelector('a');
+      window.fetch = realFetch;
+      const out = [ctx.name, ctx.class, st.classList.contains('is-error'), /Nope/.test(st.textContent), !!link && link.href.startsWith('https://github.com/udio-0/dnd2014sheet/issues/new?title=Broken%20thing'), !!st.querySelector('.bug-report-copy')].join(' | ');
+      document.getElementById('bug-report-close').click();
+      return out;
+    })()`);
+    check('a report says which character it was about, and a failed send offers a GitHub issue or a copy', report === 'Zed | Wizard | true | true | true | true', report);
+    const resistTip = await b.evaluate(`(() => {
+      const s = document.getElementById('resist-strip'), btn = document.getElementById('btn-edit-resistances');
+      const w = Math.abs(s.getBoundingClientRect().width - btn.getBoundingClientRect().width) <= 1;
+      s.dispatchEvent(new MouseEvent('mouseenter'));
+      const t = document.getElementById('resist-tip');
+      const out = [w, s.querySelectorAll('.resist-btn-mark').length, !!t && /Resistant/.test(t.textContent) && /half damage/.test(t.textContent) && /Fire/.test(t.textContent), !s.title];
+      s.dispatchEvent(new MouseEvent('mouseleave'));
+      out.push(!document.getElementById('resist-tip'));
+      s.click();
+      out.push(getComputedStyle(document.getElementById('resist-editor-modal')).display !== 'none');
+      document.querySelector('#resist-editor-modal .dmg-modal-close')?.click();
+      return out.join(' | ');
+    })()`);
+    check('one resistance: the strip is still as wide as the button, hovering shows what it does, a click edits', resistTip === 'true | 1 | true | true | true | true', resistTip);
+
+    console.log('\n-- Appearance: your own colours');
+    const custom = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const pick = (role, v) => { const i = document.querySelector('#custom-theme-pickers [data-role="' + role + '"]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+      pick('bg', '#1c2230'); pick('ink', '#e4e6ee'); pick('accent', '#4a7bd0'); pick('gold', '#c8a860'); await wait(50);
+      const st = document.documentElement.style, saved = JSON.parse(localStorage.getItem('dnd14_custom_theme'));
+      const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+      const panelLift = lum(st.getPropertyValue('--white').trim()) - lum(st.getPropertyValue('--parchment').trim());
+      const swatch = document.querySelector('.theme-swatch[data-theme="custom"]');
+      const dark = [document.documentElement.dataset.theme, localStorage.getItem('dnd14_theme_name'), saved.bg, panelLift > 0 && panelLift < 0.02, swatch.style.getPropertyValue('--sw-bg').trim(), swatch.classList.contains('active')].join(',');
+      document.querySelector('.theme-swatch[data-theme="midnight"]').click(); await wait(30);
+      document.getElementById('custom-theme-apply').click(); await wait(30);
+      const from = [JSON.parse(localStorage.getItem('dnd14_custom_theme')).bg, document.querySelector('#custom-theme-pickers [data-role="bg"]').value, localStorage.getItem('dnd14_theme_name')].join(',');
+      document.getElementById('custom-theme-reset').click(); await wait(30);
+      const reset = [document.documentElement.dataset.theme, JSON.parse(localStorage.getItem('dnd14_custom_theme')).bg].join(',');
+      document.querySelector('.theme-swatch[data-theme="crimson"]').click();
+      return [dark, from, reset].join(' | ');
+    })()`);
+    check('your own colours show and are kept as picked, a dark set is built like the dark themes, and it can start from a theme', custom === 'dark,custom,#1c2230,true,#1c2230,true | #2b2b2b,#2b2b2b,custom | light,#FDF1DC', custom);
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });

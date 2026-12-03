@@ -37,34 +37,67 @@ window.CharStore = {
   _pendingSnapshot: null,
   _snapshotTimer: null,
 
+  // The state as of the last step: what Undo goes back to. A step is the difference between it and
+  // the state now, so a change made in place before it was saved (a resource's uses, an item's
+  // count) is caught as well as one saved as a new value.
+  _baseline: null,
+
   _snapshot() {
-    if (this._skipSnapshot || !this.activeId) return;
-    // Capture current state before this change if we haven't already
-    if (!this._pendingSnapshot) {
-      this._pendingSnapshot = JSON.stringify(this.activeData);
-    }
-    // Debounce: commit the snapshot after 800ms of no changes
+    // Opening a sheet, and redrawing it after an undo, write what they work out; neither is an edit.
+    if (this._skipSnapshot || this._loading || !this.activeId) return;
+    this._pendingSnapshot = true;
+    // Debounce: the changes of the next 800ms make one step.
     clearTimeout(this._snapshotTimer);
     this._snapshotTimer = setTimeout(() => {
-      if (this._pendingSnapshot) {
-        this._undoStack.push(this._pendingSnapshot);
-        if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
-        this._redoStack = [];
-        this._pendingSnapshot = null;
-        this._updateUndoButtons();
-      }
+      this._commitPending();
+      this._updateUndoButtons();
     }, 800);
+  },
+
+  // Keeps a step when something changed since the last one. A write of the same value leaves none.
+  _commitPending() {
+    this._pendingSnapshot = null;
+    const now = JSON.stringify(this.activeData);
+    if (this._baseline !== null && now !== this._baseline) {
+      this._undoStack.push(this._baseline);
+      if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
+      this._redoStack = [];
+    }
+    this._baseline = now;
+  },
+
+  // Starts the step history over from the state now (a sheet just opened).
+  _startHistory() {
+    clearTimeout(this._snapshotTimer);
+    this._pendingSnapshot = null;
+    this._undoStack = [];
+    this._redoStack = [];
+    this._baseline = this.activeId ? JSON.stringify(this.activeData) : null;
+    this._updateUndoButtons();
+  },
+
+  // Swaps in a saved state and redraws the sheet. What the redraw writes back belongs to that
+  // state, so it records no step (it used to, and that step wiped Redo a moment later).
+  _applyState(data) {
+    clearTimeout(this._snapshotTimer);
+    this._pendingSnapshot = null;
+    this._skipSnapshot = true;
+    try {
+      this.activeData = data;
+      this.saveCharacter(this.activeId, this.activeData);
+      this._refreshSheet();
+    } finally {
+      this._skipSnapshot = false;
+      this._pendingSnapshot = null;
+      this._baseline = JSON.stringify(this.activeData);
+    }
+    this._updateUndoButtons();
   },
 
   _flushPendingSnapshot() {
     // Commit any pending snapshot immediately (before undo/redo)
     clearTimeout(this._snapshotTimer);
-    if (this._pendingSnapshot) {
-      this._undoStack.push(this._pendingSnapshot);
-      if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
-      this._redoStack = [];
-      this._pendingSnapshot = null;
-    }
+    this._commitPending();
   },
 
   undo() {
@@ -72,25 +105,15 @@ window.CharStore = {
     this._flushPendingSnapshot();
     if (!this._undoStack.length) return;
     this._redoStack.push(JSON.stringify(this.activeData));
-    const prev = JSON.parse(this._undoStack.pop());
-    this._skipSnapshot = true;
-    this.activeData = prev;
-    this.saveCharacter(this.activeId, this.activeData);
-    this._skipSnapshot = false;
-    this._updateUndoButtons();
-    this._refreshSheet();
+    this._applyState(JSON.parse(this._undoStack.pop()));
   },
 
   redo() {
     if (!this._redoStack.length || !this.activeId) return;
+    this._flushPendingSnapshot();
+    if (!this._redoStack.length) return; // an edit just made ends what could be redone
     this._undoStack.push(JSON.stringify(this.activeData));
-    const next = JSON.parse(this._redoStack.pop());
-    this._skipSnapshot = true;
-    this.activeData = next;
-    this.saveCharacter(this.activeId, this.activeData);
-    this._skipSnapshot = false;
-    this._updateUndoButtons();
-    this._refreshSheet();
+    this._applyState(JSON.parse(this._redoStack.pop()));
   },
 
   _updateUndoButtons() {
@@ -117,21 +140,14 @@ window.CharStore = {
 
     // Make the reset undoable: commit any pending change, then record the current state.
     this._flushPendingSnapshot();
-    this._undoStack.push(JSON.stringify(this.activeData));
+    this._undoStack.push(this._baseline ?? JSON.stringify(this.activeData));
     if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
     this._redoStack = [];
 
     // Preserve identity/meta and the snapshot itself across the swap.
-    const meta = this.activeData._meta;
-    this._skipSnapshot = true;
-    this.activeData = snap;
-    this.activeData._meta = meta;
-    this.activeData._creationSnapshot = snapRaw;
-    this.saveCharacter(this.activeId, this.activeData);
-    this._skipSnapshot = false;
-
-    this._updateUndoButtons();
-    this._refreshSheet();
+    snap._meta = this.activeData._meta;
+    snap._creationSnapshot = snapRaw;
+    this._applyState(snap);
     return true;
   },
 
@@ -166,6 +182,14 @@ window.CharStore = {
     Sheet.renderResources?.();
     if (typeof Sheet._renderConditions === 'function') Sheet._renderConditions();
     Sheet._refreshHpBar?.();
+    Sheet._renderHeroPortrait?.(); // the name's initial and the portrait in the header
+    // What the sheet draws once as it opens, drawn again for the state it went back to.
+    document.querySelectorAll('.death-icon[data-save]').forEach(i => i.classList.toggle('filled', !!this.activeData[i.dataset.save]));
+    Sheet._drawDeathState?.();
+    const cover = this.activeData.coverLevel || '0';
+    document.querySelectorAll('.cover-btn').forEach(b => b.classList.toggle('active', b.dataset.cover === cover));
+    Sheet._updateResistSummary?.();
+    Sheet._renderConcentration?.();
 
 
     // Restore class/race/background selections
@@ -271,9 +295,7 @@ window.CharStore = {
     if (this.migrateCharacter(this.activeData)) {
       this.safeSet(this.CHAR_PREFIX + id, JSON.stringify(this.activeData));
     }
-    this._undoStack = [];
-    this._redoStack = [];
-    this._updateUndoButtons();
+    this._startHistory();
     const index = this.getIndex();
     index.lastOpenedId = id;
     this.saveIndex(index);
@@ -281,6 +303,8 @@ window.CharStore = {
 
   finishLoading() {
     this._loading = false;
+    // A freshly opened sheet has nothing to undo yet.
+    this._startHistory();
     // Only mark clean if the character had no unsaved changes before being opened
     if (this.activeId && typeof FileSync !== 'undefined' && !this._wasAlreadyDirty) {
       FileSync.markClean(this.activeId);

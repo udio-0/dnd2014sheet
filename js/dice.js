@@ -303,11 +303,11 @@ window.Dice = {
   // Each group: { count, sides, mode: 'normal'|'advantage'|'disadvantage' }
   rollCompound(groups, flatMod = 0) {
     const groupResults = groups.map(g => {
-      if (g.sides === 20 && g.count === 1 && g.mode === 'advantage') {
-        return { ...this.rollAdvantage(0), groupLabel: 'd20 (Adv)' };
-      }
-      if (g.sides === 20 && g.count === 1 && g.mode === 'disadvantage') {
-        return { ...this.rollDisadvantage(0), groupLabel: 'd20 (Dis)' };
+      // Advantage or disadvantage on a single die of any size: roll it twice, keep the higher or lower.
+      if (g.count === 1 && (g.mode === 'advantage' || g.mode === 'disadvantage')) {
+        const adv = g.mode === 'advantage', r1 = this.roll(g.sides), r2 = this.roll(g.sides);
+        const used = adv ? Math.max(r1, r2) : Math.min(r1, r2);
+        return { r1, r2, used, total: used, modifier: 0, sides: g.sides, advantage: adv, disadvantage: !adv, groupLabel: `d${g.sides} (${adv ? 'Adv' : 'Dis'})` };
       }
       const result = this.rollExpression(`${g.count}d${g.sides}+0`);
       return { ...result, groupLabel: `${g.count}d${g.sides}` };
@@ -316,8 +316,8 @@ window.Dice = {
     const subtotal = groupResults.reduce((sum, r) => sum + r.total, 0);
     const grandTotal = subtotal + flatMod;
 
-    // Detect nat20/nat1 from the first d20 group (if any)
-    const d20Group = groupResults.find(r => r.used !== undefined);
+    // Detect nat20/nat1 from the first d20 group (if any); a kept d8 of 1 is no fumble.
+    const d20Group = groupResults.find((r, i) => r.used !== undefined && groups[i].sides === 20);
     const used = d20Group ? d20Group.used : null;
 
     return {
@@ -383,12 +383,16 @@ window.Dice = {
   // Add to roll log and update panel
   _logRoll(label, result) {
     if (this.manual) return;
+    const groups = result.groups || [];
     const entry = {
       label,
       total: result.total,
       breakdown: this._buildBreakdown(result),
       nat20: result.used === 20,
       nat1: result.used === 1,
+      // How it was rolled and when, for the history's marks.
+      mode: result.advantage || groups.some(g => g.advantage) ? 'adv' : result.disadvantage || groups.some(g => g.disadvantage) ? 'dis' : '',
+      at: Date.now(),
     };
     this._rollLog.push(entry);
     this._renderLogPanel();
@@ -397,16 +401,21 @@ window.Dice = {
   _renderLogPanel() {
     const list = document.getElementById('roll-log-list');
     if (!list) return;
+    const count = document.getElementById('roll-log-count');
+    if (count) count.textContent = this._rollLog.length ? String(this._rollLog.length) : '';
     if (!this._rollLog.length) {
       list.innerHTML = '<div class="roll-log-empty">No rolls yet this session.</div>';
       return;
     }
     list.innerHTML = '';
-    // Most recent first
-    [...this._rollLog].reverse().forEach(e => {
+    const time = t => t ? new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    // Most recent first: the total in a medallion, what was rolled, and when.
+    [...this._rollLog].reverse().forEach((e, i) => {
       const row = document.createElement('div');
-      row.className = 'roll-log-row' + (e.nat20 ? ' crit' : '') + (e.nat1 ? ' fumble' : '');
-      row.innerHTML = `<span class="roll-log-row-label">${e.label}</span><span class="roll-log-row-breakdown">${e.breakdown}</span>`;
+      row.className = 'roll-log-row' + (e.nat20 ? ' crit' : '') + (e.nat1 ? ' fumble' : '') + (i === 0 ? ' is-latest' : '');
+      if (e.mode) row.dataset.mode = e.mode;
+      const tag = e.nat20 ? '<span class="roll-log-tag is-crit">Natural 20</span>' : e.nat1 ? '<span class="roll-log-tag is-fumble">Natural 1</span>' : '';
+      row.innerHTML = `<span class="roll-log-total">${e.total}</span><span class="roll-log-main"><span class="roll-log-row-label">${e.label}${tag}</span><span class="roll-log-row-breakdown">${e.breakdown}</span></span><span class="roll-log-time">${time(e.at)}</span>`;
       list.appendChild(row);
     });
   },

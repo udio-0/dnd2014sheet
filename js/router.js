@@ -17,13 +17,23 @@ window.Router = {
   },
 
   init() {
-    window.addEventListener('hashchange', (e) => {
+    window.addEventListener('hashchange', async (e) => {
       if (this._guard) {
+        const prev = '#' + ((e.oldURL || '').split('#')[1] || 'home');
+        const target = window.location.hash;
         const ok = this._guard();
+        // A guard may ask first (a window with buttons): stay put until it's answered.
+        if (ok && typeof ok.then === 'function') {
+          history.replaceState(null, '', prev);
+          if (!(await ok)) return;
+          this._guard = null;
+          history.replaceState(null, '', target);
+          this._resolve();
+          return;
+        }
         if (ok === false) {
           // Revert to previous hash without triggering another hashchange
-          const prev = (e.oldURL || '').split('#')[1] || 'home';
-          history.replaceState(null, '', '#' + prev);
+          history.replaceState(null, '', prev);
           return;
         }
         this._guard = null;

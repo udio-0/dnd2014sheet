@@ -84,8 +84,8 @@
       </div>
       <div class="dice-mode-row">
         <button class="dice-mode-btn" data-mode="normal" title="Normal roll">Normal</button>
-        <button class="dice-mode-btn" data-mode="advantage" title="Advantage (d20 only)">Adv</button>
-        <button class="dice-mode-btn" data-mode="disadvantage" title="Disadvantage (d20 only)">Dis</button>
+        <button class="dice-mode-btn" data-mode="advantage" title="Advantage: roll the die twice and keep the higher.">Adv</button>
+        <button class="dice-mode-btn" data-mode="disadvantage" title="Disadvantage: roll the die twice and keep the lower.">Dis</button>
       </div>
       <div class="dice-action-row">
         <button class="dice-roll-btn" id="dice-roll-btn" disabled>Roll</button>
@@ -115,8 +115,12 @@
               <div class="theme-panel-label">Dark Themes</div>
               <div class="theme-swatches" id="dark-swatches"></div>
             </div>
-            <div class="theme-panel-section">
-              <div class="theme-panel-label">Custom Theme</div>
+            <div class="theme-panel-section custom-theme-section">
+              <div class="theme-panel-label">Your Own Colours</div>
+              <div class="custom-theme-head">
+                <div id="custom-swatch-slot" class="custom-swatch-slot"></div>
+                <p class="custom-theme-note">Pick a colour to make the theme yours. It's kept as you go.</p>
+              </div>
               <div class="custom-theme-pickers" id="custom-theme-pickers">
                 <label class="custom-theme-row">
                   <input type="color" data-role="bg" class="custom-theme-input">
@@ -134,7 +138,10 @@
                   <input type="color" data-role="ink" class="custom-theme-input">
                   <span class="custom-theme-label">Text</span>
                 </label>
-                <button type="button" class="custom-theme-apply" id="custom-theme-apply">Apply Custom</button>
+              </div>
+              <div class="custom-theme-actions">
+                <button type="button" class="custom-theme-apply" id="custom-theme-apply" title="Put the colours of the theme showing into the pickers, to change from there">Start from this theme</button>
+                <button type="button" class="custom-theme-reset" id="custom-theme-reset" title="Back to the starting colours">Reset</button>
               </div>
             </div>
             <div class="theme-panel-section">
@@ -156,7 +163,7 @@
           <button id="btn-roll-log" class="more-item" type="button"><span class="ui-icon" data-icon="history"></span><span>Roll History</span></button>
           <div class="roll-log-panel" id="roll-log-panel">
             <div class="roll-log-header">
-              <span>Roll History</span>
+              <span class="roll-log-title">Roll History<span class="roll-log-count" id="roll-log-count"></span></span>
               <button id="roll-log-clear" class="roll-log-clear-btn" title="Clear log">Clear</button>
             </div>
             <div class="roll-log-list" id="roll-log-list">
@@ -1204,26 +1211,51 @@
         try {
           const st = (window.CharStore && window.CharStore.activeData) ? window.CharStore.activeData : null;
           if (st) {
+            // The sheet's own names for these (it had read name, class, race…, which are always empty).
             ctx.character = {
               id: window.CharStore.activeId || null,
-              name: st.name || null,
-              class: st.class || null,
-              subclass: st.subclass || null,
+              name: st.charName || null,
+              class: st.charClass || null,
+              subclass: st.charSubclass || null,
               level: st.charLevel || null,
-              race: st.race || null,
-              background: st.background || null,
-              multiclasses: Array.isArray(st.multiclasses)
-                ? st.multiclasses.map(m => ({ class: m.class, subclass: m.subclass, level: m.level }))
+              race: [st.charRace, st.charSubrace].filter(Boolean).join(' / ') || null,
+              background: st.charBackground || null,
+              multiclasses: Array.isArray(st.multiclasses) && st.multiclasses.length
+                ? st.multiclasses.map(m => ({ class: m.className, subclass: m.subclassName || null, level: m.level }))
                 : null,
             };
           }
         } catch (e) { ctx.characterError = String(e); }
+        ctx.look = document.documentElement.dataset.skin + ' / ' + (localStorage.getItem('dnd14_theme_name') || 'crimson');
         return JSON.stringify(ctx, null, 2);
+      }
+
+      // When sending fails, the report isn't lost: it can go to the project's issues on GitHub, or be copied.
+      function reportText() {
+        const f = new FormData(form);
+        return `${f.get('message') || ''}\n\n---\n${f.get('reporter_name') ? 'From: ' + f.get('reporter_name') + '\n' : ''}Details:\n\`\`\`json\n${f.get('context') || ''}\n\`\`\``;
+      }
+      function showFallback(why) {
+        const subject = form.querySelector('[name="subject"]').value || 'Bug report';
+        const url = 'https://github.com/udio-0/dnd2014sheet/issues/new?title=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(reportText().slice(0, 6000));
+        statusEl.className = 'bug-report-status is-error';
+        statusEl.innerHTML = '';
+        const msg = document.createElement('span');
+        msg.textContent = why + ' Your report is still here: ';
+        const gh = document.createElement('a');
+        gh.href = url; gh.target = '_blank'; gh.rel = 'noopener'; gh.textContent = 'send it as a GitHub issue';
+        const copy = document.createElement('button');
+        copy.type = 'button'; copy.className = 'bug-report-copy'; copy.textContent = 'copy it';
+        copy.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(subject + '\n\n' + reportText()); copy.textContent = 'copied'; }
+          catch (_) { copy.textContent = 'copying was blocked'; }
+        });
+        statusEl.append(msg, gh, document.createTextNode(', or '), copy, document.createTextNode('.'));
       }
 
       function open() {
         statusEl.textContent = '';
-        statusEl.style.color = '';
+        statusEl.className = 'bug-report-status';
         form.reset();
         contextInput.value = gatherContext();
         modal.hidden = false;
@@ -1245,27 +1277,32 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         submitBtn.disabled = true;
-        statusEl.style.color = '';
+        statusEl.className = 'bug-report-status';
         statusEl.textContent = 'Sending...';
+        contextInput.value = gatherContext();
+        // A send that hangs gives up after 15 seconds rather than saying "Sending..." for ever.
+        const stop = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = stop && setTimeout(() => stop.abort(), 15000);
         try {
           const data = new FormData(form);
           const res = await fetch('https://api.web3forms.com/submit', {
             method: 'POST',
+            headers: { Accept: 'application/json' },
             body: data,
+            signal: stop?.signal,
           });
           const json = await res.json().catch(() => ({}));
           if (res.ok && json.success) {
-            statusEl.style.color = '#2a7';
+            statusEl.className = 'bug-report-status is-ok';
             statusEl.textContent = 'Thanks! Your report was sent.';
-            setTimeout(close, 1500);
+            setTimeout(close, 1800);
           } else {
-            statusEl.style.color = '#c44';
-            statusEl.textContent = 'Failed to send: ' + (json.message || res.statusText || 'unknown error');
+            showFallback('It could not be sent (' + (json.message || res.statusText || 'error ' + res.status) + ').');
           }
         } catch (err) {
-          statusEl.style.color = '#c44';
-          statusEl.textContent = 'Network error: ' + err.message;
+          showFallback(err.name === 'AbortError' ? 'Sending took too long.' : navigator.onLine === false ? 'You seem to be offline.' : 'It could not be sent (' + err.message + ').');
         } finally {
+          clearTimeout(timer);
           submitBtn.disabled = false;
         }
       });

@@ -8575,11 +8575,13 @@ window.Sheet = {
     // Show the reset only when a creation snapshot exists (older characters won't have
     // one). Visibility is recomputed on every sheet open; listeners bind only once.
     btn.hidden = !(typeof CharStore !== 'undefined' && CharStore.hasCreationSnapshot());
+    // The button is part of the sheet, which is drawn fresh on every open, so it's wired every time.
+    // (Wired only once, it did nothing after going home and opening a character again.)
+    btn.addEventListener('click', () => this._openResetCreationModal());
 
     if (this._resetCreationBound) return;
     this._resetCreationBound = true;
 
-    btn.addEventListener('click', () => this._openResetCreationModal());
     this.$('reset-creation-close')?.addEventListener('click', () => this._closeResetCreationModal());
     this.$('reset-creation-cancel')?.addEventListener('click', () => this._closeResetCreationModal());
     this.$('reset-creation-confirm')?.addEventListener('click', () => this._confirmResetCreation());
@@ -8772,34 +8774,25 @@ window.Sheet = {
       modInput.addEventListener('input', () => this._renderFormulaBar());
     }
 
-    // Advantage / disadvantage mode buttons
+    // Advantage / disadvantage: for the whole roll, on one die of any size (rolled twice, the
+    // higher or lower kept). It can be picked before the die; with more dice than one it's off.
+    this._diceMode = 'normal';
     panel.querySelectorAll('.dice-mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (btn.disabled) return;
         const mode = btn.dataset.mode;
-        if (this._diceMode === mode && mode !== 'normal') {
-          this._diceMode = 'normal';
-        } else {
-          this._diceMode = mode;
-        }
-        panel.querySelectorAll('.dice-mode-btn').forEach(b => b.classList.remove('active'));
-        panel.querySelector(`.dice-mode-btn[data-mode="${this._diceMode}"]`)?.classList.add('active');
+        this._diceMode = (this._diceMode === mode && mode !== 'normal') ? 'normal' : mode;
+        this._renderFormulaBar();
       });
     });
-    panel.querySelector('.dice-mode-btn[data-mode="normal"]')?.classList.add('active');
 
-    // Dice buttons — add group to expression
     // Dice buttons — each click adds 1 die (merges if same type)
     this.qsa('.dice-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const sides = parseInt(btn.dataset.sides);
-        const mode = (sides === 20) ? this._diceMode : 'normal';
-
-        const existing = this._diceExpression.find(g => g.sides === sides && g.mode === mode);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          this._diceExpression.push({ count: 1, sides, mode });
-        }
+        const existing = this._diceExpression.find(g => g.sides === sides);
+        if (existing) existing.count += 1;
+        else this._diceExpression.push({ count: 1, sides, mode: 'normal' });
         this._renderFormulaBar();
       });
     });
@@ -8818,7 +8811,7 @@ window.Sheet = {
           return;
         }
 
-        const result = Dice.rollCompound(this._diceExpression, mod);
+        const result = Dice.rollCompound(this._rollerGroups(), mod);
 
         // Build label from expression
         const label = this._buildExpressionLabel();
@@ -8846,8 +8839,15 @@ window.Sheet = {
     this._renderFormulaBar();
   },
 
+  // How many dice the roll has, and the groups as they roll (the mode on the one die, if one).
+  _rollerDiceCount() { return this._diceExpression.reduce((n, g) => n + g.count, 0); },
+  _rollerGroups() {
+    const mode = this._rollerDiceCount() === 1 ? (this._diceMode || 'normal') : 'normal';
+    return this._diceExpression.map(g => ({ ...g, mode }));
+  },
+
   _buildExpressionLabel() {
-    const parts = this._diceExpression.map(g => {
+    const parts = this._rollerGroups().map(g => {
       let s = `${g.count}d${g.sides}`;
       if (g.mode === 'advantage') s += ' (Adv)';
       else if (g.mode === 'disadvantage') s += ' (Dis)';
@@ -8871,7 +8871,19 @@ window.Sheet = {
     bar.classList.toggle('empty', !hasContent);
     if (rollBtn) rollBtn.disabled = !hasContent;
 
-    this._diceExpression.forEach((g, i) => {
+    // More dice than one: advantage has nothing to apply to, so it's off and its buttons rest.
+    const many = this._rollerDiceCount() > 1;
+    if (many) this._diceMode = 'normal';
+    this.$('dice-panel')?.querySelectorAll('.dice-mode-btn').forEach(b => {
+      const pick = b.dataset.mode !== 'normal';
+      b.classList.toggle('active', b.dataset.mode === (this._diceMode || 'normal'));
+      b.disabled = pick && many;
+      if (pick) b.title = many
+        ? 'Advantage and disadvantage take one die: remove the others to use them.'
+        : (b.dataset.mode === 'advantage' ? 'Advantage: roll the die twice and keep the higher.' : 'Disadvantage: roll the die twice and keep the lower.');
+    });
+
+    this._rollerGroups().forEach((g, i) => {
       if (i > 0) {
         const plus = document.createElement('span');
         plus.className = 'dice-chip-plus';
@@ -12451,12 +12463,20 @@ window.Sheet = {
       strip.type = 'button';
       strip.id = 'resist-strip';
       strip.className = 'resist-strip';
-      strip.addEventListener('click', () => this.$('btn-edit-resistances')?.click());
+      strip.addEventListener('click', () => { this._hideResistTip(); this.$('btn-edit-resistances')?.click(); });
+      // Hovering or focusing it shows what each one does; it's as wide as the button above it.
+      strip.addEventListener('mouseenter', () => this._showResistTip(strip));
+      strip.addEventListener('focus', () => this._showResistTip(strip));
+      strip.addEventListener('mouseleave', () => this._hideResistTip());
+      strip.addEventListener('blur', () => this._hideResistTip());
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this._fitResistStrip()).observe(btn);
       dsBox.appendChild(strip);
     }
+    this._resistSet = set;
     if (strip) strip.hidden = !set.length;
     if (!set.length) {
       marks?.remove();
+      this._hideResistTip();
       btn.title = 'Edit resistances, vulnerabilities & immunities';
       return;
     }
@@ -12473,10 +12493,76 @@ window.Sheet = {
     }).join('') + (set.length > shown.length ? `<span class="resist-btn-more">+${set.length - shown.length}</span>` : '');
     btn.title = set.map(({ dt, words, nonmagical, race }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : ''}`).join('\n') + '\n\nClick to edit.';
     if (strip) {
-      strip.innerHTML = marks.innerHTML;
-      strip.title = btn.title;
+      // Every mark goes in; as many as fit the button's width show, then a count of the rest.
+      strip.innerHTML = set.map(({ dt, cat }) => {
+        const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
+        return `<span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span>`;
+      }).join('') + '<span class="resist-btn-more" style="display:none"></span>';
+      strip.removeAttribute('title');
       strip.setAttribute('aria-label', btn.title.replace(/\n+/g, '. '));
+      this._fitResistStrip();
+      if (this._resistTip) this._showResistTip(strip);
     }
+  },
+
+  // The strip takes the width of the Resistances button above it, whatever the screen, and shows
+  // the marks that fit in it; the rest are counted.
+  _fitResistStrip() {
+    const strip = this.$('resist-strip'), btn = this.$('btn-edit-resistances');
+    if (!strip || !btn || strip.hidden) return;
+    const w = btn.getBoundingClientRect().width;
+    if (!w || getComputedStyle(strip).display === 'none') return;
+    strip.style.width = `${Math.round(w)}px`;
+    // Right edge under the button's, whatever the two boxes' insets (they differ on a phone).
+    strip.style.marginRight = '';
+    const dx = btn.getBoundingClientRect().right - strip.getBoundingClientRect().right;
+    if (Math.abs(dx) > 0.5 && Math.abs(dx) < 40) strip.style.marginRight = `${-dx}px`;
+    const marks = [...strip.querySelectorAll('.resist-btn-mark')], more = strip.querySelector('.resist-btn-more');
+    const room = Math.max(1, Math.floor((w - 16 + 4) / 22)); // 18px marks, 4px apart, 8px in from each end
+    const keep = marks.length > room ? Math.max(1, room - 1) : marks.length;
+    marks.forEach((m, i) => { m.style.display = i < keep ? '' : 'none'; });
+    if (more) { more.textContent = `+${marks.length - keep}`; more.style.display = keep < marks.length ? '' : 'none'; }
+  },
+
+  // A card of the damage the character takes differently, by kind, with what each kind does.
+  _showResistTip(anchor) {
+    const set = this._resistSet || [];
+    if (!set.length || !anchor?.isConnected) return this._hideResistTip();
+    let tip = this._resistTip;
+    if (!tip) {
+      tip = this._resistTip = document.createElement('div');
+      tip.className = 'resist-tip';
+      tip.id = 'resist-tip';
+      tip.setAttribute('role', 'tooltip');
+      document.body.appendChild(tip);
+      anchor.setAttribute('aria-describedby', 'resist-tip');
+      if (!this._resistTipScrollWired) {
+        this._resistTipScrollWired = true;
+        window.addEventListener('scroll', () => this._hideResistTip(), { passive: true, capture: true });
+      }
+    }
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const KINDS = [['i', 'Immune', 'Takes no damage of these.'], ['r', 'Resistant', 'Takes half damage of these, rounded down.'], ['v', 'Vulnerable', 'Takes double damage of these.']];
+    tip.innerHTML = KINDS.map(([cat, title, does]) => {
+      const rows = set.filter(s => s.cat === cat);
+      if (!rows.length) return '';
+      return `<div class="resist-tip-group" data-cat="${cat}"><div class="resist-tip-head"><b>${title}</b><span>${does}</span></div>
+        ${rows.map(({ dt, nonmagical, race }) => {
+          const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
+          const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : ''].filter(Boolean).join(' · ');
+          return `<div class="resist-tip-row"><span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span><span class="resist-tip-name">${esc(dt.label)}</span>${notes ? `<span class="resist-tip-note">${esc(notes)}</span>` : ''}</div>`;
+        }).join('')}</div>`;
+    }).join('') + '<div class="resist-tip-foot">Click to change them.</div>';
+    tip.hidden = false;
+    const r = anchor.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    const left = Math.max(8, Math.min(window.innerWidth - tw - 8, r.right - tw));
+    const below = r.bottom + 8 + th <= window.innerHeight - 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${below ? r.bottom + 8 : Math.max(8, r.top - th - 8)}px`;
+  },
+
+  _hideResistTip() {
+    if (this._resistTip) { this._resistTip.remove(); this._resistTip = null; }
   },
 
   // ---- Damage Type Modal ----

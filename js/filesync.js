@@ -274,8 +274,84 @@ window.FileSync = {
     btn.title = dirty ? 'Unsaved changes — click to save' : 'Save to folder';
   },
 
+  // ---- LEAVING WITH CHANGES NOT SAVED ----
+  // Names of what has changes not saved to file.
+  _unsavedNames() {
+    const names = [];
+    for (const id of this._dirty) {
+      try {
+        const data = id === CharStore.activeId ? CharStore.activeData : CharStore.loadCharacter(id);
+        names.push(data?.charName || 'A character');
+      } catch (e) { /* ignore */ }
+    }
+    if (this._notesDirty) names.push('Campaign Notes');
+    return names;
+  },
+
+  // Saves everything with changes. True when it all went to file.
+  async saveEverything() {
+    try {
+      await this.saveAllDirty();
+      await this.saveNotesToFile();
+    } catch (e) { console.warn('Save error:', e); }
+    return !this.isDirty() && !this._notesDirty;
+  },
+
+  // Asks before leaving: 'save', 'discard' or 'stay'. kind is 'leave' or 'reload'.
+  askToLeave(kind = 'leave') {
+    document.getElementById('leave-modal')?.remove();
+    const names = this._unsavedNames();
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const what = names.length ? names.map(n => `<b>${esc(n)}</b>`).join(', ') : 'Your changes';
+    const where = this.hasFolder() ? 'your folder' : 'a file';
+    const back = document.createElement('div');
+    back.id = 'leave-modal';
+    back.className = 'dmg-modal-backdrop leave-modal-backdrop';
+    back.setAttribute('role', 'dialog');
+    back.setAttribute('aria-modal', 'true');
+    back.setAttribute('aria-labelledby', 'leave-modal-title');
+    back.style.display = 'flex';
+    back.innerHTML = `<div class="dmg-modal leave-modal">
+      <div class="dmg-modal-header"><span class="dmg-modal-title" id="leave-modal-title">Save before you ${kind === 'reload' ? 'reload' : 'go'}?</span></div>
+      <p class="leave-modal-text">${what} ${names.length > 1 ? 'have' : 'has'} changes that aren't saved to ${where} yet. They stay in this browser either way, but a file is what keeps them safe.</p>
+      <div class="leave-modal-actions">
+        <button type="button" class="btn btn-sm leave-stay" data-choice="stay">Stay</button>
+        <button type="button" class="btn btn-sm leave-discard" data-choice="discard">${kind === 'reload' ? 'Reload' : 'Leave'} without saving</button>
+        <button type="button" class="btn btn-sm btn-primary leave-save" data-choice="save">Save and ${kind === 'reload' ? 'reload' : 'leave'}</button>
+      </div>
+    </div>`;
+    document.body.appendChild(back);
+    return new Promise(resolve => {
+      const done = choice => { back.remove(); document.removeEventListener('keydown', onKey, true); resolve(choice); };
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('stay'); } };
+      document.addEventListener('keydown', onKey, true);
+      back.addEventListener('click', e => {
+        if (e.target === back) return done('stay');
+        const b = e.target.closest('[data-choice]');
+        if (b) done(b.dataset.choice);
+      });
+      back.querySelector('.leave-save').focus();
+    });
+  },
+
+  // Asks, saves if that was the answer, and says whether to go ahead.
+  async confirmLeave(kind = 'leave') {
+    const choice = await this.askToLeave(kind);
+    if (choice === 'stay') return false;
+    if (choice === 'save') return await this.saveEverything();
+    return true;
+  },
+
   // ---- BEFORE UNLOAD ----
   _bindBeforeUnload() {
+    // Reloading from the keyboard asks in the app's own window, which can offer to save first.
+    // (Closing the tab, or the browser's reload button, can only show the browser's warning.)
+    document.addEventListener('keydown', async (e) => {
+      const reload = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'r' || e.key === 'R'));
+      if (!reload || !(this._dirty.size > 0 || this._notesDirty) || document.getElementById('leave-modal')) return;
+      e.preventDefault();
+      if (await this.confirmLeave('reload')) { this._leaving = true; location.reload(); }
+    });
     window.addEventListener('beforeunload', (e) => {
       // Force-flush any pending notes save
       if (typeof NotesManager !== 'undefined' && NotesManager._saveTimer) {
@@ -284,7 +360,7 @@ window.FileSync = {
         NotesManager._saveActiveContent();
       }
       // Warn if there are unsaved changes (characters or notes)
-      if (this._dirty.size > 0 || this._notesDirty) {
+      if (!this._leaving && (this._dirty.size > 0 || this._notesDirty)) {
         e.preventDefault();
         const names = [];
         for (const id of this._dirty) {

@@ -147,3 +147,61 @@ test('an attacks list a feat change doubled goes back to one of each', () => {
   assert.deepEqual(fix([...run, spell, bow, { ...sword, featToggles: ['savage'] }]).length, 6);
   assert.deepEqual(fix(run), run);
 });
+
+test('undo and redo walk the edits, and a redraw after an undo leaves Redo alone', () => {
+  const { CharStore } = newStore();
+  const id = CharStore.createCharacter({ charName: 'Ana', gp: 1 });
+  CharStore.openCharacter(id);
+  CharStore.sv('gp', 99); // a write while the sheet opens is not an edit
+  CharStore.finishLoading();
+  assert.equal(CharStore._undoStack.length, 0);
+
+  CharStore.sv('charName', 'Bea');
+  CharStore._flushPendingSnapshot();
+  CharStore.sv('gp', 5);
+  CharStore._flushPendingSnapshot();
+  assert.equal(CharStore._undoStack.length, 2);
+
+  // Writing the same value again leaves nothing to undo.
+  CharStore.sv('gp', 5);
+  CharStore._flushPendingSnapshot();
+  assert.equal(CharStore._undoStack.length, 2);
+
+  CharStore.undo();
+  assert.equal(CharStore.activeData.gp, 99);
+  // What the sheet writes as it redraws doesn't count as an edit.
+  CharStore._skipSnapshot = true; CharStore.sv('gp', 99); CharStore._skipSnapshot = false;
+  CharStore.undo();
+  assert.equal(CharStore.activeData.charName, 'Ana');
+  CharStore.redo();
+  CharStore.redo();
+  assert.equal(CharStore.activeData.charName, 'Bea');
+  assert.equal(CharStore.activeData.gp, 5);
+  assert.equal(CharStore.loadCharacter(id).gp, 5);
+
+  // A new edit after an undo ends what could be redone.
+  CharStore.undo();
+  CharStore.sv('charName', 'Cy');
+  CharStore.redo();
+  assert.equal(CharStore.activeData.charName, 'Cy');
+  assert.equal(CharStore._redoStack.length, 0);
+  clearTimeout(CharStore._snapshotTimer);
+});
+
+test('a reset to creation can be undone and redone', () => {
+  const { CharStore } = newStore();
+  const id = CharStore.createCharacter({ charName: 'Start', gp: 10 });
+  CharStore.openCharacter(id);
+  CharStore.activeData._creationSnapshot = JSON.stringify({ charName: 'Start', gp: 10 });
+  CharStore.finishLoading();
+  CharStore.sv('gp', 500);
+  assert.equal(CharStore.resetToCreation(), true);
+  assert.equal(CharStore.activeData.gp, 10);
+  assert.ok(CharStore.activeData._creationSnapshot);
+  assert.equal(CharStore.activeData._meta.id, id);
+  CharStore.undo();
+  assert.equal(CharStore.activeData.gp, 500);
+  CharStore.redo();
+  assert.equal(CharStore.activeData.gp, 10);
+  clearTimeout(CharStore._snapshotTimer);
+});

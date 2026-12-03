@@ -5148,7 +5148,7 @@
        of the death saves' row, which gives the track the rest of the room. ---------- */
     & #btn-edit-resistances .resist-btn-marks { display: none; }
     & .combat-grid > .ds-box .resist-strip:not([hidden]) {
-      flex: none; display: inline-flex; align-items: center; gap: 3px; height: 28px; margin-left: auto; padding: 0 6px; border-radius: 999px; cursor: pointer;
+      flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 30px; margin-left: auto; padding: 0 8px; border-radius: 8px; cursor: pointer; box-sizing: border-box;
       border: 1px solid color-mix(in srgb, var(--gold) 38%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent);
       transition: border-color 0.2s, background 0.2s, transform 0.2s var(--fx-spring);
     }
@@ -5157,9 +5157,20 @@
     /* With the strip there, the chevrons may get a little narrower, so the track fits between. */
     & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) { flex-wrap: wrap; gap: 6px 10px; }
     /* Where the track wouldn't fit beside it, the strip takes a line of its own, at the right. */
-    & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) .ds-inner { min-width: 200px; }
+    & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) .ds-inner { min-width: 200px; justify-content: flex-start; }
     & .combat-grid > .ds-box:has(.resist-strip:not([hidden])) .death-saves-grid { --ds-w: clamp(16px, calc((100cqi - 100px) / 4.8), 50px); }
     & .resist-strip .resist-btn-more { padding-left: 2px; font: 700 0.68rem/1 var(--font-ui); color: var(--ink-light); }
+    /* Its card on hover, in the panels' frame. */
+    & .resist-tip {
+      background: var(--fx-panel, var(--white)); border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent); border-radius: 12px; padding: 12px 14px;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 14px 34px -12px rgba(0, 0, 0, 0.75), 0 0 18px -10px var(--fx-glow); animation: fx-pop 0.18s var(--fx-ease) both;
+    }
+    & .resist-tip-head b { font-family: var(--font-ui); }
+    & .resist-tip-group[data-cat="r"] .resist-tip-head b { color: var(--text-accent); }
+    & .resist-tip-group[data-cat="i"] .resist-tip-head b { color: var(--gold-light); }
+    & .resist-tip-group[data-cat="v"] .resist-tip-head b { color: #ff7a6e; }
+    &[data-theme="light"] .resist-tip-group[data-cat="i"] .resist-tip-head b { color: var(--gold-dark); }
+    &[data-theme="light"] .resist-tip-group[data-cat="v"] .resist-tip-head b { color: #b8322a; }
 
     /* ---------- Magic items: the name with its rarity under it; on the right, attunement as a pill (as
        in the inventory), then a round button to open it and a faint ✕, all on one line. ---------- */
@@ -5181,6 +5192,149 @@
     & #magic-items-list .feat-card-toggle { width: 30px; height: 30px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); }
     & #magic-items-list .feat-card-del { display: grid; place-items: center; width: 30px; height: 30px; font-size: 0.8rem; }
     & #magic-items-list .feat-card.magic-attuned { box-shadow: inset 3px 0 0 #a66ee0, 0 0 16px -8px #a66ee0; border-color: color-mix(in srgb, #a66ee0 55%, transparent); }
+
+    /* ---------- Appearance: a framed panel with a title, themes as little cards of themselves ---------- */
+    & .more-menu .theme-panel, & .theme-panel {
+      width: min(440px, calc(100vw - 16px)); min-width: 0; box-sizing: border-box; padding: 0 18px 18px; border-radius: 16px;
+      background: var(--fx-panel); border: 1px solid var(--fx-frame);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -14px rgba(0, 0, 0, 0.8), inset 0 1px 0 color-mix(in srgb, var(--gold-light) 18%, transparent);
+      scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent;
+    }
+    & .theme-panel.open { animation: fx-pop 0.2s var(--fx-ease) both; }
+    & .theme-panel::before {
+      content: 'Appearance'; position: sticky; top: 0; z-index: 2; display: block; margin: 0 -18px 12px; padding: 14px 18px 10px;
+      font: 700 0.92rem/1 var(--font-title); letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-accent); text-align: center;
+      background: linear-gradient(180deg, var(--white) 70%, color-mix(in srgb, var(--white) 0%, transparent));
+      border-bottom: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+    }
+    & .theme-panel-section { margin-bottom: 16px; }
+    & .theme-panel-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.14em; color: var(--gold); }
+    &[data-theme="light"] :is(.theme-panel-label, .bug-report-field > span) { color: var(--gold-dark); }
+    & .theme-panel-label::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 45%, transparent), transparent); }
+    & .skin-options { gap: 8px; }
+    & .skin-btn { padding: 9px 10px; border-radius: 10px; font-weight: 700; letter-spacing: 0.04em; border-color: color-mix(in srgb, var(--gold) 30%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+    & .skin-btn.active { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 40%, transparent), 0 0 14px -6px var(--fx-glow); color: var(--text-accent); }
+    /* Themes: a grid of cards, each a tiny page in that theme (frame, accent bar, panel, text). */
+    & .theme-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; }
+    & .theme-swatch {
+      position: relative; flex-direction: column; align-items: stretch; gap: 5px; padding: 5px 5px 6px; border-radius: 10px;
+      border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent);
+      transition: transform 0.18s var(--fx-spring), border-color 0.15s, box-shadow 0.15s;
+    }
+    & .theme-swatch:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 6%, transparent); }
+    & .theme-swatch.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 16px -6px var(--fx-glow); }
+    & .theme-swatch.active::after {
+      content: '✓'; position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+      background: var(--gold); color: #1a1208; font: 700 0.6rem/1 var(--font-ui); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    }
+    & .theme-swatch .swatch-strip { display: none; }
+    & .swatch-preview { display: flex; flex-direction: column; height: 44px; border-radius: 7px; overflow: hidden; background: var(--sw-frame); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+    & .swatch-bar { height: 9px; background: var(--sw-accent); box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--sw-gold) 70%, transparent); }
+    & .swatch-card {
+      position: relative; flex: 1; margin: 5px 7px 6px; border-radius: 4px; background: var(--sw-panel); border: 1px solid var(--sw-gold);
+      display: flex; align-items: center; padding-left: 6px;
+    }
+    & .swatch-card::before { content: 'Aa'; font: 700 0.72rem/1 var(--font-title); color: var(--sw-ink); }
+    & .swatch-card::after { content: ''; position: absolute; right: 6px; top: 50%; width: 16px; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--sw-accent); box-shadow: 0 6px 0 -1px var(--sw-gold); }
+    & .theme-swatch .swatch-label { font: 600 0.7rem/1.1 var(--font-ui); color: var(--ink); text-align: center; letter-spacing: 0.02em; }
+    & .theme-swatch.active .swatch-label { color: var(--text-accent); }
+    /* Your own colours: its card, a note, four colour wells and two buttons. */
+    & .custom-theme-head { gap: 12px; }
+    & .custom-swatch-slot .theme-swatch { width: 96px; flex: none; }
+    & .custom-theme-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+    & .custom-theme-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent); cursor: pointer; transition: border-color 0.15s; }
+    & .custom-theme-row:hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+    & .custom-theme-input { width: 26px; height: 26px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--gold) 55%, transparent); padding: 0; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); cursor: pointer; }
+    & .custom-theme-input::-webkit-color-swatch { border-radius: 50%; }
+    & .custom-theme-input::-moz-color-swatch { border-radius: 50%; }
+    & .custom-theme-label { font: 600 0.74rem/1 var(--font-ui); color: var(--ink); }
+    & .custom-theme-apply, & .custom-theme-reset { padding: 7px 12px; border-radius: 999px; font: 700 0.72rem/1 var(--font-ui); letter-spacing: 0.04em; cursor: pointer; }
+    & .custom-theme-apply { border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--text-accent); }
+    & .custom-theme-apply:hover { background: color-mix(in srgb, var(--gold) 28%, transparent); color: var(--text-accent); }
+    & .custom-theme-reset { border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); background: transparent; color: var(--ink-light); }
+    /* Font, size and bold: chips, a segmented row and a pill. */
+    & .font-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    & :is(.font-btn, .font-size-btn, .font-bold-btn) {
+      border-radius: 9px; border: 1px solid color-mix(in srgb, var(--gold) 26%, transparent); background: color-mix(in srgb, var(--ink) 3%, transparent);
+      color: var(--ink); padding: 7px 6px; transition: border-color 0.15s, background 0.15s, transform 0.15s var(--fx-spring);
+    }
+    & :is(.font-btn, .font-size-btn, .font-bold-btn):hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); background: color-mix(in srgb, var(--gold) 8%, transparent); color: var(--ink); transform: translateY(-1px); }
+    & :is(.font-btn, .font-size-btn, .font-bold-btn).active { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--text-accent); box-shadow: 0 0 12px -6px var(--fx-glow); }
+    & .font-size-options { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; border-radius: 10px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent); }
+    & .font-size-btn { border: none; border-radius: 0; border-left: 1px solid color-mix(in srgb, var(--gold) 18%, transparent); font-family: var(--font-ui); font-weight: 700; }
+    & .font-size-btn:first-child { border-left: none; }
+    & .font-size-btn:hover { transform: none; }
+    & .font-bold-btn { padding: 7px 16px; border-radius: 999px; font-family: var(--font-ui); }
+
+    /* ---------- Roll history: each roll a row with its total in a medallion ---------- */
+    & .more-menu .roll-log-panel, & .roll-log-panel {
+      width: min(360px, calc(100vw - 16px)); box-sizing: border-box; border-radius: 16px; overflow: hidden;
+      background: var(--fx-panel); border: 1px solid var(--fx-frame);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 18px 40px -14px rgba(0, 0, 0, 0.8);
+    }
+    & .roll-log-panel.open { animation: fx-pop 0.2s var(--fx-ease) both; }
+    & .roll-log-header { padding: 12px 14px 10px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 28%, transparent); background: none; }
+    & .roll-log-title { font: 700 0.86rem/1 var(--font-title); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-accent); }
+    & .roll-log-count:not(:empty) { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 8px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--ink); font: 700 0.64rem/1 var(--font-ui); letter-spacing: 0; vertical-align: 2px; }
+    & .roll-log-clear-btn { border-radius: 999px; padding: 4px 12px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); background: transparent; color: var(--ink-light); font: 700 0.66rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+    & .roll-log-clear-btn:hover { border-color: var(--red); color: var(--text-accent); }
+    & .roll-log-list { max-height: min(420px, calc(100vh - 140px)); padding: 6px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 45%, transparent) transparent; }
+    & .roll-log-empty { padding: 26px 12px; text-align: center; font-style: italic; color: var(--ink-faint); }
+    & .roll-log-row {
+      align-items: center; justify-content: flex-start; gap: 10px; margin: 0 0 5px; padding: 7px 10px 7px 7px; border-radius: 12px;
+      border: 1px solid color-mix(in srgb, var(--gold) 16%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--gold) 16%, transparent);
+      background: color-mix(in srgb, var(--ink) 3%, transparent);
+    }
+    & .roll-log-row:last-child { margin-bottom: 0; border-bottom: 1px solid color-mix(in srgb, var(--gold) 16%, transparent); }
+    & .roll-log-row.is-latest { border-color: color-mix(in srgb, var(--gold) 50%, transparent); background: color-mix(in srgb, var(--gold) 7%, transparent); animation: fx-rise 0.3s var(--fx-ease) both; }
+    & .roll-log-total {
+      display: grid; place-items: center; width: 38px; height: 38px; min-width: 0; border-radius: 50%; flex: none;
+      font: 700 1.05rem/1 var(--font-title); color: var(--gold-light);
+      background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--red) 75%, #fff 10%), color-mix(in srgb, var(--red) 70%, #000 30%));
+      border: 2px solid var(--gold); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+    }
+    & .roll-log-row.crit .roll-log-total { background: radial-gradient(circle at 35% 30%, #ffe9a8, #c99a2e); color: #3a2808; text-shadow: none; box-shadow: 0 0 12px -2px #f5c95a, 0 2px 6px rgba(0, 0, 0, 0.45); }
+    & .roll-log-row.fumble .roll-log-total { background: radial-gradient(circle at 35% 30%, #6b6b6b, #2b2b2b); border-color: #c0392b; color: #ff9b8f; }
+    & .roll-log-row.crit { background: color-mix(in srgb, #f5c95a 9%, transparent); border-color: color-mix(in srgb, #f5c95a 45%, transparent); }
+    & .roll-log-row.fumble { background: color-mix(in srgb, #c0392b 8%, transparent); border-color: color-mix(in srgb, #c0392b 40%, transparent); }
+    & .roll-log-main { gap: 3px; }
+    & .roll-log-row-label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font: 700 0.72rem/1.2 var(--font-ui); letter-spacing: 0.04em; color: var(--ink); text-transform: none; }
+    & .roll-log-row-breakdown { font-size: 0.74rem; color: var(--ink-light); text-align: left; white-space: normal; }
+    & .roll-log-row-breakdown strong { color: var(--ink); }
+    & .roll-log-row[data-mode]::before { content: none; }
+    & .roll-log-row[data-mode="adv"] .roll-log-row-label::after, & .roll-log-row[data-mode="dis"] .roll-log-row-label::after {
+      content: 'Adv'; padding: 2px 6px; border-radius: 999px; font: 700 0.58rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase;
+      background: color-mix(in srgb, #27ae60 22%, transparent); color: color-mix(in srgb, #27ae60 70%, var(--ink));
+    }
+    & .roll-log-row[data-mode="dis"] .roll-log-row-label::after { content: 'Dis'; background: color-mix(in srgb, #e74c3c 22%, transparent); color: color-mix(in srgb, #e74c3c 70%, var(--ink)); }
+    & .roll-log-tag { padding: 2px 6px; border-radius: 999px; font: 700 0.58rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+    & .roll-log-tag.is-crit { background: color-mix(in srgb, #f5c95a 28%, transparent); color: color-mix(in srgb, #c99a2e 70%, var(--ink)); }
+    & .roll-log-tag.is-fumble { background: color-mix(in srgb, #c0392b 24%, transparent); color: color-mix(in srgb, #e05a4c 70%, var(--ink)); }
+    & .roll-log-time { align-self: flex-start; padding-top: 2px; font: 600 0.62rem/1 var(--font-ui); color: var(--ink-faint); }
+
+    /* ---------- Report a Bug: fields like the item builder's ---------- */
+    & .bug-report-field > span { font: 700 0.66rem/1.2 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+    & .bug-report-field :is(input, textarea) {
+      box-sizing: border-box; width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent);
+      background: rgba(0, 0, 0, 0.24); color: var(--ink); font: 500 0.95rem/1.35 var(--font-body); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3);
+    }
+    &[data-theme="light"] .bug-report-field :is(input, textarea) { background: color-mix(in srgb, var(--parchment) 60%, #fff); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.12); }
+    & .bug-report-field :is(input, textarea)::placeholder { color: color-mix(in srgb, var(--ink-faint) 75%, transparent); font-style: italic; }
+    & .bug-report-field :is(input, textarea):focus { outline: none; border-color: var(--gold-light); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3), 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
+    & .bug-report-required { color: #ff8a80; }
+    & .bug-report-status { font-size: 0.8rem; }
+    & .bug-report-status.is-ok { color: #5ad08d; }
+    & .bug-report-status.is-error { color: #ff8a80; }
+    &[data-theme="light"] .bug-report-status.is-ok { color: #1f7a45; }
+    &[data-theme="light"] .bug-report-status.is-error { color: #b8322a; }
+
+    /* ---------- Leaving with changes not saved: save and leave, leave, or stay ---------- */
+    & .leave-modal { --mood: var(--gold); }
+    & .leave-modal-text { color: var(--ink-light); }
+    & .leave-modal-text b { color: var(--ink); }
+    & .leave-modal-actions .btn { border-radius: 999px; }
+
 
     /* ---------- Home: save slots ---------- */
     & .home-title {

@@ -197,42 +197,51 @@ document.addEventListener('change', e => {
     root.style.setProperty('--ink-faint', _readable(vars['--ink-faint'], surfaces));
   }
 
-  // Derive a full theme from the 4 picked colors using smooth blends only.
-  // Every output is a continuous function of the inputs, so dragging any picker
-  // produces a smooth visual change with no threshold jumps.
+  // A shade of hex dark enough to carry light text (the bar and the page around the sheet).
+  function _darkenTo(hex, maxLum) {
+    let out = hex;
+    for (let t = 0; t <= 1 && _lum(out) > maxLum; t += 0.04) out = _mix(hex, '#000000', t);
+    return out;
+  }
+
+  // Derive a full theme from the 4 picked colors, built the way the made themes are. A dark one
+  // lifts its panels just off the background and frames the page in a deeper shade of it; a light
+  // one has near-white panels and frames the page in the accent (darkened enough for light text).
+  // It's dark when its text is lighter than its background, and the text is kept readable.
   function buildCustomTheme(colors) {
     const c = Object.assign({}, CUSTOM_DEFAULTS, colors || {});
     const W = '#FFFFFF', K = '#000000';
+    const dark = _lum(c.bg) < _lum(c.ink);
+    const panel = _mix(c.bg, W, dark ? 0.04 : 0.8);
+    const ink = _readable(c.ink, [c.bg, panel]);
+    if (dark) {
+      return {
+        dark: true, label: 'Custom', bg: c.bg, accent: c.accent,
+        vars: {
+          '--red': c.accent, '--red-accent': _mix(c.accent, W, 0.18),
+          '--gold': c.gold, '--gold-light': _mix(c.gold, W, 0.3), '--gold-dark': _mix(c.gold, K, 0.3),
+          '--parchment': c.bg, '--parchment-dk': _mix(c.bg, K, 0.22),
+          '--ink': ink, '--ink-light': _mix(ink, c.bg, 0.3), '--ink-faint': _mix(ink, c.bg, 0.6),
+          '--white': panel, '--border': _mix(_mix(c.bg, W, 0.13), c.gold, 0.15),
+          '--body-bg': _mix(c.bg, K, 0.4), '--topbar-bg': _mix(_mix(c.bg, K, 0.22), c.accent, 0.1), '--tab-bar-bg': _mix(c.bg, K, 0.3),
+          '--combat-border': c.accent, '--input-bg': c.bg,
+          '--ac-bg': panel, '--ac-hover': _mix(c.bg, W, 0.1),
+        },
+      };
+    }
+    const frame = _darkenTo(c.accent, 0.09);
     return {
-      dark: _lum(c.bg) < 0.45, label: 'Custom', bg: c.bg, accent: c.accent,
+      dark: false, label: 'Custom', bg: c.bg, accent: c.accent,
       vars: {
-        // Accent shades
-        '--red':           c.accent,
-        '--red-accent':    _mix(c.accent, W, 0.20),
-        // Gold shades
-        '--gold':          c.gold,
-        '--gold-light':    _mix(c.gold, W, 0.30),
-        '--gold-dark':     _mix(c.gold, K, 0.30),
-        // Background shades
-        '--parchment':     c.bg,
-        '--parchment-dk': _mix(c.bg, K, 0.10),
-        // Ink — secondary tones are blended toward bg so they always read as "softer"
-        '--ink':           c.ink,
-        '--ink-light':    _mix(c.ink, c.bg, 0.40),
-        '--ink-faint':    _mix(c.ink, c.bg, 0.65),
-        // Raised surface ("white") — slightly lifted from bg toward white in every theme
-        '--white':        _mix(c.bg, W, 0.30),
-        // Muted gold edge
-        '--border':       _mix(c.gold, c.ink, 0.20),
-        // Page chrome — frame around the parchment, derived from accent
-        '--body-bg':      _mix(c.accent, K, 0.55),
-        '--topbar-bg':     c.accent,
-        '--tab-bar-bg':   _mix(c.accent, K, 0.30),
-        '--combat-border': c.accent,
-        '--input-bg':      c.bg,
-        '--ac-bg':        _mix(c.bg, W, 0.30),
-        '--ac-hover':     _mix(c.bg, c.ink, 0.08),
-      }
+        '--red': c.accent, '--red-accent': _mix(c.accent, W, 0.2),
+        '--gold': c.gold, '--gold-light': _mix(c.gold, W, 0.35), '--gold-dark': _mix(c.gold, K, 0.3),
+        '--parchment': c.bg, '--parchment-dk': _mix(c.bg, K, 0.07),
+        '--ink': ink, '--ink-light': _mix(ink, c.bg, 0.3), '--ink-faint': _mix(ink, c.bg, 0.55),
+        '--white': panel, '--border': _mix(c.gold, c.bg, 0.3),
+        '--body-bg': _mix(frame, K, 0.5), '--topbar-bg': frame, '--tab-bar-bg': _mix(frame, K, 0.3),
+        '--combat-border': c.accent, '--input-bg': c.bg,
+        '--ac-bg': panel, '--ac-hover': _mix(c.bg, ink, 0.06),
+      },
     };
   }
 
@@ -248,9 +257,22 @@ document.addEventListener('change', e => {
     localStorage.setItem('dnd14_custom_theme', JSON.stringify(colors));
   }
 
+  // A theme's swatch: the strip of its colours, and a little card of it (panel, accent bar, text).
+  function _swatchVars(t) {
+    const v = t.vars;
+    return `--sw-bg:${v['--parchment']};--sw-panel:${v['--white']};--sw-accent:${v['--red']};--sw-gold:${v['--gold']};--sw-ink:${v['--ink']};--sw-frame:${v['--body-bg']}`;
+  }
+  function _swatchHtml(t) {
+    const strip = [t.bg, t.vars['--gold'], t.accent, t.vars['--ink'] || '#000'].map(c => `<span class="swatch-color" style="background:${c}"></span>`).join('');
+    return `<span class="swatch-strip">${strip}</span><span class="swatch-preview" aria-hidden="true"><span class="swatch-bar"></span><span class="swatch-card"></span></span><span class="swatch-label">${t.label}</span>`;
+  }
+
   function applyCustomTheme(colors) {
     const t = buildCustomTheme(colors);
     THEMES.custom = t;
+    // Its swatch shows the colours as they are now.
+    const sw = document.querySelector('.theme-swatch[data-theme="custom"]');
+    if (sw) { sw.setAttribute('style', _swatchVars(t)); sw.innerHTML = _swatchHtml(t); }
     const root = document.documentElement;
     root.setAttribute('data-theme', t.dark ? 'dark' : 'light');
     Object.entries(t.vars).forEach(([k, v]) => root.style.setProperty(k, v));
@@ -424,30 +446,38 @@ document.addEventListener('change', e => {
     const savedTheme = localStorage.getItem('dnd14_theme_name') || 'crimson';
     const savedFont  = localStorage.getItem('dnd14_font')       || 'classic';
 
-    // Wire up the custom-theme color pickers (live preview on input, persist on Apply).
+    // The custom colours: a pick shows at once and is kept as it's made (it used to wait for an
+    // Apply button, so a reload brought back the old colours although the new ones were showing).
     const customColors = loadCustomColors();
-    document.querySelectorAll('#custom-theme-pickers .custom-theme-input').forEach(inp => {
-      const role = inp.dataset.role;
-      if (customColors[role]) inp.value = customColors[role];
-      inp.addEventListener('input', () => {
-        customColors[role] = inp.value;
-        applyCustomTheme(customColors);
-      });
-    });
+    const pickers = [...document.querySelectorAll('#custom-theme-pickers .custom-theme-input')];
+    const showPickers = () => pickers.forEach(inp => { if (customColors[inp.dataset.role]) inp.value = customColors[inp.dataset.role]; });
+    const useCustom = () => { saveCustomColors(customColors); applyCustomTheme(customColors); };
+    showPickers();
+    pickers.forEach(inp => inp.addEventListener('input', () => { customColors[inp.dataset.role] = inp.value; useCustom(); }));
+    // Start from the theme showing: its four colours go into the pickers, to change from there.
     document.getElementById('custom-theme-apply')?.addEventListener('click', () => {
-      saveCustomColors(customColors);
-      applyCustomTheme(customColors);
+      const name = localStorage.getItem('dnd14_theme_name') || 'crimson';
+      const t = THEMES[name] && name !== 'custom' ? THEMES[name] : null;
+      if (t) Object.assign(customColors, { bg: t.vars['--parchment'] || t.bg, accent: t.vars['--red'] || t.accent, gold: t.vars['--gold'], ink: t.vars['--ink'] });
+      showPickers();
+      useCustom();
+    });
+    document.getElementById('custom-theme-reset')?.addEventListener('click', () => {
+      Object.assign(customColors, CUSTOM_DEFAULTS);
+      showPickers();
+      useCustom();
     });
 
     Object.entries(THEMES).forEach(([key, t]) => {
-      const colors = [t.bg, t.vars['--gold'], t.accent, t.vars['--ink'] || '#000'];
       const btn = document.createElement('button');
       btn.className = 'theme-swatch' + (key === savedTheme ? ' active' : '');
       btn.dataset.theme = key;
-      const strip = colors.map(c => `<span class="swatch-color" style="background:${c}"></span>`).join('');
-      btn.innerHTML = `<span class="swatch-strip">${strip}</span><span class="swatch-label">${t.label}</span>`;
+      btn.title = key === 'custom' ? 'Your own colours: pick them below' : t.label;
+      btn.setAttribute('style', _swatchVars(t));
+      btn.innerHTML = _swatchHtml(t);
       btn.addEventListener('click', () => applyTheme(key));
-      (t.dark ? darkEl : lightEl).appendChild(btn);
+      // Your own theme has its place with the colour pickers, whichever kind it is.
+      (key === 'custom' ? (document.getElementById('custom-swatch-slot') || (t.dark ? darkEl : lightEl)) : (t.dark ? darkEl : lightEl)).appendChild(btn);
     });
 
     FONTS.forEach(f => {
@@ -653,12 +683,9 @@ document.addEventListener('change', e => {
       if (saveBtn) saveBtn.style.display = 'inline-flex';
       Sheet.teardown();
       await Sheet.init(params.id);
-      // Guard: intercept in-app navigation away from a dirty sheet
+      // Guard: leaving a sheet with changes not saved to file asks first: save and leave, leave, or stay.
       Router._guard = () => {
-        if (typeof FileSync !== 'undefined' && FileSync.isDirty(params.id)) {
-          const name = (CharStore.activeData && CharStore.activeData.charName) || 'this character';
-          return confirm(`"${name}" has unsaved changes.\n\nLeave without saving to file?`);
-        }
+        if (typeof FileSync !== 'undefined' && FileSync.isDirty(params.id)) return FileSync.confirmLeave('leave');
         return true;
       };
 
