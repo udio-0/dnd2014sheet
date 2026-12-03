@@ -2132,7 +2132,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 }
 .attack-table th:nth-child(3),
 .attack-table th:nth-child(4),
-.attack-table th:nth-child(5) { text-align: center; }
+.attack-table th:nth-child(5),
+.attack-table th:nth-child(6) { text-align: center; }
 .atk-ability-cell { text-align: left; padding: 2px 2px; }
 .atk-ability-cell select {
   width: 100%; border: 1px solid var(--border); border-radius: var(--radius);
@@ -10386,8 +10387,8 @@ button.ab-token { cursor: pointer; }
 
   /* Attacks show what you roll; the setup columns come back on a wider screen. */
   .attack-table { min-width: 0; }
-  .attack-table th:nth-child(1), .attack-table td:nth-child(1), .attack-table th:nth-child(3), .attack-table td:nth-child(3),
-  .attack-table th:nth-child(4), .attack-table td:nth-child(4), .attack-table th:nth-child(7), .attack-table td:nth-child(7) { display: none; }
+  .attack-table th:nth-child(1), .attack-table td:nth-child(1), .attack-table th:nth-child(4), .attack-table td:nth-child(4),
+  .attack-table th:nth-child(5), .attack-table td:nth-child(5), .attack-table th:nth-child(8), .attack-table td:nth-child(8) { display: none; }
   .col-atk-drag, .col-atk-ability, .col-atk-prof, .col-atk-type { display: none; }
   .col-atk-name { width: auto; } .col-atk-bonus { width: 16%; } .col-atk-dice { width: 20%; } .col-atk-actions { width: 0; }
   #attacks-box { min-width: 0; }
@@ -10932,3 +10933,46 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .roll-log-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .roll-log-time { flex: none; font-size: 0.66rem; color: var(--ink-faint); }
 .roll-log-count { font-size: 0.7rem; color: var(--ink-faint); font-weight: 400; margin-left: 6px; }
+
+/* ---- The column after the name: Cast, and what adds to the attack (feats, a spell on the hit) ---- */
+.col-atk-mods { width: var(--atk-mods-w, 0px); }
+.atk-mods-cell { white-space: nowrap; text-align: center; padding-left: 1px; padding-right: 1px; }
+.attack-table:not(.has-atk-mods) .atk-mods-th, .attack-table:not(.has-atk-mods) .atk-mods-cell { padding: 0; }
+.atk-mods-cell > * { vertical-align: middle; }
+.atk-mods-cell > * + * { margin-left: 4px; }
+.atk-mods-cell .atk-spell-open { position: static; transform: none; }
+.atk-mods-cell .atk-feats { display: inline-flex; gap: 3px; }
+.atk-mod { display: inline-flex; align-items: center; }
+.atk-mod-text { display: none; }
+.has-many-mods .atk-feats { display: none; }
+:is(.atk-feat, .atk-rider) { display: inline-grid; place-items: center; width: 26px; height: 22px; padding: 0; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink); cursor: pointer; }
+.atk-rider:hover { border-color: var(--gold); }
+.atk-rider[aria-pressed="true"] { border-color: #7d3cb5; background: #7d3cb5; color: #fff; }
+:is(.atk-rider, .atk-feat-tip-ic[data-rider]) { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202l2.4%207.6L22%2012l-7.6%202.4L12%2022l-2.4-7.6L2%2012l7.6-2.4z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+:is(.atk-rider[data-rider="hunter's mark"], .atk-feat-tip-ic[data-rider="hunter's mark"]) { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%278%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%273%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%201v4M12%2019v4M1%2012h4M19%2012h4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+:is(.atk-rider[data-rider="hex"], .atk-feat-tip-ic[data-rider="hex"]) { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M2%2012s3.6-6.5%2010-6.5S22%2012%2022%2012s-3.6%206.5-10%206.5S2%2012%202%2012z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%272.6%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+:is(.atk-rider[data-rider="divine favor"], .atk-feat-tip-ic[data-rider="divine favor"]) { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2712%27%20cy%3D%2712%27%20r%3D%274.2%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M12%202v3M12%2019v3M2%2012h3M19%2012h3M4.9%204.9l2.1%202.1M17%2017l2.1%202.1M4.9%2019.1L7%2017M17%207l2.1-2.1%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+/* Several: one button, counting those on, opens a list of them. */
+.atk-mods-btn { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink); font: 700 0.72rem/1 var(--font-ui, sans-serif); cursor: pointer; }
+.atk-mods-btn.has-on { border-color: var(--gold); background: var(--gold); color: #1A1208; }
+.atk-mods-ic { width: 14px; height: 14px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%206h10M18%206h2M4%2012h4M12%2012h8M4%2018h12M20%2018h0%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%276%27%20r%3D%272%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2712%27%20r%3D%272%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2718%27%20cy%3D%2718%27%20r%3D%272%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%206h10M18%206h2M4%2012h4M12%2012h8M4%2018h12M20%2018h0%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2716%27%20cy%3D%276%27%20r%3D%272%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2712%27%20r%3D%272%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Ccircle%20cx%3D%2718%27%20cy%3D%2718%27%20r%3D%272%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+.atk-feats.atk-mods-pop { position: fixed; z-index: 1300; display: grid; gap: 4px; min-width: 230px; max-width: calc(100vw - 16px); padding: 8px; border-radius: 10px; background: var(--white); border: 1px solid var(--gold); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6); }
+.atk-mods-pop .atk-mod { display: flex; gap: 10px; padding: 5px 8px 5px 5px; border-radius: 8px; }
+.atk-mods-pop .atk-mod:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.atk-mods-pop .atk-mod-text { display: flex; flex-direction: column; gap: 1px; cursor: pointer; text-align: left; white-space: normal; }
+.atk-mods-pop .atk-mod-text b { font-size: 0.82rem; color: var(--ink); }
+.atk-mods-pop .atk-mod-text small { font-size: 0.72rem; color: var(--ink-light); }
+/* After a natural 20, the damage button readies the critical hit. */
+/* A small CRIT before the range. */
+.atk-crit-tag { display: inline-block; margin-right: 3px; padding: 0 3px; border-radius: 3px; background: #c99a2e; color: #1a1208; font: 800 0.5rem/1.4 var(--font-ui, sans-serif); letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 1px; }
+.atk-crit-ready .atk-dice-btn { box-shadow: 0 0 0 2px #e8c35a, 0 0 12px -2px #f5c95a; }
+/* An item ability's uses: any time, the item's charges, or its own (a number, proficiency bonus,
+   a modifier or level, back after a rest or at dawn). */
+.ci-power-uses { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 4px; }
+.ci-power-uses > select { flex: 1 1 180px; min-width: 0; }
+.ci-power-charges, .ci-power-own { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ci-power-charges[hidden], .ci-power-own[hidden], .ci-power-count[hidden] { display: none; }
+.ci-power-own select { min-width: 0; }
+.ci-power-count, .ci-power-cost { width: 64px; text-align: center; }
+.ci-power-unit { font-size: 0.8rem; color: var(--ink-light); }
+.ci-power-note { margin: 2px 0 6px; font-size: 0.74rem; color: var(--ink-faint); line-height: 1.35; }

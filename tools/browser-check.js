@@ -517,7 +517,7 @@ async function mainProfile() {
     const sneakAsk = await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].map(r => r.querySelector('.sp-list-name').firstChild.textContent.trim() + (r.disabled ? ' (can' + String.fromCharCode(39) + 't)' : '')).join(', ')`);
     check('picked, it asks which weapon: one that can\'t (not finesse or ranged) is shown but can\'t be chosen', sneakAsk === 'Longsword (can' + String.fromCharCode(39) + 't), Rapier', sneakAsk);
     await b.evaluate(`[...document.querySelectorAll('.sneak-pick .sp-list-row')].find(r => /Rapier/.test(r.textContent)).click()`); await sleep(100);
-    const sneakRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'); return [tr.querySelector('.atk-name').value, tr.querySelector('.atk-sub')?.textContent, tr.querySelector('.atk-dice-btn').textContent, CharStore.lv('attacks').slice(-1)[0].sneak].join(' | '); })()`);
+    const sneakRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'); return [tr.querySelector('.atk-name').value, tr.querySelector('.atk-sub')?.textContent, tr.querySelector('.atk-dice-btn').dataset.expr, CharStore.lv('attacks').slice(-1)[0].sneak].join(' | '); })()`);
     check('the row becomes that weapon, its damage with the Sneak Attack dice', sneakRow === 'Rapier | Sneak +3d6 | 1d8+3d6+3 | true', sneakRow);
     await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(60);
     check('its damage rolls with the Sneak Attack dice', await b.evaluate(`/Rapier Damage \\(with Sneak Attack\\)/.test(document.querySelector('.roll-toast')?.textContent || '')`), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`));
@@ -532,7 +532,7 @@ async function mainProfile() {
     console.log('\n-- Versatile weapons');
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, inventory: [{ ...sword, damage: '1d8 slashing (1d10 versatile)', equipped: true }], attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] });
     const atkRow = () => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === 'Longsword')`;
-    const atkDmg = () => b.evaluate(`${atkRow()}.querySelector('.atk-dice-btn').textContent`);
+    const atkDmg = () => b.evaluate(`${atkRow()}.querySelector('.atk-dice-btn').dataset.expr`);
     check('a versatile weapon starts in one hand', (await atkDmg()) === '1d8+3', await atkDmg());
     await b.evaluate(`${atkRow()}.querySelector('.atk-hands').click()`); await sleep(30);
     check('and can be held in two', (await atkDmg()) === '1d10+3', await atkDmg());
@@ -777,7 +777,7 @@ async function mainProfile() {
     console.log('\n-- Spells in the attack table');
     await openFixture(b, { charClass: 'Wizard', charLevel: '11', spellcastingAbility: 'int', int: 16, charSubclass: 'School of Evocation', charSpells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Burning Hands', level: 1, prepared: true }, { name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Fireball', level: 3, prepared: true }],
       attacks: [{ name: 'Fire Bolt', ability: 'int', prof: true, damageDice: '1d10', damageType: 'Fire', isSpell: true }, { name: 'Burning Hands', ability: 'int', prof: true, damageDice: '3d6', damageType: 'Fire', isSpell: true }, { name: 'Cure Wounds', ability: 'int', prof: true, damageDice: '1d8', isSpell: true }, { name: 'Fireball', ability: 'int', prof: true, damageDice: '99d6', damageType: 'Fire', isSpell: true }] });
-    const cell = (n, cls) => b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === ${JSON.stringify(n)}).querySelector('.${cls}').textContent`);
+    const cell = (n, cls) => b.evaluate(`(el => el.dataset.expr || el.textContent)([...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === ${JSON.stringify(n)}).querySelector('.${cls}'))`);
     check('a cantrip follows the character level', (await cell('Fire Bolt', 'atk-dice-btn')) === '3d10', await cell('Fire Bolt', 'atk-dice-btn'));
     check('healing shows its modifier', (await cell('Cure Wounds', 'atk-dice-btn')) === '1d8+3', await cell('Cure Wounds', 'atk-dice-btn'));
     check('dice someone typed are left alone', (await cell('Fireball', 'atk-dice-btn')) === '99d6', await cell('Fireball', 'atk-dice-btn'));
@@ -878,10 +878,10 @@ async function mainProfile() {
     await b.send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250);
     check('the skills stay in one column, even on a wide screen, every name whole', await b.evaluate(`(() => { const rows = [...document.querySelectorAll('#skill-list .stat-row')]; return rows.length === 18 && rows.every(r => Math.abs(r.getBoundingClientRect().left - rows[0].getBoundingClientRect().left) < 1) && [...document.querySelectorAll('#skill-list .stat-label')].every(e => e.scrollWidth <= e.clientWidth + 1); })()`));
     // A wide attack table: Type and Damage keep to their words, and the name takes the rest.
-    const atkCols = await b.evaluate(`(() => { const w = i => Math.round(document.querySelector('.attack-table thead th:nth-child(' + i + ')').getBoundingClientRect().width); return { name: w(2), dmg: w(6), type: w(7), table: Math.round(document.querySelector('.attack-table').getBoundingClientRect().width) }; })()`);
+    const atkCols = await b.evaluate(`(() => { const w = i => Math.round(document.querySelector('.attack-table thead th:nth-child(' + i + ')').getBoundingClientRect().width); return { name: w(2), dmg: w(7), type: w(8), table: Math.round(document.querySelector('.attack-table').getBoundingClientRect().width) }; })()`);
     check('a wide attack table leaves no gap after Type: the name column takes the room', atkCols.type <= 100 && atkCols.dmg <= 104 && atkCols.name > atkCols.table * 0.4, JSON.stringify(atkCols));
     // Type is as wide as its longest word at any width: nothing empty after it, nothing cut off.
-    const typeFit = () => b.evaluate(`(() => { const th = document.querySelector('.attack-table thead th:nth-child(7)'); const fields = [...document.querySelectorAll('#attacks-body .atk-type')]; const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(fields[0]); c.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const words = Math.max(...fields.map(f => c.measureText(f.value || f.placeholder).width)); return { col: Math.round(th.getBoundingClientRect().width), words: Math.round(words), fits: fields.every(f => f.scrollWidth <= f.clientWidth) }; })()`);
+    const typeFit = () => b.evaluate(`(() => { const th = document.querySelector('.attack-table thead th:nth-child(8)'); const fields = [...document.querySelectorAll('#attacks-body .atk-type')]; const c = document.createElement('canvas').getContext('2d'); const cs = getComputedStyle(fields[0]); c.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; const words = Math.max(...fields.map(f => c.measureText(f.value || f.placeholder).width)); return { col: Math.round(th.getBoundingClientRect().width), words: Math.round(words), fits: fields.every(f => f.scrollWidth <= f.clientWidth) }; })()`);
     const typeFitOk = t => t.fits && t.col >= t.words && t.col - t.words <= 30;
     const typeShort = await typeFit();
     await b.evaluate(`Sheet.addAttackRow({ name: 'Mace', ability: 'str', prof: true, damageDice: '1d6', damageType: 'Bludgeoning' }); Sheet.saveAttacks()`); await sleep(60);
@@ -1580,7 +1580,7 @@ async function mainProfile() {
       attacks: [{ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }, { name: 'Greatsword', ability: 'str', prof: true, damageDice: '2d6', damageType: 'Slashing' }, { name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }] });
     const atkRowOf = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
     const chips = n => b.evaluate(`[...${atkRowOf(n)}.querySelectorAll('.atk-feat')].map(c => c.dataset.feat + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join()`);
-    const rowNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').textContent)(${atkRowOf(n)})`);
+    const rowNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').dataset.expr)(${atkRowOf(n)})`);
     check('each feat offers its switch only on the weapons it fits', (await chips('Longbow')) === 'ss' && (await chips('Greatsword')) === 'gwm,savage' && (await chips('Shortsword')) === 'savage',
       [await chips('Longbow'), await chips('Greatsword'), await chips('Shortsword')].join(' | '));
     check('each switch is an icon, named for screen readers', await b.evaluate(`(btn => btn.textContent.trim() === '' && getComputedStyle(btn.querySelector('.atk-feat-ic')).maskImage.startsWith('url(') && /^Sharpshooter: /.test(btn.getAttribute('aria-label')))(${atkRowOf('Longbow')}.querySelector('.atk-feat'))`));
@@ -1593,7 +1593,7 @@ async function mainProfile() {
     await b.evaluate(`${savageSwitch}.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))`);
     check('hovering a switch says what the feat does and whether it is on, and clicking switches it', /^Savage Attacker \| Off \| Click to use/.test(tipOff) && /^Savage Attacker \| On \| .*switch it off/.test(tipOn) && !(await b.evaluate(`!!document.querySelector('.atk-feat-tip')`)), `${tipOff} → ${tipOn}`);
     await b.evaluate(`${savageSwitch}.click()`); await sleep(30);
-    check('a switch sits beside the name, like the Cast button',await b.evaluate(`(r => { const f = r.querySelector('.atk-feat').getBoundingClientRect(), n = r.querySelector('.atk-name').getBoundingClientRect(); return f.top < n.bottom && f.bottom > n.top; })(${atkRowOf('Longbow')})`));
+    check('a switch sits in the row, in the column after the name, like the Cast button',await b.evaluate(`(r => { const f = r.querySelector('.atk-feat').getBoundingClientRect(), n = r.querySelector('.atk-name').getBoundingClientRect(); return f.top < n.bottom && f.bottom > n.top; })(${atkRowOf('Longbow')})`));
     const bowBefore = await rowNums('Longbow');
     await b.evaluate(`${atkRowOf('Longbow')}.querySelector('.atk-feat[data-feat="ss"]').click()`); await sleep(30);
     check('Sharpshooter switched on takes 5 off the hit and adds 10 to the damage', bowBefore === '+6 1d8+3' && (await rowNums('Longbow')) === '+1 1d8+13', `${bowBefore} → ${await rowNums('Longbow')}`);
@@ -2283,7 +2283,7 @@ async function mainProfile() {
       Sheet.addAttackRow({ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' });
       Sheet.addAttackRow({ name: 'Greatsword', ability: 'str', prof: true, damageDice: '2d6', damageType: 'Slashing' });
       Sheet.recalcAll();
-      return { ac: document.getElementById('armorClass').value, dmg: [...document.querySelectorAll('#attacks-body tr')].map(tr => tr.querySelector('.atk-dice-btn').textContent).join(' | ') };
+      return { ac: document.getElementById('armorClass').value, dmg: [...document.querySelectorAll('#attacks-body tr')].map(tr => tr.querySelector('.atk-dice-btn').dataset.expr).join(' | ') };
     })()`);
     check('Defense adds +1 AC in armor, and Dueling +2 damage to a one-handed melee weapon (not a two-handed one)', fighter.ac === '17' && fighter.dmg === '1d8+5 | 2d6+3', JSON.stringify(fighter));
     const helpPlace = await b.evaluate(`(() => { const w = document.querySelector('.notes-help-wrap'); return !!w && document.getElementById('notes-tag-bar').contains(w); })()`);
@@ -2574,7 +2574,7 @@ async function mainProfile() {
     await dismissPrompts(b);
     const inHand = () => b.evaluate(`CharStore.lv('inventory').filter(i => i.equipped).map(i => i.name + (i.equippedQty === 2 ? '×2' : '')).join(',')`);
     const equipIt = async id => { await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove()); Sheet.toggleEquipArmor('${id}')`); await sleep(80); return [await inHand(), await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`)].join(' | '); };
-    const rowDmg = n => b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === '${n}').querySelector('.atk-dice-btn').textContent`);
+    const rowDmg = n => b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].find(tr => tr.querySelector('.atk-name').value === '${n}').querySelector('.atk-dice-btn').dataset.expr`);
     await equipIt('h-ls'); await equipIt('h-sh');
     const duelShield = await rowDmg('Longsword');
     const big = await equipIt('h-gs');
@@ -2749,7 +2749,7 @@ async function mainProfile() {
     const wdItem = await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => x.name === 'Sunfire Bow'); return [i.damage, i.magicalDamage, i.damageParts.length, Sheet._damageText(i)].join(' | '); })()`);
     check('it is saved with every part (an empty line is left out), and its own damage in words too', wdItem === '1d8 piercing | true | 4 | 1d8 piercing + 10 radiant + 5 fire + 2d6+1d4 holy (magical)', wdItem);
     await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const n = document.querySelector('#attacks-body tr:last-child .atk-name'); n.value = 'Sunfire Bow'; n.dispatchEvent(new Event('change')); })()`); await sleep(150);
-    const wdRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'), extra = tr.querySelector('.atk-extra'); return [tr.querySelector('.atk-dice-btn').textContent, tr.querySelector('.atk-type').value, tr.querySelector('.atk-magic')?.textContent, extra?.textContent, /10 radiant, 5 fire, 2d6\\+1d4 holy/.test(extra?.title || '')].join(' | '); })()`);
+    const wdRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'), extra = tr.querySelector('.atk-extra'); return [tr.querySelector('.atk-dice-btn').dataset.expr, tr.querySelector('.atk-type').value, tr.querySelector('.atk-magic')?.textContent, extra?.textContent, /10 radiant, 5 fire, 2d6\\+1d4 holy/.test(extra?.title || '')].join(' | '); })()`);
     check('in the attack table: its own damage with the modifier, its type, Magical, and the extra damage in short', wdRow === '1d8+3 | Piercing | Magical | +10 radiant +2 more | true', wdRow);
     await sleep(100);
     const starAfter = await b.evaluate(`(() => {
@@ -3047,6 +3047,76 @@ async function mainProfile() {
       return [dark, from, reset].join(' | ');
     })()`);
     check('your own colours show and are kept as picked, a dark set is built like the dark themes, and it can start from a theme', custom === 'dark,custom,#1c2230,true,#1c2230,true | #2b2b2b,#2b2b2b,custom | light,#FDF1DC', custom);
+
+    console.log('\n-- What adds to an attack, and its damage from least to most');
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', dex: 18, wis: 14, slotMax_1: 4,
+      feats: [{ name: 'Sharpshooter', choices: {}, granted: {} }],
+      charSpells: [{ name: "Hunter's Mark", level: 1, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true }],
+      inventory: [{ itemId: 'm1', name: 'Longbow', category: 'weapon', type: 'Ranged Weapon', typeCode: 'R', damage: '1d8 piercing', qty: 1, equipped: true },
+        { itemId: 'm2', name: 'Shortsword', category: 'weapon', type: 'Melee Weapon', typeCode: 'M', damage: '1d6 piercing', qty: 1, equipped: true }],
+      attacks: [{ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }, { name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }, { name: 'Fire Bolt', ability: 'wis', prof: true, damageDice: '2d10', damageType: 'Fire', isSpell: true }] });
+    await dismissPrompts(b);
+    const modRow = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
+    const modState = () => b.evaluate(`['Longbow', 'Shortsword', 'Fire Bolt'].map(n => { const r = ${modRow('X').replace("'X'", 'n')}, c = r.querySelector('.atk-mods-cell'); return n + ':' + [...c.querySelectorAll('.atk-mods-btn, .atk-feat, .atk-rider, .atk-spell-open')].map(e => e.className.split(' ')[0].replace('atk-', '') + (e.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(',') + ':' + r.querySelector('.atk-dice-btn').textContent; }).join(' | ')`);
+    const modsBefore = await modState();
+    check('a column after the name holds Cast, and an attack\'s feat switch', modsBefore === 'Longbow:feat:5–12 | Shortsword::5–10 | Fire Bolt:spell-open:2–20', modsBefore);
+    await b.evaluate(`Sheet._setConcentration("Hunter's Mark")`); await sleep(100);
+    const marked = await modState();
+    check('concentrating on Hunter\'s Mark puts it on every weapon attack, switched on, and in the damage', marked === 'Longbow:mods-btn,feat,rider*:6–18 | Shortsword:rider*:6–16 | Fire Bolt:spell-open:2–20', marked);
+    const modsPop = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const btn = ${modRow('Longbow')}.querySelector('.atk-mods-btn');
+      const shut = [getComputedStyle(${modRow('Longbow')}.querySelector('.atk-feats')).display, btn.textContent.trim()].join(':');
+      btn.click(); await wait(50);
+      const p = document.querySelector('.atk-mods-pop');
+      const open = [!!p, p && p.parentElement === document.body, [...(p?.querySelectorAll('.atk-mod-text b') || [])].map(x => x.textContent).join('+')].join(':');
+      p.querySelector('.atk-rider').click(); await wait(50);
+      const off = [${modRow('Longbow')}.querySelector('.atk-dice-btn').textContent, btn.textContent.trim()].join(':');
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await wait(30);
+      const back = [!document.querySelector('.atk-mods-pop'), !!${modRow('Longbow')}.querySelector('.atk-mods-cell .atk-feats')].join(':');
+      return [shut, open, off, back, JSON.stringify(CharStore.lv('attacks')[0].riderOff || [])].join(' | ');
+    })()`);
+    check('several open from one button: a list out of the table, a switch for each; one switched off stays off for that attack', /^none:1 \| true:true:Sharpshooter\+Hunter's Mark \| 5–12:0 \| true:true \| \["hunter's mark@\d+"\]$/.test(modsPop), modsPop);
+    await b.evaluate(`Sheet._setConcentration("Hunter's Mark")`); await sleep(100);
+    check('casting it again puts it back on every attack', (await modState()).startsWith('Longbow:mods-btn,feat,rider*:6–18'), await modState());
+    const crit = await b.evaluate(`(async () => {
+      const r = ${modRow('Shortsword')}, rnd = Math.random;
+      Math.random = () => 0.999; r.querySelector('.atk-bonus-btn').click(); Math.random = rnd;
+      const ready = [r.classList.contains('atk-crit-ready'), r.querySelector('.atk-dice-btn').textContent, r.querySelector('.atk-dice-btn').dataset.expr];
+      const tip = Sheet._buildCalcTipHTML(r.querySelector('.atk-dice-btn')._calcBreakdown).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
+      document.querySelectorAll('.roll-toast, .roll-result-overlay').forEach(t => t.remove());
+      r.querySelector('.atk-dice-btn').click();
+      await new Promise(res => setTimeout(res, 50));
+      const rolled = document.querySelector('.roll-result-overlay .choice-title')?.textContent || '';
+      document.querySelector('.roll-result-overlay')?.remove();
+      return [...ready, /Shortsword 2d6/.test(tip) && /Dexterity modifier \\+4/.test(tip) && /Hunter's Mark Piercing · While you concentrate 2d6/.test(tip) && /Total 8–28/.test(tip), /critical hit/i.test(rolled), r.classList.contains('atk-crit-ready')].join(' | ');
+    })()`);
+    check('a natural 20 readies a critical hit: the damage shows its doubled range, lists its sources on hover, rolls it once', crit === 'true | Crit8–28 | 1d6+4 | true | true | false', crit);
+    await b.evaluate(`Sheet._endConcentration()`); await sleep(100);
+    check('when the concentration ends, so does the spell on the hit', (await modState()) === modsBefore, await modState());
+
+    console.log('\n-- An item\'s abilities with uses of their own');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '4', cha: 16 });
+    await dismissPrompts(b);
+    await b.evaluate(`(() => { CharStore.sv('customItems', [{ id: 'ci_twin', name: 'Amulet of the Twin Stars', category: 'magic', rarity: 'rare', qty: 1, charges: 3, chargeRefresh: 'dawn',
+      effects: { ...Sheet._emptyItemEffects(), customAbilities: [{ name: 'Starlight Step', cost: 0, desc: 'Teleport 30 feet.', uses: { max: 'PB', refresh: 'lr' } }, { name: 'Nova', cost: 0, desc: 'A burst of light.', uses: { max: 1, refresh: 'lr' } }, { name: 'Glow', cost: 1, desc: 'Shed light.' }] } }]);
+      Sheet.addCustomLibraryItem('Amulet of the Twin Stars'); })()`); await sleep(300);
+    const usesRes = () => b.evaluate(`CharStore.lv('resources').filter(r => /Twin Stars/.test(r.name)).map(r => r.name.replace('Amulet of the Twin Stars', 'A') + ' ' + (r.max - (r.used || 0)) + '/' + r.max + ' ' + r.refresh).join(' | ')`);
+    check('each ability with uses of its own is its own limited resource, apart from the charges', (await usesRes()) === 'A Charges 3/3 dawn | A: Starlight Step 2/2 lr | A: Nova 1/1 lr', await usesRes());
+    await b.evaluate(`(() => { const card = [...document.querySelectorAll('#magic-items-list .feat-card')].find(c => /Twin Stars/.test(c.textContent)); card.querySelectorAll('.magic-power-use').forEach(x => x.click()); })()`); await sleep(100);
+    check('using each spends its own: a use, a use, and a charge', (await usesRes()) === 'A Charges 2/3 dawn | A: Starlight Step 1/2 lr | A: Nova 0/1 lr', await usesRes());
+    check('the uses say what they are on hover', /Starlight Step.*Amulet of the Twin Stars.*Teleport 30 feet.*2 uses, your proficiency bonus.*after a Long Rest/.test((await b.evaluate(`Sheet._getResourceTooltip('Amulet of the Twin Stars: Starlight Step')`)).replace(/<[^>]+>/g, ' ')));
+    await b.evaluate(`(() => { CharStore.sv('charLevel', 5); const i = document.getElementById('charLevel'); if (i) i.value = 5; Sheet.recalcAll(); })()`); await sleep(100);
+    check('uses counted from your proficiency bonus grow with it', (await usesRes()).includes('A: Starlight Step 2/3 lr'), await usesRes());
+    const builderBack = await b.evaluate(`(() => {
+      Sheet.editCustomLibraryItem('ci_twin');
+      const rows = [...document.querySelectorAll('.ci-power-row')].map(r => [r.querySelector('.ci-power-name').value, r.querySelector('.ci-power-mode').value, r.querySelector('.ci-power-max').value, r.querySelector('.ci-power-refresh').value, r.querySelector('.ci-power-own').hidden].join(':'));
+      Sheet._closeCustomItemModal();
+      return rows.join(' | ');
+    })()`);
+    check('the builder shows each ability\'s uses again', builderBack === 'Starlight Step:own:PB:lr:false | Nova:own:fixed:lr:false | Glow:charges:fixed:lr:true', builderBack);
+    await b.evaluate(`Sheet.removeFromInventory(CharStore.lv('inventory').find(i => i.name === 'Amulet of the Twin Stars').itemId)`); await sleep(100);
+    check('and they go with the item', (await usesRes()) === '', await usesRes());
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
@@ -4497,7 +4567,7 @@ async function wizardEveryClass() {
       const row = [...document.querySelectorAll('#attacks-body tr')].pop();
       row._refreshRow();
       out.toHit = row.querySelector('.atk-bonus-btn').textContent.trim();
-      out.damage = row.querySelector('.atk-dice-btn').textContent.trim();
+      out.damage = row.querySelector('.atk-dice-btn').dataset.expr.trim();
       return out;
     })()`);
     check('Fighter 4 / Wizard 1 uses proficiency +3 for concentration', situational.conBase === 5, JSON.stringify(situational));

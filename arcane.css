@@ -1278,7 +1278,7 @@
       & .passives-box .passive-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "icon" "value" "label"; justify-items: center; text-align: center; padding: 9px 4px; row-gap: 3px; }
       & .passives-box .passive-row .badge { justify-self: center; }
       & #attacks-body td:nth-child(2) { border-left: 1px solid var(--atk-edge); border-radius: 10px 0 0 10px; }
-      & #attacks-body td:nth-child(6) { border-right: 1px solid var(--atk-edge); border-radius: 0 10px 10px 0; padding-right: 6px; }
+      & #attacks-body td:nth-child(7) { border-right: 1px solid var(--atk-edge); border-radius: 0 10px 10px 0; padding-right: 6px; }
       & .combat-grid {
         grid-template-columns: 106px minmax(0, 1fr);
         grid-template-areas:
@@ -1586,11 +1586,11 @@
     & #attacks-body tr[data-dmg="force"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.5l2.4%208.1L22.5%2012l-8.1%202.4L12%2022.5l-2.4-8.1L1.5%2012l8.1-2.4z%27%2F%3E%3C%2Fsvg%3E"); --atk-c: #d46bd6; }
     & #attacks-body tr[data-dmg="psychic"] { --atk-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%205C6.5%205%202.6%209.4%201.5%2012c1.1%202.6%205%207%2010.5%207s9.4-4.4%2010.5-7C21.4%209.4%2017.5%205%2012%205zm0%203.2a3.8%203.8%200%201%201%200%207.6%203.8%203.8%200%200%201%200-7.6z%27%2F%3E%3C%2Fsvg%3E"); --atk-c: #f06bb0; }
     & .attack-table .col-atk-drag { width: 18px; }
-    & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 11%; } & .attack-table .col-atk-prof { width: 7%; }
+    & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-mods { width: var(--atk-mods-w, 0px); } & .attack-table .col-atk-ability { width: 11%; } & .attack-table .col-atk-prof { width: 7%; }
     & .attack-table .col-atk-bonus { width: 9%; } & .attack-table .col-atk-dice { width: 16%; } & .attack-table .col-atk-type { width: var(--atk-type-w, 16%); } & .attack-table .col-atk-actions { width: 0; }
     @container (min-width: 600px) {
       /* Ability and the bonus need little room (DEX, +5), so the type has its word in full. */
-      & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 66px; } & .attack-table .col-atk-prof { width: 44px; }
+      & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-mods { width: var(--atk-mods-w, 0px); } & .attack-table .col-atk-ability { width: 66px; } & .attack-table .col-atk-prof { width: 44px; }
       & .attack-table .col-atk-bonus { width: 48px; } & .attack-table .col-atk-dice { width: 100px; } & .attack-table .col-atk-type { width: var(--atk-type-w, 96px); }
     }
     /* Each attack's mark: drawn from its damage type, or picked by the player. Click it to choose. */
@@ -3964,6 +3964,15 @@
       background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 60%), color-mix(in srgb, var(--ink) 3%, transparent);
     }
     & .ci-power-head { gap: 8px; margin-bottom: 8px; }
+    /* Its uses: the choice, then a number, what it follows, and when it comes back. */
+    & .ci-power-uses { gap: 8px; margin-bottom: 6px; }
+    & .custom-item-form :is(.ci-power-count, .ci-power-cost) { width: 74px; flex: 0 0 74px; text-align: center; }
+    & .custom-item-form .ci-power-uses select { width: auto; flex: 1 1 170px; }
+    & .ci-power-own { flex: 1 1 100%; }
+    & .ci-power-own select { flex: 1 1 150px; }
+    & .ci-power-unit { font: 600 0.8rem/1 var(--font-ui); color: var(--ink-light); }
+    & .ci-power-note { font-size: 0.78rem; font-style: italic; color: var(--ink-light); }
+    & .ci-power-row[data-mode="own"] { border-color: color-mix(in srgb, #a66ee0 45%, transparent); }
     & .custom-item-form .ci-add-btn.btn.btn-sm {
       display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; margin: 0; padding: 8px 12px;
       border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--gold) 50%, transparent); background: color-mix(in srgb, var(--gold) 5%, transparent);
@@ -5345,6 +5354,43 @@
     & .leave-modal-text b { color: var(--ink); }
     & .leave-modal-actions .btn { border-radius: 999px; }
 
+
+    /* ---------- The column after an attack's name: Cast, and what adds to the attack ---------- */
+    & #attacks-body .atk-mods-cell { padding-left: 1px; padding-right: 1px; }
+    & #attacks-body .atk-mods-cell .atk-spell-open { height: 26px; padding: 0 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent); color: var(--gold-light); font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; }
+    & #attacks-body .atk-mods-cell .atk-spell-open:hover { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 22%, transparent); color: #fff; }
+    &[data-theme="light"] #attacks-body .atk-mods-cell .atk-spell-open { color: var(--gold-dark); }
+    /* Several: the button alone shows in the row; the list opens from it. */
+    & #attacks-body .has-many-mods .atk-feats { display: none; }
+    & .atk-feats.atk-mods-pop { display: grid; gap: 4px; }
+    & #attacks-body :is(.atk-feat, .atk-rider, .atk-mods-btn) {
+      height: 26px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+      background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-light);
+      transition: background 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.2s var(--fx-spring);
+    }
+    & #attacks-body :is(.atk-feat, .atk-rider) { width: 30px; }
+    & #attacks-body :is(.atk-feat, .atk-rider, .atk-mods-btn):hover { border-color: var(--gold); color: var(--ink); transform: translateY(-1px); }
+    & #attacks-body .atk-feat[aria-pressed="true"], & #attacks-body .atk-mods-btn.has-on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 26%, transparent); color: var(--gold-light); box-shadow: 0 0 10px -3px var(--fx-glow); }
+    & #attacks-body .atk-rider[aria-pressed="true"] { border-color: #b98cff; background: color-mix(in srgb, #a66ee0 30%, transparent); color: #e7d8ff; box-shadow: 0 0 10px -3px rgba(166, 110, 224, 0.8); }
+    &[data-theme="light"] #attacks-body .atk-feat[aria-pressed="true"], &[data-theme="light"] #attacks-body .atk-mods-btn.has-on { color: var(--gold-dark); }
+    &[data-theme="light"] #attacks-body .atk-rider[aria-pressed="true"] { color: #5a2a98; }
+    & #attacks-body .atk-mods-btn { padding: 0 8px 0 7px; gap: 3px; font: 700 0.72rem/1 var(--font-ui); }
+    & #attacks-body .atk-mods-btn .atk-mods-ic { width: 13px; height: 13px; }
+    & .atk-feats.atk-mods-pop {
+      padding: 8px; border-radius: 14px; background: var(--fx-panel, var(--white)); border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 16px 36px -12px rgba(0, 0, 0, 0.8), 0 0 18px -10px var(--fx-glow); animation: fx-pop 0.18s var(--fx-ease) both;
+    }
+    & .atk-mods-pop :is(.atk-feat, .atk-rider) { width: 32px; height: 28px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-light); }
+    & .atk-mods-pop .atk-feat[aria-pressed="true"] { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 26%, transparent); color: var(--gold-light); }
+    & .atk-mods-pop .atk-rider[aria-pressed="true"] { border-color: #b98cff; background: color-mix(in srgb, #a66ee0 30%, transparent); color: #e7d8ff; }
+    & .atk-mods-pop .atk-mod-text b { font: 700 0.8rem/1.2 var(--font-ui); }
+    & .atk-mods-pop .atk-mod-text small { font: 600 0.7rem/1.2 var(--font-ui); color: var(--ink-light); }
+    /* On a phone the name has room to spare: the bonus and the damage range take what they need. */
+    @media (max-width: 700px) { & .attack-table .col-atk-bonus { width: 46px; } & .attack-table .col-atk-dice { width: 76px; } }
+    /* A natural 20: the damage pill glows gold with its CRIT tag until it's rolled. */
+    & #attacks-body tr.atk-crit-ready .atk-dice-btn { color: #2a1c05; background: linear-gradient(180deg, #ffe39a, #d9a63a); box-shadow: inset 0 0 0 1px #f5d27a, 0 0 14px -3px #f5c95a; animation: fx-cta 1.8s ease-in-out infinite; }
+    /* The gold pill says it here; the word stays for screen readers. */
+    & #attacks-body .atk-crit-tag { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); }
 
     /* ---------- Reset, Undo and Redo: gilded round buttons with drawn signs ---------- */
     & .tab-undo-btn {

@@ -1069,6 +1069,8 @@ window.Sheet = {
     const lvDisplay = this.$('charLevel-display');
     if (lvDisplay) lvDisplay.textContent = totalLevel;
     this._itemEffectsCache = this._activeItemEffects();
+    // An item ability's own uses follow the level and modifiers they're counted from.
+    this._syncItemAbilityResources();
     const prof = this.getProfBonus(totalLevel);
     const mods = {};
 
@@ -1892,6 +1894,7 @@ window.Sheet = {
     if (data.isSpell) tr.dataset.isSpell = '1';
     if (data.twoHanded) tr.dataset.twoHanded = '1';
     if (data.sneak) tr.dataset.sneak = '1';
+    if (data.riderOff?.length) tr.dataset.ridersOff = data.riderOff.join('|');
 
     const abilities = ['str','dex','con','int','wis','cha'];
     const savedAb = data.ability || 'str';
@@ -1902,6 +1905,7 @@ window.Sheet = {
     tr.innerHTML = `
       <td class="atk-drag-cell"><span class="atk-drag-handle" title="Drag to reorder">⠿</span></td>
       <td><input type="text" class="atk-name" maxlength="60" placeholder="${data.isSpell ? 'Spell' : 'Choose a weapon'}" value="${data.name || ''}" data-combo="${data.isSpell ? 'attack-spell-list' : 'attack-list'}" data-combo-pick readonly title="${data.isSpell ? 'Remove this spell from your attacks' : 'Change the weapon, or remove this attack'}"></td>
+      <td class="atk-mods-cell"></td>
       <td class="atk-ability-cell"><select class="atk-ability" data-combo-select aria-label="Ability for this attack">${abilityOpts}</select></td>
       <td class="atk-prof-cell"><span class="skill-state-toggle atk-prof-cb" data-state="${data.prof ? '1' : '0'}" title="Add proficiency bonus to attack roll"></span></td>
       <td class="atk-bonus-cell"><button class="atk-bonus-btn" title="Click to roll attack">+0</button></td>
@@ -1942,32 +1946,58 @@ window.Sheet = {
       ? DndData.spells?.find(s => s.name.toLowerCase() === nameInput.value.trim().toLowerCase())
       : null);
 
-    // What the damage button rolls, with everything added on.
-    const damageExpr = () => {
+    // Where the damage comes from, a line each: { label, dice, flat, note, type, kind }. The weapon's
+    // dice, Sneak Attack and the flat bonuses are the main roll ('main'); a weapon's extra damage
+    // ('extra') and a spell on the hit, like Hunter's Mark ('rider'), are rolled beside it.
+    const damageSources = () => {
+      const out = [];
       const spell = rowSpell();
-      if (spell) {
-        const scaled = this._spellRowDamage(spell, diceEdit.value.trim());
-        if (scaled) return scaled.expr;
-      }
       const name = nameInput.value;
       const isSpell = tr.dataset.isSpell === '1';
-      const big = !isSpell && tr.dataset.twoHanded === '1' && this._bothHandsFree(name) ? this._versatileDice(name) : '';
-      const raw = big || diceEdit.value.trim();
-      if (!raw) return '';
-      const written = this._splitDiceFlat(raw);
-      const dice = written.ok ? written.dice : raw;
-      const ownFlat = written.ok ? written.flat : 0;
-      // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage.
-      const switched = this._attackFeats(tr).on;
-      const featDamage = switched.reduce((sum, f) => sum + (f.damage || 0), 0);
-      // The off-hand attack adds no ability modifier to its damage (unless it's negative), except
-      // with the Two-Weapon Fighting style.
-      const abMod = this.getEffectiveMod(abilitySelect.value);
-      const modDamage = switched.some(f => f.offhand) && !this._hasFightingStyle('Two-Weapon Fighting') ? Math.min(0, abMod) : abMod;
-      const flat = isSpell ? 0 : modDamage + this._weaponMagicBonus(name) + this._bowDamageBonus(name) + featDamage + this._duelingBonus(tr, name);
-      const sneak = !isSpell && tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
-      const head = [dice, sneak].filter(Boolean).join('+');
-      return head ? head + CastRolls._signed(flat + ownFlat) : String(flat + ownFlat);
+      const scaled = spell ? this._spellRowDamage(spell, diceEdit.value.trim()) : null;
+      if (scaled) {
+        const w = this._splitDiceFlat(scaled.expr);
+        out.push({ label: spell.name, dice: w.ok ? w.dice : scaled.expr, kind: 'main' });
+        if (w.ok && w.flat) out.push({ label: 'Its bonus', flat: w.flat, kind: 'main' });
+      } else {
+        const big = !isSpell && tr.dataset.twoHanded === '1' && this._bothHandsFree(name) ? this._versatileDice(name) : '';
+        const raw = big || diceEdit.value.trim();
+        if (!raw) return out;
+        const written = this._splitDiceFlat(raw);
+        out.push({ label: big ? `${name} (two hands)` : (name || (isSpell ? 'Spell' : 'Weapon')), dice: written.ok ? written.dice : raw, kind: 'main' });
+        if (written.ok && written.flat) out.push({ label: isSpell ? 'Its bonus' : 'The weapon\'s own bonus', flat: written.flat, kind: 'main' });
+        if (!isSpell) {
+          // A feat switched on for this attack, like Great Weapon Master's +10, adds to the damage. The
+          // off-hand attack adds no ability modifier (unless it's negative), but for Two-Weapon Fighting.
+          const switched = this._attackFeats(tr).on;
+          const abMod = this.getEffectiveMod(abilitySelect.value);
+          const noMod = switched.some(f => f.offhand) && !this._hasFightingStyle('Two-Weapon Fighting');
+          const modDamage = noMod ? Math.min(0, abMod) : abMod;
+          if (modDamage || noMod) out.push({ label: `${this.ABILITY_NAMES[abilitySelect.value] || abilitySelect.value} modifier`, flat: modDamage, kind: 'main', note: noMod ? 'Off-hand: no modifier, unless it\'s negative' : '' });
+          const magic = this._weaponMagicBonus(name);
+          if (magic) out.push({ label: 'Magic weapon', flat: magic, kind: 'main' });
+          const bow = this._bowDamageBonus(name);
+          if (bow) out.push({ label: 'An item for bows', flat: bow, kind: 'main' });
+          switched.forEach(f => { if (f.damage) out.push({ label: f.feat, flat: f.damage, kind: 'main' }); });
+          const duel = this._duelingBonus(tr, name);
+          if (duel) out.push({ label: 'Dueling', flat: duel, kind: 'main', note: 'One weapon, in one hand' });
+          const sneak = tr.dataset.sneak === '1' ? CastRolls._sneakDice() : '';
+          if (sneak) out.push({ label: 'Sneak Attack', dice: sneak, kind: 'main', note: 'Once a turn' });
+        }
+      }
+      if (!isSpell) this._extraDamageParts(name).forEach(p => out.push({ label: `+ ${this._damageTypeLabel(p.type) || 'More damage'}`, dice: p.dice || '', flat: parseInt(p.flat) || 0, type: p.type, kind: 'extra', note: 'The weapon\'s extra damage' }));
+      const weaponType = (tr.querySelector('.atk-type')?.value || '').trim().toLowerCase();
+      this._ridersFor(tr).filter(r => r.on).forEach(r => out.push({ label: r.name, dice: r.dice.join('+'), type: r.type || weaponType, kind: 'rider', once: r.once, note: r.once ? 'This hit only' : 'While you concentrate' }));
+      return out;
+    };
+
+    // What the damage button rolls: the main roll (the extra damage is rolled beside it).
+    const damageExpr = () => {
+      const main = damageSources().filter(s => s.kind === 'main');
+      if (!main.length) return '';
+      const dice = main.map(s => s.dice).filter(Boolean).join('+');
+      const flat = main.reduce((sum, s) => sum + (s.flat || 0), 0);
+      return dice ? dice + CastRolls._signed(flat) : String(flat);
     };
 
     // ---- refreshRow: recalculate bonus and damage display ----
@@ -1986,7 +2016,7 @@ window.Sheet = {
       // A feat switched on for this attack, like Sharpshooter's −5 to hit.
       const feats = this._attackFeats(tr);
       feats.on.forEach(f => { if (f.toHit) { bonus += f.toHit; tipParts.push({ label: f.feat, value: f.toHit, note: `+${f.damage} damage` }); } });
-      this._drawAttackFeats(tr, feats);
+      this._drawAttackMods(tr, feats, this._ridersFor(tr));
       // A weapon with a range shows it; Archery adds +2 to attacks with ranged weapons.
       const weapon = isSpellRow ? null : this._weaponProfile(nameInput.value);
       const extras = isSpellRow ? [] : this._extraDamageParts(nameInput.value);
@@ -2010,6 +2040,8 @@ window.Sheet = {
       if (swings) {
         bonusBtn.textContent = '—';
         diceBtn.textContent = 'Wpn';
+        diceBtn.dataset.expr = '';
+        delete diceBtn._calcBreakdown; diceBtn.removeAttribute('data-has-calc');
         bonusBtn.title = diceBtn.title = 'Uses your weapon. Click to cast this spell.';
         return;
       }
@@ -2056,7 +2088,14 @@ window.Sheet = {
       }
 
       const expr = damageExpr();
-      diceBtn.textContent = expr || '—';
+      diceBtn.dataset.expr = expr;
+      const sources = expr ? damageSources() : [];
+      const critReady = tr.dataset.crit === '1' && !!expr;
+      tr.classList.toggle('atk-crit-ready', critReady);
+      const span = this._damageRange(sources, critReady);
+      const spanText = span.min === span.max ? String(span.min) : `${span.min}–${span.max}`;
+      if (expr) diceBtn.innerHTML = `${critReady ? '<span class="atk-crit-tag">Crit</span>' : ''}<span class="atk-dmg-span">${spanText}</span>`;
+      else diceBtn.textContent = '—';
       const level = rowSpell() && this.lv('spellLastCast', {})[nameInput.value.trim().toLowerCase()];
       const dueling = !isSpellRow && this._duelingBonus(tr, nameInput.value) ? 'Includes +2 from Dueling (one weapon, in one hand). ' : '';
       const gwf = !isSpellRow && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value) ? 'Great Weapon Fighting: a 1 or 2 on a damage die is rolled again. ' : '';
@@ -2066,7 +2105,21 @@ window.Sheet = {
       const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
       const extraNote = extras.length ? `Also on every hit: ${extras.map(p => this._damagePartText(p)).join(', ')}. ` : '';
       const magicNote = !isSpellRow && this._isMagicalWeapon(nameInput.value) ? 'Magical damage. ' : '';
-      diceBtn.title = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + extraNote + magicNote + 'Click to roll damage · Double-click to edit dice';
+      const notes = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + extraNote + magicNote;
+      if (!expr) {
+        delete diceBtn._calcBreakdown; diceBtn.removeAttribute('data-has-calc');
+        diceBtn.title = 'Click to roll damage · Double-click to edit dice';
+      } else {
+        // Hovering shows each source of the damage, and the least and most it can be.
+        this._setCalcTip(diceBtn, {
+          title: `${nameInput.value || (isSpellRow ? 'Spell' : 'Attack')} — Damage`,
+          subtitle: critReady ? 'After your natural 20: a critical hit rolls every die twice.' : 'On a hit, from the least to the most it can be.',
+          parts: sources.map(s => ({ label: s.label, formatted: this._damageSourceText(s, critReady), value: 1, note: [s.type && s.kind !== 'main' ? this._damageTypeLabel(s.type) : '', s.note].filter(Boolean).join(' · ') })),
+          totalFormatted: spanText,
+          footer: `${notes}${critReady ? 'Your next damage roll here is the critical hit. ' : ''}Click to roll · Double-click to change the dice.`,
+        });
+        diceBtn.setAttribute('aria-label', `Damage ${spanText}${critReady ? ', critical hit' : ''}: roll it`);
+      }
     };
     tr._refreshRow = refreshRow;
 
@@ -2080,7 +2133,12 @@ window.Sheet = {
     bonusBtn.addEventListener('click', () => {
       if (openSwingSpell(true)) return;
       // Read when it rolls: taking the weapon in hand first can change the bonus.
-      const attack = () => this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, parseInt(bonusBtn.textContent) || 0, 'attack');
+      const attack = () => this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, parseInt(bonusBtn.textContent) || 0, 'attack', undefined, result => {
+        // A natural 20 makes this attack's next damage roll a critical hit; any other roll doesn't.
+        if (Dice.manual || !result) return;
+        if (result.used === 20) tr.dataset.crit = '1'; else delete tr.dataset.crit;
+        refreshRow();
+      });
       if (tr.dataset.isSpell !== '1' && this._askToEquip(nameInput.value, attack)) return;
       attack();
     });
@@ -2088,12 +2146,22 @@ window.Sheet = {
     // ---- damage button: click to roll, double-click to edit ----
     diceBtn.addEventListener('click', () => {
       if (openSwingSpell()) return;
-      const expr = damageExpr();
-      if (!expr) return;
+      const plain = damageExpr();
+      if (!plain) return;
+      // After a natural 20 on this attack, every die is rolled twice (the bonuses once).
+      const crit = tr.dataset.crit === '1';
+      const expr = crit ? CastRolls._doubled(plain) : plain;
       const magical = tr.dataset.isSpell !== '1' && this._isMagicalWeapon(nameInput.value);
-      const label = `${nameInput.value || 'Attack'} Damage${magical ? ' (magical)' : ''}${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
-      const extras = tr.dataset.isSpell === '1' ? [] : this._extraDamageParts(nameInput.value);
-      const show = (text, result) => (extras.length ? this._showDamageParts(nameInput.value || 'Attack', text, result, extras) : Dice.showResult(text, result));
+      const label = `${nameInput.value || 'Attack'} Damage${crit ? ' — critical hit' : ''}${magical ? ' (magical)' : ''}${tr.dataset.sneak === '1' && CastRolls._sneakDice() ? ' (with Sneak Attack)' : ''}`;
+      const beside = damageSources().filter(s => s.kind !== 'main');
+      const extras = beside.map(s => ({ dice: s.dice, flat: s.flat || 0, type: s.type, ...(s.kind === 'rider' && { label: `+ ${s.label}${s.type ? ` (${s.type})` : ''}` }) }));
+      const show = (text, result) => (extras.length ? this._showDamageParts(nameInput.value || 'Attack', text, result, extras, crit) : Dice.showResult(text, result));
+      // The roll uses the critical hit up, and a "next hit" spell (a smite) with it.
+      setTimeout(() => {
+        const spent = beside.find(s => s.once);
+        if (spent) { this.sv('combat_riderSpent', this.lv('combat_concSince', 0)); this._refreshAttackRows(); }
+        if (crit) { delete tr.dataset.crit; refreshRow(); }
+      });
       // Great Weapon Fighting: a 1 or 2 on a damage die, with a weapon held in two hands, is rolled again.
       const gwf = tr.dataset.isSpell !== '1' && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value);
       const rollOpts = gwf ? { rerollUpTo: 2 } : {};
@@ -2117,6 +2185,10 @@ window.Sheet = {
     });
     // A feat's switch on this attack: on for this attack until switched off.
     tr.addEventListener('click', e => {
+      if (e.target.closest('.atk-mods-btn')) { this._toggleAttackModsPop(tr); return; }
+      const text = e.target.closest('.atk-mod-text');
+      if (text) { text.previousElementSibling?.click(); return; }
+      if (e.target.closest('.atk-rider')) { this._toggleAttackRider(tr, e.target.closest('.atk-rider')); return; }
       const chip = e.target.closest('.atk-feat');
       if (!chip) return;
       const chosen = new Set((tr.dataset.feats || '').split(',').filter(Boolean));
@@ -2247,7 +2319,7 @@ window.Sheet = {
         if (sp) SpellPopup.open(sp);
       });
       nameInput.parentElement.classList.add('atk-name-cell');
-      nameInput.parentElement.appendChild(openBtn);
+      tr.querySelector('.atk-mods-cell').appendChild(openBtn);
     } else {
       // One hand or two, for a versatile weapon.
       const hands = document.createElement('button');
@@ -2347,6 +2419,7 @@ window.Sheet = {
         ...(tr.dataset.icon && { icon: tr.dataset.icon }),
         ...(tr.dataset.color && { iconColor: tr.dataset.color }),
         ...(tr.dataset.feats && { featToggles: tr.dataset.feats.split(',').filter(Boolean) }),
+        ...(tr.dataset.ridersOff && { riderOff: tr.dataset.ridersOff.split('|').filter(Boolean) }),
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
@@ -2446,22 +2519,211 @@ window.Sheet = {
       (tr.dataset.feats || '').split(',').filter(Boolean));
   },
 
-  _drawAttackFeats(tr, { offered, on }) {
-    const cell = tr.querySelector('.atk-name-cell');
+  // What can add to an attack, in the column after its name: the feats that fit it (Sharpshooter…)
+  // and a spell you're concentrating on that adds to hits (Hunter's Mark…). One shows as its switch;
+  // more than one open from a single button, which counts those switched on.
+  _drawAttackMods(tr, { offered, on }, riders = []) {
+    const cell = tr.querySelector('.atk-mods-cell');
     if (!cell) return;
-    tr.classList.toggle('atk-feat-on', on.length > 0);
-    let box = cell.querySelector('.atk-feats');
-    if (!offered.length) { box?.remove(); return; }
-    if (!box) { box = document.createElement('span'); box.className = 'atk-feats'; cell.appendChild(box); }
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    tr.classList.toggle('atk-feat-on', on.length > 0 || riders.some(r => r.on));
+    const count = offered.length + riders.length;
+    let box = cell._modsBox, more = cell.querySelector('.atk-mods-btn');
+    if (!count) { if (cell.classList.contains('is-open')) this._closeAttackModsPop(); box?.remove(); cell._modsBox = null; more?.remove(); cell.classList.remove('has-many-mods'); this._fitAttackModsCol(); return; }
+    if (!box) { box = document.createElement('span'); box.className = 'atk-feats'; cell.appendChild(box); cell._modsBox = box; }
     // The same switches stay put, so focus and the hover card stay with them; only their state changes.
-    if ([...box.children].map(b => b.dataset.feat).join() !== offered.map(f => f.key).join()) {
-      box.innerHTML = offered.map(f => `<button type="button" class="atk-feat" data-feat="${f.key}"><span class="atk-feat-ic" aria-hidden="true"></span></button>`).join('');
+    const keys = [...offered.map(f => 'f:' + f.key), ...riders.map(r => 'r:' + r.key)].join();
+    if (box.dataset.keys !== keys) {
+      box.dataset.keys = keys;
+      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : '');
+      box.innerHTML = offered.map(f => `<span class="atk-mod"><button type="button" class="atk-feat" data-feat="${f.key}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(f.feat)}</b><small>${esc(effect(f))}</small></span></span>`).join('')
+        + riders.map(r => `<span class="atk-mod"><button type="button" class="atk-rider" data-rider="${esc(r.key)}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(r.name)}</b><small>+${esc(r.dice.join(' + '))}${r.type ? ' ' + esc(r.type) : ''} on a hit${r.once ? ', this one' : ''}</small></span></span>`).join('');
     }
     offered.forEach((f, i) => {
-      const btn = box.children[i];
+      const btn = box.children[i].querySelector('button');
       btn.setAttribute('aria-pressed', on.includes(f));
       btn.setAttribute('aria-label', `${f.feat}: ${f.does}`);
     });
+    riders.forEach((r, i) => {
+      const btn = box.children[offered.length + i].querySelector('button');
+      btn.setAttribute('aria-pressed', r.on);
+      btn.setAttribute('aria-label', `${r.name}: +${r.dice.join(' + ')} on a hit`);
+    });
+    const many = count > 1;
+    cell.classList.toggle('has-many-mods', many);
+    if (many) {
+      if (!more) {
+        more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'atk-mods-btn';
+        more.setAttribute('aria-haspopup', 'true');
+        cell.prepend(more);
+      }
+      const onCount = on.length + riders.filter(r => r.on).length;
+      more.innerHTML = `<span class="atk-mods-ic" aria-hidden="true"></span><span class="atk-mods-count">${onCount}</span>`;
+      more.classList.toggle('has-on', onCount > 0);
+      more.setAttribute('aria-expanded', cell.classList.contains('is-open') ? 'true' : 'false');
+      more.setAttribute('aria-label', `What adds to this attack: ${onCount} of ${count} on`);
+      more.title = `What adds to this attack (${onCount} of ${count} on)`;
+    } else {
+      if (cell.classList.contains('is-open')) this._closeAttackModsPop();
+      more?.remove();
+    }
+    this._fitAttackModsCol();
+  },
+
+  // The column is as wide as what's in it: none when no attack has anything there.
+  _fitAttackModsCol() {
+    const table = this.$('attacks-body')?.closest('table');
+    if (!table) return;
+    const cells = [...table.querySelectorAll('#attacks-body .atk-mods-cell')];
+    const need = Math.max(0, ...cells.map(c => {
+      const kids = [...c.children].filter(k => !k.hidden && k.offsetParent !== null);
+      return kids.reduce((w, k) => w + k.getBoundingClientRect().width, 0) + Math.max(0, kids.length - 1) * 4;
+    }));
+    table.classList.toggle('has-atk-mods', need > 0);
+    table.style.setProperty('--atk-mods-w', need > 0 ? `${Math.ceil(need + 6)}px` : '0px');
+  },
+
+  _toggleAttackModsPop(tr) {
+    const cell = tr.querySelector('.atk-mods-cell');
+    if (cell?.classList.contains('is-open')) { this._closeAttackModsPop(); return; }
+    this._closeAttackModsPop();
+    const box = cell?._modsBox, btn = cell?.querySelector('.atk-mods-btn');
+    if (!box || !btn) return;
+    // Out of the table while open, so its scroll box doesn't cut it off.
+    cell.classList.add('is-open');
+    btn.setAttribute('aria-expanded', 'true');
+    box.classList.add('atk-mods-pop');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'What adds to this attack');
+    box._tr = tr;
+    document.body.appendChild(box);
+    const r = btn.getBoundingClientRect();
+    const below = r.bottom + 6 + box.offsetHeight <= window.innerHeight - 8;
+    box.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - box.offsetWidth - 8))}px`;
+    box.style.top = `${below ? r.bottom + 6 : Math.max(8, r.top - box.offsetHeight - 6)}px`;
+    this._modsPopOpen = { tr, cell, box };
+    box.querySelector('button')?.focus();
+    if (!this._modsPopWired) {
+      this._modsPopWired = true;
+      document.addEventListener('pointerdown', e => {
+        const o = this._modsPopOpen;
+        if (o && !o.box.contains(e.target) && !e.target.closest('.atk-mods-btn')) this._closeAttackModsPop();
+      });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape' && this._modsPopOpen) { const btn = this._modsPopOpen.cell.querySelector('.atk-mods-btn'); this._closeAttackModsPop(); btn?.focus(); } });
+      window.addEventListener('scroll', e => { if (this._modsPopOpen && !this._modsPopOpen.box.contains(e.target)) this._closeAttackModsPop(); }, { passive: true, capture: true });
+      // While it's out of the table, a click on a switch goes to its attack.
+      document.addEventListener('click', e => {
+        const o = this._modsPopOpen;
+        if (!o || !o.box.contains(e.target)) return;
+        const text = e.target.closest('.atk-mod-text');
+        const btn = text ? text.previousElementSibling : e.target.closest('.atk-feat, .atk-rider');
+        if (!btn) return;
+        if (btn.classList.contains('atk-rider')) this._toggleAttackRider(o.tr, btn);
+        else this._toggleAttackFeat(o.tr, btn);
+      });
+    }
+  },
+
+  _closeAttackModsPop() {
+    const o = this._modsPopOpen;
+    if (!o) return;
+    this._modsPopOpen = null;
+    o.box.classList.remove('atk-mods-pop');
+    o.box.style.left = o.box.style.top = '';
+    if (o.cell.isConnected) o.cell.appendChild(o.box); else o.box.remove();
+    o.cell.classList.remove('is-open');
+    o.cell.querySelector('.atk-mods-btn')?.setAttribute('aria-expanded', 'false');
+  },
+
+  // A feat switched on or off for one attack.
+  _toggleAttackFeat(tr, chip) {
+    const chosen = new Set((tr.dataset.feats || '').split(',').filter(Boolean));
+    if (chosen.has(chip.dataset.feat)) chosen.delete(chip.dataset.feat); else chosen.add(chip.dataset.feat);
+    if (chosen.size) tr.dataset.feats = [...chosen].join(','); else delete tr.dataset.feats;
+    tr._refreshRow?.();
+    this.saveAttacks();
+    this._refreshFeatTip?.();
+  },
+
+  // A spell on the hit switched off for one attack (another target), or on again. It's kept for
+  // this casting only: casting it again puts it back on every attack.
+  _toggleAttackRider(tr, btn) {
+    const r = this._activeRider();
+    if (!r) return;
+    const tag = `${r.key}@${r.stamp}`;
+    const off = new Set((tr.dataset.ridersOff || '').split('|').filter(Boolean));
+    if (off.has(tag)) off.delete(tag); else off.add(tag);
+    if (off.size) tr.dataset.ridersOff = [...off].join('|'); else delete tr.dataset.ridersOff;
+    tr._refreshRow?.();
+    this.saveAttacks();
+    this._refreshFeatTip?.();
+  },
+
+  // The spell you're concentrating on, if it adds dice to your hits (Hunter's Mark, Hex, Divine
+  // Favor, a smite…): its dice at the level it was cast, and which attacks it can go on.
+  _activeRider() {
+    if (!this.lv('combat_concentrating', false) || typeof HIT_RIDER_SPELLS === 'undefined') return null;
+    const key = String(this.lv('combat_concSpell', '') || '').trim().toLowerCase();
+    if (!HIT_RIDER_SPELLS[key]) return null;
+    const spell = (typeof DndData !== 'undefined' ? DndData.spells || [] : []).find(s => s.name.toLowerCase() === key);
+    if (!spell) return null;
+    const plan = CastRolls.plan(spell, this.lv('spellLastCast', {})[key] || spell.level);
+    if (!plan.dice?.length) return null;
+    const stamp = this.lv('combat_concSince', 0) || 0;
+    const once = ONCE_RIDER_SPELLS.includes(key);
+    // A "next hit" spell is used up by the hit that rolls it.
+    if (once && this.lv('combat_riderSpent', null) === stamp) return null;
+    return { key, name: spell.name, dice: plan.dice, type: plan.damageType || '', melee: !!plan.melee, ranged: !!plan.ranged, anyAttack: key === 'hex', once, stamp };
+  },
+
+  // That spell on this attack, if it fits it (Hex goes on spell attacks too), and whether it's on.
+  _ridersFor(tr) {
+    const r = this._activeRider();
+    if (!r || !tr) return [];
+    const name = tr.querySelector('.atk-name')?.value.trim();
+    if (!name) return [];
+    if (tr.dataset.isSpell === '1') {
+      const sp = (DndData.spells || []).find(s => s.name.toLowerCase() === name.toLowerCase());
+      if (!r.anyAttack || !sp?.spellAttack?.length) return [];
+    } else {
+      const w = this._weaponProfile(name);
+      if (r.melee && w?.ranged) return [];
+      if (r.ranged && w && !w.ranged) return [];
+    }
+    const off = (tr.dataset.ridersOff || '').split('|').includes(`${r.key}@${r.stamp}`);
+    return [{ ...r, on: !off }];
+  },
+
+  // The least and the most a list of damage sources can come to (a crit rolls every die twice).
+  _damageRange(sources, crit = false) {
+    let min = 0, max = 0;
+    sources.forEach(s => {
+      (String(s.dice || '').match(/\d+d\d+/gi) || []).forEach(t => {
+        const [c, d] = t.toLowerCase().split('d').map(Number);
+        const n = crit ? c * 2 : c;
+        min += n; max += n * d;
+      });
+      min += s.flat || 0; max += s.flat || 0;
+    });
+    return { min: Math.max(0, min), max: Math.max(0, max) };
+  },
+
+  _damageSourceText(s, crit = false) {
+    const dice = s.dice ? (crit ? CastRolls._doubled(s.dice) : s.dice) : '';
+    return dice ? dice + CastRolls._signed(s.flat || 0) : `${(s.flat || 0) >= 0 ? '+' : ''}${s.flat || 0}`;
+  },
+
+  // The card a spell's switch shows: what it adds, for how long, and whether it's on here.
+  _riderTipHtml(r, on) {
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const adds = `+${r.dice.join(' + ')}${r.type ? ' ' + esc(r.type) : ' of the weapon\'s damage type'} on a hit`;
+    return `<div class="atk-feat-tip-head"><span class="atk-feat-tip-ic" data-rider="${esc(r.key)}" aria-hidden="true"></span>`
+      + `<strong>${esc(r.name)}</strong><span class="atk-feat-tip-state${on ? ' is-on' : ''}">${on ? 'On' : 'Off'}</span></div>`
+      + `<p>${adds}${r.once ? ', the next time you hit' : ', while you concentrate on it'}.</p>`
+      + `<p class="atk-feat-tip-rule">${r.once ? 'It\'s used up by the hit that rolls it.' : 'Only against the creature it\'s on: switch it off for an attack on another one.'}</p>`
+      + `<p class="atk-feat-tip-hint">${on ? 'The damage here includes it. Click to switch it off.' : 'Click to add it to this attack.'}</p>`;
   },
 
   // The card a feat switch shows on hover or focus: what the feat does, and whether it's on here.
@@ -2480,8 +2742,9 @@ window.Sheet = {
     let tip = null, anchor = null;
     const hide = () => { tip?.remove(); tip = anchor = null; };
     const show = btn => {
-      const f = this.ATTACK_FEATS.find(x => x.key === btn.dataset.feat);
-      if (!f) { hide(); return; }
+      const rider = btn.classList.contains('atk-rider') ? this._activeRider() : null;
+      const f = rider ? null : this.ATTACK_FEATS.find(x => x.key === btn.dataset.feat);
+      if (!f && !rider) { hide(); return; }
       if (!tip) {
         tip = document.createElement('div');
         tip.className = 'cf-tooltip atk-feat-tip';
@@ -2489,7 +2752,7 @@ window.Sheet = {
         document.body.appendChild(tip);
       }
       anchor = btn;
-      tip.innerHTML = this._featTipHtml(f, btn.getAttribute('aria-pressed') === 'true');
+      tip.innerHTML = f ? this._featTipHtml(f, btn.getAttribute('aria-pressed') === 'true') : this._riderTipHtml(rider, btn.getAttribute('aria-pressed') === 'true');
       // Above the switch, or under it when there's no room above.
       const r = btn.getBoundingClientRect();
       const top = r.top - tip.offsetHeight - 8 >= 8 ? r.top - tip.offsetHeight - 8 : r.bottom + 8;
@@ -2497,10 +2760,10 @@ window.Sheet = {
       tip.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - tip.offsetWidth / 2, window.innerWidth - tip.offsetWidth - 8))}px`;
     };
     this._refreshFeatTip = () => { if (anchor?.isConnected) show(anchor); else hide(); };
-    tbody.addEventListener('mouseover', e => { const b = e.target.closest('.atk-feat'); if (b && b !== anchor) show(b); });
-    tbody.addEventListener('mouseout', e => { const b = e.target.closest('.atk-feat'); if (b && !b.contains(e.relatedTarget) && !b.matches(':focus-visible')) hide(); });
-    tbody.addEventListener('focusin', e => { const b = e.target.closest('.atk-feat'); if (b) show(b); });
-    tbody.addEventListener('focusout', e => { if (e.target.closest('.atk-feat')) hide(); });
+    tbody.addEventListener('mouseover', e => { const b = e.target.closest('.atk-feat, .atk-rider'); if (b && b !== anchor) show(b); });
+    tbody.addEventListener('mouseout', e => { const b = e.target.closest('.atk-feat, .atk-rider'); if (b && !b.contains(e.relatedTarget) && !b.matches(':focus-visible')) hide(); });
+    tbody.addEventListener('focusin', e => { const b = e.target.closest('.atk-feat, .atk-rider'); if (b) show(b); });
+    tbody.addEventListener('focusout', e => { if (e.target.closest('.atk-feat, .atk-rider')) hide(); });
     window.addEventListener('scroll', () => { if (tip) hide(); }, { passive: true, capture: true });
   },
 
@@ -4925,13 +5188,16 @@ window.Sheet = {
   _setConcentration(spellName) {
     this.sv('combat_concentrating', true);
     this.sv('combat_concSpell', spellName);
+    this.sv('combat_concSince', Date.now());
     this._renderConcentration();
+    this._refreshAttackRows();
   },
 
   _endConcentration() {
     this.sv('combat_concentrating', false);
     this.sv('combat_concSpell', '');
     this._renderConcentration();
+    this._refreshAttackRows();
   },
 
   _refreshConcentrationHighlight() {
@@ -5459,21 +5725,157 @@ window.Sheet = {
     this._ciRefreshCounts();
   },
 
-  _addCiPowerRow(name = '', cost = '', desc = '') {
+  // An ability: its name, what it does, and how often it can be used. It can spend the item's
+  // charges, have uses of its own (a number, your proficiency bonus, an ability modifier or your
+  // level, back after a rest or at dawn), or be used at will. Uses of its own are a limited
+  // resource by themselves, apart from the charges and any other ability's uses.
+  _addCiPowerRow(name = '', cost = '', desc = '', uses = null) {
     const mount = this.$('ci-power-rows');
     if (!mount) return;
     const row = document.createElement('div');
     row.className = 'ci-power-row';
+    const max = uses?.max ?? 1;
+    const maxKey = typeof max === 'number' || /^\d+$/.test(String(max)) ? 'fixed' : max;
+    const mode = uses ? 'own' : cost ? 'charges' : 'free';
+    const abOpts = this.ABILITIES.map(a => `<option value="mod:${a}">Your ${this.ABILITY_NAMES[a] || a} modifier</option>`).join('');
     row.innerHTML = `
       <div class="ci-power-head">
         <input type="text" class="ci-power-name" placeholder="Name, e.g. Ram" value="${String(name).replace(/"/g, '&quot;')}" aria-label="Ability name">
-        <input type="number" class="ci-power-cost ci-cost-col" min="0" placeholder="0" title="Charges this ability spends when used" aria-label="Charges it spends" value="${cost === 0 ? '' : cost}">
         <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this ability">✕</button>
       </div>
+      <div class="ci-power-uses">
+        <select class="ci-power-mode" data-combo-select aria-label="How often it can be used">
+          <option value="free">Any time</option>
+          <option value="charges">Spends the item's charges</option>
+          <option value="own">Uses of its own</option>
+        </select>
+        <span class="ci-power-charges"><input type="number" class="ci-power-cost" min="1" max="99" placeholder="1" title="Charges it spends when used" aria-label="Charges it spends" value="${cost || ''}"><span class="ci-power-unit">charges</span></span>
+        <span class="ci-power-own">
+          <select class="ci-power-max" data-combo-select aria-label="How many uses">
+            <option value="fixed">A number of times</option>
+            <option value="PB">Your proficiency bonus</option>
+            ${abOpts}
+            <option value="LEVEL">Your level</option>
+          </select>
+          <input type="number" class="ci-power-count" min="1" max="99" value="${maxKey === 'fixed' ? (parseInt(max) || 1) : 1}" aria-label="How many times">
+          <select class="ci-power-refresh" data-combo-select aria-label="When the uses come back">
+            <option value="lr">per Long Rest</option>
+            <option value="sr">per Short Rest</option>
+            <option value="dawn">per dawn</option>
+          </select>
+        </span>
+      </div>
+      <p class="ci-power-note" aria-live="polite"></p>
       <textarea class="ci-power-desc" rows="2" maxlength="600" placeholder="What it does" aria-label="What it does">${String(desc).replace(/</g, '&lt;')}</textarea>`;
+    const modeSel = row.querySelector('.ci-power-mode'), maxSel = row.querySelector('.ci-power-max');
+    modeSel.value = mode;
+    maxSel.value = maxKey;
+    row.querySelector('.ci-power-refresh').value = uses?.refresh || 'lr';
+    // Only the fields for the choice show, and a line says what it comes to now.
+    const show = () => {
+      const m = modeSel.value;
+      row.dataset.mode = m;
+      row.querySelector('.ci-power-charges').hidden = m !== 'charges';
+      row.querySelector('.ci-power-own').hidden = m !== 'own';
+      row.querySelector('.ci-power-count').hidden = maxSel.value !== 'fixed';
+      const cost = Math.max(1, parseInt(row.querySelector('.ci-power-cost').value) || 1);
+      row.querySelector('.ci-power-unit').textContent = cost === 1 ? 'charge' : 'charges';
+      const note = row.querySelector('.ci-power-note');
+      if (m === 'own') {
+        const u = this._ciPowerUses(row);
+        const n = this._itemAbilityMax(u);
+        const why = { PB: 'your proficiency bonus', LEVEL: 'your level' }[u.max] || (String(u.max).startsWith('mod:') ? `your ${this.ABILITY_NAMES[u.max.slice(4)] || u.max.slice(4)} modifier` : '');
+        const back = { lr: 'after a Long Rest', sr: 'after a Short or Long Rest', dawn: 'at dawn' }[u.refresh];
+        note.textContent = `${n} use${n === 1 ? '' : 's'}${why ? ` now (${why}, so it changes with it)` : ''}, back ${back}. They're counted apart from the charges and other abilities.`;
+      } else note.textContent = m === 'charges' ? 'It uses up the item\'s charges, set under Charges above.' : 'No limit: it can be used whenever you like.';
+    };
+    row.addEventListener('change', show);
+    row.addEventListener('input', show);
+    show();
     row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
     this._ciRefreshCounts();
+  },
+
+  // An ability row's own uses, as saved: { max: 3 | 'PB' | 'LEVEL' | 'mod:cha', refresh }.
+  _ciPowerUses(row) {
+    const maxKey = row.querySelector('.ci-power-max').value;
+    return {
+      max: maxKey === 'fixed' ? Math.max(1, Math.min(99, parseInt(row.querySelector('.ci-power-count').value) || 1)) : maxKey,
+      refresh: row.querySelector('.ci-power-refresh').value || 'lr',
+    };
+  },
+
+  // How many uses that comes to now: proficiency bonus and level follow the character, a modifier
+  // too (at least 1).
+  _itemAbilityMax(uses) {
+    const m = uses?.max;
+    if (m === 'PB') return this._totalProfBonus();
+    if (m === 'LEVEL') return typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel();
+    if (typeof m === 'string' && m.startsWith('mod:')) return Math.max(1, this.getEffectiveMod(m.slice(4)));
+    return Math.max(1, parseInt(m) || 1);
+  },
+
+  _itemAbilityUsesText(uses) {
+    const m = uses?.max;
+    const what = m === 'PB' ? 'proficiency bonus' : m === 'LEVEL' ? 'level' : String(m).startsWith('mod:') ? `${String(m).slice(4).toUpperCase()} mod` : `${parseInt(m) || 1}×`;
+    return `${what}/${{ lr: 'LR', sr: 'SR', dawn: 'dawn' }[uses?.refresh] || 'LR'}`;
+  },
+
+  // An ability's own uses are a resource of their own, named for the item and the ability. They're
+  // made, kept to their number (which follows level and modifiers), and taken away with the item.
+  _itemAbilityResourceName(item, p) { return `${item.name}: ${p.name}`; },
+  _syncItemAbilityResources() {
+    if (typeof CharStore === 'undefined' || !CharStore.activeId) return;
+    const want = new Map();
+    (this.lv('inventory', []) || []).filter(i => i.custom).forEach(item => (item.effects?.customAbilities || []).forEach(p => {
+      if (p.uses && p.name) want.set(this._itemAbilityResourceName(item, p), { max: this._itemAbilityMax(p.uses), refresh: p.uses.refresh || 'lr' });
+    }));
+    const resources = this.lv('resources', []) || [];
+    let changed = false;
+    for (let i = resources.length - 1; i >= 0; i--) {
+      if (resources[i].itemAbility && !want.has(resources[i].name)) { resources.splice(i, 1); changed = true; }
+    }
+    want.forEach((w, name) => {
+      const r = resources.find(x => x.name === name);
+      if (!r) { resources.push({ name, max: w.max, used: 0, refresh: w.refresh, itemAbility: true }); changed = true; return; }
+      if (r.max !== w.max) { r.max = w.max; r.used = Math.min(r.used || 0, w.max); changed = true; }
+      if (r.refresh !== w.refresh) { r.refresh = w.refresh; changed = true; }
+      if (!r.itemAbility) { r.itemAbility = true; changed = true; }
+    });
+    if (!changed) return;
+    this.sv('resources', resources);
+    this.renderResources?.();
+  },
+
+  // Using an ability with uses of its own spends one of them.
+  _useItemAbility(item, p) {
+    const name = this._itemAbilityResourceName(item, p);
+    this._syncItemAbilityResources();
+    const resources = this.lv('resources', []);
+    const res = resources.find(r => r.name === name);
+    if (!res) { this._toastMsg(`${p.name} used.`); return; }
+    const left = (res.max || 0) - (res.used || 0);
+    if (left < 1) { this._toastMsg(`${p.name} has no uses left. They come back ${{ lr: 'after a Long Rest', sr: 'after a Short or Long Rest', dawn: 'at dawn' }[res.refresh] || 'after a rest'}.`, true); return; }
+    res.used = (res.used || 0) + 1;
+    this.sv('resources', resources);
+    this.renderResources();
+    this._toastMsg(`${p.name}: −1 use · ${left - 1} left.`);
+  },
+
+  // The card an ability's uses show in Limited Resources: the item, what it does, and its uses.
+  _itemAbilityTooltip(resourceName) {
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    for (const item of this.lv('inventory', []) || []) {
+      const p = (item.effects?.customAbilities || []).find(a => a.uses && this._itemAbilityResourceName(item, a) === resourceName);
+      if (!p) continue;
+      const m = p.uses.max;
+      const why = m === 'PB' ? ', your proficiency bonus' : m === 'LEVEL' ? ', your level' : String(m).startsWith('mod:') ? `, your ${this.ABILITY_NAMES[String(m).slice(4)] || ''} modifier` : '';
+      const n = this._itemAbilityMax(p.uses);
+      const back = { lr: 'after a Long Rest', sr: 'after a Short or Long Rest', dawn: 'at dawn' }[p.uses.refresh] || 'after a Long Rest';
+      return [`<p><strong>${esc(p.name)}</strong>, from your ${esc(item.name)}.</p>`, p.desc ? `<p>${esc(p.desc)}</p>` : '', `<p>${n} use${n === 1 ? '' : 's'}${why}. They come back ${back}.</p>`].join('');
+    }
+    return null;
   },
 
   _addCiAdvRow(entry = {}) {
@@ -5612,7 +6014,7 @@ window.Sheet = {
   },
 
   // A damage roll with more than one part: a line for each, then the total.
-  _showDamageParts(name, label, result, extras) {
+  _showDamageParts(name, label, result, extras, crit = false) {
     const item = this._invWeapon(name);
     const words = [String(this._damageParts(item)[0]?.type || '').toLowerCase(), item?.magicalDamage ? 'magical' : ''].filter(Boolean).join(', ');
     const own = { label: `${name}${words ? ` (${words})` : ''}`, total: Dice.manual ? Dice.formulaOf(result) : result.total, detail: '', tone: Dice.manual ? 'manual' : '' };
@@ -5621,8 +6023,8 @@ window.Sheet = {
       Dice._logRoll(label, result);
     }
     const rows = [own, ...extras.map(p => {
-      const text = `+ ${this._damageTypeLabel(p.type) || 'More damage'}`;
-      return p.dice ? CastRolls.rollDice(text, [p.dice], parseInt(p.flat) || 0) : { label: text, total: parseInt(p.flat) || 0, detail: '' };
+      const text = p.label || `+ ${this._damageTypeLabel(p.type) || 'More damage'}`;
+      return p.dice ? CastRolls.rollDice(text, [p.dice], parseInt(p.flat) || 0, crit) : { label: text, total: parseInt(p.flat) || 0, detail: '' };
     })];
     if (!Dice.manual) rows.push({ label: 'Total on a hit', total: rows.reduce((sum, r) => sum + (Number(r.total) || 0), 0), detail: '', tone: 'total' });
     CastRolls._showResults(label, rows, item?.magicalDamage ? 'Magical: this damage gets past resistance to nonmagical attacks.' : '');
@@ -5877,7 +6279,7 @@ window.Sheet = {
     Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
     (e.advantage || []).forEach(a => this._addCiAdvRow(a));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); this._addCiSpellRow(n.name, n.cost); });
-    (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || ''));
+    (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || '', p.uses || null));
     // Rechargeable charges (stored on the definition)
     form.charges.value = item.charges || '';
     form.chargeRefresh.value = item.chargeRefresh || 'dawn';
@@ -5936,9 +6338,11 @@ window.Sheet = {
     effects.customAbilities = [];
     this.$('ci-power-rows').querySelectorAll('.ci-power-row').forEach(row => {
       const nm = row.querySelector('.ci-power-name').value.trim();
-      const cost = Math.max(0, parseInt(row.querySelector('.ci-power-cost').value) || 0);
       const desc = row.querySelector('.ci-power-desc').value.trim();
-      if (nm) effects.customAbilities.push({ name: nm, cost, desc });
+      const mode = row.querySelector('.ci-power-mode')?.value || 'charges';
+      if (!nm || effects.customAbilities.some(p => p.name.toLowerCase() === nm.toLowerCase())) return;
+      if (mode === 'own') effects.customAbilities.push({ name: nm, cost: 0, desc, uses: this._ciPowerUses(row) });
+      else effects.customAbilities.push({ name: nm, cost: mode === 'charges' ? Math.max(1, parseInt(row.querySelector('.ci-power-cost').value) || 1) : 0, desc });
     });
 
     const reqAttune = form.reqAttune.checked
@@ -5981,7 +6385,7 @@ window.Sheet = {
     let descHtml = def.description ? `<p>${esc(def.description).replace(/\n/g, '<br>')}</p>` : '';
     // Append custom abilities so they're visible in tooltips and the magic panel.
     (def.effects?.customAbilities || []).forEach(p => {
-      const costTxt = p.cost ? ` <em>(${p.cost} charge${p.cost > 1 ? 's' : ''})</em>` : '';
+      const costTxt = p.uses ? ` <em>(${this._itemAbilityUsesText(p.uses)})</em>` : p.cost ? ` <em>(${p.cost} charge${p.cost > 1 ? 's' : ''})</em>` : '';
       descHtml += `<p><strong>${esc(p.name)}.</strong>${costTxt} ${esc(p.desc || '')}</p>`;
     });
     const armorType = def.category === 'armor' ? (def.armorType || 'LA') : '';
@@ -6267,7 +6671,7 @@ window.Sheet = {
     if (Object.keys(sk).length) out.skills = sk;
     if (e.advantage?.length) out.advantage = e.advantage;
     if (e.spells?.length) out.spells = e.spells.map(s => { const n = this._normSpell(s); return n.cost ? { name: n.name, cost: n.cost } : { name: n.name }; });
-    if (e.customAbilities?.length) out.customAbilities = e.customAbilities.map(p => { const o = { name: p.name }; if (p.cost) o.cost = p.cost; if (p.desc) o.desc = p.desc; return o; });
+    if (e.customAbilities?.length) out.customAbilities = e.customAbilities.map(p => { const o = { name: p.name }; if (p.cost) o.cost = p.cost; if (p.desc) o.desc = p.desc; if (p.uses) o.uses = { ...p.uses }; return o; });
     return Object.keys(out).length ? out : null;
   },
 
@@ -6416,7 +6820,7 @@ window.Sheet = {
     if (e.initiative) out.push(`${sgn(e.initiative)} init`);
     (e.advantage || []).forEach(a => out.push(this._advLabel(a)));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); out.push(`Casts: ${n.name}${n.cost ? ` (${n.cost}c)` : ''}`); });
-    (e.customAbilities || []).forEach(p => out.push(`${p.name}${p.cost ? ` (${p.cost}c)` : ''}`));
+    (e.customAbilities || []).forEach(p => out.push(`${p.name}${p.uses ? ` (${this._itemAbilityUsesText(p.uses)})` : p.cost ? ` (${p.cost}c)` : ''}`));
     if (item.linkedResourceName) {
       const res = (this.lv('resources', []) || []).find(r => r.name === item.linkedResourceName);
       if (res) out.push(`${res.max} charges`);
@@ -7817,12 +8221,12 @@ window.Sheet = {
       const powers = [];
       if (item.custom && item.effects) {
         (item.effects.spells || []).forEach(sp => { const n = this._normSpell(sp); powers.push({ kind: 'spell', name: n.name, cost: n.cost }); });
-        (item.effects.customAbilities || []).forEach(p => powers.push({ kind: 'ability', name: p.name, cost: p.cost || 0 }));
+        (item.effects.customAbilities || []).forEach(p => powers.push({ kind: 'ability', name: p.name, cost: p.uses ? 0 : p.cost || 0, uses: p.uses || null, ability: p }));
       }
       const powersHtml = powers.length
         ? `<div class="magic-item-powers">${powers.map((p, i) =>
             `<div class="magic-power-row">
-               <button type="button" class="magic-power-use" data-idx="${i}" title="${p.cost ? `Spend ${p.cost} charge${p.cost > 1 ? 's' : ''}` : 'Mark used'}">Use${p.cost ? ` −${p.cost}` : ''}</button>
+               <button type="button" class="magic-power-use" data-idx="${i}" title="${p.uses ? `Spend one of its uses (${this._itemAbilityUsesText(p.uses)})` : p.cost ? `Spend ${p.cost} charge${p.cost > 1 ? 's' : ''}` : 'Mark used'}">Use${p.uses ? ' −1' : p.cost ? ` −${p.cost}` : ''}</button>
                <span class="magic-power-name">${p.kind === 'spell' ? '✦ ' : ''}${esc(p.name)}</span>
              </div>`).join('')}</div>`
         : '';
@@ -7852,7 +8256,8 @@ window.Sheet = {
         btn.addEventListener('click', e => {
           e.stopPropagation();
           const p = powers[parseInt(btn.dataset.idx)];
-          if (p) this._spendItemCharges(item.itemId, p.cost, p.name);
+          if (p?.uses) this._useItemAbility(item, p.ability);
+          else if (p) this._spendItemCharges(item.itemId, p.cost, p.name);
         });
       });
 
@@ -8098,6 +8503,8 @@ window.Sheet = {
   _autoResourceTooltip(resourceName) {
     const ownItem = (this.lv('inventory', []) || []).find(i => i.custom && i.linkedResourceName === resourceName);
     if (ownItem) return this._itemChargesTooltip(ownItem);
+    const abilityTip = this._itemAbilityTooltip(resourceName);
+    if (abilityTip) return abilityTip;
     const lowerName = resourceName.toLowerCase().replace(/\s*\(.*\)$/, '').trim();
     const level = this.getLevel();
 
@@ -8199,7 +8606,7 @@ window.Sheet = {
     const note = def.chargeNote || item.chargeNote || '';
     const spends = [
       ...(item.effects?.spells || []).map(s => this._normSpell(s)).map(s => ({ name: s.name, cost: s.cost })),
-      ...(item.effects?.customAbilities || []).map(p => ({ name: p.name, cost: p.cost || 0 })),
+      ...(item.effects?.customAbilities || []).filter(p => !p.uses).map(p => ({ name: p.name, cost: p.cost || 0 })),
     ].filter(p => p.name);
     const when = { dawn: 'at dawn', lr: 'after a Long Rest', sr: 'after a Short or Long Rest' }[def.chargeRefresh || 'dawn'] || 'at dawn';
     const back = def.chargeRoll ? `It regains ${esc(def.chargeRoll)} charges ${when}.` : `It regains all its charges ${when}.`;
