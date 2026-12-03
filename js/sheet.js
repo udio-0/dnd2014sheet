@@ -2054,7 +2054,7 @@ window.Sheet = {
           if (sneakDice) out.push({ label: 'Sneak Attack', dice: sneakDice, kind: 'main', note: 'Once a turn' });
         }
       }
-      if (!isSpell) this._extraDamageParts(name).forEach(p => out.push({ label: `+ ${this._damageTypeLabel(p.type) || 'More damage'}`, dice: p.dice || '', flat: parseInt(p.flat) || 0, type: p.type, kind: 'extra', note: 'The weapon\'s extra damage' }));
+      if (!isSpell) this._extraDamageParts(name).forEach(p => out.push({ label: this._damageTypeLabel(p.type) || 'More damage', dice: p.dice || '', flat: parseInt(p.flat) || 0, type: p.type, kind: 'extra', note: 'The weapon\'s extra damage' }));
       const weaponType = (tr.querySelector('.atk-type')?.value || '').trim().toLowerCase();
       this._ridersFor(tr).filter(r => r.on).forEach(r => out.push({ label: r.name, dice: r.dice.join('+'), type: r.type || weaponType, kind: 'rider', once: r.once, note: r.once ? 'This hit only' : 'While you concentrate' }));
       return out;
@@ -2234,6 +2234,14 @@ window.Sheet = {
       // Great Weapon Fighting: a 1 or 2 on a damage die, with a weapon held in two hands, is rolled again.
       const gwf = tr.dataset.isSpell !== '1' && this._hasFightingStyle('Great Weapon Fighting') && this._wieldedTwoHanded(tr, nameInput.value);
       const rollOpts = gwf ? { rerollUpTo: 2 } : {};
+      // More than the main roll (a weapon's extra damage, a spell on the hit): a window lists each.
+      if (extras.length && !Dice.manual) {
+        this._rollDamageBreakdown({
+          name: nameInput.value || 'Attack', label, sources: damageSources(), crit, gwf, magical,
+          savage: this._attackFeats(tr).on.some(f => f.reroll), weaponType: (tr.querySelector('.atk-type')?.value || '').trim().toLowerCase(),
+        });
+        return;
+      }
       const gwfNote = r => (gwf && r?.rerolled?.length ? ` (Great Weapon Fighting: ${r.rerolled.map(([a, b]) => `${a} → ${b}`).join(', ')})` : '');
       // Savage Attacker: roll the damage twice and keep the better total.
       if (this._attackFeats(tr).on.some(f => f.reroll)) {
@@ -6099,6 +6107,74 @@ window.Sheet = {
       attack();
     });
     return true;
+  },
+
+  // Rolls an attack's damage a source at a time, and shows each: the dice rolled (each die), then
+  // every bonus or penalty, then the total. A critical hit rolls every die twice; Great Weapon
+  // Fighting rolls a weapon's 1s and 2s again; Savage Attacker rolls the weapon's own dice twice and
+  // keeps the better.
+  _rollDamageBreakdown({ name, label, sources, crit = false, gwf = false, savage = false, magical = false, weaponType = '' }) {
+    const lines = sources.map((s, i) => {
+      const line = { label: s.label, kind: s.kind, type: s.kind === 'main' && i === 0 ? weaponType : s.type || '', note: s.note || '', dice: '', faces: [], rerolled: [], flat: s.flat || 0, value: s.flat || 0 };
+      if (s.dice) {
+        line.dice = crit ? CastRolls._doubled(s.dice) : s.dice;
+        const opts = gwf && s.kind === 'main' ? { rerollUpTo: 2 } : {};
+        let r = Dice.rollDamageString(line.dice, opts);
+        if (savage && i === 0 && s.kind === 'main') {
+          const again = Dice.rollDamageString(line.dice, opts);
+          line.savage = [r.total, again.total];
+          if (again.total > r.total) r = again;
+        }
+        line.faces = r.kept || r.rolls || [];
+        line.rerolled = r.rerolled || [];
+        line.value += (r.total || 0) - (r.modifier || 0);
+      }
+      return line;
+    });
+    // The rolls first, then what's added or taken off.
+    const ordered = [...lines.filter(l => l.dice), ...lines.filter(l => !l.dice)];
+    const total = Math.max(0, lines.reduce((sum, l) => sum + l.value, 0));
+    const faces = lines.flatMap(l => l.faces);
+    const flats = lines.filter(l => !l.dice).reduce((sum, l) => sum + l.value, 0);
+    Dice._logRoll(label, { total, kept: faces, modifier: flats, rolls: faces, dropped: [] });
+    this._showDamageBreakdown({ name, lines: ordered, total, crit, magical });
+  },
+
+  _showDamageBreakdown({ name, lines, total, crit, magical }) {
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const sidesOf = dice => (String(dice).match(/\d+d\d+/g) || []).flatMap(t => { const [c, d] = t.split('d').map(Number); return Array(c).fill(d); });
+    const signed = n => (n < 0 ? `-${Math.abs(n)}` : `+${n}`);
+    const row = l => {
+      const sides = sidesOf(l.dice);
+      const faces = l.faces.map((f, i) => `<span class="dmg-die${f === sides[i] ? ' is-max' : f === 1 ? ' is-min' : ''}" title="d${sides[i] || '?'}">${f}</span>`).join('');
+      const type = l.type && l.type.toLowerCase() !== String(l.label).toLowerCase() ? l.type : '';
+      const spec = [l.dice ? `${l.dice}${l.flat ? signed(l.flat) : ''}` : '', type, crit && l.dice ? 'dice ×2' : ''].filter(Boolean).join(' · ');
+      const extra = [l.note, l.savage ? `Savage Attacker: ${l.savage[0]} or ${l.savage[1]}, keeping ${Math.max(...l.savage)}` : '', l.rerolled.length ? `Great Weapon Fighting: ${l.rerolled.map(([a, b]) => `${a} → ${b}`).join(', ')}` : ''].filter(Boolean).join(' · ');
+      return `<div class="roll-row dmg-line" data-kind="${l.dice ? 'roll' : l.value < 0 ? 'minus' : 'plus'}">
+          <div class="roll-row-text"><span class="roll-row-label">${esc(l.label)}</span>${spec || extra ? `<span class="roll-row-detail dmg-line-spec">${esc([spec, extra].filter(Boolean).join(' — '))}</span>` : ''}</div>
+          ${faces ? `<span class="dmg-dice">${faces}${l.flat ? `<span class="dmg-die-plus">${signed(l.flat)}</span>` : ''}</span>` : ''}
+          <span class="roll-row-total">${l.dice ? l.value : signed(l.value)}</span>
+        </div>`;
+    };
+    document.querySelector('.roll-result-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.className = 'choice-overlay roll-result-overlay';
+    overlay.innerHTML = `
+      <div class="choice-modal roll-result dmg-card" role="dialog" aria-modal="true" aria-label="${esc(name)}: damage" tabindex="-1">
+        <h3 class="choice-title">${esc(name)}</h3>
+        <div class="dmg-tags"><span class="dmg-tag">Damage on a hit</span>${crit ? '<span class="dmg-tag is-crit">Critical hit · every die twice</span>' : ''}${magical ? '<span class="dmg-tag is-magic">✦ Magical</span>' : ''}</div>
+        <div class="sp-rolls dmg-lines">
+          ${lines.map(row).join('')}
+          <div class="roll-row is-total"><div class="roll-row-text"><span class="roll-row-label">Total on a hit</span></div><span class="roll-row-total">${total}</span></div>
+        </div>
+        ${magical ? '<p class="sp-note">Magical: this damage gets past resistance to nonmagical attacks.</p>' : ''}
+        <div class="choice-actions"><button type="button" class="feat-opts-btn confirm roll-result-close">Close</button></div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('.roll-result-close')) close(); });
+    overlay.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+    overlay.querySelector('.roll-result').focus();
   },
 
   // A damage roll with more than one part: a line for each, then the total.

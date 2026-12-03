@@ -494,7 +494,7 @@ async function mainProfile() {
       document.querySelector('.roll-result-overlay')?.remove();
       return rows.join(',');
     })()`);
-    check('the next damage roll adds the smite, and then it is used up', /\+ Searing Smite \(fire\)/.test(smiteRoll) && (await riderRows()) === 'Longsword::2–9 | Dagger::4–7', smiteRoll + ' → ' + await riderRows());
+    check('the next damage roll adds the smite, and then it is used up', /Searing Smite/.test(smiteRoll) && (await riderRows()) === 'Longsword::2–9 | Dagger::4–7', smiteRoll + ' → ' + await riderRows());
 
     console.log('\n-- Sneak Attack');
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, str: 10,
@@ -2750,11 +2750,12 @@ async function mainProfile() {
     check('the magical star sits just after the damage type, which shows in full', starAfter === 'true | true | true | true', starAfter);
     await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(250);
     const wdRoll = await b.evaluate(`(() => {
-      const rows = [...document.querySelectorAll('.roll-result .roll-row')].map(r => [r.querySelector('.roll-row-label').textContent.trim(), +r.querySelector('.roll-row-total').textContent]);
+      const rows = [...document.querySelectorAll('.roll-result .roll-row')].map(r => [r.querySelector('.roll-row-label').textContent.trim(), +r.querySelector('.roll-row-total').textContent, r.querySelectorAll('.dmg-die').length]);
+      const by = n => rows.find(r => r[0] === n) || [];
       const sum = rows.slice(0, -1).reduce((s, r) => s + r[1], 0);
-      return [rows.map(r => r[0]).join(','), rows[1][1], rows[2][1], rows[3][1] >= 3 && rows[3][1] <= 16, rows[4][1] === sum, /nonmagical/.test(document.querySelector('.roll-result .sp-note')?.textContent || '')].join(' | ');
+      return [rows.map(r => r[0]).join(','), by('Sunfire Bow')[2], by('Holy')[2], by('Holy')[1] >= 3 && by('Holy')[1] <= 16, by('Radiant')[1], by('Fire')[1], rows[rows.length - 1][1] === sum, !!document.querySelector('.roll-result .dmg-tag.is-magic'), /nonmagical/.test(document.querySelector('.roll-result .sp-note')?.textContent || '')].join(' | ');
     })()`);
-    check('rolling it gives a line for each type and the total, and says the damage is magical', wdRoll === 'Sunfire Bow (piercing, magical),+ Radiant,+ Fire,+ Holy,Total on a hit | 10 | 5 | true | true | true', wdRoll);
+    check('rolling it lists each roll with its dice, then each addition, then the total, and says the damage is magical', /^Sunfire Bow,Holy,Dexterity modifier,Radiant,Fire,Total on a hit \| 1 \| 3 \| true \| 10 \| 5 \| true \| true \| true$/.test(wdRoll), wdRoll);
     await b.evaluate(`document.querySelectorAll('.roll-result-overlay').forEach(o => o.remove())`);
     const wdSwing = await b.evaluate(`(() => { const w = CastRolls._weaponFrom('Sunfire Bow', CharStore.lv('inventory').find(x => x.name === 'Sunfire Bow'), null); return [w.dice, w.type, w.extras.map(e => e.label + ':' + e.dice.join('+') + ':' + e.flat).join(',')].join(' | '); })()`);
     check('a spell that swings the weapon rolls its extra damage too', wdSwing === '1d8 | piercing, magical | Sunfire Bow (radiant)::10,Sunfire Bow (fire)::5,Sunfire Bow (holy):2d6+1d4:0', wdSwing);
@@ -3074,7 +3075,7 @@ async function mainProfile() {
       document.querySelectorAll('.roll-toast, .roll-result-overlay').forEach(t => t.remove());
       r.querySelector('.atk-dice-btn').click();
       await new Promise(res => setTimeout(res, 50));
-      const rolled = document.querySelector('.roll-result-overlay .choice-title')?.textContent || '';
+      const rolled = document.querySelector('.roll-result-overlay .dmg-tag.is-crit')?.textContent || '';
       document.querySelector('.roll-result-overlay')?.remove();
       return [...ready, /Shortsword 2d6/.test(tip) && /Dexterity modifier \\+4/.test(tip) && /Hunter's Mark Piercing · While you concentrate 2d6/.test(tip) && /Total 8–28/.test(tip), /critical hit/i.test(rolled), r.classList.contains('atk-crit-ready')].join(' | ');
     })()`);

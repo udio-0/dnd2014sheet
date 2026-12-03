@@ -5476,6 +5476,29 @@
     & :is(.spell-popup, .roll-result) .roll-row.starts-group { padding-left: 36px; }
     & :is(.spell-popup, .roll-result) .roll-row-remove { position: absolute; left: 9px; top: 50%; translate: 0 -50%; width: 20px; height: 20px; margin: 0; }
     & .spell-popup .sp-roll-buttons { justify-content: flex-start; }
+    /* The damage window: the weapon's name, its tags, then a line for each roll (its dice as little
+       dice, the top roll gilt, a 1 in red) and each bonus, then the total. */
+    & .dmg-card { padding: 20px 20px 14px; }
+    & .dmg-card .choice-title { margin: 0 0 8px; font: 700 1.2rem/1.2 var(--font-title); letter-spacing: 0.02em; color: var(--text-accent); text-align: left; }
+    & .dmg-tag { padding: 4px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent); background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink-light); font: 700 0.6rem/1 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; }
+    & .dmg-tag.is-crit { border-color: #f5c95a; background: color-mix(in srgb, #f5c95a 14%, transparent); color: #f5c95a; }
+    & .dmg-tag.is-magic { border-color: #b98cff; background: color-mix(in srgb, #a66ee0 14%, transparent); color: #d8c2ff; }
+    &[data-theme="light"] .dmg-tag.is-crit { color: #9a6d12; }
+    &[data-theme="light"] .dmg-tag.is-magic { color: #6b3fb0; }
+    & .dmg-die {
+      min-width: 23px; height: 23px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
+      background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--white) 70%, #fff 8%), var(--white)); color: var(--ink);
+      font: 700 0.74rem/1 var(--font-ui); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    & .dmg-die.is-max { border-color: #f5d27a; background: linear-gradient(180deg, #ffe39a, #d9a63a); color: #2a1c05; box-shadow: 0 0 8px -2px #f5c95a; }
+    & .dmg-die.is-min { border-color: color-mix(in srgb, #e0564f 70%, transparent); color: #ff8a80; }
+    &[data-theme="light"] .dmg-die.is-min { color: #b8322a; }
+    & .dmg-die-plus { font: 700 0.76rem/1 var(--font-ui); color: var(--gold-light); }
+    & .dmg-line[data-kind="plus"] .roll-row-total { font-size: 1.05rem; color: var(--gold-light); }
+    & .dmg-line[data-kind="minus"] .roll-row-total { font-size: 1.05rem; color: #ff8a80; }
+    &[data-theme="light"] .dmg-line[data-kind="plus"] .roll-row-total { color: var(--gold-dark); }
+    & .dmg-line[data-kind="roll"] .roll-row-total { font-size: 1.3rem; }
+
     /* The attacks, when a spell on the hit sends you to them. */
     & #attacks-box.is-flash { animation: fx-attacks-flash 1.6s var(--fx-ease); }
 

@@ -11023,3 +11023,18 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 /* A condition you're immune to, in the conditions list. */
 .cond-cell.is-immune { position: relative; opacity: 0.7; }
 .cond-cell.is-immune::after { content: attr(data-immune); position: absolute; top: 2px; right: 4px; font-size: 0.55rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold-dark); }
+
+/* ---- An attack's damage, itemised: each roll with its dice, each bonus or penalty, then the total ---- */
+.dmg-card { width: min(460px, calc(100vw - 24px)); }
+.dmg-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
+.dmg-tag { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); font-size: 0.7rem; font-weight: 700; color: var(--ink-light); }
+.dmg-tag.is-crit { border-color: #c99a2e; color: #9a6d12; background: rgba(245, 201, 90, 0.15); }
+.dmg-tag.is-magic { border-color: #a66ee0; color: #7d3cb5; }
+.dmg-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; }
+.dmg-dice { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 3px; max-width: 170px; }
+.dmg-die { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; box-sizing: border-box; border-radius: 5px; border: 1px solid var(--border); background: var(--parchment); color: var(--ink); font-size: 0.72rem; font-weight: 700; }
+.dmg-die.is-max { border-color: #c99a2e; background: #f5c95a; color: #1a1208; }
+.dmg-die.is-min { border-color: #c0392b; color: #c0392b; }
+.dmg-die-plus { margin-left: 2px; font-size: 0.74rem; font-weight: 700; color: var(--ink-light); }
+.dmg-line[data-kind="plus"] .roll-row-total { font-size: 1.05rem; color: var(--ink-light); }
+.dmg-line[data-kind="minus"] .roll-row-total { font-size: 1.05rem; color: #c0392b; }
