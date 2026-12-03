@@ -2369,10 +2369,25 @@ window.Sheet = {
     ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     const shown = { capitalize: v => v.replace(/(^|\s)(\S)/g, (m, sp, c) => sp + c.toUpperCase()), uppercase: v => v.toUpperCase(), lowercase: v => v.toLowerCase() }[cs.textTransform] || (v => v);
     const spacing = parseFloat(cs.letterSpacing) || 0;
-    const widest = Math.max(...fields.map(i => { const v = shown(i.value || i.placeholder || ''); return ctx.measureText(v).width + spacing * v.length; }));
     const px = v => parseFloat(v) || 0;
-    const room = px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth) + px(cell.paddingLeft) + px(cell.paddingRight);
-    table.style.setProperty('--atk-type-w', `${Math.min(150, Math.max(56, Math.ceil(widest + room + 2)))}px`);
+    // Each field with its own padding: a magical weapon's leaves room for its star.
+    const widest = Math.max(...fields.map(i => {
+      const v = shown(i.value || i.placeholder || ''), own = getComputedStyle(i);
+      return ctx.measureText(v).width + spacing * v.length + px(own.paddingLeft) + px(own.paddingRight) + px(own.borderLeftWidth) + px(own.borderRightWidth);
+    }));
+    const room = px(cell.paddingLeft) + px(cell.paddingRight);
+    table.style.setProperty('--atk-type-w', `${Math.min(160, Math.max(56, Math.ceil(widest + room + 2)))}px`);
+    // The magical star goes just after its type's word, which is now as wide as it'll be.
+    fields.forEach(i => {
+      const mark = i.parentElement.querySelector('.atk-magic');
+      if (!mark) return;
+      const own = getComputedStyle(i), v = shown(i.value || i.placeholder || '');
+      // From the box as drawn (an input's clientWidth can leave out its padding).
+      const inner = i.getBoundingClientRect().width - px(own.borderLeftWidth) - px(own.borderRightWidth) - px(own.paddingLeft) - px(own.paddingRight);
+      const text = Math.min(inner, ctx.measureText(v).width + spacing * v.length);
+      const start = own.textAlign === 'center' ? (inner - text) / 2 : own.textAlign === 'right' || own.textAlign === 'end' ? inner - text : 0;
+      mark.style.left = `${Math.round(i.offsetLeft + px(own.borderLeftWidth) + px(own.paddingLeft) + start + text + 3)}px`;
+    });
     if (!this._atkTypeFitWired) {
       this._atkTypeFitWired = true;
       const again = () => requestAnimationFrame(() => this._fitAttackTypeCol());
@@ -7269,9 +7284,11 @@ window.Sheet = {
       mark.className = 'atk-magic';
       mark.title = 'Magical: its damage gets past resistance to nonmagical attacks.';
       mark.textContent = 'Magical';
-      typeCell.prepend(mark);
+      typeCell.append(mark);
       typeCell.classList.add('atk-type-cell');
-    } else if (!magical) mark?.remove();
+      tr.querySelector('.atk-type')?.addEventListener('input', () => this._fitAttackTypeCol());
+      requestAnimationFrame(() => this._fitAttackTypeCol());
+    } else if (!magical && mark) { mark.remove(); requestAnimationFrame(() => this._fitAttackTypeCol()); }
     if (sneakDice) parts.push(`<span class="atk-sneak" title="${esc(`Sneak Attack: once per turn, add ${sneakDice} to this weapon's damage when you have advantage on the attack, or an ally of yours is next to the target (and you don't have disadvantage). To make it a plain attack, pick the weapon again in the list.`)}">Sneak +${sneakDice}</span>`);
     if (weapon?.range) {
       const thrown = weapon.thrown && !weapon.ranged;

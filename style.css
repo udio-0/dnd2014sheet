@@ -9664,9 +9664,9 @@ button.trait-stat:hover { border-color: var(--gold); }
 .atk-extra { color: #b5651d; font-weight: 700; }
 /* Magical: a star by the damage type; Not in hand: words at the foot of the name cell (both say more on hover). */
 .atk-type-cell { position: relative; white-space: nowrap; }
-.atk-magic { position: absolute; left: 1px; top: 50%; translate: 0 -50%; z-index: 1; font-size: 0; line-height: 1; cursor: help; }
+.atk-magic { position: absolute; left: calc(100% - 13px); top: 50%; translate: 0 -50%; z-index: 1; font-size: 0; line-height: 1; cursor: help; }
 .atk-magic::before { content: '✦'; font-size: 0.72rem; color: #7d3cb5; }
-.atk-type-cell .atk-type { width: 100%; box-sizing: border-box; padding-left: 12px; }
+.atk-type-cell .atk-type { width: 100%; box-sizing: border-box; padding-right: 13px; }
 td:has(> .atk-unheld) .atk-sub { padding-right: 92px; box-sizing: border-box; }
 td:has(> .atk-unheld) { position: relative; }
 .atk-unheld { position: absolute; right: 26px; bottom: 3px; color: #b8322a; font-size: 0.66rem; font-weight: 700; white-space: nowrap; cursor: help; }

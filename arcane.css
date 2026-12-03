@@ -1589,8 +1589,9 @@
     & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 11%; } & .attack-table .col-atk-prof { width: 7%; }
     & .attack-table .col-atk-bonus { width: 9%; } & .attack-table .col-atk-dice { width: 16%; } & .attack-table .col-atk-type { width: var(--atk-type-w, 16%); } & .attack-table .col-atk-actions { width: 0; }
     @container (min-width: 600px) {
-      & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 80px; } & .attack-table .col-atk-prof { width: 44px; }
-      & .attack-table .col-atk-bonus { width: 62px; } & .attack-table .col-atk-dice { width: 100px; } & .attack-table .col-atk-type { width: var(--atk-type-w, 96px); }
+      /* Ability and the bonus need little room (DEX, +5), so the type has its word in full. */
+      & .attack-table .col-atk-name { width: auto; } & .attack-table .col-atk-ability { width: 66px; } & .attack-table .col-atk-prof { width: 44px; }
+      & .attack-table .col-atk-bonus { width: 48px; } & .attack-table .col-atk-dice { width: 100px; } & .attack-table .col-atk-type { width: var(--atk-type-w, 96px); }
     }
     /* Each attack's mark: drawn from its damage type, or picked by the player. Click it to choose. */
     & #attacks-body .atk-name-cell { display: flex; align-items: center; gap: 6px; }
@@ -4040,8 +4041,8 @@
     & #attacks-body .atk-extra { cursor: help; color: #ffc48a; }
     /* Magical: a star by the damage type (the word is for screen readers and the hover). */
     & #attacks-body .atk-type-cell { position: relative; }
-    & #attacks-body .atk-type-cell .atk-type { width: 100%; padding-left: 17px; }
-    & #attacks-body .atk-magic { position: absolute; left: 3px; top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center; width: 14px; height: 16px; margin: 0; font-size: 0; cursor: help; }
+    & #attacks-body .atk-type-cell .atk-type { width: 100%; padding-right: 17px; }
+    & #attacks-body .atk-magic { position: absolute; left: calc(100% - 18px); top: 50%; translate: 0 -50%; z-index: 1; display: grid; place-items: center; width: 14px; height: 16px; margin: 0; font-size: 0; cursor: help; }
     & #attacks-body .atk-magic::before { content: '✦'; font-size: 0.82rem; line-height: 1; color: #b98cff; text-shadow: 0 0 6px rgba(166, 110, 224, 0.85); }
     /* It keeps to the name's cell: what doesn't fit is cut short, and its hover says it all. */
     & #attacks-body .atk-sub { right: 4px; overflow: hidden; }

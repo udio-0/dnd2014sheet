@@ -2751,6 +2751,16 @@ async function mainProfile() {
     await b.evaluate(`(() => { Sheet.addAttackRow({ name: '', ability: 'dex', prof: true }); const n = document.querySelector('#attacks-body tr:last-child .atk-name'); n.value = 'Sunfire Bow'; n.dispatchEvent(new Event('change')); })()`); await sleep(150);
     const wdRow = await b.evaluate(`(() => { const tr = document.querySelector('#attacks-body tr:last-child'), extra = tr.querySelector('.atk-extra'); return [tr.querySelector('.atk-dice-btn').textContent, tr.querySelector('.atk-type').value, tr.querySelector('.atk-magic')?.textContent, extra?.textContent, /10 radiant, 5 fire, 2d6\\+1d4 holy/.test(extra?.title || '')].join(' | '); })()`);
     check('in the attack table: its own damage with the modifier, its type, Magical, and the extra damage in short', wdRow === '1d8+3 | Piercing | Magical | +10 radiant +2 more | true', wdRow);
+    await sleep(100);
+    const starAfter = await b.evaluate(`(() => {
+      const tr = document.querySelector('#attacks-body tr:last-child'), i = tr.querySelector('.atk-type'), m = tr.querySelector('.atk-magic'), td = i.closest('td');
+      const cs = getComputedStyle(i), s = document.createElement('span');
+      s.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font + ';text-transform:' + cs.textTransform; s.textContent = i.value; document.body.appendChild(s);
+      const textEnd = i.getBoundingClientRect().left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) + s.getBoundingClientRect().width; s.remove();
+      const star = m.getBoundingClientRect(), cell = td.getBoundingClientRect();
+      return [star.left >= textEnd - 1, star.left - textEnd < 12, star.right <= cell.right + 1, i.scrollWidth <= i.clientWidth + 1].join(' | ');
+    })()`);
+    check('the magical star sits just after the damage type, which shows in full', starAfter === 'true | true | true | true', starAfter);
     await b.evaluate(`document.querySelector('#attacks-body tr:last-child .atk-dice-btn').click()`); await sleep(250);
     const wdRoll = await b.evaluate(`(() => {
       const rows = [...document.querySelectorAll('.roll-result .roll-row')].map(r => [r.querySelector('.roll-row-label').textContent.trim(), +r.querySelector('.roll-row-total').textContent]);
