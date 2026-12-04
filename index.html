@@ -1025,6 +1025,7 @@
                   <option value="weapon">Weapon</option>
                   <option value="armor">Armor or shield</option>
                   <option value="gear">Gear</option>
+                  <option value="ammo">Ammunition</option>
                 </select>
               </label>
               <label class="ci-field"><span>Rarity</span>
@@ -1088,6 +1089,59 @@
               <div class="ci-grid ci-range-row" hidden>
                 <label class="ci-field"><span>Range <span class="ci-hint">ft.</span></span><input type="number" name="rangeNormal" min="0" max="9999" placeholder="e.g. 80"></label>
                 <label class="ci-field" title="Out to this far with disadvantage"><span>Long range <span class="ci-hint">ft.</span></span><input type="number" name="rangeLong" min="0" max="9999" placeholder="e.g. 320"></label>
+              </div>
+            </section>
+
+            <!-- Ammunition: loaded on a weapon's attack; each attack uses one -->
+            <section class="ci-section ci-ammo-only">
+              <div class="ci-subtitle">Ammunition <span class="ci-hint">load it on a weapon in your attacks; each attack uses one</span></div>
+              <div class="ci-grid">
+                <label class="ci-field ci-col-2"><span>Fired from</span>
+                  <select name="ammoFor" data-combo-select>
+                    <option value="bow-crossbow">Bows and crossbows</option>
+                    <option value="bow">Bows</option>
+                    <option value="crossbow">Crossbows</option>
+                    <option value="sling">Slings</option>
+                    <option value="blowgun">Blowguns</option>
+                    <option value="any">Any ranged weapon</option>
+                  </select>
+                </label>
+                <label class="ci-field" title="+1 ammunition adds 1 to the attack roll and 1 to the damage"><span>Magic bonus</span><input type="number" name="ammoBonus" min="0" max="9" placeholder="+0"></label>
+                <label class="ci-check ci-ammo-magical" title="Magical damage gets past resistance to nonmagical attacks"><input type="checkbox" name="ammoMagical"><span>Magical</span></label>
+              </div>
+              <div class="ci-field ci-col-full ci-damage-field">
+                <div class="ci-damage-head"><span>On a hit it adds</span></div>
+                <div class="ci-damage-rows" id="ci-ammo-damage-rows"></div>
+                <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-ammo-damage">+ Damage</button>
+              </div>
+              <div class="ci-subtitle">Where it lands <span class="ci-hint">optional: an area, a saving throw, and what happens there</span></div>
+              <div class="ci-grid">
+                <label class="ci-field"><span>Area <span class="ci-hint">ft. radius</span></span><input type="number" name="ammoArea" min="0" max="999" placeholder="e.g. 5"></label>
+                <label class="ci-field"><span>Saving throw</span>
+                  <select name="ammoSave" data-combo-select>
+                    <option value="">None</option>
+                    <option value="str">Strength</option><option value="dex">Dexterity</option><option value="con">Constitution</option>
+                    <option value="int">Intelligence</option><option value="wis">Wisdom</option><option value="cha">Charisma</option>
+                  </select>
+                </label>
+                <label class="ci-field"><span>DC</span><input type="number" name="ammoDc" min="1" max="30" placeholder="e.g. 13"></label>
+                <label class="ci-field ci-col-full"><span>What happens there</span><textarea name="ammoEffect" rows="2" maxlength="400" placeholder="e.g. Fire spreads on the ground for 2 rounds. A creature that fails the save is knocked 10 feet back."></textarea></label>
+              </div>
+              <div class="ci-subtitle">Slaying <span class="ci-hint">more damage against one kind of creature</span></div>
+              <div class="ci-grid">
+                <label class="ci-field ci-col-2"><span>Against</span>
+                  <select name="ammoSlay" data-combo-select>
+                    <option value="">No kind</option>
+                    <option value="Aberration">Aberrations</option><option value="Beast">Beasts</option><option value="Celestial">Celestials</option><option value="Construct">Constructs</option><option value="Dragon">Dragons</option><option value="Elemental">Elementals</option><option value="Fey">Fey</option><option value="Fiend">Fiends</option><option value="Giant">Giants</option><option value="Humanoid">Humanoids</option><option value="Monstrosity">Monstrosities</option><option value="Ooze">Oozes</option><option value="Plant">Plants</option><option value="Undead">Undead</option>
+                  </select>
+                </label>
+                <label class="ci-field ci-col-2 ci-slay-how"><span>It adds</span>
+                  <select name="ammoSlayHow" data-combo-select>
+                    <option value="double">The weapon's damage dice again</option>
+                    <option value="dice">These dice</option>
+                  </select>
+                </label>
+                <div class="ci-field ci-col-full ci-slay-dice-field"><span>Slaying dice</span><div class="ci-dice" id="ci-ammo-slay-dice"></div></div>
               </div>
             </section>
 

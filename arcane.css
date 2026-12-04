@@ -5510,6 +5510,14 @@
     & .ci-kind-chip:hover { border-color: color-mix(in srgb, var(--gold) 60%, transparent); transform: translateY(-1px); }
     & .ci-kind-chip[aria-pressed="true"] { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--text-accent); box-shadow: 0 0 10px -4px var(--fx-glow); }
 
+    /* Ammunition: a copper-tipped switch with its count on the corner; slaying's own total. */
+    & #attacks-body .atk-ammo, & .atk-mods-pop .atk-ammo { width: 30px; height: 26px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink-light); }
+    & #attacks-body .atk-ammo[aria-pressed="true"], & .atk-mods-pop .atk-ammo[aria-pressed="true"] { border-color: #e0a46a; background: color-mix(in srgb, #c58a4a 32%, transparent); color: #ffd7ad; box-shadow: 0 0 10px -3px rgba(224, 164, 106, 0.8); }
+    & .atk-ammo-left { background: var(--white); color: var(--ink); border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+    & .dmg-line[data-kind="cond"] { background: color-mix(in srgb, #c58a4a 8%, transparent); }
+    & :is(.spell-popup, .roll-result) .roll-row.is-total.is-against { border-top-style: dashed; }
+    & .dmg-impact b { color: var(--text-accent); }
+
     /* The attacks, when a spell on the hit sends you to them. */
     & #attacks-box.is-flash { animation: fx-attacks-flash 1.6s var(--fx-ease); }
 

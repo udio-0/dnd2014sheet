@@ -11062,3 +11062,16 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .ci-kind-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 5px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--ink); font: inherit; font-size: 0.8rem; cursor: pointer; }
 .ci-kind-chip .item-kind-badge { cursor: inherit; }
 .ci-kind-chip[aria-pressed="true"] { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 20%, transparent); font-weight: 700; }
+
+/* ---- Ammunition: its switch on a ranged attack (with how many are left), and its badge ---- */
+.item-kind-badge[data-kind="ammo"] { --kind-c: #c58a4a; --kind-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020L17.5%206.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M14%204.5l6-1.5-1.5%206z%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M4%2020l-1-4M4%2020l4%201M6.5%2017.5l-1.2-3.6M6.5%2017.5l3.6%201.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+:is(.atk-ammo, .atk-feat-tip-ic[data-ammo]) { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020L17.5%206.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M14%204.5l6-1.5-1.5%206z%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M4%2020l-1-4M4%2020l4%201M6.5%2017.5l-1.2-3.6M6.5%2017.5l3.6%201.2%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
+.atk-ammo { position: relative; display: inline-grid; place-items: center; width: 26px; height: 22px; padding: 0; border: 1px solid var(--gold-dark); border-radius: var(--radius); background: transparent; color: var(--ink); cursor: pointer; }
+.atk-ammo[aria-pressed="true"] { border-color: #c58a4a; background: #c58a4a; color: #1a1208; }
+.atk-ammo-left { position: absolute; right: -6px; bottom: -6px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 999px; background: var(--white); border: 1px solid currentColor; font: 700 0.55rem/12px var(--font-ui, sans-serif); text-align: center; }
+.ci-ammo-only[style*="none"] { display: none; }
+.ci-ammo-magical { align-self: end; }
+.dmg-line[data-kind="cond"] { opacity: 0.85; }
+.roll-row.is-against .roll-row-label { font-style: italic; }
+.dmg-impact { margin-top: 8px; }
+#ci-ammo-damage-rows:empty { display: none; }

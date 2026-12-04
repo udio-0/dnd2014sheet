@@ -2495,7 +2495,9 @@ async function mainProfile() {
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
     const winTop = () => b.evaluate(`Math.round(document.querySelector('#levelup-backdrop .levelup-modal').getBoundingClientRect().top) + ':' + Math.round(document.querySelector('#levelup-backdrop .levelup-title-bar').getBoundingClientRect().top)`);
     const topBefore = await winTop();
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(900);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(300);
+    // The body scrolls smoothly; under load it can take longer than a fixed wait.
+    await b.waitFor(`document.getElementById('levelup-body').scrollTop > 0`, 3000);
     check('going to a missing choice scrolls the body of the window, not the window', (await winTop()) === topBefore && (await b.evaluate(`document.getElementById('levelup-body').scrollTop > 0`)), topBefore + ' ' + (await winTop()));
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
@@ -3179,6 +3181,91 @@ async function mainProfile() {
       return [shown, JSON.stringify(CharStore.lv('customItems').find(d => d.id === 'k2').tags), JSON.stringify(CharStore.lv('inventory').find(i => i.name === 'Sealed Letter').tags)].join(' | ');
     })()`); await sleep(150);
     check('the builder shows an item\'s kinds as toggles, and its copies follow a change', kindBuilder === 'sell,quest*,mystery*,usable,consumable,keepsake | ["quest","usable"] | ["quest","usable"]', kindBuilder);
+
+    console.log('\n-- Ammunition: made in the builder, loaded on an attack, used up');
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', dex: 16,
+      attacks: [{ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }, { name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }, { name: 'Light Crossbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] });
+    await dismissPrompts(b);
+    const ammoBuilt = await b.evaluate(`(() => {
+      Sheet.openCustomItemModal();
+      const f = document.getElementById('custom-item-form');
+      f.name.value = 'Arrow of Fire';
+      f.category.value = 'ammo'; f.category.dispatchEvent(new Event('change', { bubbles: true }));
+      const shown = ['ammo', 'weapon', 'armor'].filter(k => getComputedStyle(document.querySelector('.ci-' + k + '-only')).display !== 'none').join();
+      f.qty.value = 3;
+      document.getElementById('ci-add-ammo-damage').click();
+      const row = document.querySelector('#ci-ammo-damage-rows .ci-damage-row');
+      row.querySelector('.ci-dice')._setDice('2d4');
+      row.querySelector('.ci-damage-type').value = 'fire';
+      f.ammoArea.value = 5; f.ammoSave.value = 'dex'; f.ammoDc.value = 13; f.ammoEffect.value = 'The ground burns.';
+      document.getElementById('custom-item-submit').click();
+      return shown + ' | ' + JSON.stringify(CharStore.lv('customItems').find(d => d.name === 'Arrow of Fire')?.ammo);
+    })()`); await sleep(150);
+    check('Ammunition in the builder shows its own section, and saves what fires it, its damage and where it lands', ammoBuilt === 'ammo | {"for":"bow-crossbow","bonus":0,"damage":[{"dice":"2d4","flat":0,"type":"fire"}],"magical":false,"area":5,"save":"dex","dc":13,"effect":"The ground burns.","slay":null}', ammoBuilt);
+    const ammoMagic = await b.evaluate(`(() => {
+      Sheet.openCustomItemModal();
+      const f = document.getElementById('custom-item-form');
+      f.category.value = 'ammo'; f.category.dispatchEvent(new Event('change', { bubbles: true }));
+      const out = [f.ammoMagical.checked];
+      f.rarity.value = 'rare'; f.rarity.dispatchEvent(new Event('change', { bubbles: true })); out.push(f.ammoMagical.checked);
+      f.rarity.value = 'none'; f.rarity.dispatchEvent(new Event('change', { bubbles: true }));
+      f.ammoBonus.value = 1; f.ammoBonus.dispatchEvent(new Event('input', { bubbles: true })); out.push(f.ammoMagical.checked && f.ammoMagical.disabled);
+      const how = () => (document.querySelector('.ci-slay-how').hidden ? '-' : 'how') + (document.querySelector('.ci-slay-dice-field').hidden ? '' : '+dice');
+      out.push(how());
+      f.ammoSlay.value = 'Undead'; f.ammoSlay.dispatchEvent(new Event('change', { bubbles: true })); out.push(how());
+      f.ammoSlayHow.value = 'dice'; f.ammoSlayHow.dispatchEvent(new Event('change', { bubbles: true })); out.push(how());
+      document.querySelector('#custom-item-modal .modal-close, #custom-item-modal [data-close], #custom-item-cancel')?.click();
+      return out.join();
+    })()`);
+    check('magical ammunition follows its rarity or bonus, and slaying asks how only once it has a kind', ammoMagic === 'false,true,true,-,how,how+dice', ammoMagic);
+    await b.evaluate(`(() => {
+      const E = () => Sheet._emptyItemEffects();
+      CharStore.sv('customItems', [...CharStore.lv('customItems'),
+        { id: 'am2', name: 'Arrow of Undead Slaying', category: 'ammo', rarity: 'uncommon', qty: 1, effects: E(), ammo: { for: 'bow', bonus: 1, damage: [], magical: true, area: 0, save: '', dc: 0, effect: '', slay: { type: 'Undead', how: 'double', dice: '' } } }]);
+      ['Arrow of Fire', 'Arrow of Undead Slaying'].forEach(n => Sheet.addCustomLibraryItem(n));
+    })()`); await sleep(300);
+    const ammoCards = await b.evaluate(`[...document.querySelectorAll('.inv-card')].filter(c => /Arrow/.test(c.textContent)).map(c => c.querySelector('.inv-card-name').textContent + ':' + [...c.querySelectorAll('.item-kind-badge')].map(x => x.dataset.kind).join(',') + ':' + c.querySelector('.inv-card-detail').textContent.trim()).sort().join(' | ')`);
+    check('ammunition wears its badge and says what it does in the inventory', ammoCards === 'Arrow of Fire:custom,ammo:Bows and crossbows · +2d4 fire · DC 13 DEX · 5-ft area | Arrow of Undead Slaying:custom,ammo:Bows · +1 · Undead slaying | uncommon', ammoCards);
+    const ammoRow = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
+    const ammoOn = n => b.evaluate(`[...${ammoRow(n)}.querySelectorAll('.atk-mods-cell .atk-ammo')].map(x => CharStore.lv('inventory').find(i => i.itemId === x.dataset.ammo).name.split(' ').pop() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '') + x.textContent.trim()).join()`);
+    const ammoNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').textContent)(${ammoRow(n)})`);
+    const ammoOffered = [await ammoOn('Longbow'), await ammoOn('Shortsword'), await ammoOn('Light Crossbow')].join(' | ');
+    check('a ranged attack offers the ammunition its weapon fires, with how many are left', ammoOffered === 'Fire3,Slaying1 |  | Fire3', ammoOffered);
+    const fireId = await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Arrow of Fire').itemId`);
+    const slayId = await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Arrow of Undead Slaying').itemId`);
+    const loadAmmo = id => b.evaluate(`(r => { const x = r.querySelector('.atk-ammo[data-ammo="${id}"]'); if (x) { x.click(); return; } r.querySelector('.atk-mods-more').click(); document.querySelector('.atk-mods-pop .atk-ammo[data-ammo="${id}"]').click(); })(${ammoRow('Longbow')})`);
+    const bare = await ammoNums('Longbow');
+    await loadAmmo(fireId); await sleep(100);
+    const fired = await ammoNums('Longbow');
+    check('loading fire arrows adds their 2d4 to the damage, not to the hit', bare === '+6 4–11' && fired === '+6 6–19' && await ammoOn('Longbow') === 'Fire*3,Slaying1', `${bare} → ${fired} / ${await ammoOn('Longbow')}`);
+    check('the damage card says what\'s loaded', await b.evaluate(`/Loaded with Arrow of Fire \\(3 left\\)/.test(${ammoRow('Longbow')}.querySelector('.atk-dice-btn')._calcBreakdown.footer)`));
+    await b.evaluate(`${ammoRow('Longbow')}.querySelector('.atk-bonus-btn').click()`); await sleep(400);
+    check('an attack uses one, and says how many are left', await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Arrow of Fire').qty === 2 && [...document.querySelectorAll('.undo-toast')].some(t => /Fired Arrow of Fire: 2 left/.test(t.textContent))`));
+    await b.evaluate(`document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`);
+    await b.evaluate(`${ammoRow('Longbow')}.querySelector('.atk-dice-btn').click()`); await sleep(300);
+    const fireCard = await b.evaluate(`(c => c && [...c.querySelectorAll('.dmg-line')].map(l => l.querySelector('.roll-row-label').textContent).join() + ' | ' + c.querySelector('.dmg-impact')?.textContent)(document.querySelector('.dmg-card'))`);
+    check('its damage has a line of its own, and the window says where it lands', fireCard === 'Longbow,Arrow of Fire,Dexterity modifier | Where it lands: Within 5 feet, a DC 13 Dexterity saving throw: The ground burns.', fireCard);
+    await b.evaluate(`document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`);
+    // One at a time: loading the slaying arrow unloads the fire.
+    await loadAmmo(slayId); await sleep(100);
+    const slayNums = await ammoNums('Longbow');
+    check('one kind is loaded at a time; a +1 arrow adds to the hit and the damage, slaying stays out of the range', await ammoOn('Longbow') === 'Fire2,Slaying*1' && slayNums === '+7 5–12', `${await ammoOn('Longbow')} / ${slayNums}`);
+    await b.evaluate(`document.querySelector('.atk-mods-pop') && Sheet._closeAttackModsPop?.()`);
+    await b.evaluate(`${ammoRow('Longbow')}.querySelector('.atk-bonus-btn').click()`); await sleep(400);
+    await b.evaluate(`document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`);
+    const lastShot = [await b.evaluate(`JSON.stringify(CharStore.lv('inventory').filter(i => i.ammo).map(i => i.name + ' ' + i.qty))`), await ammoNums('Longbow'), await ammoOn('Longbow')].join(' | ');
+    check('the last one leaves the inventory; the next hit loses its bonus, but this damage still counts it', lastShot === '["Arrow of Fire 2"] | +6 5–12 | Fire2', lastShot);
+    await b.evaluate(`${ammoRow('Longbow')}.querySelector('.atk-dice-btn').click()`); await sleep(300);
+    const slayCard = await b.evaluate(`(c => { const n = el => parseInt(el.querySelector('.roll-row-total').textContent); const tot = c.querySelector('.roll-row.is-total:not(.is-against)'), ag = c.querySelector('.roll-row.is-against'), cond = c.querySelector('.dmg-line[data-kind="cond"]'); return [cond.querySelector('.roll-row-label').textContent, ag.querySelector('.roll-row-label').textContent, n(ag) === n(tot) + n(cond), !!c.querySelector('.dmg-tag.is-magic')].join(); })(document.querySelector('.dmg-card'))`);
+    check('slaying damage is a line apart, with its own total against that kind', slayCard === 'Against undead,Total against undead,true,true', slayCard);
+    await b.evaluate(`document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`); await sleep(50);
+    check('once the damage is rolled, the arrow that flew no longer counts', await ammoNums('Longbow') === '+6 4–11', await ammoNums('Longbow'));
+    await b.evaluate(`(t => t && t.click())([...document.querySelectorAll('.undo-toast button')].find(x => /^Undo$/i.test(x.textContent.trim())))`); await sleep(200);
+    const ammoUndone = [await b.evaluate(`JSON.stringify(CharStore.lv('inventory').filter(i => i.ammo).map(i => i.name + ' ' + i.qty))`), await ammoOn('Longbow')].join(' | ');
+    check('undo puts the last arrow back, still loaded', ammoUndone === '["Arrow of Fire 2","Arrow of Undead Slaying 1"] | Fire2,Slaying*1', ammoUndone);
+    const reopened = await b.evaluate(`(() => { Sheet.editCustomLibraryItem(CharStore.lv('customItems').find(d => d.name === 'Arrow of Fire').id); const f = document.getElementById('custom-item-form'); return [f.category.value, f.ammoArea.value, f.ammoSave.value, f.ammoDc.value, document.querySelector('#ci-ammo-damage-rows .ci-dice').dataset.value, document.querySelector('#ci-ammo-damage-rows .ci-damage-type').value].join(); })()`);
+    check('editing it brings every field back', reopened === 'ammo,5,dex,13,2d4,fire', reopened);
+    await b.evaluate(`document.getElementById('custom-item-cancel').click()`); await sleep(100);
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
