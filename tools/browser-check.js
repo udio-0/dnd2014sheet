@@ -1383,6 +1383,27 @@ async function mainProfile() {
     check('a resource counts what is left', await b.evaluate(`${resRow('Second Wind')}?.querySelector('.resource-count').textContent.startsWith('1/1')`));
     await b.evaluate(`${resRow('Second Wind')}.querySelector('.resource-pip').click()`); await sleep(30);
     check('and spending it leaves none, marked as spent', await b.evaluate(`(() => { const r = ${resRow('Second Wind')}; return r.querySelector('.resource-count').textContent.startsWith('0/1') && r.classList.contains('is-spent'); })()`));
+    // Charges read the way spell slots do: what's left sits on the right, what's spent empties from the left.
+    const pipsRead = await b.evaluate(`(() => {
+      CharStore.sv('resources', [{ name: 'Ki', max: 5, used: 2, refresh: 'sr' }]); Sheet.renderResources();
+      const row = () => [...document.querySelectorAll('#resources-list .resource-row')].find(r => r.querySelector('.resource-name').textContent === 'Ki');
+      const read = () => [...row().querySelectorAll('.resource-pip')].map(p => p.classList.contains('used') ? 'o' : 'x').join('') + ' ' + CharStore.lv('resources')[0].used;
+      const out = [read()];
+      row().querySelectorAll('.resource-pip')[4].click(); out.push(read());
+      row().querySelectorAll('.resource-pip')[0].click(); out.push(read());
+      row().querySelectorAll('.resource-pip')[2].click(); out.push(read());
+      return out.join(' | ');
+    })()`);
+    check('charges sit on the right like spell slots; any filled pip spends one, any empty one gets one back', pipsRead === 'ooxxx 2 | oooxx 3 | ooxxx 2 | oooxx 3', pipsRead);
+    const slotsRead = await b.evaluate(`(() => {
+      const keep = [CharStore.lv('slotMax_1', 0), CharStore.lv('slotUsed_1_0', false)];
+      CharStore.sv('slotMax_1', 4); CharStore.sv('slotUsed_1_0', true);
+      const box = document.createElement('div'); box.innerHTML = Sheet._slotPipsHtml(1);
+      const read = [...box.children].map(x => x.classList.contains('is-full') ? 'x' : 'o').join('');
+      CharStore.sv('slotMax_1', keep[0]); CharStore.sv('slotUsed_1_0', keep[1]);
+      return read;
+    })()`);
+    check('spell slots read the same way round', slotsRead === 'oxxx', slotsRead);
     check('the form to add one stays folded until asked for', await b.evaluate(`document.getElementById('resource-add-row').hidden && !document.getElementById('btn-res-add-open').hidden`));
     await b.evaluate(`document.getElementById('btn-res-add-open').click()`); await sleep(30);
     check('and opens ready to type', await b.evaluate(`!document.getElementById('resource-add-row').hidden && document.activeElement === document.getElementById('res-name')`));
@@ -1959,7 +1980,7 @@ async function mainProfile() {
     await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300);
     check('a finger can drag one too', await resOrder() === 'Delta,Bravo,Alpha,Charlie', await resOrder());
     await b.evaluate(`document.querySelector('#resources-list .resource-row .resource-pip:last-child').click()`); await sleep(60);
-    check('and after moving, each row keeps its own charges', await b.evaluate(`(() => { const r = CharStore.lv('resources'); return r[0].name === 'Delta' && r[0].used === 5 && r[1].name === 'Bravo' && r[1].used === 1; })()`));
+    check('and after moving, each row keeps its own charges', await b.evaluate(`(() => { const r = CharStore.lv('resources'); return r[0].name === 'Delta' && r[0].used === 2 && r[1].name === 'Bravo' && r[1].used === 1; })()`));
     // Removing: no ✕ on the rows; drag one onto the add button (which says so), or press Delete. Undo brings it back.
     check('resource rows end with the mark for when they come back, with nothing after it', await b.evaluate(`[...document.querySelectorAll('#resources-list .resource-row, #char-slots .resource-row')].every(r => r.lastElementChild.matches('.resource-refresh-badge') && r.getBoundingClientRect().right - r.lastElementChild.getBoundingClientRect().right < 16) && !document.querySelector('.resource-del')`));
     rh = await resHandle(1);

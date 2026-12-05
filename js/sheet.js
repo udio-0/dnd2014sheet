@@ -5606,11 +5606,12 @@ window.Sheet = {
   },
 
   // A filled pip is a slot you still have. Click one to spend it, or an empty one to get it back.
+  // What's left sits on the right; what's spent empties from the left, like every other resource.
   _slotPipsHtml(lvl) {
     const max = this.lv(`slotMax_${lvl}`, 0);
     const left = this._slotsLeft(lvl);
     return Array.from({ length: max }, (_, i) => {
-      const full = i < left;
+      const full = i >= max - left;
       return `<button type="button" class="slot-pip${full ? ' is-full' : ''}" data-lvl="${lvl}" title="${full ? 'Spend this slot' : 'Get this slot back'}" aria-label="${full ? 'Spend' : 'Get back'} a level ${lvl} slot"></button>`;
     }).join('');
   },
@@ -9175,11 +9176,12 @@ window.Sheet = {
     resources.forEach((res, idx) => {
       const row = document.createElement('div');
       row.className = 'resource-row';
-      const pipsHtml = Array.from({ length: Math.min(res.max, 20) }, (_, i) =>
-        `<span class="resource-pip${i < res.used ? ' used' : ''}" data-pip="${i}"></span>`
-      ).join('');
-      // The count is what's left to use, the way the filled pips read.
+      // The count is what's left to use, the way the filled pips read. As with spell slots, what's
+      // left sits on the right and what's spent empties from the left.
       const left = Math.max(0, res.max - res.used);
+      const pipsHtml = Array.from({ length: Math.min(res.max, 20) }, (_, i) =>
+        `<span class="resource-pip${i < res.used ? ' used' : ''}" data-pip="${i}" title="${i < res.used ? 'Get one use back' : 'Spend one use'}"></span>`
+      ).join('');
       const shownName = res.label || res.name;
       row.classList.toggle('is-spent', left === 0);
       row.innerHTML = `
@@ -9206,8 +9208,9 @@ window.Sheet = {
       row.querySelectorAll('.resource-pip').forEach((pip, i) => {
         pip.addEventListener('click', () => {
           const r = this.lv('resources', []);
-          // Click used pip → reduce to that point; click unused pip → use up to there
-          r[idx].used = (r[idx].used > i) ? i : i + 1;
+          // Like a spell slot: any filled pip spends one use, any empty one gets one back.
+          const spent = pip.classList.contains('used');
+          r[idx].used = Math.max(0, Math.min(r[idx].max, r[idx].used + (spent ? -1 : 1)));
           this.sv('resources', r);
           this.renderResources();
         });

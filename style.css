@@ -1966,7 +1966,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   flex: 1;
   min-width: 50px;
 }
-.resource-pips { display: flex; gap: 3px; flex-wrap: wrap; }
+/* What's left sits on the right, so pips that wrap line up under the right end. */
+.resource-pips { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
 .resource-pip {
   width: 14px; height: 14px;
   border-radius: 50%;
