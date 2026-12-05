@@ -5895,6 +5895,8 @@ window.Sheet = {
     form.querySelectorAll('.ci-weapon-only').forEach(el => el.style.display = cat === 'weapon' ? '' : 'none');
     form.querySelectorAll('.ci-armor-only').forEach(el => el.style.display = cat === 'armor' ? '' : 'none');
     form.querySelectorAll('.ci-ammo-only').forEach(el => el.style.display = cat === 'ammo' ? '' : 'none');
+    form.querySelectorAll('.ci-tattoo-only').forEach(el => el.style.display = cat === 'tattoo' ? '' : 'none');
+    form.querySelectorAll('.ci-not-tattoo').forEach(el => el.style.display = cat === 'tattoo' ? 'none' : '');
     const slayOn = !!form.ammoSlay?.value;
     form.querySelector('.ci-slay-how')?.toggleAttribute('hidden', !slayOn);
     form.querySelector('.ci-slay-dice-field')?.toggleAttribute('hidden', !slayOn || form.ammoSlayHow?.value !== 'dice');
@@ -6569,6 +6571,7 @@ window.Sheet = {
     form.weight.value = item.weight || '';
     form.value.value = item.value || '';
     form.qty.value = item.qty || 1;
+    form.placement.value = item.placement || '';
     if (item.ammo) {
       const a = item.ammo;
       form.ammoFor.value = a.for || 'bow-crossbow';
@@ -6712,9 +6715,10 @@ window.Sheet = {
       name,
       category: form.category.value,
       rarity: form.rarity.value,
-      weight: parseFloat(form.weight.value) || 0,
+      weight: form.category.value === 'tattoo' ? 0 : (parseFloat(form.weight.value) || 0),
       value: form.value.value.trim(),
-      qty: Math.max(1, parseInt(form.qty.value) || 1),
+      qty: form.category.value === 'tattoo' ? 1 : Math.max(1, parseInt(form.qty.value) || 1),
+      placement: form.category.value === 'tattoo' ? form.placement.value.trim() : '',
       damage: isWeapon ? this._damagePartText(damageParts[0] || {}) : '',
       damageParts,
       magicalDamage: isWeapon && !!form.magicalDamage?.checked,
@@ -6747,7 +6751,7 @@ window.Sheet = {
 
   // Build an inventory item object from the form definition.
   _customDefToInvItem(def, base = {}) {
-    const catType = { weapon: 'Weapon', armor: 'Armor', gear: 'Adventuring Gear', magic: 'Wondrous Item' };
+    const catType = { weapon: 'Weapon', armor: 'Armor', gear: 'Adventuring Gear', magic: 'Wondrous Item', tattoo: 'Tattoo' };
     const esc = s => String(s).replace(/</g, '&lt;');
     let descHtml = def.description ? `<p>${esc(def.description).replace(/\n/g, '<br>')}</p>` : '';
     // Append custom abilities so they're visible in tooltips and the magic panel.
@@ -6766,6 +6770,7 @@ window.Sheet = {
       type: armorType === 'S' ? 'Shield' : def.category === 'ammo' ? 'Ammunition' : (catType[def.category] || 'Item'),
       typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? armorType : def.category === 'ammo' ? 'A' : 'G',
       ...(def.category === 'ammo' && def.ammo ? { ammo: JSON.parse(JSON.stringify(def.ammo)) } : {}),
+      ...(def.category === 'tattoo' && { tattoo: true, placement: def.placement || '' }),
       damage: def.category === 'weapon' ? def.damage : '',
       damageParts: def.category === 'weapon' ? (def.damageParts || this._parseDamageText(def.damage)) : [],
       magicalDamage: def.category === 'weapon' && !!def.magicalDamage,
@@ -6777,7 +6782,7 @@ window.Sheet = {
       ac: def.category === 'armor' ? (def.baseArmorAC || 0) : 0,
       rarity: def.rarity || 'none',
       category: def.category === 'ammo' ? 'gear' : def.category,
-      qty: base.qty !== undefined ? base.qty : (def.qty || 1),
+      qty: def.category === 'tattoo' ? 1 : base.qty !== undefined ? base.qty : (def.qty || 1),
       reqAttune: def.reqAttune || false,
       attuned: base.attuned || false,
       active: base.active !== undefined ? base.active : true,
@@ -6966,7 +6971,7 @@ window.Sheet = {
       // In the builder's words: "Wondrous item", "Shield", "Rare".
       const kind = def.category === 'armor'
         ? ({ S: 'Shield', MA: 'Medium armor', HA: 'Heavy armor' }[def.armorType] || 'Light armor')
-        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear', ammo: 'Ammunition' }[def.category] || title(def.category || 'Gear'));
+        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear', ammo: 'Ammunition', tattoo: 'Tattoo' }[def.category] || title(def.category || 'Gear'));
       const a = def.category === 'ammo' ? def.ammo : null;
       const meta = [
         kind,
@@ -7116,6 +7121,7 @@ window.Sheet = {
     if (def.category === 'armor' && def.armorType) out.armorType = def.armorType;
     if (def.category === 'armor' && def.baseArmorAC) out.baseArmorAC = def.baseArmorAC;
     if (def.category === 'ammo' && def.ammo) out.ammo = JSON.parse(JSON.stringify(def.ammo));
+    if (def.category === 'tattoo' && def.placement) out.placement = def.placement;
     if (def.tags?.length) out.tags = [...def.tags];
     if (def.description) out.description = def.description;
     if (def.reqAttune) out.reqAttune = def.reqAttune;
@@ -7497,6 +7503,7 @@ window.Sheet = {
       ...(item._scrollSpell && { scrollSpell: item._scrollSpell }),
       ...(item._variantOf && { variantOf: { ...item._variantOf } }),
       ...(item._coinKey && { isCoin: true, coinKey: item._coinKey }),
+      ...(item.tattoo && { tattoo: true }),
       ...(isContainer && { containerKey, containerCapacity: item.containerCapacity || null, capacityStr: item.capacity || null }),
       ...(isLiquid && { pints: maxPints, emptyWeight, liquidKey: Date.now().toString(36) + Math.random().toString(36).slice(2) }),
     });
@@ -7830,6 +7837,9 @@ window.Sheet = {
     // its kinds and its rarity are in its tooltip (the rarity is its colour too).
     const isAmmo = !!item.ammo || String(item.typeCode || '').toUpperCase() === 'A';
     if (isAmmo) detail = [item.weight ? `${item.weight} lb.` : '', item.value || ''].filter(Boolean).join(' | ');
+    // A tattoo says where it is; there's one of it, on your skin.
+    const isTattoo = !!item.tattoo || item.category === 'tattoo';
+    if (isTattoo && item.placement) detail = this._esc(item.placement) + (detail ? ' | ' + detail : '');
 
     const isLiquid = this._isLiquidContainer(item.name);
     const totalWeight = item.weight ? item.weight * (item.qty || 1) : 0;
@@ -7911,21 +7921,22 @@ window.Sheet = {
         ? `<span class="coin-icon coin-${item.coinKey}" aria-hidden="true"></span>`
         : '';
       card.innerHTML = `
-        ${tools({ split: item.qty > 1, merge: true })}
+        ${tools({ split: !isTattoo && item.qty > 1, merge: !isTattoo })}
         <div class="inv-card-info">
           <div class="inv-card-name">${nameIcon}${item.name}</div>
           ${detail ? `<div class="inv-card-detail">${detail}</div>` : ''}
         </div>
         <div class="inv-card-qty">
-          <div class="qty-wrap">
+          ${isTattoo ? '' : `<div class="qty-wrap">
             <div class="qty-controls">
               <button class="qty-btn qty-minus" tabindex="-1">−</button>
               <input type="number" value="${item.qty}" min="1" max="999" data-item="${item.name}">
               <button class="qty-btn qty-plus" tabindex="-1">+</button>
             </div>
             ${totalWStr ? `<div class="inv-card-total-weight">${totalWStr}</div>` : ''}
-          </div>
+          </div>`}
         </div>`;
+      if (isTattoo) card.classList.add('inv-card-tattoo');
 
       const input = card.querySelector('input');
       const applyQty = (qty) => {
@@ -7937,9 +7948,9 @@ window.Sheet = {
         if (splitBtn) splitBtn.hidden = qty <= 1;
         this._saveInvQty(item.itemId, qty);
       };
-      input.addEventListener('change', e => applyQty(parseInt(e.target.value) || 1));
-      card.querySelector('.qty-minus').addEventListener('click', () => applyQty((parseInt(input.value) || 1) - 1));
-      card.querySelector('.qty-plus').addEventListener('click',  () => applyQty((parseInt(input.value) || 1) + 1));
+      input?.addEventListener('change', e => applyQty(parseInt(e.target.value) || 1));
+      card.querySelector('.qty-minus')?.addEventListener('click', () => applyQty((parseInt(input.value) || 1) - 1));
+      card.querySelector('.qty-plus')?.addEventListener('click',  () => applyQty((parseInt(input.value) || 1) + 1));
       card.querySelector('.inv-del-btn').addEventListener('click', () => this.removeFromInventory(item.itemId));
       card.querySelector('.inv-split-btn')?.addEventListener('click', e => { e.stopPropagation(); this._showSplitPopup(item); });
       card.querySelector('.inv-merge-btn').addEventListener('click', e => { e.stopPropagation(); this._mergeInvItem(item); });
@@ -7960,12 +7971,13 @@ window.Sheet = {
         : (item.description || '');
       if (item.ammo) descHtml = this._ammoDetailsHtml(item) + descHtml + '<p class="inv-tooltip-hint">Load it on a weapon in your attacks: each attack uses one.</p>';
       const kinds = isAmmo ? this._itemBadges(item) : [];
-      if (!descHtml && !found && !kinds.length) return;
+      if (!descHtml && !found && !kinds.length && !isTattoo) return;
       const src  = found ? (found._src || '') : '';
       const page = found?.page ? ` p${found.page}` : '';
       const type = item.type || (found ? found._type || '' : '');
       const rarity = isAmmo && item.rarity && item.rarity !== 'none' ? item.rarity.replace(/\b\w/g, c => c.toUpperCase()) : '';
-      const meta = [src + page, type, rarity].filter(Boolean).join(' · ');
+      const where = isTattoo && item.placement ? this._esc(item.placement) : '';
+      const meta = [src + page, type, rarity, where].filter(Boolean).join(' · ');
       this._showInvTooltip(item.name, meta, descHtml, e, kinds);
     };
 
@@ -8243,6 +8255,7 @@ window.Sheet = {
     const out = [];
     const kind = key => this.ITEM_KINDS.find(k => k.key === key);
     if (item.custom) out.push({ key: 'custom', label: 'Custom', tip: 'An item you made in the builder.' });
+    if (item.tattoo || item.category === 'tattoo') out.push({ key: 'tattoo', label: 'Tattoo', tip: `On your skin${item.placement ? ` (${item.placement})` : ''}: it can't be dropped, sold or put in a bag.` });
     if (item.ammo || String(item.typeCode || '').toUpperCase() === 'A') out.push({ key: 'ammo', label: 'Ammunition', tip: item.ammo ? 'Load it on a weapon in your attacks: each attack uses one.' : 'Fired by a ranged weapon.' });
     const tags = new Set(item.tags || []);
     if (!item.custom) {

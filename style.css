@@ -11103,3 +11103,6 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .inv-tooltip-tag.has-kind .item-kind-badge { width: 13px; height: 13px; cursor: inherit; }
 .inv-tooltip-tag.has-kind .item-kind-badge::before { inset: 2px; }
 .inv-tooltip-hint { font-style: italic; opacity: 0.8; }
+/* A tattoo: its badge, and no quantity on its card. */
+.item-kind-badge[data-kind="tattoo"] { --kind-c: #7c9cff; --kind-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M11.5%2011L20%202.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M17.2%203.4l3.4%203.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%2F%3E%3Cpath%20d%3D%27M8%2011.5c-1.9%202.6-3.4%204.5-3.4%206.3a3.4%203.4%200%200%200%206.8%200c0-1.8-1.5-3.7-3.4-6.3z%27%20fill%3D%27black%27%2F%3E%3C%2Fsvg%3E"); }
+.inv-card-tattoo .inv-card-qty { display: none; }

@@ -3335,6 +3335,56 @@ async function mainProfile() {
     await b.evaluate(`Sheet._closeCustomItemsManager()`);
     check('the builder\'s item-kind hint reads as a hint, not in capitals', await b.evaluate(`getComputedStyle(document.querySelector('.ci-kinds-label .ci-hint')).textTransform`) === 'none');
 
+    console.log('\n-- Tattoos: made in the builder, on the skin');
+    await openFixture(b, { charClass: 'Warlock', charLevel: '5', cha: 16 });
+    await dismissPrompts(b);
+    const tatBuilt = await b.evaluate(`(() => {
+      CharStore.sv('inventory', []); CharStore.sv('customItems', []);
+      Sheet.openCustomItemModal();
+      const f = document.getElementById('custom-item-form');
+      f.name.value = 'Starlit Tattoo';
+      f.category.value = 'tattoo'; f.category.dispatchEvent(new Event('change', { bubbles: true }));
+      const shown = ['tattoo', 'ammo', 'weapon', 'armor'].filter(k => getComputedStyle(document.querySelector('.ci-' + k + '-only')).display !== 'none').join();
+      const hidden = [...document.querySelectorAll('.ci-not-tattoo')].map(e => getComputedStyle(e).display).join();
+      f.qty.value = 3; f.weight.value = 2;
+      f.rarity.value = 'uncommon'; f.placement.value = 'Left forearm'; f.reqAttune.checked = true; f.fx_ac.value = 1;
+      document.getElementById('custom-item-save-add').click();
+      const d = CharStore.lv('customItems')[0];
+      return [shown, hidden, d.category, d.qty, d.weight, d.placement, d.reqAttune].join(' | ');
+    })()`); await sleep(300);
+    check('Tattoo in the builder shows where it is, and has no quantity or weight', tatBuilt === 'tattoo | none,none | tattoo | 1 | 0 | Left forearm | true', tatBuilt);
+    const tatCard = await b.evaluate(`(c => [c.querySelector('.inv-card-name').textContent, [...c.querySelectorAll('.item-kind-badge')].map(x => x.dataset.kind).join(','), c.querySelector('.inv-card-detail').textContent.trim(), !!c.querySelector('.qty-controls'), c.draggable, c.querySelector('.inv-attune-pill')?.textContent, c.querySelector('.inv-merge-btn').hidden].join(' | '))(document.querySelector('#inv-gear .inv-card'))`);
+    check('in the inventory it says where it is, with no quantity, no stacks to merge and no dragging into a bag', tatCard === 'Starlit Tattoo | custom,tattoo | Left forearm | uncommon | false | false | Not attuned | true', tatCard);
+    check('a magic tattoo is a magic item; a plain one isn\'t', await b.evaluate(`(() => {
+      const before = [...document.querySelectorAll('#magic-items-list .feat-card')].map(c => c.querySelector('.feat-card-name').textContent.trim()).join();
+      CharStore.sv('customItems', [...CharStore.lv('customItems'), { id: 'tp', name: 'Moon Tattoo', category: 'tattoo', rarity: 'none', qty: 1, placement: 'Shoulder' }]);
+      Sheet.addCustomLibraryItem('Moon Tattoo');
+      const after = [...document.querySelectorAll('#magic-items-list .feat-card')].map(c => c.querySelector('.feat-card-name').textContent.trim()).join();
+      return before === 'Starlit Tattoo' && after === 'Starlit Tattoo';
+    })()`));
+    const tatTip = await b.evaluate(`(() => { const c = [...document.querySelectorAll('.inv-card')].find(c => /Moon Tattoo/.test(c.textContent)); c.dispatchEvent(new MouseEvent('mouseenter', { clientX: 200, clientY: 200 })); const t = [...document.querySelectorAll('#inv-tooltip .inv-tooltip-tag')].map(x => x.textContent).join(); Sheet._hideInvTooltip(); return t; })()`);
+    check('its tooltip names it a tattoo and says where it is', tatTip === 'Tattoo,Shoulder', tatTip);
+    const tatLib = await b.evaluate(`(() => {
+      Sheet.openCustomItemsManager();
+      const meta = document.querySelector('#ci-manager-list .ci-mgr-row .ci-mgr-meta').textContent;
+      Sheet._closeCustomItemsManager();
+      const out = Sheet._cleanDefForExport(CharStore.lv('customItems')[0]);
+      Sheet.editCustomLibraryItem(CharStore.lv('customItems')[0].id);
+      const f = document.getElementById('custom-item-form');
+      const back = [f.category.value, f.placement.value, getComputedStyle(f.qty.closest('.ci-field')).display].join('/');
+      document.getElementById('custom-item-cancel').click();
+      return [meta, out.category + ':' + out.placement, back].join(' | ');
+    })()`);
+    check('the library names it, an export keeps where it is, and editing brings it back', tatLib === 'Tattoo · Uncommon · +1 AC | tattoo:Left forearm | tattoo/Left forearm/none', tatLib);
+    const tatRules = await b.evaluate(`(() => {
+      const t = DndData.allItems.find(i => i.name === 'Coiling Grasp Tattoo');
+      if (!t) return 'no data';
+      Sheet.addItemToInventory(t);
+      const c = [...document.querySelectorAll('#inv-gear .inv-card')].find(c => c.querySelector('.inv-card-name').textContent === 'Coiling Grasp Tattoo');
+      return [...c.querySelectorAll('.item-kind-badge')].map(x => x.dataset.kind).join(',') + ' ' + !!c.querySelector('.qty-controls');
+    })()`);
+    check('a tattoo from Tasha\'s wears the badge and has no quantity either', tatRules === 'tattoo false', tatRules);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
