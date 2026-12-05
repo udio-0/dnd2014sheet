@@ -1376,6 +1376,13 @@ window.LevelUp = {
 
     const _hl = typeof _highlightSpellKeywords === 'function' ? _highlightSpellKeywords : t => t;
 
+    // An optional feature taken replaces its original and that one's improvements (Deft Explorer for
+    // Natural Explorer). Its own Improvement comes with it, not as another choice, and doesn't show without it.
+    const optState = Sheet._optionalFeatureState(features, [...(Sheet.lv('optionalFeatures', []) || []), ...Object.values(this._pending).flatMap(p => p?.optionalFeatures || [])]);
+    filteredClassFeatures = filteredClassFeatures
+      .filter(f => !optState.isReplaced(f.name) && !(f.isVariant && / Improvement$/.test(f.name) && !optState.isTaken(f.name)))
+      .map(f => (f.isVariant && / Improvement$/.test(f.name) ? { ...f, isVariant: false } : f));
+
     if (filteredClassFeatures.length) {
       this._pending[level].optionalFeatures ??= [];
       const enabledOpt = this._pending[level].optionalFeatures;
@@ -1802,7 +1809,7 @@ window.LevelUp = {
     if (!pack?.choices) return [];
     const saved = Sheet.lv('subclassChoices', {}) || {};
     return pack.choices
-      .filter(c => c.options && level === Math.max(c.level, this._startLevel + 1))
+      .filter(c => c.options && (!c.when || c.when()) && level === Math.max(c.level, this._startLevel + 1))
       .map(c => ({ pack, choice: c, key: ContentPacks._choiceKey(className, sub, c.id) }))
       .filter(({ key }) => saved[key] === undefined);
   },
@@ -1859,7 +1866,7 @@ window.LevelUp = {
         </div>`;
       }),
       ...choices.map(({ pack, choice, key }) => {
-        const items = Object.keys(choice.options).map(name => ({ value: name, label: name, desc: Sheet._subclassFeatureSummary(pack.className, pack.name, name) }));
+        const items = Object.keys(choice.options).map(name => ({ value: name, label: name, desc: choice.options[name].desc || Sheet._subclassFeatureSummary(pack.className, pack.name, name) }));
         const picked = p.choices[key] ? [p.choices[key]] : [];
         return `<div class="lu-section lu-choice-section" id="${this._choiceSectionId(level, key)}" data-choice-kind="subclass" data-choice-key="${esc(key)}">
           <div class="lu-section-title">${esc(choice.label.split(':')[0])}</div>
@@ -2874,7 +2881,7 @@ window.LevelUp = {
   // ---- Ranger Favored Enemy picker (level 1, +6, +14) ----
   _injectFavoredEnemyPicker(sec, level, className) {
     sec.querySelector(`#lu-fav-enemy-section-${level}`)?.remove();
-    if (className !== 'Ranger' || ![1, 6, 14].includes(level)) return;
+    if (className !== 'Ranger' || ![1, 6, 14].includes(level) || this._optionalFeatureOn('Favored Foe')) return;
     const options = typeof FAVORED_ENEMY_TYPES !== 'undefined' ? FAVORED_ENEMY_TYPES : [];
     if (!options.length) return;
     this._injectSimpleChoicePicker(sec, level, {
@@ -2890,7 +2897,7 @@ window.LevelUp = {
   // ---- Ranger Natural Explorer / Favored Terrain picker (level 1, +6, +10) ----
   _injectFavoredTerrainPicker(sec, level, className) {
     sec.querySelector(`#lu-fav-terrain-section-${level}`)?.remove();
-    if (className !== 'Ranger' || ![1, 6, 10].includes(level)) return;
+    if (className !== 'Ranger' || ![1, 6, 10].includes(level) || this._optionalFeatureOn('Deft Explorer')) return;
     const options = typeof FAVORED_TERRAINS !== 'undefined' ? FAVORED_TERRAINS : [];
     if (!options.length) return;
     this._injectSimpleChoicePicker(sec, level, {

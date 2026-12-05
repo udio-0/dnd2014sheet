@@ -293,6 +293,7 @@ window.Sheet = {
     };
     Object.entries(this.lv('condDefenses', {}) || {}).forEach(([c, k]) => add(c, k, ''));
     ((this._itemEffectsCache || this._activeItemEffects()).condDefenses || []).forEach(d => add(d.cond, d.kind, d.name));
+    this._classFx().defenses.forEach(d => add(d.cond, d.kind, d.name));
     const order = this.DEFENSE_CONDITIONS;
     return [...by.values()].map(e => ({ cond: e.cond, sources: e.sources,
       kind: e.kinds.has('imm') ? 'imm' : e.kinds.has('adv') && e.kinds.has('dis') ? 'both' : e.kinds.has('adv') ? 'adv' : 'dis' }))
@@ -554,9 +555,35 @@ window.Sheet = {
     return this._characterClasses().some(c => c.className === 'Bard' && c.level >= 2);
   },
 
-  // A plain ability check: the modifier, and Jack of All Trades.
+  // What class and subclass features add to the sheet (js/class-features.js), worked out fresh. A
+  // fault there never stops the sheet: it adds nothing instead.
+  _classFx() {
+    try { if (typeof ClassFeatures !== 'undefined') return ClassFeatures.effects(); } catch (e) { console.error('Class features:', e); }
+    return { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [] };
+  },
+
+  // A bonus a feature gives every check with one ability (Otherworldly Glamour, to Charisma), as tip lines.
+  _featureCheckParts(ab, cfx = this._classFx()) {
+    return cfx.checks.filter(c => c.ability === ab).map(c => ({ label: c.label, value: c.value, note: c.note }));
+  },
+
+  // A plain ability check: the modifier, Jack of All Trades, and a feature's bonus to that ability's checks.
   _abilityCheckMod(ab) {
-    return this.getEffectiveMod(ab) + (this._hasJackOfAllTrades() ? Math.floor(this._totalProfBonus() / 2) : 0);
+    return this.getEffectiveMod(ab) + (this._hasJackOfAllTrades() ? Math.floor(this._totalProfBonus() / 2) : 0)
+      + this._featureCheckParts(ab).reduce((sum, p) => sum + p.value, 0);
+  },
+
+  // Reliable Talent: on a check that adds your proficiency bonus, a d20 roll of 9 or lower counts as 10.
+  // Gives the feature's name when it applies to this check (a skill's or a tool's).
+  _reliableFor(rollType, skillKey, toolKey) {
+    const name = rollType === 'check' ? this._classFx().reliable : null;
+    if (!name) return '';
+    const toggle = skillKey ? this.qs(`.skill-state-toggle[data-skill="${skillKey}"]`) : toolKey ? this.qs(`.skill-state-toggle[data-toolkey="${toolKey}"]`) : null;
+    return parseInt(toggle?.dataset.state || '0') >= 1 ? name : '';
+  },
+  _reliableRoll(result, rollType, skillKey, toolKey) {
+    const name = this._reliableFor(rollType, skillKey, toolKey);
+    return name ? Dice.withFloor(result, 10, name) : result;
   },
 
   _rollAbilityCheck(ab) {
@@ -587,6 +614,7 @@ window.Sheet = {
       // can't be changed by a roll that missed the number.
       const act = () => {
         if (container.classList.contains('is-editing')) {
+          if (row.dataset.feature) return; // a feature gives it, so there's nothing to change
           cb.checked = !cb.checked;
           cb.dispatchEvent(new Event('change'));
           return;
@@ -624,7 +652,7 @@ window.Sheet = {
     const prof = row.querySelector('.save-prof').checked;
     if (this.$('save-list')?.classList.contains('is-editing')) {
       row.setAttribute('aria-pressed', String(prof));
-      row.title = `${prof ? 'Proficient' : 'Not proficient'} in ${name} saves: click to change`;
+      row.title = row.dataset.feature ? `Proficient in ${name} saves, from ${row.dataset.feature}` : `${prof ? 'Proficient' : 'Not proficient'} in ${name} saves: click to change`;
     } else {
       row.removeAttribute('aria-pressed');
       row.title = `Roll a ${name} save`;
@@ -673,7 +701,7 @@ window.Sheet = {
         const p = this._totalProfBonus();
         const st = parseInt(toggle.dataset.state);
         const b = st === 2 ? p * 2 : st === 1 ? p : 0;
-        Dice.showResult(`${caseName(toolName)} Check`, Dice.rollD20(b));
+        Dice.showResult(`${caseName(toolName)} Check`, this._reliableRoll(Dice.rollD20(b), 'check', null, key));
       });
     });
   },
@@ -886,7 +914,7 @@ window.Sheet = {
     const chosen = this.lv('languages', []) || [];
     const bgLang = this.lv('bgLanguages', { fixed: [], chooseCount: 0 }) || {};
     addLangs(chosen.length ? chosen : bgLang.fixed, 'known'); addLangs(this.lv('classLanguages', []), 'class');
-    addLangs(this.lv('featLanguages', []), 'feat'); addLangs(extras.languages, 'custom');
+    addLangs(this.lv('featLanguages', []), 'feat'); addLangs(this._classFx().languages.map(l => l.name), 'class'); addLangs(extras.languages, 'custom');
     const langHint = !chosen.length && bgLang.chooseCount ? `${bgLang.chooseCount} more of your choice` : '';
 
     return { armor, armorNotes, weaponKinds, weapons, weaponHints, tools, langs, langHint, raceLabel, pb };
@@ -1037,7 +1065,8 @@ window.Sheet = {
       const addBtn = e.target.closest('.prof-add');
       if (addBtn) { openAdd(addBtn); return; }
       const tool = e.target.closest('.prof-chip[data-group="tools"]');
-      if (tool) Dice.showResult(`${tool.dataset.name.replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase())} Check`, Dice.rollD20(parseInt(tool.dataset.bonus) || 0));
+      if (tool) Dice.showResult(`${tool.dataset.name.replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase())} Check`,
+        this._reliableRoll(Dice.rollD20(parseInt(tool.dataset.bonus) || 0), 'check', null, 'tool_' + tool.dataset.name.replace(/\W+/g, '_').toLowerCase()));
     });
     view.addEventListener('keydown', e => {
       const x = e.target.closest('.prof-chip-x');
@@ -1066,10 +1095,13 @@ window.Sheet = {
       container.appendChild(row);
       const toggle = row.querySelector('.skill-state-toggle');
       toggle.addEventListener('click', () => {
+        // A feature's proficiency stays: a click goes from there up to expertise and back.
+        const min = parseInt(toggle.dataset.min || '0');
+        if (min >= 2) return;
         const cur = parseInt(toggle.dataset.state);
-        const next = (cur + 1) % 3;
+        const next = cur >= 2 ? min : cur + 1;
         toggle.dataset.state = next;
-        this.sv(`skillProf_${s.key}`, next >= 1);
+        if (!min) this.sv(`skillProf_${s.key}`, next >= 1);
         this.sv(`skillExpert_${s.key}`, next === 2);
         this.recalcAll();
       });
@@ -1147,6 +1179,7 @@ window.Sheet = {
     const itemFx = this._itemEffectsCache = this._activeItemEffects();
     // Jack of All Trades: Bard level 2+ adds half proficiency (rounded down) to non-proficient ability checks
     const _jackOfAllTrades = this._hasJackOfAllTrades();
+    const cfx = this._classFx();
     const halfProf = Math.floor(prof / 2);
 
     this.ABILITIES.forEach(ab => {
@@ -1155,7 +1188,9 @@ window.Sheet = {
       const el = this.$(`${ab}-mod`);
       if (el) {
         const name = this.ABILITY_NAMES[ab];
-        const check = mods[ab] + (_jackOfAllTrades ? halfProf : 0);
+        const featureParts = this._featureCheckParts(ab, cfx);
+        const check = mods[ab] + (_jackOfAllTrades ? halfProf : 0) + featureParts.reduce((sum, p) => sum + p.value, 0);
+        const withs = [_jackOfAllTrades ? `${this.fmtMod(halfProf)} from Jack of All Trades` : '', ...featureParts.map(p => `${this.fmtMod(p.value)} from ${p.label}`)].filter(Boolean);
         el.textContent = this.fmtMod(mods[ab]);
         el.setAttribute('aria-label', `${name} ${this.fmtMod(mods[ab])}. Roll a ${name} check`);
         this._setCalcTip(el, {
@@ -1164,7 +1199,7 @@ window.Sheet = {
           parts: this._abilityScoreTipParts(ab, itemFx),
           total: mods[ab],
           totalFormatted: this.fmtMod(mods[ab]),
-          footer: `Click to roll a ${name} check: d20 ${this.fmtMod(check)}${check !== mods[ab] ? `, with ${this.fmtMod(halfProf)} from Jack of All Trades` : ''}.`,
+          footer: `Click to roll a ${name} check: d20 ${this.fmtMod(check)}${withs.length ? `, with ${withs.join(' and ')}` : ''}.`,
         });
       }
     });
@@ -1190,7 +1225,8 @@ window.Sheet = {
       // Alert feat: +5 to initiative
       const _feats = this.lv('feats', []);
       _hasAlert = _feats.some(f => this._featName(f).toLowerCase() === 'alert');
-      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? 5 : 0) + (itemFx.initiative || 0) + _initMisc;
+      const featureInit = cfx.initiative.reduce((sum, b) => sum + b.value, 0);
+      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? 5 : 0) + featureInit + (itemFx.initiative || 0) + _initMisc;
       initEl.textContent = this.fmtMod(initMod);
       if (!initEl.dataset.rollBound) {
         initEl.dataset.rollBound = '1';
@@ -1203,6 +1239,7 @@ window.Sheet = {
       const initParts = [{ label: 'Dexterity modifier', value: mods.dex }];
       if (_jackOfAllTrades) initParts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
       if (_hasAlert) initParts.push({ label: 'Alert feat', value: 5 });
+      cfx.initiative.forEach(b => initParts.push({ label: b.label, value: b.value, note: b.note }));
       if (_initMisc) initParts.push({ label: 'Other bonus', value: _initMisc, note: 'set by hand' });
       // (Another bonus is set in the Initiative card: see _statCardHtml.)
       (itemFx.sources['initiative'] || []).forEach(s => initParts.push({ label: s.name, value: s.value, note: 'item bonus' }));
@@ -1220,7 +1257,15 @@ window.Sheet = {
     const SAVES = this.ABILITIES.map(a => ({ key: a, label: this.ABILITY_NAMES[a] }));
     SAVES.forEach(s => {
       const cb = this.qs(`.save-prof[data-save-ab="${s.key}"]`);
-      const isProf = !!cb?.checked;
+      // A feature's proficiency (Slippery Mind) shows as marked, and can't be unmarked: it isn't stored.
+      const fromFeature = cfx.saves[s.key] || '';
+      const marked = !!this.lv(`saveProf_${s.key}`, false);
+      if (cb) {
+        cb.checked = marked || !!fromFeature;
+        const tile = cb.closest('.save-tile');
+        if (tile && (tile.dataset.feature || '') !== fromFeature) { tile.dataset.feature = fromFeature; this._labelSave(tile); }
+      }
+      const isProf = marked || !!fromFeature;
       let total = mods[s.key] + (isProf ? prof : 0);
       // Cover applies to Dex saves
       if (s.key === 'dex' && coverBonus > 0) total += coverBonus;
@@ -1232,7 +1277,7 @@ window.Sheet = {
       if (el) {
         el.textContent = this.fmtMod(total);
         const parts = [{ label: `${s.label} modifier`, value: mods[s.key] }];
-        if (isProf) parts.push({ label: 'Proficiency bonus', value: prof, note: 'saving throw proficiency' });
+        if (isProf) parts.push({ label: 'Proficiency bonus', value: prof, note: fromFeature && !marked ? fromFeature : 'saving throw proficiency' });
         if (s.key === 'dex' && coverBonus > 0) {
           parts.push({ label: `${coverLvl === '5' ? 'Three-quarters' : 'Half'} cover`, value: coverBonus, note: 'bonus to Dex saves' });
         }
@@ -1255,20 +1300,32 @@ window.Sheet = {
     const skillTotals = {};
     this.SKILLS.forEach(s => {
       const toggle = this.qs(`.skill-state-toggle[data-skill="${s.key}"]`);
-      const state = parseInt(toggle?.dataset.state || '0');
+      // A feature's proficiency or expertise (Survivalist) is the least the skill can be. It isn't stored.
+      const feature = cfx.skills[s.key] || null;
+      const marked = this.lv(`skillExpert_${s.key}`, false) ? 2 : this.lv(`skillProf_${s.key}`, false) ? 1 : 0;
+      const state = Math.max(marked, feature?.level || 0);
+      if (toggle) {
+        toggle.dataset.state = state;
+        toggle.dataset.min = feature?.level || 0;
+        toggle.title = !feature ? 'Click to cycle: none / proficient / expertise'
+          : feature.level === 2 ? `Expertise, from ${feature.from}`
+          : state === 2 ? `Expertise (proficient from ${feature.from}): click to take expertise away` : `Proficient, from ${feature.from}: click for expertise`;
+      }
       const isProficient = state >= 1;
       const isExpert = state === 2;
       const bonus = isExpert ? prof * 2 : isProficient ? prof : (_jackOfAllTrades ? halfProf : 0);
       const skillItemBonus = itemFx.skills[s.key] || 0;
-      const total = mods[s.ability] + bonus + skillItemBonus;
+      const featureCheck = this._featureCheckParts(s.ability, cfx);
+      const total = mods[s.ability] + bonus + skillItemBonus + featureCheck.reduce((sum, p) => sum + p.value, 0);
       skillTotals[s.key] = total;
       const el = this.$(`skill-${s.key}`);
       if (el) {
         el.textContent = this.fmtMod(total);
         const parts = [{ label: `${this.ABILITY_NAMES[s.ability]} modifier`, value: mods[s.ability] }];
-        if (isExpert) parts.push({ label: 'Proficiency bonus', value: prof * 2, note: 'Expertise (×2)' });
-        else if (isProficient) parts.push({ label: 'Proficiency bonus', value: prof });
+        if (isExpert) parts.push({ label: 'Proficiency bonus', value: prof * 2, note: feature?.level === 2 ? `Expertise (×2), from ${feature.from}` : 'Expertise (×2)' });
+        else if (isProficient) parts.push({ label: 'Proficiency bonus', value: prof, note: feature && !marked ? `from ${feature.from}` : null });
         else if (_jackOfAllTrades && halfProf > 0) parts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
+        parts.push(...featureCheck);
         (itemFx.sources['skill_' + s.key] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
         this._setCalcTip(el, {
           title: `${s.label} Check`,
@@ -1468,6 +1525,8 @@ window.Sheet = {
     // Invalidate the per-pass effects cache so out-of-recalc callers recompute.
     this._itemEffectsCache = null;
     this.refreshProfLanguages();
+    // A level that changes a feature's darkvision (Umbral Sight) redraws the racial traits that show it.
+    if (this._raceTraitsArgs && JSON.stringify(cfx.darkvision) !== this._classDarkKey) this._renderRaceTraits(...this._raceTraitsArgs);
     window.FX?.refresh();
   },
 
@@ -2053,6 +2112,8 @@ window.Sheet = {
           const duel = this._duelingBonus(tr, name);
           if (duel) out.push({ label: 'Dueling', flat: duel, kind: 'main', note: 'One weapon, in one hand' });
           if (sneakDice) out.push({ label: 'Sneak Attack', dice: sneakDice, kind: 'main', note: 'Once a turn' });
+          // A class feature's dice: of the weapon's type in the main roll, or of their own type beside it.
+          switched.filter(f => f.dice).forEach(f => out.push({ label: f.feat, dice: f.dice, kind: f.type ? 'extra' : 'main', type: f.type || '', note: f.once }));
         }
       }
       if (!isSpell) this._extraDamageParts(name).forEach(p => out.push({ label: this._damageTypeLabel(p.type) || 'More damage', dice: p.dice || '', flat: parseInt(p.flat) || 0, type: p.type, kind: 'extra', note: 'The weapon\'s extra damage' }));
@@ -2186,11 +2247,12 @@ window.Sheet = {
       const offNote = offhandOn ? (this._hasFightingStyle('Two-Weapon Fighting') ? 'Off-hand attack: Two-Weapon Fighting keeps your ability modifier on the damage. ' : 'Off-hand attack: no ability modifier on the damage. ') : '';
       const sneakDice = !isSpellRow && this._attackFeats(tr).on.some(f => f.sneak) ? CastRolls._sneakDice() : '';
       const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
+      const featureNote = isSpellRow ? '' : this._attackFeats(tr).on.filter(f => f.classFeature).map(f => `Includes ${f.dice ? `${f.dice}${f.type ? ` ${f.type}` : ''}` : this.fmtMod(f.damage)} from ${f.feat}. `).join('');
       const extraNote = extras.length ? `Also on every hit: ${extras.map(p => this._damagePartText(p)).join(', ')}. ` : '';
       const loadedNow = isSpellRow ? null : this._loadedAmmo(tr);
       const magicNote = !isSpellRow && (this._isMagicalWeapon(nameInput.value) || loadedNow?.ammo?.magical) ? 'Magical damage. ' : '';
       const ammoNote = !loadedNow ? '' : loadedNow.qty > 0 ? `Loaded with ${loadedNow.name} (${loadedNow.qty} left): each attack uses one. ` : `Includes your last ${loadedNow.name}, fired with the attack. `;
-      const notes = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + extraNote + ammoNote + magicNote;
+      const notes = (level && level > rowSpell().level ? `As last cast, at level ${level}. ` : '') + dueling + gwf + offNote + sneakNote + featureNote + extraNote + ammoNote + magicNote;
       if (!expr) {
         delete diceBtn._calcBreakdown; diceBtn.removeAttribute('data-has-calc');
         diceBtn.title = 'Click to roll damage · Double-click to edit dice';
@@ -2353,6 +2415,15 @@ window.Sheet = {
       }
 
 
+      // A feature's weapon (Psychic Blades): finesse, so the better of Strength and Dexterity.
+      const featureWeapon = typeof ClassFeatures !== 'undefined' ? ClassFeatures.weapon(val) : null;
+      if (featureWeapon) {
+        abilitySelect.value = this.getEffectiveMod('dex') >= this.getEffectiveMod('str') ? 'dex' : 'str';
+        diceEdit.value = featureWeapon.dice;
+        tr.querySelector('.atk-type').value = featureWeapon.type;
+        profCb.dataset.state = '1';
+        refreshRow(); this.saveAttacks(); return;
+      }
       if (val === 'unarmed strike') {
         abilitySelect.value = 'str'; diceEdit.value = '';
         tr.querySelector('.atk-type').value = 'Bludgeoning';
@@ -2593,7 +2664,10 @@ window.Sheet = {
       return { ranged: type === 'R', melee: type === 'M', heavy: props.includes('H'), finesse: props.includes('F') };
     }
     const own = (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === String(name).trim().toLowerCase());
-    if (!own) return null;
+    if (!own) {
+      const feature = typeof ClassFeatures !== 'undefined' ? ClassFeatures.weapon(name) : null;
+      return feature ? { ranged: false, melee: true, heavy: false, finesse: !!feature.finesse } : null;
+    }
     const w = this._weaponProfile(name) || {};
     return { ranged: !!w.ranged, melee: !w.ranged, heavy: /\bheavy\b/i.test(own.properties || ''), finesse: !!w.finesse };
   },
@@ -2607,7 +2681,10 @@ window.Sheet = {
     const offhand = this._canOffhand(name);
     // The off-hand attack needs no feat, and Sneak Attack is a Rogue's.
     const rogue = typeof CastRolls !== 'undefined' && !!CastRolls._sneakDice();
-    const offered = this.ATTACK_FEATS.filter(f => (f.offhand || (f.sneak && rogue) || owned.has(f.feat)) && f.fits({ ...facts, prof, offhand }));
+    const fits = { ...facts, prof, offhand };
+    const offered = this.ATTACK_FEATS.filter(f => (f.offhand || (f.sneak && rogue) || owned.has(f.feat)) && f.fits(fits));
+    // A class feature's extra damage (Colossus Slayer, Favored Foe...), from js/class-features.js.
+    if (typeof ClassFeatures !== 'undefined') offered.push(...ClassFeatures.attackSwitches().filter(f => f.fits(fits)));
     return { offered, on: offered.filter(f => chosen.includes(f.key)) };
   },
 
@@ -2634,7 +2711,7 @@ window.Sheet = {
     const keys = [...offered.map(f => 'f:' + f.key), ...riders.map(r => 'r:' + r.key), ...ammo.map(a => 'a:' + a.itemId + ':' + a.qty)].join();
     if (box.dataset.keys !== keys) {
       box.dataset.keys = keys;
-      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : f.sneak ? `+${CastRolls._sneakDice()} damage, once a turn` : '');
+      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.dice ? `+${f.dice}${f.type ? ` ${f.type}` : ''}, ${f.once.charAt(0).toLowerCase()}${f.once.slice(1)}` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : f.sneak ? `+${CastRolls._sneakDice()} damage, once a turn` : '');
       box.innerHTML = offered.map(f => `<span class="atk-mod"><button type="button" class="atk-feat" data-feat="${f.key}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(f.feat)}</b><small>${esc(effect(f))}</small></span></span>`).join('')
         + riders.map(r => `<span class="atk-mod"><button type="button" class="atk-rider" data-rider="${esc(r.key)}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(r.name)}</b><small>+${esc(r.dice.join(' + '))}${r.type ? ' ' + esc(r.type) : ''} on a hit${r.once ? ', this one' : ''}</small></span></span>`).join('')
         + ammo.map(a => `<span class="atk-mod"><button type="button" class="atk-ammo" data-ammo="${esc(a.itemId)}"><span class="atk-feat-ic" aria-hidden="true"></span><span class="atk-ammo-left">${a.qty}</span></button><span class="atk-mod-text"><b>${esc(a.name)}</b><small>${esc(this._ammoSummary(a))} · ${a.qty} left</small></span></span>`).join('');
@@ -2642,7 +2719,7 @@ window.Sheet = {
     offered.forEach((f, i) => {
       const btn = box.children[i].querySelector('button');
       btn.setAttribute('aria-pressed', on.includes(f));
-      btn.setAttribute('aria-label', `${f.feat}${f.sneak ? ` (+${CastRolls._sneakDice()})` : ''}: ${f.does}`);
+      btn.setAttribute('aria-label', `${f.feat}${f.sneak ? ` (+${CastRolls._sneakDice()})` : f.dice ? ` (+${f.dice})` : ''}: ${f.does}`);
     });
     riders.forEach((r, i) => {
       const btn = box.children[offered.length + i].querySelector('button');
@@ -2930,7 +3007,7 @@ window.Sheet = {
   _featTipHtml(f, on) {
     return `<div class="atk-feat-tip-head"><span class="atk-feat-tip-ic" data-feat="${f.key}" aria-hidden="true"></span>`
       + `<strong>${f.feat}</strong><span class="atk-feat-tip-state${on ? ' is-on' : ''}">${on ? 'On' : 'Off'}</span></div>`
-      + `<p>${f.sneak ? `+${CastRolls._sneakDice()}: ` : ''}${f.does}</p><p class="atk-feat-tip-rule">${f.rule}</p>`
+      + `<p>${f.sneak ? `+${CastRolls._sneakDice()}: ` : f.dice ? `+${f.dice}${f.type ? ` ${f.type}` : ''}: ` : f.classFeature && f.damage ? `+${f.damage}: ` : ''}${f.does}</p><p class="atk-feat-tip-rule">${f.rule}</p>`
       + `<p class="atk-feat-tip-hint">${on ? `${f.offhand && this._hasFightingStyle('Two-Weapon Fighting') ? 'Two-Weapon Fighting keeps your ability modifier on its damage.' : f.onText} Click to switch it off.` : 'Click to use it on this attack.'}</p>`;
   },
 
@@ -3148,13 +3225,7 @@ window.Sheet = {
     // Only what was taken: an optional feature shows once chosen, and then the feature it replaces
     // doesn't (Primal Awareness for Primeval Awareness). A subclass choice between features (Hunter's
     // Prey) shows the one picked.
-    const taken = this.lv('optionalFeatures', []) || [];
-    const replaced = new Set();
-    Object.values(features).flat().forEach(f => {
-      if (!f?.isVariant || !taken.includes(f.name)) return;
-      const m = String(f.html || f.text || '').replace(/<[^>]+>/g, '').match(/replaces? the ([A-Z][A-Za-z' ]+?) feature/);
-      if (m) replaced.add(m[1].trim());
-    });
+    const opt = this._optionalFeatureState(features);
     const pack = typeof ContentPacks !== 'undefined' && subclassName ? ContentPacks.get(className, subclassName) : null;
     const picks = this.lv('subclassChoices', {}) || {};
     const notPicked = new Set();
@@ -3165,7 +3236,7 @@ window.Sheet = {
     const out = [];
     for (let l = 1; l <= upTo; l++) {
       (features[l] || []).forEach(f => {
-        if ((f.isVariant && !taken.includes(f.name)) || replaced.has(f.name)) return;
+        if ((f.isVariant && !opt.isTaken(f.name)) || opt.isReplaced(f.name)) return;
         const isPlaceholder = /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
           || (subclassTitle && f.name === subclassTitle);
         if (isPlaceholder && subclassName && details) {
@@ -3195,6 +3266,77 @@ window.Sheet = {
       });
     }
     return out;
+  },
+
+  // Which optional class features are taken, and what they replace. An optional feature's later
+  // Improvement (Deft Explorer's, at 6th and 10th level) comes with it. A feature it replaces goes,
+  // and so do that feature's own later improvements (Natural Explorer's).
+  _optionalFeatureState(features, taken = this.lv('optionalFeatures', []) || []) {
+    const isTaken = name => taken.includes(name) || (/ Improvement$/.test(name) && taken.includes(name.replace(/ Improvement$/, '')));
+    const gone = new Set();
+    Object.values(features || {}).flat().forEach(f => {
+      if (!f?.isVariant || !isTaken(f.name)) return;
+      const m = String(f.html || f.text || '').replace(/<[^>]+>/g, '').match(/replaces? the ([A-Z][A-Za-z' ]+?) feature/);
+      if (m) gone.add(m[1].trim());
+    });
+    const isReplaced = name => {
+      if (gone.has(name)) return true;
+      const m = String(name).match(/^(.+?) improvements?$/i);
+      return !!m && m[1].split(/ and /).every(part => gone.has(part.trim()));
+    };
+    return { isTaken, isReplaced };
+  },
+
+  // Features tab: the optional class features (Tasha's) a class's level has reached and that weren't
+  // taken, each with what it replaces, what it does, and a button to take it.
+  _renderOptionalFeatureOffers(classes = this._characterClasses()) {
+    const box = this.$('full-optfeat-box'), list = this.$('full-optfeat-list');
+    if (!box || !list) return;
+    const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const taken = this.lv('optionalFeatures', []) || [];
+    const offers = classes.flatMap(c => Object.entries((typeof getClassFeaturesByLevel === 'function' && getClassFeaturesByLevel(c.className)) || {})
+      .flatMap(([lvl, feats]) => (feats || [])
+        .filter(f => f.isVariant && parseInt(lvl) <= c.level && !/ Improvement$/.test(f.name) && !taken.includes(f.name))
+        .map(f => ({ c, lvl: parseInt(lvl), f }))));
+    box.style.display = offers.length ? '' : 'none';
+    list.innerHTML = offers.map(({ c, lvl, f }) => {
+      const text = String(f.html || f.text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const replaces = text.match(/replaces? the ([A-Z][A-Za-z' ]+?) feature/)?.[1];
+      // What it does: its text after the line that says it's optional (and what it replaces).
+      const does = text.replace(/^\d+(st|nd|rd|th)-level \w+ optional (class )?features?(, which replaces the [A-Z][A-Za-z' ]+? feature)?( and works with the [A-Z][A-Za-z' ]+? feature)?\s*/i, '');
+      const short = does.length > 230 ? does.slice(0, 227).replace(/\s+\S*$/, '').replace(/[.,;:]+$/, '') + '…' : does;
+      return `<div class="feature-entry optfeat-offer">
+        <div class="feature-entry-header"><span class="feature-entry-name">${esc(f.name)}</span><span class="feature-entry-level">${esc(c.className)} ${lvl}</span></div>
+        <div class="feature-entry-text">${replaces ? `<p class="optfeat-replaces">In place of ${esc(replaces)}.</p>` : ''}<p>${esc(short)}</p>
+          <button type="button" class="btn btn-sm feature-entry-change" data-opt-feature="${esc(f.name)}">Use it</button></div>
+      </div>`;
+    }).join('');
+    if (!list._wired) {
+      list._wired = true;
+      list.addEventListener('click', e => {
+        const btn = e.target.closest('[data-opt-feature]');
+        if (btn) this._toggleOptionalFeature(btn.dataset.optFeature);
+      });
+    }
+  },
+
+  // Takes an optional class feature (Deft Explorer, in place of Natural Explorer), or puts it down.
+  // Its spells, uses and numbers follow, and a choice it asks for (Canny's skill) comes next.
+  _toggleOptionalFeature(name) {
+    const list = [...(this.lv('optionalFeatures', []) || [])];
+    const at = list.indexOf(name);
+    if (at >= 0) list.splice(at, 1); else list.push(name);
+    this.sv('optionalFeatures', list);
+    this._syncFeatureSpells();
+    if (typeof ClassResources !== 'undefined') {
+      ClassResources.reconcileResources(CharStore.activeData);
+      this.sv('resources', CharStore.activeData.resources);
+      this.renderResources();
+    }
+    this.displayClassFeatures(this.lv('charClass', ''));
+    this.recalcAll();
+    this._toastMsg(at >= 0 ? `You no longer use ${name}.` : `You use ${name} now.`);
+    this._promptSubclassChoices();
   },
 
   // What a class level's Ability Score Improvement became, from the level-up's record: the scores it
@@ -3268,8 +3410,6 @@ window.Sheet = {
         this._classFeatureEntries(c.className, c.subclassName, c.level).forEach(e => {
           if (!e.feature) { items.push({ level: e.level, name: e.name, html: e.html, subclass: true, cls: c.className, sub: c.subclassName }); return; }
           const f = e.feature;
-          // Optional class-feature variants (e.g. Steady Aim) show only when enabled.
-          if (f.isVariant && !enabledOptional.includes(f.name)) return;
           let html = f.html || f.text || '';
           // Append chosen Metamagic options to the Metamagic feature tooltip
           if (/^Metamagic$/i.test(f.name)) {
@@ -3408,8 +3548,12 @@ window.Sheet = {
             if (asi) { featureName = asi.name; featureHtml = asi.html + featureHtml; }
             else featureHtml += `<button type="button" class="btn btn-sm feature-entry-change" data-asi-class="${c.className}" data-asi-level="${l}">Say what you took</button>`;
           }
-          // Optional class-feature variants: badge them; dim when not enabled.
-          const optActive = f.isVariant && enabledOptional.includes(f.name);
+          // Optional class-feature variants: badge them. One taken can be put down here (its Improvement
+          // follows it); those not taken are offered in a box of their own (_renderOptionalFeatureOffers).
+          const optActive = f.isVariant && this._optionalFeatureState({}, enabledOptional).isTaken(f.name);
+          if (optActive && !/ Improvement$/.test(f.name)) {
+            featureHtml += `<button type="button" class="btn btn-sm feature-entry-change" data-opt-feature="${String(f.name).replace(/"/g, '&quot;')}">Stop using it</button>`;
+          }
           const optBadge = f.isVariant
             ? `<span class="feature-entry-opt-badge">optional${optActive ? ' · active' : ''}</span>` : '';
           div.className = 'feature-entry';
@@ -3425,6 +3569,7 @@ window.Sheet = {
         });
       });
       this._enhanceFeatureList(this.getLevel());
+      this._renderOptionalFeatureOffers(classes);
       if (!fullEl._fsWired) {
         fullEl._fsWired = true;
         fullEl.addEventListener('click', e => {
@@ -3432,6 +3577,7 @@ window.Sheet = {
           if (!btn) return;
           e.stopPropagation();
           if (btn.dataset.asiClass) { this._tellAsiChoice(btn.dataset.asiClass, parseInt(btn.dataset.asiLevel)); return; }
+          if (btn.dataset.optFeature) { this._toggleOptionalFeature(btn.dataset.optFeature); return; }
           this._changeFightingStyle(btn.dataset.fsClass, btn.dataset.fsStyle);
         });
       }
@@ -3884,8 +4030,14 @@ window.Sheet = {
   _renderRaceTraits(info, subraceInfo) {
     // Merge subrace physical stats — subrace values take priority over parent race
     const sr = subraceInfo;
+    this._raceTraitsArgs = [info, subraceInfo];
     const featDark = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).darkvision : 0;
-    const darkvision = ((sr?.darkvision ?? info.darkvision) || 0) + featDark;
+    const raceDark = ((sr?.darkvision ?? info.darkvision) || 0) + featDark;
+    // Umbral Sight: darkvision of 60 feet, or 30 feet more for someone who has it already.
+    const sight = this._classFx().darkvision;
+    this._classDarkKey = JSON.stringify(sight);
+    const darkvision = sight ? (raceDark ? raceDark + sight.more : sight.none) : raceDark;
+    const darkFrom = sight ? (raceDark ? ` ${raceDark} feet from your race, and ${sight.more} more from ${sight.name}.` : ` From ${sight.name}.`) : '';
     const flySpeed = sr?.speed?.fly ?? info.flySpeed;
     const swimSpeed = sr?.speed?.swim ?? info.swimSpeed;
     const defenses = getRaceDefenses(info, sr);
@@ -3909,7 +4061,7 @@ window.Sheet = {
       const stats = [stat('size', 'Size', chosenSize || info.size)];
       if (flySpeed) stats.push(stat('fly', 'Fly', `${flySpeed} ft.`));
       if (swimSpeed) stats.push(stat('swim', 'Swim', `${swimSpeed} ft.`));
-      if (darkvision) stats.push(stat('darkvision', 'Darkvision', `${darkvision} ft.`, `You see in dim light within ${darkvision} feet as if it were bright, and in darkness as if it were dim light (shades of gray only).`));
+      if (darkvision) stats.push(stat('darkvision', 'Darkvision', `${darkvision} ft.`, `You see in dim light within ${darkvision} feet as if it were bright, and in darkness as if it were dim light (shades of gray only).${darkFrom}`));
       if (defenses.resistChoice) {
         // A Dragonborn's ancestry: chosen here, and changed here.
         const dragon = chosen ? this.lv('draconicAncestry', '') : '';
@@ -8120,6 +8272,8 @@ window.Sheet = {
       const [n, l] = String(data.range || '').split('/').map(x => parseInt(x) || 0);
       return { ranged: String(data.type || '').startsWith('R'), thrown: props.includes('T'), twoHanded: props.includes('2H'), finesse: props.includes('F'), light: props.includes('L'), range: n ? { normal: n, long: l || n } : null };
     }
+    const feature = typeof ClassFeatures !== 'undefined' ? ClassFeatures.weapon(low) : null;
+    if (feature) return { ranged: false, thrown: !!feature.thrown, twoHanded: false, finesse: !!feature.finesse, light: false, range: feature.range || null };
     const own = (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low);
     if (!own) return null;
     const props = String(own.properties || '').toLowerCase().split(/\s*,\s*/);
@@ -8843,7 +8997,8 @@ window.Sheet = {
       opt.value = w.name;
       dl.appendChild(opt);
     });
-    ['Unarmed Strike', 'Improvised Weapon'].forEach(name => {
+    const featureWeapons = typeof ClassFeatures !== 'undefined' ? ClassFeatures.weapons().map(w => w.name) : [];
+    [...featureWeapons, 'Unarmed Strike', 'Improvised Weapon'].forEach(name => {
       const used = usedCounts[name.toLowerCase()] || 0;
       if (used < 1) {
         const opt = document.createElement('option');
@@ -10413,6 +10568,9 @@ window.Sheet = {
     const data = CharStore.activeData;
     const next = ContentPacks.pendingChoices(data, this._characterClasses()).find(p => !this._deferredChoices?.has(p.key));
     if (next) { this._showSubclassChoice(next); return; }
+    // A class feature's choices: Favored Enemy's languages, Canny's skill and languages.
+    const fromClass = typeof ClassFeatures !== 'undefined' ? ClassFeatures.pendingChoices().find(p => !this._deferredChoices?.has(p.key)) : null;
+    if (fromClass) { this._showSubclassChoice(fromClass); return; }
     const pick = this._pendingOptionalPick();
     if (pick) { this._showOptionalPick(pick); return; }
     const spellPick = this._pendingOptionSpellPick();
@@ -10641,6 +10799,25 @@ window.Sheet = {
     });
   },
 
+  // Languages to choose from: those not known yet, any a choice suggests first (Draconic), then the
+  // standard ones and the exotic. A choice that allows it starts with None (an enemy that doesn't speak).
+  _languageChoiceItems(choice) {
+    const known = new Set(this.getProficiencies().langs.map(l => l.name.toLowerCase()));
+    const suggest = (choice.suggest || []).map(s => s.toLowerCase());
+    const order = { standard: 0, exotic: 1 };
+    const list = Object.values(this.LANGUAGES).filter(l => l.kind !== 'secret' && !known.has(l.name.toLowerCase()))
+      .sort((a, b) => (suggest.includes(b.name.toLowerCase()) - suggest.includes(a.name.toLowerCase()))
+        || (order[a.kind] - order[b.kind]) || a.name.localeCompare(b.name))
+      .map(l => ({ value: l.name, label: l.name, src: l.kind === 'exotic' ? 'Exotic' : 'Standard', desc: `Spoken by ${l.speakers.charAt(0).toLowerCase()}${l.speakers.slice(1)}.` }));
+    return choice.none ? [{ value: 'None', label: 'None', desc: 'It doesn\'t speak a language.' }, ...list] : list;
+  },
+
+  // Skills you're proficient in, and not yet expert at: for a feature that doubles one (Canny).
+  _skillChoiceItems() {
+    return this.SKILLS.filter(s => parseInt(this.qs(`.skill-state-toggle[data-skill="${s.key}"]`)?.dataset.state || '0') === 1)
+      .map(s => ({ value: s.key, label: s.label, src: this.ABILITY_NAMES[s.ability] }));
+  },
+
   _subclassChoiceSpells(choice) {
     const pool = choice.class ? getSpellsForClass(choice.class, '') : DndData.spells;
     return pool
@@ -10650,15 +10827,24 @@ window.Sheet = {
 
   _showSubclassChoice({ pack, choice, key }) {
     const isOption = !!choice.options;
-    const need = isOption ? 1 : choice.count;
+    const isSpells = !isOption && !choice.languages && !choice.skills;
     const items = isOption
-      ? Object.keys(choice.options).map(name => ({ value: name, label: name, desc: pack.className ? this._subclassFeatureSummary(pack.className, pack.name, name) : '' }))
+      ? Object.keys(choice.options).map(name => ({ value: name, label: name, desc: choice.options[name].desc || (pack.className ? this._subclassFeatureSummary(pack.className, pack.name, name) : '') }))
+      : choice.languages ? this._languageChoiceItems(choice)
+      : choice.skills ? this._skillChoiceItems()
       : this._subclassChoiceSpells(choice).map(s => ({ value: s.name, label: s.name, src: s.level ? `Level ${s.level}` : 'Cantrip', desc: DetailBoard?.shortText ? DetailBoard.shortText(s.entries) : '' }));
+    // Never more than there is to choose from. With nothing left to choose (every language known), it's done.
+    const need = isOption ? 1 : Math.min(choice.count, items.length);
+    if (!need) {
+      this.sv('subclassChoices', { ...this.lv('subclassChoices', {}), [key]: [] });
+      this._promptSubclassChoices();
+      return;
+    }
     const [head, ...rest] = String(choice.label).split(':');
     this._showPickModal({
-      title: isOption ? head : pack.name,
+      title: choice.title || (isOption ? head : pack.name),
       sub: [pack.className, pack.name].filter(Boolean).join(' · '),
-      hint: isOption ? (rest.join(':').trim() || 'Choose one.') : choice.label,
+      hint: isOption && !choice.title ? (rest.join(':').trim() || 'Choose one.') : choice.label,
       items, need, multi: !isOption && need > 1,
       onLater: () => {
         (this._deferredChoices ??= new Set()).add(key);
@@ -10667,7 +10853,7 @@ window.Sheet = {
       onDone: picked => {
         const choices = { ...this.lv('subclassChoices', {}), [key]: isOption ? picked[0] : picked };
         this.sv('subclassChoices', choices);
-        if (!isOption) {
+        if (isSpells) {
           const spells = this.lv('charSpells', []) || [];
           picked.forEach(name => {
             const spell = DndData.spells.find(s => s.name === name);
@@ -10675,8 +10861,9 @@ window.Sheet = {
           });
           this.sv('charSpells', spells);
         }
-        // A choice between features shows the one picked.
+        // A choice between features shows the one picked; what it gives (a skill, a save) counts now.
         this.displayClassFeatures(this.lv('charClass', ''));
+        this.recalcAll();
         this.migrateSubclassGrants();
         if (typeof this.renderSpells === 'function') this.renderSpells();
       },
@@ -12081,8 +12268,7 @@ window.Sheet = {
 
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
-    const itemSpeed = (this._itemEffectsCache || this._activeItemEffects()).sources?.speed || [];
-    const featSpeed = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...itemSpeed];
+    const featSpeed = this._speedInfo().bonuses;
     const speedBonus = featSpeed.reduce((sum, s) => sum + s.value, 0);
     if (speedBonus) {
       const speedEl = this.$('speed');
@@ -12241,8 +12427,10 @@ window.Sheet = {
   // Green "advantage" glow on roll targets for each active custom item that grants it.
   _applyItemAdvantageGlows() {
     const adv = (this._itemEffectsCache || this._activeItemEffects()).advantage || [];
-    if (!adv.length) return;
     const glow = (el, name) => { if (el) this._applyCondGlow(el, 'adv', 'Adv: ' + name); };
+    // A feature's advantage on initiative (Ambush Master) glows the same way.
+    this._classFx().initiativeAdvantage.forEach(nm => glow(this.$('initiative'), nm));
+    if (!adv.length) return;
     adv.forEach(a => {
       const nm = a.name || 'Item';
       if (a.roll === 'attack') {
@@ -12277,6 +12465,8 @@ window.Sheet = {
       else if (a.roll === 'check' && (rollType === 'check' || rollType === 'initiative') && (a.key === 'all' || a.key === abilityKey)) match = true;
       if (match) out.push(nm);
     });
+    // A feature's advantage on initiative (Ambush Master).
+    if (rollType === 'initiative') out.push(...this._classFx().initiativeAdvantage);
     return out;
   },
 
@@ -12298,9 +12488,10 @@ window.Sheet = {
     const adjMod = modifier; // penalty already applied to displayed modifier
     if (Dice.manual) {
       const why = mode === 'disadvantage' ? disSources : mode === 'advantage' ? advSources : [];
+      const reliable = this._reliableFor(rollType, skillKey);
       Dice.showManual(label, `d20${Dice._signedText(adjMod)}`, {
         mode: mode && mode !== 'normal' ? `${Dice.modeText(mode)}${why.length ? ` (${why.join(', ')})` : ''}` : '',
-        note: penalty > 0 ? `Includes −${penalty} from exhaustion.` : '',
+        note: [penalty > 0 ? `Includes −${penalty} from exhaustion.` : '', reliable ? `${reliable}: a d20 roll of 9 or lower counts as 10.` : ''].filter(Boolean).join(' '),
       });
       return;
     }
@@ -12324,12 +12515,12 @@ window.Sheet = {
     if (promptConditions.length > 0 && mode === 'disadvantage') {
       // Show DM confirmation popup
       const promptText = promptConditions.map(c => ConditionRules.CONDITIONS[c].rollPrompt).join('\n\n');
-      this._showConditionRollPopup(label, adjMod, promptText, mode, callback);
+      this._showConditionRollPopup(label, adjMod, promptText, mode, callback, r => this._reliableRoll(r, rollType, skillKey));
       return;
     }
 
     // No prompt needed — roll directly
-    const result = Dice.rollD20(adjMod, mode);
+    const result = this._reliableRoll(Dice.rollD20(adjMod, mode), rollType, skillKey);
     const modeLabel = mode === 'disadvantage' ? ` (Disadv: ${disSources.join(', ')})` :
                       mode === 'advantage' ? ` (Adv: ${advSources.join(', ')})` : '';
     const penaltyLabel = penalty > 0 ? ` [−${penalty} Exhaustion]` : '';
@@ -12337,7 +12528,7 @@ window.Sheet = {
     if (callback) callback(result);
   },
 
-  _showConditionRollPopup(label, modifier, promptText, _mode, callback) {
+  _showConditionRollPopup(label, modifier, promptText, _mode, callback, adjust = r => r) {
     document.querySelector('.condition-roll-popup-backdrop')?.remove();
 
     const backdrop = document.createElement('div');
@@ -12360,7 +12551,7 @@ window.Sheet = {
     const doRoll = (rollMode) => {
       backdrop.classList.remove('show');
       setTimeout(() => backdrop.remove(), 200);
-      const result = Dice.rollD20(modifier, rollMode);
+      const result = adjust(Dice.rollD20(modifier, rollMode));
       const modeLabel = rollMode === 'disadvantage' ? ' (Disadv)' : '';
       Dice.showResult(label + modeLabel, result);
       if (callback) callback(result);
@@ -12578,7 +12769,7 @@ window.Sheet = {
         html: head('Initiative', bd.totalFormatted)
           + about('Who acts first in a fight. Everyone rolls a d20 and adds this; the highest goes first.')
           + parts(bd.parts.filter(p => p.label !== 'Other bonus').map(p => ({ ...p, value: sign(p.value) })))
-          + stepper('init', 'Other bonus', misc, 'Something the sheet doesn\'t add itself, like a class feature.', 1)
+          + stepper('init', 'Other bonus', misc, 'Something the sheet doesn\'t add itself. Features like Dread Ambusher are in already.', 1)
           + (fx ? `<p class="cond-line is-${fx.type}">${esc(fx.text)}</p>` : '')
           + `<button type="button" class="sc-action" data-act="roll" data-autofocus><span class="sc-d20" aria-hidden="true"></span>Roll initiative <b>${esc(bd.totalFormatted)}</b></button>`,
       };
@@ -12592,6 +12783,7 @@ window.Sheet = {
           + about('How far you can move on your turn. You can split it up, before and after your action.')
           + stepper('speed', 'Walking speed', s.base, 'Your race sets it.', 5, 'ft')
           + parts(changes)
+          + (s.other.length ? `<p class="sc-note sc-other-speeds">${s.other.map(o => `${o.kind} ${o.value} ft`).join(' · ')}, from ${esc(s.otherFrom)}: the same as your walking speed.</p>` : '')
           + (s.cond ? `<p class="cond-line is-pen">Speed ${s.cond.type === 'zero' ? 'is 0' : 'is halved'} (${esc(s.cond.sources.join(', '))}).</p>` : ''),
       };
     }
@@ -12677,11 +12869,14 @@ window.Sheet = {
   _speedInfo() {
     const base = parseInt(this.$('speed')?.value) || 30;
     const itemSpeed = (this._itemEffectsCache || this._activeItemEffects()).sources?.speed || [];
-    const bonuses = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...itemSpeed];
+    const cfx = this._classFx();
+    const bonuses = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...cfx.speed, ...itemSpeed];
     const withBonus = Math.max(0, base + bonuses.reduce((sum, b) => sum + b.value, 0));
     const cond = ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).speed || null;
     const effective = cond ? (cond.type === 'zero' ? 0 : Math.floor(withBonus / 2)) : withBonus;
-    return { base, bonuses, cond, effective };
+    // Climbing and swimming speeds equal to the walking speed (Roving).
+    const other = cfx.climbSwim.length ? [{ kind: 'Climb', value: effective }, { kind: 'Swim', value: effective }] : [];
+    return { base, bonuses, cond, effective, other, otherFrom: cfx.climbSwim.join(', ') };
   },
 
   // The bar under the hit points. Temporary hit points lie over it as a shield that starts where
@@ -13624,10 +13819,57 @@ window.Sheet = {
 
   _calcDamageResult(amount, typeKey) {
     const defense = this._damageDefense(typeKey);
-    if (defense === 'immune') return `→ 0 (immune)`;
-    if (defense === 'resistant') return `→ ${Math.floor(amount / 2)} (resist)`;
-    if (defense === 'vulnerable') return `→ ${amount * 2} (vuln!)`;
-    return `→ ${amount}`;
+    return `→ ${this._damageAfter(amount, defense).amount}${{ immune: ' (immune)', resistant: ' (resist)', vulnerable: ' (vuln!)' }[defense] || ''}`;
+  },
+
+  // Reactions that lessen a hit, as switches in the damage window: Uncanny Dodge halves it, Spectral
+  // Defense and Swarming Dispersal give resistance to it. Switching one on shows the new numbers.
+  _renderDamageReactions() {
+    const host = this.$('dmg-reactions');
+    if (!host) return;
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const res = this.lv('resources', []) || [];
+    const list = this._classFx().reactions.map(r => {
+      const pool = r.uses ? res.find(x => x.name === r.uses) : null;
+      return { ...r, left: pool ? Math.max(0, (pool.max || 0) - (pool.used || 0)) : null };
+    });
+    host.hidden = !list.length;
+    host.innerHTML = list.map(r => {
+      const does = r.kind === 'halve' ? 'half damage' : 'resistance';
+      const tip = r.kind === 'halve' ? 'Your reaction, when an attacker you can see hits you: halve the attack\'s damage.' : 'Your reaction, when you take damage: resistance to it.';
+      const left = r.left != null ? `, ${r.left} left` : '';
+      return `<label class="dmg-crit dmg-reaction" title="${esc(tip)}"><input type="checkbox" data-reaction="${r.kind}" data-name="${esc(r.name)}" data-uses="${esc(r.uses || '')}"${r.left === 0 ? ' disabled' : ''}> ${esc(r.name)} <small>(${does}${left})</small></label>`;
+    }).join('');
+    host.querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => this._buildDamageTypeGrid()));
+  },
+
+  // The reactions switched on, while the damage window is open.
+  _damageReactions() {
+    const open = this.$('damage-type-modal')?.style.display === 'flex';
+    const on = open ? [...(this.$('dmg-reactions')?.querySelectorAll('input:checked') || [])] : [];
+    return { halve: on.some(cb => cb.dataset.reaction === 'halve'), resist: on.some(cb => cb.dataset.reaction === 'resist'),
+      names: on.map(cb => cb.dataset.name), uses: on.map(cb => cb.dataset.uses).filter(Boolean) };
+  },
+
+  // What a hit comes to: halved first by a reaction that halves it (Uncanny Dodge); then resistance,
+  // which a reaction's resistance doesn't add to; then vulnerability.
+  _damageAfter(raw, defense, r = this._damageReactions()) {
+    let amount = r.halve ? Math.floor(raw / 2) : raw;
+    const notes = [...r.names];
+    if (defense === 'immune') return { amount: 0, note: [...notes, 'immune'].join(', ') };
+    if (defense === 'resistant' || r.resist) amount = Math.floor(amount / 2);
+    if (defense === 'resistant') notes.push('resistant');
+    if (defense === 'vulnerable') { amount *= 2; notes.push('vulnerable'); }
+    return { amount, note: notes.join(', ') };
+  },
+
+  // A reaction used on a hit spends its use (Swarming Dispersal).
+  _spendDamageReactions(r) {
+    if (!r.uses.length) return;
+    const res = this.lv('resources', []) || [];
+    r.uses.forEach(name => { const pool = res.find(x => x.name === name); if (pool && pool.used < pool.max) pool.used++; });
+    this.sv('resources', res);
+    this.renderResources();
   },
 
   _openDamageTypeModal(amount) {
@@ -13638,6 +13880,7 @@ window.Sheet = {
     // At 0 hit points a critical hit is two death save failures, so it asks.
     const critWrap = this.$('dmg-crit-wrap');
     if (critWrap) { critWrap.hidden = (parseInt(this.lv('hpCurrent', 0)) || 0) !== 0; this.$('dmg-crit').checked = false; }
+    this._renderDamageReactions();
     this._buildDamageTypeGrid();
     modal.removeAttribute('hidden');
     modal.style.display = 'flex';
@@ -13656,14 +13899,14 @@ window.Sheet = {
 
   _applyDamage(rawAmount, typeKey) {
     const defense = this._damageDefense(typeKey);
-    let finalAmount = rawAmount;
-    let note = '';
-    if (defense === 'immune') { finalAmount = 0; note = 'immune'; }
-    else if (defense === 'resistant') { finalAmount = Math.floor(rawAmount / 2); note = 'resistant'; }
-    else if (defense === 'vulnerable') { finalAmount = rawAmount * 2; note = 'vulnerable'; }
+    const reactions = this._damageReactions();
+    const after = this._damageAfter(rawAmount, defense, reactions);
+    let finalAmount = after.amount;
+    let note = after.note;
+    this._spendDamageReactions(reactions);
 
     if (finalAmount <= 0) {
-      this._showHpToast(`Immune — 0 damage taken!`, 'heal');
+      this._showHpToast(defense === 'immune' ? 'Immune — 0 damage taken!' : `0 damage taken (${note})`, 'heal');
       if (this.$('hp-action-amount')) this.$('hp-action-amount').value = '';
       return;
     }

@@ -8,6 +8,10 @@ ContentPacks.register({
   grants: {
     3: { spells: ContentPacks.spells([['Thaumaturgy', 0]]) },
   },
+  // Draconic Gift: Tongue of Dragons.
+  choices: [
+    { id: 'tongue-of-dragons', title: 'Tongue of Dragons', label: 'You learn Draconic, or another language of your choice.', level: 3, count: 1, languages: true, suggest: ['Draconic'] },
+  ],
   resources: [
     { name: 'Drake Companion', maxAt: [{ level: 3, max: 1 }], refresh: 'lr', startLevel: 3 },
     { name: "Drake's Breath", maxAt: [{ level: 11, max: 1 }], refresh: 'lr', startLevel: 11 },

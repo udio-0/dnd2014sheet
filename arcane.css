@@ -2349,6 +2349,7 @@
     & :is(.stable-modal, .death-modal) .levelup-btn-confirm:hover, & #resist-editor-done:hover { color: #2b1d08; }
     & .dmg-modal-subtitle { text-align: center; }
     & .dmg-crit { margin-right: auto; }
+    & .dmg-reactions .dmg-crit { margin-right: 0; }
     /* Asking for a manual roll: a compact card with a plaque title, the die as a gold gem, and its
        faces as raised tiles that light up gold. */
     & .choice-modal.dice-ask { --mood: var(--red); width: min(340px, calc(100vw - 32px)); padding: 18px 20px 14px; border: none; border-radius: 16px; align-items: center; }
@@ -3035,9 +3036,9 @@
     & .feature-entry-subclass-badge { margin-left: 2px; padding: 2px 8px; border-radius: 999px; border: none; font: 700 0.54rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: #d9bff7; background: rgba(166, 110, 224, 0.18); }
     & .feature-entry-opt-badge { padding: 2px 8px; border-radius: 999px; font: 700 0.54rem/1.3 var(--font-ui); letter-spacing: 0.08em; }
     & #full-class-features .feature-entry-text { margin: 0 14px 0 48px; padding: 10px 0 14px; border-top: 1px dashed color-mix(in srgb, var(--gold) 35%, transparent); font-size: 0.9rem; line-height: 1.7; }
-    & :is(#full-feats-list, #full-race-traits, #full-options-list, #full-charopts-list) .feature-entry { margin: 0 0 8px; padding: 10px 14px 12px; border: 1px solid color-mix(in srgb, var(--fx-frame) 30%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
-    & :is(#full-feats-list, #full-race-traits, #full-options-list, #full-charopts-list) .feature-entry-name { font: 700 1rem/1.25 var(--font-title); color: var(--ink); }
-    & :is(#full-feats-list, #full-race-traits, #full-options-list, #full-charopts-list) .feature-entry-level { padding: 2px 8px; border-radius: 999px; font: 700 0.54rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-light); background: color-mix(in srgb, var(--gold) 16%, transparent); }
+    & :is(#full-feats-list, #full-race-traits, #full-options-list, #full-charopts-list, #full-optfeat-list) .feature-entry { margin: 0 0 8px; padding: 10px 14px 12px; border: 1px solid color-mix(in srgb, var(--fx-frame) 30%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--ink) 3%, transparent); }
+    & :is(#full-feats-list, #full-race-traits, #full-options-list, #full-charopts-list, #full-optfeat-list) .feature-entry-name { font: 700 1rem/1.25 var(--font-title); color: var(--ink); }
+    & :is(#full-feats-list, #full-race-traits, #full-options-list, #full-charopts-list, #full-optfeat-list) .feature-entry-level { padding: 2px 8px; border-radius: 999px; font: 700 0.54rem/1.3 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-light); background: color-mix(in srgb, var(--gold) 16%, transparent); }
 
     /* The background's parts fold; the feature stays open. Tables are tables. */
     & .bg-entry { margin: 0 0 6px; border: 1px solid color-mix(in srgb, var(--fx-frame) 30%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--ink) 3%, transparent); transition: border-color 0.2s; }

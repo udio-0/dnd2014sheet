@@ -18,6 +18,8 @@
      choices   : decisions the player makes, offered on the sheet
                  { id, label, level, options: { Name: { grants, expanded } } }
                  { id, label, level, count, spellLevels, class?, school? }
+                 { id, label, title, level, count, languages: true, suggest? } languages to learn
+                 when() leaves a choice out for a character it doesn't apply to
    ============================================= */
 'use strict';
 
@@ -117,7 +119,7 @@ window.ContentPacks = {
       const pack = this.get(c.className, c.subclassName);
       (pack?.choices || []).forEach(choice => {
         const key = this._choiceKey(c.className, c.subclassName, choice.id);
-        if (c.level >= choice.level && data.subclassChoices?.[key] === undefined) pending.push({ pack, choice, key });
+        if (c.level >= choice.level && data.subclassChoices?.[key] === undefined && (!choice.when || choice.when(data))) pending.push({ pack, choice, key });
       });
     });
     return pending;

@@ -6649,6 +6649,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .chosen-options-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .chosen-options-group { margin-bottom: 10px; font-size: 0.82rem; color: var(--ink-light); }
 .chosen-options-group p { margin: 0.25rem 0; }
+/* An optional class feature on offer: what it replaces, in a quiet line over what it does. */
+.optfeat-offer .optfeat-replaces { margin: 2px 0 4px; font-size: 0.78rem; font-style: italic; color: var(--ink-faint); }
+.optfeat-offer .feature-entry-change { margin-top: 6px; }
 .resist-nonmagical-toggle { grid-column: 1 / -1; display: block; margin-top: 8px; font-size: 0.82rem; color: var(--ink-light); }
 .init-misc-btn { padding: 0 4px; font-size: 0.7rem; line-height: 1.2; background: none; border: 1px solid var(--border); border-radius: 3px; color: inherit; cursor: pointer; }
 .wiz-lineage-subtitle { font-size: 0.78rem; color: var(--ink-faint); margin-bottom: 2px; }
@@ -10747,6 +10750,12 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .dmg-crit { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-size: 0.82rem; color: var(--ink); cursor: pointer; }
 .dmg-crit[hidden] { display: none; }
 .dmg-crit small { color: var(--ink-faint); }
+.dmg-crit input { accent-color: var(--gold); }
+/* Reactions that lessen a hit (Uncanny Dodge), over the damage window's footer. */
+.dmg-reactions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 10px 18px 2px; }
+.dmg-reactions[hidden] { display: none; }
+.dmg-reactions .dmg-crit { margin-right: 0; }
+.dmg-reactions .dmg-crit:has(input:disabled) { opacity: 0.5; cursor: default; }
 .stable-result { margin: 12px 0 0; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 8px; text-align: center; color: var(--ink); background: color-mix(in srgb, var(--gold) 12%, transparent); }
 
 /* ---- Attack marks are part of the Arcane look ---- */
@@ -11006,6 +11015,8 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .ci-power-count, .ci-power-cost { width: 64px; text-align: center; }
 .ci-power-unit { font-size: 0.8rem; color: var(--ink-light); }
 .ci-power-note { margin: 2px 0 6px; font-size: 0.74rem; color: var(--ink-faint); line-height: 1.35; }
+/* A class feature's extra damage (Colossus Slayer, Favored Foe...): a four-pointed star. */
+:is(.atk-feat, .atk-feat-tip-ic)[data-feat^="cf-"] { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.8l2.7%207.5%207.5%202.7-7.5%202.7L12%2022.2l-2.7-7.5L1.8%2012l7.5-2.7z%27%2F%3E%3C%2Fsvg%3E"); }
 /* Sneak Attack's switch: a dagger. */
 :is(.atk-feat, .atk-feat-tip-ic)[data-feat="sneak"] { --feat-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M20.5%203.5l-1%204.2-8.6%208.6-3.2-3.2%208.6-8.6z%27%20fill%3D%27black%27%2F%3E%3Cpath%20d%3D%27M6.3%2013.2l4.5%204.5M5.2%2016.6l2.2%202.2M3.3%2020.7l2.5-2.5%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E"); }
 

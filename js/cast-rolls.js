@@ -109,6 +109,8 @@ const CastRolls = {
     const featHit = feats.on.reduce((sum, f) => sum + (f.toHit || 0), 0);
     const featDamage = feats.on.reduce((sum, f) => sum + (f.damage || 0), 0);
     if (feats.on.some(f => f.sneak) && this._sneakDice()) extras.push({ label: `${name} (Sneak Attack)`, dice: [this._sneakDice()], flat: 0 });
+    // A class feature's extra damage switched on for the weapon (Colossus Slayer...).
+    feats.on.filter(f => f.dice).forEach(f => extras.push({ label: `${name} (${f.feat})`, dice: [f.dice], flat: 0 }));
     return {
       name, dice, ranged, finesse, ability, prof,
       versatile: twoHanded && twoHanded !== dice ? twoHanded : '',

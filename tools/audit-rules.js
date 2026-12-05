@@ -45,6 +45,7 @@ const REVIEWED = {
   'Druid:Circle of the Land:Natural Recovery': 'Used during a Short Rest; it is once per Long Rest.',
   'Fighter:Psi Warrior:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
   'Rogue:Soulknife:Psionic Energy Dice': 'All dice return on a Long Rest; Recover Psionic Energy covers the Short Rest die.',
+  'Ranger:Tireless': 'The uses come back on a Long Rest; the Short Rest in its text lowers exhaustion.',
   'Wizard:War Magic:Power Surge': 'A Long Rest resets it to one and a Short Rest can add one, through surges in ClassResources.applyRest.',
   'Wizard:Order of Scribes:Awakened Spellbook': 'The Short Rest is for replacing the book; the benefit comes back on a Long Rest.',
 };
@@ -79,10 +80,11 @@ function compareColumn(findings, label, source, ours) {
   });
 }
 
-// Finds a feature by name among all those of that name, at the lowest level it appears.
-const findFeature = (features, name) => features
+// Finds a feature by name: the one at the given level if there is one (Deft Explorer Improvement
+// comes at 6th and 10th), otherwise the lowest level it appears.
+const findFeature = (features, name, level) => features
   .filter(f => f.name.toLowerCase() === name.toLowerCase())
-  .sort((a, b) => a.level - b.level)[0];
+  .sort((a, b) => (b.level === level) - (a.level === level) || a.level - b.level)[0];
 
 async function main() {
   const app = loadWithPacks('js/rules-cache.js');
@@ -181,7 +183,7 @@ async function main() {
     // Start levels and rest text vs the feature itself.
     for (const def of ClassResources.CLASS_RESOURCES[name] || []) {
       const featureName = def.feature || RESOURCE_TO_FEATURE[def.name] || def.name;
-      const feature = findFeature(features, featureName);
+      const feature = findFeature(features, featureName, def.startLevel || 1);
       if (def.optional && feature && !feature.isClassFeatureVariant) {
         findings.push({ kind: 'MISMATCH', text: `${name}: ${def.name} is marked optional, but the feature isn't an optional class feature.` });
       }

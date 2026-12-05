@@ -147,6 +147,9 @@ window.ClassResources = {
     'Form of Dread': {
       text: 'As a Bonus Action, you transform for 1 minute. While transformed: you gain Temporary Hit Points equal to 1d10 + your Warlock level; once per turn when you hit a creature with an attack roll you can force it to make a Wisdom saving throw or become Frightened of you until the end of your next turn; and you are immune to the Frightened condition. You can use this feature a number of times equal to your Proficiency Bonus, and regain all uses on a Long Rest.',
     },
+    'Tireless': {
+      text: 'As an action, you give yourself temporary hit points equal to 1d8 + your Wisdom modifier (at least 1). You can do this a number of times equal to your proficiency bonus, and regain all uses on a long rest. Also, whenever you finish a short rest, your exhaustion level, if you have any, goes down by 1.',
+    },
     'Spirit Projection': {
       text: 'As an action, you can project your spirit from your body for up to 1 hour or until your concentration is broken (as if concentrating on a spell). Your spirit can pass through creatures and objects, and your body is unconscious while it is away. Once used, you must finish a Long Rest before using it again.',
     },
@@ -259,6 +262,7 @@ window.ClassResources = {
     Ranger: [
       { name: 'Favored Foe', optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 1 },
       { name: "Nature's Veil", optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 10 },
+      { name: 'Tireless', feature: 'Deft Explorer Improvement', optional: true, maxAt: 'PB', refresh: 'lr', startLevel: 10 },
       { name: 'Primal Awareness', optional: true, maxAt: [
         { level: 3, max: 1 }, { level: 5, max: 2 }, { level: 9, max: 3 }, { level: 13, max: 4 }, { level: 17, max: 5 },
       ], refresh: 'lr', startLevel: 3 },
@@ -462,7 +466,9 @@ window.ClassResources = {
     for (const def of defs) {
       const startLevel = def.startLevel || 1;
       if (level < startLevel) continue;
-      if (def.optional && !ctx.optionalFeatures?.includes(def.feature || def.name)) continue;
+      // An optional feature's Improvement (Deft Explorer's) is held with the feature.
+      const needs = def.feature || def.name;
+      if (def.optional && !(ctx.optionalFeatures || []).some(n => n === needs || n === needs.replace(/ Improvement$/, ''))) continue;
       const max = this._resolveMax(def.maxAt, level, className, ctx);
       if (max <= 0) continue;
       // Resolve level-dependent refresh (e.g. Bardic Inspiration: LR at 1-4, SR at 5+)

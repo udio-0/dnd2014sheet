@@ -3406,6 +3406,145 @@ async function mainProfile() {
     })()`);
     check('a tattoo from Tasha\'s wears the badge and has no quantity either', tatRules === 'tattoo false', tatRules);
 
+    console.log('\n-- Ranger and Rogue features, applied from the class, subclass and choices');
+    const RGR = { charClass: 'Ranger', spellcastingAbility: 'wis', str: 12, dex: 18, con: 14, int: 10, wis: 16, cha: 14, saveProf_str: true, saveProf_dex: true,
+      skillProf_survival: true, skillProf_stealth: true, skillProf_perception: true, classWeaponProf: ['simple', 'martial'], languages: ['Common'], hpMax: 100, hpCurrent: 100,
+      inventory: [{ name: 'Longbow', category: 'weapon', qty: 1, itemId: 'w1', equipped: true }],
+      attacks: [{ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] };
+    const ROG = { charClass: 'Rogue', str: 10, dex: 18, con: 14, int: 12, wis: 12, cha: 16, saveProf_dex: true, saveProf_int: true,
+      skillProf_stealth: true, skillProf_perception: true, skillProf_deception: true, classWeaponProf: ['simple', 'rapiers'], toolProficiencies: ["Thieves' Tools"], languages: ['Common'],
+      inventory: [{ name: 'Rapier', category: 'weapon', qty: 1, itemId: 'w1', equipped: true }],
+      attacks: [{ name: 'Rapier', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] };
+    const pendingIds = () => b.evaluate(`[...ContentPacks.pendingChoices(CharStore.activeData, Sheet._characterClasses()), ...ClassFeatures.pendingChoices()].map(x => x.choice.id).join(',') || 'none'`);
+    const switchText = () => b.evaluate(`[...document.querySelectorAll('#attacks-body tr .atk-mod-text')].map(t => t.textContent).join(' | ')`);
+
+    // Gloom Stalker: Dread Ambusher's Wisdom on initiative, Umbral Sight, Iron Mind.
+    await openFixture(b, { ...RGR, charSubclass: 'Gloom Stalker', charLevel: '7' });
+    await dismissPrompts(b);
+    const gsInit = await b.evaluate(`document.getElementById('initiative').textContent + ' ' + document.getElementById('initiative')._calcBreakdown.parts.map(x => x.label + ' ' + x.value).join(', ')`);
+    check('Dread Ambusher adds Wisdom to initiative (the bug that started this)', gsInit === '+7 Dexterity modifier 4, Dread Ambusher 3', gsInit);
+    const gsDark = await b.evaluate(`(() => { const c = document.querySelector('.trait-stat[data-kind="darkvision"]'); return c ? c.querySelector('.trait-stat-value').textContent + ' ' + /From Umbral Sight/.test(c.title) : 'none'; })()`);
+    check('Umbral Sight gives a human darkvision of 60 feet', gsDark === '60 ft. true', gsDark);
+    const gsSave = await b.evaluate(`(() => {
+      Sheet._setSaveEditing(true);
+      const row = document.querySelector('.save-tile[data-save-ab="wis"]'); row.click();
+      const r = [document.getElementById('save-wis').textContent, row.querySelector('.save-prof').checked, CharStore.lv('saveProf_wis', false), row.title].join(' | ');
+      Sheet._setSaveEditing(false); return r;
+    })()`);
+    check('Iron Mind marks Wisdom saves, which a click in Edit can\'t take away (and nothing is stored)', gsSave === '+6 | true | false | Proficient in Wisdom saves, from Iron Mind', gsSave);
+    check('Iron Mind asks nothing of a ranger without Wisdom saves (Favored Enemy asks its languages)', await pendingIds() === 'favored-enemy-language-1,favored-enemy-language-6', await pendingIds());
+    await openFixture(b, { ...RGR, charRace: 'Elf', charSubrace: 'High', charSubclass: 'Gloom Stalker', charLevel: '3' });
+    await dismissPrompts(b);
+    check('an elf\'s darkvision goes 30 feet further', await b.evaluate(`document.querySelector('.trait-stat[data-kind="darkvision"] .trait-stat-value')?.textContent`) === '90 ft.');
+    await openFixture(b, { ...RGR, charClass: 'Cleric', charSubclass: 'Life Domain', charLevel: '1', saveProf_str: false, saveProf_dex: false, saveProf_wis: true, saveProf_cha: true,
+      multiclasses: [{ className: 'Ranger', level: 7 }], mcSubclass_Ranger: 'Gloom Stalker' });
+    await dismissPrompts(b);
+    const ironAsk = await pendingIds();
+    await b.evaluate(`CharStore.sv('subclassChoices', { ...CharStore.lv('subclassChoices', {}), 'Ranger:Gloom Stalker:iron-mind': 'Charisma' }); Sheet.recalcAll()`);
+    const ironSaves = await b.evaluate(`['int', 'cha'].map(a => document.getElementById('save-' + a).textContent).join(' ')`);
+    check('a cleric who becomes a Gloom Stalker has Wisdom saves already: Iron Mind asks for another, and gives it', ironAsk.includes('iron-mind') && ironSaves === '+0 +5', `${ironAsk} / ${ironSaves}`);
+
+    // Hunter: the features picked. Colossus Slayer on an attack, Steel Will, Uncanny Dodge.
+    await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '15',
+      subclassChoices: { 'Ranger:Hunter:hunters-prey': 'Colossus Slayer', 'Ranger:Hunter:defensive-tactics': 'Steel Will', 'Ranger:Hunter:multiattack': 'Volley', 'Ranger:Hunter:superior-hunters-defense': 'Uncanny Dodge' } });
+    await dismissPrompts(b);
+    check('Colossus Slayer is a switch on the attack', await switchText() === 'Colossus Slayer+1d8, once a turn', await switchText());
+    await b.evaluate(`document.querySelector('#attacks-body tr .atk-feat[data-feat="cf-colossus"]').click()`); await sleep(150);
+    const colossus = await b.evaluate(`(() => { const d = document.querySelector('#attacks-body tr .atk-dice-btn'); return d.textContent + ' | ' + /Includes 1d8 from Colossus Slayer/.test(d._calcBreakdown?.footer || ''); })()`);
+    check('switched on, the damage includes its 1d8', colossus === '6–20 | true', colossus);
+    const hunterDef = await b.evaluate(`Sheet._conditionDefenses().map(d => d.cond + ':' + d.kind + ':' + d.sources.map(s => s.from).join('/')).join(', ')`);
+    check('Steel Will: advantage on saves against being frightened', hunterDef === 'Frightened:adv:Steel Will', hunterDef);
+    await b.evaluate(`Sheet._openDamageTypeModal(9)`); await sleep(150);
+    const dodgeBefore = await b.evaluate(`document.querySelector('#dmg-reactions').textContent.trim() + ' | ' + document.querySelector('.dmg-type-btn[data-dmg-type="slashing"] .dmg-result').textContent`);
+    await b.evaluate(`document.querySelector('#dmg-reactions input').click()`); await sleep(80);
+    const dodgeAfter = await b.evaluate(`document.querySelector('.dmg-type-btn[data-dmg-type="slashing"] .dmg-result').textContent`);
+    await b.evaluate(`document.querySelector('.dmg-type-btn[data-dmg-type="slashing"]').click()`); await sleep(200);
+    const dodgeHp = await b.evaluate(`CharStore.lv('hpCurrent')`);
+    check('Uncanny Dodge is a switch in the damage window that halves the hit', dodgeBefore === 'Uncanny Dodge (half damage) | → 9' && dodgeAfter === '→ 4' && Number(dodgeHp) === 96, `${dodgeBefore} / ${dodgeAfter} / ${dodgeHp}`);
+
+    // Optional features, taken on the Features tab: Deft Explorer, then Favored Foe.
+    await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '14', subclassChoices: { 'Ranger:Hunter:hunters-prey': 'Horde Breaker', 'Ranger:Hunter:defensive-tactics': 'Escape the Horde', 'Ranger:Hunter:multiattack': 'Volley' } });
+    await dismissPrompts(b);
+    const optButtons = await b.evaluate(`[...document.querySelectorAll('#full-optfeat-list [data-opt-feature]')].map(x => x.dataset.optFeature).join(',') + ' | ' + document.querySelector('#full-optfeat-list .optfeat-replaces')?.textContent + ' | ' + [...document.querySelectorAll('#full-class-features [data-opt-feature]')].length`);
+    check('the Features tab offers each optional feature the level has reached, in a box of its own', optButtons === "Deft Explorer,Favored Foe,Spellcasting Focus,Primal Awareness,Martial Versatility,Nature's Veil | In place of Natural Explorer. | 0", optButtons);
+    await b.evaluate(`document.querySelector('#full-optfeat-list [data-opt-feature="Deft Explorer"]').click()`); await sleep(300);
+    const asked = [];
+    for (let i = 0; i < 8; i++) {
+      const title = await b.evaluate(`document.querySelector('#subclass-choice-modal .levelup-title-label')?.textContent || ''`);
+      if (!title) break;
+      const cards = await b.evaluate(`[...document.querySelectorAll('#subclass-choice-modal .lu-opt-card')].map(c => c.dataset.opt).join(',')`);
+      asked.push(title);
+      const pick = title === 'Favored Enemy' ? ['None'] : cards.includes('stealth') ? ['stealth'] : ['Elvish', 'Sylvan'];
+      await b.evaluate(`(() => { const m = document.getElementById('subclass-choice-modal'); ${JSON.stringify(pick)}.forEach(v => m.querySelector('.lu-opt-card[data-opt="' + v + '"]').click()); m.querySelector('#subclass-choice-confirm').click(); })()`);
+      await sleep(250);
+    }
+    check('taking Deft Explorer asks for Canny\'s skill and languages (after Favored Enemy\'s)', asked.join(',') === 'Favored Enemy,Favored Enemy,Favored Enemy,Canny,Canny', asked.join(','));
+    const deft = await b.evaluate(`[document.getElementById('skill-stealth').textContent, Sheet.getProficiencies().langs.map(l => l.name).join('/'), Sheet._speedInfo().effective, Sheet._speedInfo().other.map(o => o.kind + ' ' + o.value).join('/'),
+      (CharStore.lv('resources') || []).map(r => r.name + ' ' + r.max).join('/'), [...document.querySelectorAll('#full-class-features .feature-entry-name')].some(e => e.textContent.trim() === 'Natural Explorer')].join(' | ')`);
+    check('Canny\'s expertise and languages, Roving\'s speeds and Tireless count, and Natural Explorer goes', deft === '+14 | Common/Elvish/Sylvan | 35 | Climb 35/Swim 35 | Tireless 5 | false', deft);
+    const deftListed = await b.evaluate(`[...document.querySelectorAll('#full-class-features [data-opt-feature]')].map(x => x.dataset.optFeature + ': ' + x.textContent).join(',') + ' | ' + !!document.querySelector('#full-optfeat-list [data-opt-feature="Deft Explorer"]')`);
+    check('taken, Deft Explorer moves to the class features, with a way to stop using it', deftListed === 'Deft Explorer: Stop using it | false', deftListed);
+    await b.evaluate(`document.querySelector('#full-optfeat-list [data-opt-feature="Favored Foe"]').click()`); await sleep(300);
+    await dismissPrompts(b);
+    const foe = await b.evaluate(`[ClassFeatures.pendingChoices().length, (CharStore.lv('resources') || []).map(r => r.name + ' ' + r.max).join('/'), [...document.querySelectorAll('#attacks-body tr .atk-mod-text')].map(t => t.textContent).join('/'), [...document.querySelectorAll('#full-class-features .feature-entry-name')].some(e => e.textContent.trim() === 'Favored Enemy')].join(' | ')`);
+    check('Favored Foe: its uses, a 1d8 switch at level 14, and Favored Enemy (and its languages) gone', foe === '0 | Tireless 5/Favored Foe 5 | Favored Foe+1d8, once a turn | false', foe);
+    await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '5', optionalFeatures: ['Deft Explorer', 'Favored Foe'], subclassChoices: { 'Ranger:Hunter:hunters-prey': 'Horde Breaker' } });
+    await dismissPrompts(b);
+    const luFoe = await b.evaluate(`(async () => {
+      LevelUp.open(); LevelUp._newLevel = 6; LevelUp._buildModal(); await new Promise(r => setTimeout(r, 400));
+      const sec = document.getElementById('lu-level-section-6');
+      const r = [!!document.getElementById('lu-fav-enemy-section-6'), !!document.getElementById('lu-fav-terrain-section-6'),
+        [...sec.querySelectorAll('.lu-feature-name')].map(n => n.textContent.trim()).filter(t => /Explorer|Favored/.test(t)).join('/'), sec.querySelectorAll('.lu-opt-feat-check').length].join(' | ');
+      LevelUp.close(); return r;
+    })()`);
+    check('with Favored Foe and Deft Explorer, level 6 asks for no favored enemy or terrain, and Roving just comes', luFoe === 'false | false | Deft Explorer Improvement | 0', luFoe);
+
+    // Fey Wanderer: Otherworldly Glamour, Dreadful Strikes, Beguiling Twist.
+    await openFixture(b, { ...RGR, charSubclass: 'Fey Wanderer', charLevel: '11', subclassChoices: { 'Ranger:Fey Wanderer:otherworldly-glamour': 'Persuasion' } });
+    await dismissPrompts(b);
+    const fey = await b.evaluate(`[document.getElementById('skill-persuasion').textContent, document.getElementById('skill-intimidation').textContent, Sheet._abilityCheckMod('cha'),
+      [...document.querySelectorAll('#attacks-body tr .atk-mod-text')].map(t => t.textContent).join('/'), Sheet._conditionDefenses().map(d => d.cond + ':' + d.kind).join('/')].join(' | ')`);
+    check('Otherworldly Glamour: Persuasion, and Wisdom on Charisma checks; Dreadful Strikes; Beguiling Twist', fey === '+9 | +5 | 5 | Dreadful Strikes+1d6 psychic, once a turn | Charmed:adv/Frightened:adv', fey);
+
+    // Rogue: Slippery Mind, Reliable Talent, Rakish Audacity, Scout, the kits, Psychic Blades.
+    await openFixture(b, { ...ROG, charSubclass: 'Swashbuckler', charLevel: '15' });
+    await dismissPrompts(b);
+    const swash = await b.evaluate(`[document.getElementById('initiative').textContent, document.getElementById('save-wis').textContent].join(' ')`);
+    check('Rakish Audacity adds Charisma to initiative; Slippery Mind gives Wisdom saves', swash === '+7 +6', swash);
+    await openFixture(b, { ...ROG, charSubclass: 'Scout', charLevel: '13' });
+    await dismissPrompts(b);
+    const reliable = await b.evaluate(`(() => {
+      const r = Math.random; Math.random = () => 0.05;
+      document.getElementById('skill-stealth').click(); const a = document.querySelector('.roll-toast-label').textContent + ' ' + document.querySelector('.roll-toast-total').textContent;
+      document.getElementById('skill-history').click(); const c = document.querySelector('.roll-toast-label').textContent + ' ' + document.querySelector('.roll-toast-total').textContent;
+      Math.random = r; return a + ' / ' + c;
+    })()`);
+    check('Reliable Talent: a 2 counts as 10 on a skill with proficiency, not on one without', reliable === 'Stealth Check (Reliable Talent) 19 / History Check 3', reliable);
+    const scout = await b.evaluate(`(() => {
+      const t = document.querySelector('.skill-state-toggle[data-skill="survival"]'); t.click();
+      document.getElementById('initiative').click();
+      return [document.getElementById('skill-nature').textContent, t.dataset.state, CharStore.lv('skillProf_survival', false), Sheet._speedInfo().effective, document.querySelector('.roll-toast-label').textContent].join(' | ');
+    })()`);
+    check('Scout: Survivalist\'s expertise (fixed), Superior Mobility, and Ambush Master\'s advantage on initiative', scout === '+11 | 2 | false | 40 | Initiative (Adv: Ambush Master)', scout);
+    await openFixture(b, { ...ROG, charSubclass: 'Assassin', charLevel: '3' });
+    await dismissPrompts(b);
+    check('Assassin: disguise and poisoner\'s kits', await b.evaluate(`Sheet.getProficiencies().tools.map(t => t.name).join(', ')`) === "Thieves' Tools, Disguise Kit, Poisoner's Kit");
+    await openFixture(b, { ...ROG, charSubclass: 'Mastermind', charLevel: '3' });
+    await dismissPrompts(b);
+    const mmAsk = await pendingIds();
+    await b.evaluate(`CharStore.sv('subclassChoices', { 'Rogue:Mastermind:gaming-set': 'Dragonchess Set', 'Rogue:Mastermind:languages': ['Dwarvish', 'Infernal'] }); Sheet.migrateSubclassGrants(); Sheet.recalcAll()`); await sleep(150);
+    await dismissPrompts(b);
+    const mm = await b.evaluate(`Sheet.getProficiencies().tools.map(t => t.name).join(', ') + ' / ' + Sheet.getProficiencies().langs.map(l => l.name).join(', ')`);
+    check('Mastermind: two kits, then the gaming set and two languages it asks for', mmAsk === 'gaming-set,languages' && mm === "Thieves' Tools, Disguise Kit, Forgery Kit, Dragonchess Set / Common, Thieves' Cant, Dwarvish, Infernal", `${mmAsk} / ${mm}`);
+    await openFixture(b, { ...ROG, charSubclass: 'Soulknife', charLevel: '5' });
+    await dismissPrompts(b);
+    const blades = await b.evaluate(`(() => {
+      const tr = document.querySelector('#attacks-body tr'), n = tr.querySelector('.atk-name');
+      n.readOnly = false; n.value = 'Psychic Blades'; n.dispatchEvent(new Event('change', { bubbles: true }));
+      return [tr.querySelector('.atk-dice-edit').value, tr.querySelector('.atk-type').value, tr.querySelector('.atk-prof-cb').dataset.state, tr.querySelector('.atk-sub')?.textContent, [...tr.querySelectorAll('.atk-mod-text b')].map(x => x.textContent).join('/')].join(' | ');
+    })()`);
+    check('Psychic Blades: in the attack list, a finesse thrown weapon that can Sneak Attack', blades === '1d6 | Psychic | 1 | 60/120 ft | Sneak Attack', blades);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

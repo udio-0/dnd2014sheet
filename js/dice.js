@@ -265,6 +265,13 @@ window.Dice = {
     return { r1, r2, used, total: used + modifier, disadvantage: true, modifier };
   },
 
+  // A d20 roll that can't count below a number: Reliable Talent makes a 9 or lower a 10. The roll
+  // keeps what the die showed (raisedFrom), so the result can say so.
+  withFloor(result, floor, why = '') {
+    if (!result || result.used == null || result.used >= floor) return result;
+    return { ...result, raisedFrom: result.used, raisedBy: why, used: floor, total: floor + (result.modifier || 0) };
+  },
+
   // Roll d20 with modifier, respecting advantage mode
   rollD20(modifier, mode) {
     if (mode === 'advantage') return this.rollAdvantage(modifier);
@@ -356,18 +363,22 @@ window.Dice = {
     }
 
     const mod = result.modifier || 0;
+    // A die raised to a floor (Reliable Talent): what it showed, struck through, then what it counts as.
+    const raised = result.raisedFrom != null
+      ? `<span class="roll-dropped">${result.raisedFrom}</span> → <span class="roll-kept" title="${result.raisedBy || 'Raised'}: counts as ${result.used}">${result.used}</span>` : '';
+    const shown = result.raisedFrom ?? result.used;
     // Advantage / disadvantage d20 rolls
     if (result.advantage || result.disadvantage) {
       const tag = result.advantage ? 'Adv' : 'Dis';
-      const r1Class = result.used === result.r1 ? 'roll-kept' : 'roll-dropped';
-      const r2Class = result.used === result.r2 ? 'roll-kept' : 'roll-dropped';
+      const r1Class = shown === result.r1 ? 'roll-kept' : 'roll-dropped';
+      const r2Class = shown === result.r2 ? 'roll-kept' : 'roll-dropped';
       const modStr = this._fmtMod(mod);
-      return `<span class="${r1Class}">${result.r1}</span>, <span class="${r2Class}">${result.r2}</span> (${tag}) → <span class="roll-kept">${result.used}</span>${modStr} = <strong>${result.total}</strong>`;
+      return `<span class="${r1Class}">${result.r1}</span>, <span class="${r2Class}">${result.r2}</span> (${tag}) → ${raised || `<span class="roll-kept">${result.used}</span>`}${modStr} = <strong>${result.total}</strong>`;
     }
     // Normal d20 roll
     if (result.used !== undefined && result.r1 !== undefined) {
       const modStr = this._fmtMod(mod);
-      return `<span class="roll-kept">${result.used}</span>${modStr} = <strong>${result.total}</strong>`;
+      return `${raised || `<span class="roll-kept">${result.used}</span>`}${modStr} = <strong>${result.total}</strong>`;
     }
     // Expression roll (damage, etc.)
     if (result.kept && result.kept.length) {
@@ -462,6 +473,7 @@ window.Dice = {
     const totalClass = nat20 ? 'crit-success' : nat1 ? 'crit-fail' : '';
     const breakdown = this._buildBreakdown(result);
 
+    if (result.raisedBy) label = `${label} (${result.raisedBy})`;
     toast.innerHTML = `
       <div class="roll-toast-label">${label}</div>
       <div class="roll-toast-breakdown">${breakdown}</div>

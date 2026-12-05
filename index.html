@@ -689,6 +689,7 @@
             <div class="sheet-box" id="full-feats-box"><div class="box-title">Feats</div><div id="full-feats-list" class="features-list"></div></div>
             <div class="sheet-box" id="full-charopts-box"><div class="box-title">Other Character Options</div><div id="full-charopts-list" class="features-list"></div></div>
             <div class="sheet-box" id="full-options-box" style="display:none"><div class="box-title">Chosen Class Options</div><div id="full-options-list" class="features-list"></div></div>
+            <div class="sheet-box" id="full-optfeat-box" style="display:none"><div class="box-title">Optional Class Features <span class="box-subtitle">take one in place of another, if your DM allows</span></div><div id="full-optfeat-list" class="features-list"></div></div>
             <div class="sheet-box" id="full-background-box" style="display:none"><div class="box-title">Background</div><div id="full-background-text" class="features-list"></div></div>
             <div class="sheet-box" id="full-race-box"><div class="box-title">Racial Traits</div><div id="full-race-traits" class="features-list"></div></div>
             <div class="sheet-box"><div class="box-title">Additional Features</div><textarea id="customFeatures" rows="8" data-save="customFeatures" title="Additional Features"></textarea></div>
@@ -881,6 +882,7 @@
       </div>
       <div class="dmg-modal-subtitle">Applying <strong id="dmg-modal-amount">0</strong> damage — choose the type:</div>
       <div class="dmg-type-grid" id="dmg-type-grid"></div>
+      <div class="dmg-reactions" id="dmg-reactions" hidden></div>
       <div class="dmg-modal-footer">
         <label class="dmg-crit" id="dmg-crit-wrap" hidden title="At 0 hit points a critical hit counts as two death save failures"><input type="checkbox" id="dmg-crit"> Critical hit <small>(two failures at 0 HP)</small></label>
         <button class="btn btn-sm" id="dmg-cancel-btn">Cancel</button>
@@ -1415,6 +1417,7 @@
   <script src="js/levelup.js"></script>
   <script src="js/multiclass.js"></script>
   <script src="js/content-packs.js"></script>
+  <script src="js/class-features.js"></script>
   <script src="js/content/artificer-alchemist.js"></script>
   <script src="js/content/artificer-armorer.js"></script>
   <script src="js/content/artificer-artillerist.js"></script>
