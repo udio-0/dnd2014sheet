@@ -3221,11 +3221,21 @@ async function mainProfile() {
     await b.evaluate(`(() => {
       const E = () => Sheet._emptyItemEffects();
       CharStore.sv('customItems', [...CharStore.lv('customItems'),
-        { id: 'am2', name: 'Arrow of Undead Slaying', category: 'ammo', rarity: 'uncommon', qty: 1, effects: E(), ammo: { for: 'bow', bonus: 1, damage: [], magical: true, area: 0, save: '', dc: 0, effect: '', slay: { type: 'Undead', how: 'double', dice: '' } } }]);
+        { id: 'am2', name: 'Arrow of Undead Slaying', category: 'ammo', rarity: 'uncommon', qty: 1, weight: 0.05, value: '5 gp', effects: E(), ammo: { for: 'bow', bonus: 1, damage: [], magical: true, area: 0, save: '', dc: 0, effect: '', slay: { type: 'Undead', how: 'double', dice: '' } } }]);
       ['Arrow of Fire', 'Arrow of Undead Slaying'].forEach(n => Sheet.addCustomLibraryItem(n));
+      Sheet.addItemToInventory(DndData.allItems.find(i => i.name === 'Arrows (20)' && i.source === 'PHB'));
     })()`); await sleep(300);
-    const ammoCards = await b.evaluate(`[...document.querySelectorAll('.inv-card')].filter(c => /Arrow/.test(c.textContent)).map(c => c.querySelector('.inv-card-name').textContent + ':' + [...c.querySelectorAll('.item-kind-badge')].map(x => x.dataset.kind).join(',') + ':' + c.querySelector('.inv-card-detail').textContent.trim()).sort().join(' | ')`);
-    check('ammunition wears its badge and says what it does in the inventory', ammoCards === 'Arrow of Fire:custom,ammo:Bows and crossbows · +2d4 fire · DC 13 DEX · 5-ft area | Arrow of Undead Slaying:custom,ammo:Bows · +1 · Undead slaying | uncommon', ammoCards);
+    const ammoCards = await b.evaluate(`[...document.querySelectorAll('.inv-card')].filter(c => /Arrow/.test(c.textContent)).map(c => c.querySelector('.inv-card-name').textContent + ':' + c.querySelectorAll('.item-kind-badge').length + ':' + (c.querySelector('.inv-card-detail')?.textContent.trim() || '')).sort().join(' | ')`);
+    check('an ammunition card is plain like the rules\' arrows: no badges, only its weight and worth', ammoCards === 'Arrow of Fire:0: | Arrow of Undead Slaying:0:0.05 lb. | 5 gp | Arrows (20):0:1 lb. | 1 gp', ammoCards);
+    const ammoTip = await b.evaluate(`(() => {
+      const c = [...document.querySelectorAll('.inv-card')].find(c => /Undead Slaying/.test(c.textContent));
+      c.dispatchEvent(new MouseEvent('mouseenter', { clientX: 200, clientY: 200 }));
+      const t = document.getElementById('inv-tooltip');
+      const out = [[...t.querySelectorAll('.inv-tooltip-tag')].map(x => x.textContent + (x.querySelector('.item-kind-badge') ? '*' : '')).join(), [...t.querySelectorAll('.inv-tooltip-body p b')].map(x => x.textContent).join(''), t.querySelector('.inv-tooltip-body').textContent.includes('against undead, the weapon\\'s damage dice again')].join(' | ');
+      Sheet._hideInvTooltip();
+      return out;
+    })()`);
+    check('its tooltip holds the rest: its kinds and rarity, what fires it, its bonus and slaying', ammoTip === 'Ammunition*,Uncommon,Custom* | Fired from:Magic bonus:Slaying: | true', ammoTip);
     // It's gear: loose with the rest, and it goes in a quiver or a bolt case by what fires it.
     const ammoGear = await b.evaluate(`(() => {
       ['Quiver', 'Crossbow Bolt Case'].forEach(n => Sheet.addItemToInventory(DndData.allItems.find(i => i.name === n && i.source === 'PHB')));
@@ -3240,7 +3250,7 @@ async function mainProfile() {
       Sheet._moveToContainer(id('Arrow of Fire'), key('Quiver')); out.push(at('Arrow of Fire'));
       return out.join(' | ');
     })()`); await sleep(150);
-    check('ammunition is gear: bow arrows go in a quiver, not a bolt case; arrows for both go in either', ammoGear === 'gear,gear | 2 | - | Quiver | Crossbow Bolt Case | Quiver', ammoGear);
+    check('ammunition is gear: bow arrows go in a quiver, not a bolt case; arrows for both go in either', ammoGear === 'gear,gear | 3 | - | Quiver | Crossbow Bolt Case | Quiver', ammoGear);
     check('exported, it stays ammunition with its kinds', await b.evaluate(`(o => o.category === 'ammo' && o.ammo.for === 'bow' && o.ammo.slay.type === 'Undead')(Sheet._cleanDefForExport(CharStore.lv('customItems').find(d => d.id === 'am2')))`) && await b.evaluate(`JSON.stringify(Sheet._cleanDefForExport({ name: 'X', category: 'gear', tags: ['quest'] }).tags) === '["quest"]'`));
     const ammoRow = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
     const ammoOn = n => b.evaluate(`[...${ammoRow(n)}.querySelectorAll('.atk-mods-cell .atk-ammo')].map(x => CharStore.lv('inventory').find(i => i.itemId === x.dataset.ammo).name.split(' ').pop() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '') + x.textContent.trim()).join()`);

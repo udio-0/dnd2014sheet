@@ -2801,6 +2801,21 @@ window.Sheet = {
       a.save ? `DC ${a.dc || '?'} ${String(a.save).toUpperCase()}` : '', a.area ? `${a.area}-ft area` : '',
       a.slay?.type ? `${a.slay.type} slaying` : ''].filter(Boolean).join(' · ');
   },
+  // What it does, line by line, for its tooltip in the inventory.
+  _ammoDetailsHtml(item) {
+    const a = item.ammo || {};
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const line = (label, text) => (text ? `<p><b>${label}:</b> ${esc(text)}</p>` : '');
+    const damage = (a.damage || []).filter(p => p.dice || parseInt(p.flat)).map(p => '+' + this._damagePartText(p)).join(', ');
+    const slay = a.slay?.type ? `against ${this._slayPlural(a.slay.type)}, ${a.slay.how === 'dice' && a.slay.dice ? '+' + a.slay.dice : 'the weapon\'s damage dice again'}` : '';
+    return line('Fired from', this._AMMO_FOR[a.for] || this._AMMO_FOR['bow-crossbow'])
+      + line('Magic bonus', a.bonus ? `+${a.bonus} to the attack and the damage` : '')
+      + line('On a hit', damage)
+      + line('Where it lands', this._ammoImpact(item))
+      + line('Slaying', slay)
+      + (a.magical ? '<p>Its damage is magical.</p>' : '');
+  },
+
   // Where it lands, said in words for the damage window.
   _ammoImpact(item) {
     const a = item.ammo || {};
@@ -7754,11 +7769,14 @@ window.Sheet = {
     const rangeStr = this._itemRangeStr(item) || (dataRange ? `Range ${this._weaponRangeText(dataRange)}` : '');
     if (rangeStr) detail += (detail ? ' | ' : '') + rangeStr;
     if (item.properties) detail += (detail ? ' | ' : '') + item.properties;
-    if (item.ammo) detail = this._ammoSummary(item) + (detail ? ' | ' + detail : '');
     if (item.ac) detail += (detail ? ' | ' : '') + `AC ${item.ac}`;
     if (item.weight) detail += (detail ? ' | ' : '') + `${item.weight} lb.`;
     if (item.value) detail += (detail ? ' | ' : '') + item.value;
     if (item.rarity && item.rarity !== 'none') detail += (detail ? ' | ' : '') + item.rarity;
+    // Ammunition, made or from the rules, reads like a plain arrow: its weight and worth. What it does,
+    // its kinds and its rarity are in its tooltip (the rarity is its colour too).
+    const isAmmo = !!item.ammo || String(item.typeCode || '').toUpperCase() === 'A';
+    if (isAmmo) detail = [item.weight ? `${item.weight} lb.` : '', item.value || ''].filter(Boolean).join(' | ');
 
     const isLiquid = this._isLiquidContainer(item.name);
     const totalWeight = item.weight ? item.weight * (item.qty || 1) : 0;
@@ -7882,16 +7900,20 @@ window.Sheet = {
 
     const _qtySelectors = '.qty-btn, .qty-controls input, .inv-tools';
     const _showTooltip = (e) => {
-      const found = this._findDndItem(item.name);
-      const descHtml = (found?.entries && typeof entriesToHtml === 'function')
+      // Made ammunition is its own: a rules item of the same name doesn't stand in for it.
+      const found = item.custom && item.ammo ? null : this._findDndItem(item.name);
+      let descHtml = (found?.entries && typeof entriesToHtml === 'function')
         ? entriesToHtml(found.entries)
         : (item.description || '');
-      if (!descHtml && !found) return;
+      if (item.ammo) descHtml = this._ammoDetailsHtml(item) + descHtml + '<p class="inv-tooltip-hint">Load it on a weapon in your attacks: each attack uses one.</p>';
+      const kinds = isAmmo ? this._itemBadges(item) : [];
+      if (!descHtml && !found && !kinds.length) return;
       const src  = found ? (found._src || '') : '';
       const page = found?.page ? ` p${found.page}` : '';
       const type = item.type || (found ? found._type || '' : '');
-      const meta = [src + page, type].filter(Boolean).join(' · ');
-      this._showInvTooltip(item.name, meta, descHtml, e);
+      const rarity = isAmmo && item.rarity && item.rarity !== 'none' ? item.rarity.replace(/\b\w/g, c => c.toUpperCase()) : '';
+      const meta = [src + page, type, rarity].filter(Boolean).join(' · ');
+      this._showInvTooltip(item.name, meta, descHtml, e, kinds);
     };
 
     // Tooltip: show item description on hover (suppress over qty controls)
@@ -7956,7 +7978,7 @@ window.Sheet = {
     }
 
     // Its badges: made in the builder, and what kind of item it is.
-    const badges = this._itemBadgesHtml(item);
+    const badges = isAmmo ? '' : this._itemBadgesHtml(item);
     if (badges) {
       let line = card.querySelector('.inv-card-detail');
       if (!line) {
@@ -8230,7 +8252,7 @@ window.Sheet = {
     return found || null;
   },
 
-  _showInvTooltip(name, meta, descHtml, e) {
+  _showInvTooltip(name, meta, descHtml, e, kinds = []) {
     let tip = document.getElementById('inv-tooltip');
     if (!tip) {
       tip = document.createElement('div');
@@ -8239,7 +8261,12 @@ window.Sheet = {
       document.body.appendChild(tip);
     }
     // The source and the kind of item, each a tag.
-    const tags = (meta || '').split(' · ').filter(Boolean).map(t => `<span class="inv-tooltip-tag">${t}</span>`).join('');
+    const words = (meta || '').split(' · ').filter(Boolean);
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // A kind with the same name as a tag (Ammunition) lends it its icon rather than repeating it.
+    const kindTag = k => `<span class="inv-tooltip-tag has-kind" title="${esc(k.tip)}"><span class="item-kind-badge" data-kind="${k.key}" aria-hidden="true"></span>${esc(k.label)}</span>`;
+    const tags = words.map(t => { const k = kinds.find(x => x.label === t); return k ? kindTag(k) : `<span class="inv-tooltip-tag">${t}</span>`; }).join('')
+      + kinds.filter(k => !words.includes(k.label)).map(kindTag).join('');
     tip.innerHTML = `
       <div class="inv-tooltip-name">${name}</div>
       ${tags ? `<div class="inv-tooltip-meta">${tags}</div>` : ''}

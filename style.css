@@ -11075,3 +11075,7 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .roll-row.is-against .roll-row-label { font-style: italic; }
 .dmg-impact { margin-top: 8px; }
 #ci-ammo-damage-rows:empty { display: none; }
+.inv-tooltip-tag.has-kind { display: inline-flex; align-items: center; gap: 4px; }
+.inv-tooltip-tag.has-kind .item-kind-badge { width: 13px; height: 13px; cursor: inherit; }
+.inv-tooltip-tag.has-kind .item-kind-badge::before { inset: 2px; }
+.inv-tooltip-hint { font-style: italic; opacity: 0.8; }
