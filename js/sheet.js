@@ -6761,7 +6761,7 @@ window.Sheet = {
       value: def.value || '',
       ac: def.category === 'armor' ? (def.baseArmorAC || 0) : 0,
       rarity: def.rarity || 'none',
-      category: def.category,
+      category: def.category === 'ammo' ? 'gear' : def.category,
       qty: base.qty !== undefined ? base.qty : (def.qty || 1),
       reqAttune: def.reqAttune || false,
       attuned: base.attuned || false,
@@ -7047,6 +7047,8 @@ window.Sheet = {
     }
     if (def.category === 'armor' && def.armorType) out.armorType = def.armorType;
     if (def.category === 'armor' && def.baseArmorAC) out.baseArmorAC = def.baseArmorAC;
+    if (def.category === 'ammo' && def.ammo) out.ammo = JSON.parse(JSON.stringify(def.ammo));
+    if (def.tags?.length) out.tags = [...def.tags];
     if (def.description) out.description = def.description;
     if (def.reqAttune) out.reqAttune = def.reqAttune;
     if (def.charges) {
@@ -7318,20 +7320,29 @@ window.Sheet = {
     return null;
   },
 
+  // What a container sees an item as: made ammunition by what fires it (a bow's arrows go in a
+  // quiver, a sling's bullets in a pouch), whatever it's called; anything else by its name.
+  _AMMO_CONTAINER_NAMES: { bow: ['arrow'], crossbow: ['crossbow bolt'], 'bow-crossbow': ['arrow', 'crossbow bolt'], sling: ['sling bullet'], blowgun: ['blowgun needle'], any: ['arrow', 'crossbow bolt', 'sling bullet', 'blowgun needle'] },
+  _containerNamesFor(item) {
+    const names = typeof item === 'string' ? [item] : item?.ammo ? (this._AMMO_CONTAINER_NAMES[item.ammo.for] || this._AMMO_CONTAINER_NAMES['bow-crossbow']) : [item?.name || ''];
+    return names.map(n => n.toLowerCase().replace(/\s*\(\d+\)\s*$/, '').trim());
+  },
+  // "arrow|phb" holds Arrow, Arrows (20) and Arrow +1.
+  _containerKeyFits(key, names) {
+    const base = key.split('|')[0].toLowerCase();
+    return names.some(lower => lower === base || lower === base + 's' || lower + 's' === base || lower.startsWith(base) || base.startsWith(lower));
+  },
+
   // Returns the max item count a container allows for a given item, or null if unlimited.
   // 5etools stores this as containerCapacity.item: [{"arrow|phb": 20}] where the value is the count.
-  _containerMaxItemCount(container, itemName) {
+  _containerMaxItemCount(container, item) {
     const restrictions = container.containerCapacity?.item;
     if (!restrictions) return null;
-    const lower = itemName.toLowerCase().replace(/\s*\(\d+\)\s*$/, '').trim();
+    const names = this._containerNamesFor(item);
     for (const r of restrictions) {
       if (typeof r !== 'object' || r === null) continue;
       for (const [key, val] of Object.entries(r)) {
-        if (typeof val !== 'number') continue;
-        const base = key.split('|')[0].toLowerCase();
-        if (lower === base || lower === base + 's' || lower + 's' === base || lower.startsWith(base) || base.startsWith(lower)) {
-          return val;
-        }
+        if (typeof val === 'number' && this._containerKeyFits(key, names)) return val;
       }
     }
     return null;
@@ -7551,7 +7562,7 @@ window.Sheet = {
             return;
           }
         }
-        const maxCount = this._containerMaxItemCount(container, it.name);
+        const maxCount = this._containerMaxItemCount(container, it);
         if (maxCount != null && qty > maxCount) {
           this._showInvWarning(`${container.name} can only hold ${maxCount} ${this._containerAcceptedLabel(container)}.`);
           it.qty = maxCount;
@@ -7654,18 +7665,18 @@ window.Sheet = {
   // Returns true if the container accepts the named item.
   // Item-type restrictions are only enforced for ammo-specific containers (no weight capacity).
   // General containers (backpack, pouch, chest, etc.) with a weight limit accept anything.
-  _containerAcceptsItem(container, itemName) {
+  // `item` is the inventory item, or just a name.
+  _containerAcceptsItem(container, item) {
     const restrictions = container.containerCapacity?.item;
     if (!restrictions) return true;
     // If the container also has a weight capacity, treat it as general-purpose — accept anything.
     if (container.containerCapacity?.weight?.[0] != null) return true;
     const accepted = restrictions
       .filter(r => typeof r === 'object' && r !== null)
-      .flatMap(r => Object.keys(r))
-      .map(t => t.split('|')[0].toLowerCase());
+      .flatMap(r => Object.keys(r));
     if (!accepted.length) return true;
-    const lower = itemName.toLowerCase().replace(/\s*\(\d+\)\s*$/, '').trim();
-    return accepted.some(t => lower === t || lower === t + 's' || lower + 's' === t || lower.startsWith(t) || t.startsWith(lower));
+    const names = this._containerNamesFor(item);
+    return accepted.some(key => this._containerKeyFits(key, names));
   },
 
   _moveToContainer(itemId, containerKey) {
@@ -7675,7 +7686,7 @@ window.Sheet = {
     if (containerKey) {
       const container = inv.find(i => i.containerKey === containerKey || i.name === containerKey);
       if (container) {
-        if (!this._containerAcceptsItem(container, item.name)) {
+        if (!this._containerAcceptsItem(container, item)) {
           this._showInvWarning(`${container.name} can only hold ${this._containerAcceptedLabel(container)}.`);
           return;
         }
@@ -7691,10 +7702,10 @@ window.Sheet = {
             return;
           }
         }
-        const maxCount = this._containerMaxItemCount(container, item.name);
+        const maxCount = this._containerMaxItemCount(container, item);
         if (maxCount != null) {
           const currentCount = inv
-            .filter(i => i.containerId === container.containerKey && this._containerAcceptsItem(container, i.name))
+            .filter(i => i.containerId === container.containerKey && this._containerAcceptsItem(container, i))
             .reduce((sum, i) => sum + (i.qty || 1), 0);
           if (currentCount + (item.qty || 1) > maxCount) {
             this._showInvWarning(`${container.name} can only hold ${maxCount} ${this._containerAcceptedLabel(container)}.`);
@@ -8340,6 +8351,8 @@ window.Sheet = {
       const expected = (item.emptyWeight || 0) + item.pints * PINT_LBS;
       if (item.weight !== expected) { item.weight = expected; migrated = true; }
     });
+    // Ammunition made before it counted as gear.
+    inv.forEach(item => { if (item.category === 'ammo') { item.category = 'gear'; migrated = true; } });
     if (migrated) this.sv('inventory', inv);
 
     const weaponEl = this.$('inv-weapons');

@@ -3226,6 +3226,22 @@ async function mainProfile() {
     })()`); await sleep(300);
     const ammoCards = await b.evaluate(`[...document.querySelectorAll('.inv-card')].filter(c => /Arrow/.test(c.textContent)).map(c => c.querySelector('.inv-card-name').textContent + ':' + [...c.querySelectorAll('.item-kind-badge')].map(x => x.dataset.kind).join(',') + ':' + c.querySelector('.inv-card-detail').textContent.trim()).sort().join(' | ')`);
     check('ammunition wears its badge and says what it does in the inventory', ammoCards === 'Arrow of Fire:custom,ammo:Bows and crossbows · +2d4 fire · DC 13 DEX · 5-ft area | Arrow of Undead Slaying:custom,ammo:Bows · +1 · Undead slaying | uncommon', ammoCards);
+    // It's gear: loose with the rest, and it goes in a quiver or a bolt case by what fires it.
+    const ammoGear = await b.evaluate(`(() => {
+      ['Quiver', 'Crossbow Bolt Case'].forEach(n => Sheet.addItemToInventory(DndData.allItems.find(i => i.name === n && i.source === 'PHB')));
+      const inv = () => CharStore.lv('inventory');
+      const at = n => (i => (inv().find(c => c.containerKey === i.containerId) || {}).name || '-')(inv().find(i => i.name === n));
+      const loose = [...document.querySelectorAll('#inv-gear .inv-card')].filter(c => /Arrow/.test(c.textContent) && c.draggable && !c.closest('.inv-container')).length;
+      const out = [inv().filter(i => i.ammo).map(i => i.category).join(), loose];
+      const key = n => inv().find(i => i.name === n).containerKey, id = n => inv().find(i => i.name === n).itemId;
+      Sheet._moveToContainer(id('Arrow of Undead Slaying'), key('Crossbow Bolt Case')); out.push(at('Arrow of Undead Slaying'));
+      Sheet._moveToContainer(id('Arrow of Undead Slaying'), key('Quiver')); out.push(at('Arrow of Undead Slaying'));
+      Sheet._moveToContainer(id('Arrow of Fire'), key('Crossbow Bolt Case')); out.push(at('Arrow of Fire'));
+      Sheet._moveToContainer(id('Arrow of Fire'), key('Quiver')); out.push(at('Arrow of Fire'));
+      return out.join(' | ');
+    })()`); await sleep(150);
+    check('ammunition is gear: bow arrows go in a quiver, not a bolt case; arrows for both go in either', ammoGear === 'gear,gear | 2 | - | Quiver | Crossbow Bolt Case | Quiver', ammoGear);
+    check('exported, it stays ammunition with its kinds', await b.evaluate(`(o => o.category === 'ammo' && o.ammo.for === 'bow' && o.ammo.slay.type === 'Undead')(Sheet._cleanDefForExport(CharStore.lv('customItems').find(d => d.id === 'am2')))`) && await b.evaluate(`JSON.stringify(Sheet._cleanDefForExport({ name: 'X', category: 'gear', tags: ['quest'] }).tags) === '["quest"]'`));
     const ammoRow = n => `[...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name').value === '${n}')`;
     const ammoOn = n => b.evaluate(`[...${ammoRow(n)}.querySelectorAll('.atk-mods-cell .atk-ammo')].map(x => CharStore.lv('inventory').find(i => i.itemId === x.dataset.ammo).name.split(' ').pop() + (x.getAttribute('aria-pressed') === 'true' ? '*' : '') + x.textContent.trim()).join()`);
     const ammoNums = n => b.evaluate(`(r => r.querySelector('.atk-bonus-btn').textContent + ' ' + r.querySelector('.atk-dice-btn').textContent)(${ammoRow(n)})`);
@@ -3240,7 +3256,7 @@ async function mainProfile() {
     check('loading fire arrows adds their 2d4 to the damage, not to the hit', bare === '+6 4–11' && fired === '+6 6–19' && await ammoOn('Longbow') === 'Fire*3,Slaying1', `${bare} → ${fired} / ${await ammoOn('Longbow')}`);
     check('the damage card says what\'s loaded', await b.evaluate(`/Loaded with Arrow of Fire \\(3 left\\)/.test(${ammoRow('Longbow')}.querySelector('.atk-dice-btn')._calcBreakdown.footer)`));
     await b.evaluate(`${ammoRow('Longbow')}.querySelector('.atk-bonus-btn').click()`); await sleep(400);
-    check('an attack uses one, and says how many are left', await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Arrow of Fire').qty === 2 && [...document.querySelectorAll('.undo-toast')].some(t => /Fired Arrow of Fire: 2 left/.test(t.textContent))`));
+    check('an attack uses one from the quiver, and says how many are left', await b.evaluate(`(i => i.qty === 2 && CharStore.lv('inventory').find(c => c.containerKey === i.containerId)?.name === 'Quiver')(CharStore.lv('inventory').find(i => i.name === 'Arrow of Fire')) && [...document.querySelectorAll('.undo-toast')].some(t => /Fired Arrow of Fire: 2 left/.test(t.textContent))`));
     await b.evaluate(`document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`);
     await b.evaluate(`${ammoRow('Longbow')}.querySelector('.atk-dice-btn').click()`); await sleep(300);
     const fireCard = await b.evaluate(`(c => c && [...c.querySelectorAll('.dmg-line')].map(l => l.querySelector('.roll-row-label').textContent).join() + ' | ' + c.querySelector('.dmg-impact')?.textContent)(document.querySelector('.dmg-card'))`);
@@ -3262,7 +3278,7 @@ async function mainProfile() {
     check('once the damage is rolled, the arrow that flew no longer counts', await ammoNums('Longbow') === '+6 4–11', await ammoNums('Longbow'));
     await b.evaluate(`(t => t && t.click())([...document.querySelectorAll('.undo-toast button')].find(x => /^Undo$/i.test(x.textContent.trim())))`); await sleep(200);
     const ammoUndone = [await b.evaluate(`JSON.stringify(CharStore.lv('inventory').filter(i => i.ammo).map(i => i.name + ' ' + i.qty))`), await ammoOn('Longbow')].join(' | ');
-    check('undo puts the last arrow back, still loaded', ammoUndone === '["Arrow of Fire 2","Arrow of Undead Slaying 1"] | Fire2,Slaying*1', ammoUndone);
+    check('undo puts the last arrow back in its quiver, still loaded', ammoUndone === '["Arrow of Fire 2","Arrow of Undead Slaying 1"] | Fire2,Slaying*1' && await b.evaluate(`(i => CharStore.lv('inventory').find(c => c.containerKey === i.containerId)?.name === 'Quiver')(CharStore.lv('inventory').find(i => i.name === 'Arrow of Undead Slaying'))`), ammoUndone);
     const reopened = await b.evaluate(`(() => { Sheet.editCustomLibraryItem(CharStore.lv('customItems').find(d => d.name === 'Arrow of Fire').id); const f = document.getElementById('custom-item-form'); return [f.category.value, f.ammoArea.value, f.ammoSave.value, f.ammoDc.value, document.querySelector('#ci-ammo-damage-rows .ci-dice').dataset.value, document.querySelector('#ci-ammo-damage-rows .ci-damage-type').value].join(); })()`);
     check('editing it brings every field back', reopened === 'ammo,5,dex,13,2d4,fire', reopened);
     await b.evaluate(`document.getElementById('custom-item-cancel').click()`); await sleep(100);
