@@ -6912,6 +6912,8 @@ window.Sheet = {
     modal.addEventListener('click', e => { if (e.target === modal) this._closeCustomItemsManager(); });
     this.$('ci-mgr-create')?.addEventListener('click', () => this.openCustomItemModal());
     this.$('ci-mgr-selectall')?.addEventListener('change', e => this._ciMgrSelectAll(e.target.checked));
+    this.$('ci-mgr-search')?.addEventListener('input', () => { this._ciMgrFilter(); this._ciMgrUpdateSelection(); });
+    this.$('ci-mgr-addsel')?.addEventListener('click', () => this._ciMgrAddSelected());
     this.$('ci-mgr-delete')?.addEventListener('click', () => this._ciMgrDeleteSelected());
     this.$('ci-mgr-export')?.addEventListener('click', () => this._ciMgrExport());
     this.$('ci-mgr-import')?.addEventListener('click', () => this.$('ci-mgr-import-file')?.click());
@@ -6953,7 +6955,10 @@ window.Sheet = {
     list.innerHTML = '';
     if (table) table.style.display = lib.length ? '' : 'none';
     if (empty) empty.style.display = lib.length ? 'none' : 'block';
-    const onSheetIds = new Set((this.lv('inventory', []) || []).filter(i => i.defId).map(i => i.defId));
+    // How many of each this character has, all its stacks together.
+    const have = new Map();
+    (this.lv('inventory', []) || []).forEach(i => { if (i.defId) have.set(i.defId, (have.get(i.defId) || 0) + (parseInt(i.qty) || 1)); });
+    const title = s => String(s).replace(/\b\w/g, c => c.toUpperCase());
     lib.forEach(def => {
       const tr = document.createElement('tr');
       tr.className = 'ci-mgr-row';
@@ -6961,20 +6966,25 @@ window.Sheet = {
       // In the builder's words: "Wondrous item", "Shield", "Rare".
       const kind = def.category === 'armor'
         ? ({ S: 'Shield', MA: 'Medium armor', HA: 'Heavy armor' }[def.armorType] || 'Light armor')
-        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear' }[def.category] || def.category || 'Gear');
+        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear', ammo: 'Ammunition' }[def.category] || title(def.category || 'Gear'));
+      const a = def.category === 'ammo' ? def.ammo : null;
       const meta = [
         kind,
-        def.rarity && def.rarity !== 'none' ? def.rarity.replace(/w/g, c => c.toUpperCase()) : '',
+        def.rarity && def.rarity !== 'none' ? title(def.rarity) : '',
         this._customEffectSummary(def.effects),
+        ...(a ? [...(a.damage || []).filter(p => p.dice || parseInt(p.flat)).map(p => '+' + this._damagePartText(p)), a.slay?.type ? `${a.slay.type} slaying` : ''] : []),
         def.charges ? `${def.charges} charges` : '',
       ].filter(Boolean).join(' · ');
-      const onSheet = onSheetIds.has(def.id);
+      const count = have.get(def.id) || 0;
+      const rarity = this._rarityKey(def.rarity);
+      tr.dataset.search = `${def.name} ${meta}`.toLowerCase();
       tr.innerHTML = `
-        <td class="ci-mgr-col-check"><input type="checkbox" class="ci-mgr-check" aria-label="Select ${this._esc(def.name)}"></td>
-        <td class="ci-mgr-name">${this._esc(def.name)}${onSheet ? ' <span class="ci-mgr-onsheet" title="A copy is already on this character">on sheet</span>' : ''}</td>
-        <td class="ci-mgr-meta" title="${this._esc(meta)}">${this._esc(meta)}</td>
+        <td class="ci-mgr-col-check"><input type="checkbox" class="ci-mgr-check" aria-label="Select ${this._escA(def.name)}"></td>
+        <td class="ci-mgr-name"${rarity ? ` data-rarity="${rarity}"` : ''} title="${this._escA(def.name)}">${this._esc(def.name)}<small class="ci-mgr-sub">${this._esc(meta)}</small></td>
+        <td class="ci-mgr-meta" title="${this._escA(meta)}">${this._esc(meta)}</td>
+        <td class="ci-mgr-col-onsheet">${count ? `<span class="ci-mgr-onsheet" title="This character has ${count}">${count}</span>` : '<span class="ci-mgr-none" aria-label="None">—</span>'}</td>
         <td class="ci-mgr-row-actions">
-          <button type="button" class="ci-mgr-add" title="${onSheet ? 'Add another copy to this character' : "Add a copy to this character's inventory"}">+ Add</button>
+          <button type="button" class="ci-mgr-add" title="${count ? 'Add another copy to this character' : "Add a copy to this character's inventory"}">+ Add</button>
           <button type="button" class="ci-mgr-edit" title="Edit ${this._esc(def.name)}" aria-label="Edit ${this._esc(def.name)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
         </td>`;
       tr.querySelector('.ci-mgr-check').addEventListener('change', () => this._ciMgrUpdateSelection());
@@ -6982,18 +6992,61 @@ window.Sheet = {
       tr.querySelector('.ci-mgr-edit').addEventListener('click', () => this.editCustomLibraryItem(def.id));
       list.appendChild(tr);
     });
+    this._ciMgrFilter();
     this._ciMgrUpdateSelection();
   },
 
+  // The search: only the rows whose name or details have every word typed.
+  _ciMgrFilter() {
+    const words = (this.$('ci-mgr-search')?.value || '').toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = [...(this.$('ci-manager-list')?.querySelectorAll('.ci-mgr-row') || [])];
+    rows.forEach(r => { r.hidden = !words.every(w => r.dataset.search.includes(w)); });
+    const none = rows.length > 0 && rows.every(r => r.hidden);
+    const msg = this.$('ci-manager-nomatch');
+    if (msg) msg.hidden = !none;
+  },
+
+  // What's picked among the rows on show: a search hides the rest, so they're never acted on unseen.
+  _ciMgrVisibleRows() {
+    return [...this.$('ci-manager-list').querySelectorAll('.ci-mgr-row')].filter(r => !r.hidden);
+  },
+
   _ciMgrSelectedIds() {
-    return [...this.$('ci-manager-list').querySelectorAll('.ci-mgr-row')]
+    return this._ciMgrVisibleRows()
       .filter(r => r.querySelector('.ci-mgr-check')?.checked)
       .map(r => r.dataset.id);
   },
 
+  // A copy of each selected item to the inventory, all at once.
+  _ciMgrAddSelected() {
+    const ids = this._ciMgrSelectedIds();
+    if (!ids.length) return;
+    const lib = this._ensureLibraryIds();
+    const defs = ids.map(id => lib.find(d => d.id === id)).filter(Boolean);
+    const inv = this.lv('inventory', []);
+    defs.forEach(def => {
+      const linkedName = this._syncLinkedResource(def, null);
+      inv.push(this._customDefToInvItem(def, { linkedResourceName: linkedName || undefined }));
+    });
+    this.sv('inventory', inv);
+    this.renderInventory();
+    this.renderResources();
+    this.recalcAll();
+    this._syncItemSpells();
+    this._renderCustomItemsList();
+    this._toastMsg(defs.length === 1 ? `${defs[0].name} added to your inventory.` : `${defs.length} items added to your inventory.`);
+  },
+
   _ciMgrUpdateSelection() {
     const ids = this._ciMgrSelectedIds();
-    const total = this.$('ci-manager-list').querySelectorAll('.ci-mgr-row').length;
+    const total = this._ciMgrVisibleRows().length;
+    const addBtn = this.$('ci-mgr-addsel');
+    if (addBtn) {
+      addBtn.disabled = ids.length === 0;
+      addBtn.title = ids.length ? `Add the ${ids.length} selected item${ids.length > 1 ? 's' : ''} to this character's inventory` : 'Select items to add them all at once';
+      const cnt = addBtn.querySelector('.ci-mgr-addsel-count');
+      if (cnt) cnt.textContent = ids.length ? String(ids.length) : '';
+    }
     const delBtn = this.$('ci-mgr-delete');
     if (delBtn) {
       delBtn.disabled = ids.length === 0;
@@ -7014,7 +7067,7 @@ window.Sheet = {
   },
 
   _ciMgrSelectAll(checked) {
-    this.$('ci-manager-list').querySelectorAll('.ci-mgr-check').forEach(cb => { cb.checked = checked; });
+    this._ciMgrVisibleRows().forEach(r => { const cb = r.querySelector('.ci-mgr-check'); if (cb) cb.checked = checked; });
     this._ciMgrUpdateSelection();
   },
 
@@ -8644,7 +8697,8 @@ window.Sheet = {
     const container = this.$('magic-items-list');
     if (!container) return;
     const inv = this.lv('inventory', []);
-    const magic = inv.filter(i => i.category === 'magic' || (i.rarity && i.rarity !== 'none') || i.reqAttune);
+    const isAmmo = i => !!i.ammo || String(i.typeCode || '').toUpperCase() === 'A';
+    const magic = inv.filter(i => !isAmmo(i) && (i.category === 'magic' || (i.rarity && i.rarity !== 'none') || i.reqAttune));
     container.innerHTML = '';
 
     magic.forEach(item => {

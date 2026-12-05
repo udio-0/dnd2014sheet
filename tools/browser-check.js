@@ -3293,6 +3293,48 @@ async function mainProfile() {
     check('editing it brings every field back', reopened === 'ammo,5,dex,13,2d4,fire', reopened);
     await b.evaluate(`document.getElementById('custom-item-cancel').click()`); await sleep(100);
 
+    console.log('\n-- The custom items library: search, add several, how many you have');
+    await openFixture(b, { charClass: 'Ranger', charLevel: '5', dex: 16 });
+    await dismissPrompts(b);
+    await b.evaluate(`(() => {
+      const E = () => Sheet._emptyItemEffects();
+      const A = (type, extra = {}) => ({ for: 'bow-crossbow', bonus: 0, damage: [], magical: true, area: 0, save: '', dc: 0, effect: '', slay: null, ...extra });
+      const lib = [
+        { id: 'lw', name: 'Ring of Warding', category: 'magic', rarity: 'very rare', qty: 1, effects: { ...E(), ac: 1 } },
+        { id: 'lf', name: 'Arrow of Fire', category: 'ammo', rarity: 'common', qty: 1, ammo: A('', { damage: [{ dice: '2d4', type: 'fire' }] }) },
+        ...['Beast', 'Dragon', 'Undead', 'Fiend', 'Giant', 'Ooze', 'Plant', 'Fey', 'Celestial', 'Construct', 'Elemental', 'Humanoid', 'Monstrosity', 'Aberration'].map((t, i) => ({ id: 'ls' + i, name: \`Arrow of \${t} Slaying\`, category: 'ammo', rarity: 'uncommon', ammo: A('', { slay: { type: t, how: 'double', dice: '' } }) })),
+      ];
+      CharStore.sv('customItems', lib); CharStore.sv('inventory', []);
+      Sheet.addCustomLibraryItem('Ring of Warding'); Sheet.addCustomLibraryItem('Arrow of Fire'); Sheet.addCustomLibraryItem('Arrow of Fire');
+      const inv = CharStore.lv('inventory'); inv.filter(i => i.name === 'Arrow of Fire')[0].qty = 20; CharStore.sv('inventory', inv); Sheet.renderInventory();
+      Sheet.openCustomItemsManager();
+    })()`); await sleep(300);
+    check('ammunition stays out of the Magic Items panel; a magic ring is in it', await b.evaluate(`[...document.querySelectorAll('#magic-items-list .feat-card')].map(c => c.querySelector('.feat-card-name').textContent.trim()).join()`) === 'Ring of Warding', await b.evaluate(`[...document.querySelectorAll('#magic-items-list .feat-card')].map(c => c.textContent.trim().slice(0, 30)).join(' | ')`));
+    const libRows = await b.evaluate(`[...document.querySelectorAll('#ci-manager-list .ci-mgr-row')].slice(0, 3).map(r => r.querySelector('.ci-mgr-meta').textContent + ' = ' + r.querySelector('.ci-mgr-col-onsheet').textContent.trim()).join(' | ')`);
+    check('a row names its kind and rarity properly, and how many you have in a column of its own', libRows === 'Wondrous item · Very Rare · +1 AC = 1 | Ammunition · Common · +2d4 fire = 21 | Ammunition · Uncommon · Beast slaying = —', libRows);
+    check('a name wears its rarity, as in the inventory', await b.evaluate(`(r => r.querySelector('.ci-mgr-name').dataset.rarity === 'very-rare')(document.querySelector('#ci-manager-list .ci-mgr-row'))`));
+    const libScroll = await b.evaluate(`(() => { const d = document.querySelector('.ci-manager-dialog'), s = document.querySelector('.ci-mgr-scroll'), t = document.querySelector('.ci-manager-toolbar'); const before = t.getBoundingClientRect().top; s.scrollTop = 400; const dr = d.getBoundingClientRect(), sr = s.getBoundingClientRect(); return [getComputedStyle(d).overflowY, getComputedStyle(s).overflowY, s.scrollHeight > s.clientHeight, sr.right <= dr.right - 1, t.getBoundingClientRect().top === before, getComputedStyle(document.querySelector('.ci-mgr-table thead th')).position].join(); })()`);
+    check('only the list scrolls, inside the frame; the toolbar and the column names stay put', libScroll === 'hidden,auto,true,true,true,sticky', libScroll);
+    const libSearch = await b.evaluate(`(() => {
+      const q = document.getElementById('ci-mgr-search'); q.value = 'slaying'; q.dispatchEvent(new Event('input', { bubbles: true }));
+      const shown = [...document.querySelectorAll('#ci-manager-list .ci-mgr-row')].filter(r => !r.hidden).length;
+      document.getElementById('ci-mgr-selectall').click();
+      const add = document.getElementById('ci-mgr-addsel');
+      const label = add.disabled + ' ' + add.textContent.replace(/\\s+/g, ' ').trim();
+      q.value = 'dragon slaying'; q.dispatchEvent(new Event('input', { bubbles: true }));
+      const narrowed = [...document.querySelectorAll('#ci-manager-list .ci-mgr-row')].filter(r => !r.hidden).map(r => r.dataset.id).join() + ' ' + add.textContent.replace(/\\s+/g, ' ').trim();
+      q.value = 'zzz'; q.dispatchEvent(new Event('input', { bubbles: true }));
+      const none = !document.getElementById('ci-manager-nomatch').hidden;
+      q.value = 'slaying'; q.dispatchEvent(new Event('input', { bubbles: true }));
+      return [shown, label, narrowed, none].join(' | ');
+    })()`);
+    check('the search shows only what matches every word, and what it hides isn\'t counted as picked', libSearch === '14 | false + Add14 | ls1 + Add1 | true', libSearch);
+    await b.evaluate(`document.getElementById('ci-mgr-addsel').click()`); await sleep(200);
+    const libAdded = await b.evaluate(`[CharStore.lv('inventory').filter(i => /Slaying/.test(i.name)).length, [...document.querySelectorAll('.toast, [class*="toast"]')].some(t => /14 items added to your inventory/.test(t.textContent)), [...document.querySelectorAll('#ci-manager-list .ci-mgr-row')].filter(r => !r.hidden && r.querySelector('.ci-mgr-check').checked).length, document.getElementById('ci-mgr-addsel').disabled].join()`);
+    check('Add puts every picked item in the inventory at once, then clears the picks', libAdded === '14,true,0,true', libAdded);
+    await b.evaluate(`Sheet._closeCustomItemsManager()`);
+    check('the builder\'s item-kind hint reads as a hint, not in capitals', await b.evaluate(`getComputedStyle(document.querySelector('.ci-kinds-label .ci-hint')).textTransform`) === 'none');
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

@@ -9677,7 +9677,31 @@ td:has(> .atk-unheld) { position: relative; }
 
 /* Custom Items manager modal */
 #custom-item-modal { z-index: 9600; }  /* builder sits above the manager */
-.ci-manager-dialog { width: min(660px, 100%); overflow-x: hidden; }
+/* The header and toolbar stay put; only the list scrolls, inside the frame. */
+.ci-manager-dialog { width: min(660px, 100%); overflow: hidden; }
+.ci-mgr-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.ci-mgr-search { position: relative; flex: 1 1 160px; min-width: 110px; display: flex; align-items: center; }
+.ci-mgr-search svg { position: absolute; left: 9px; color: var(--ink-faint); pointer-events: none; }
+.ci-mgr-search input { width: 100%; box-sizing: border-box; padding: 6px 10px 6px 30px; border: 1px solid var(--border); border-radius: 999px; background: var(--input-bg, var(--white)); color: var(--ink); font: inherit; font-size: 0.82rem; }
+.ci-mgr-addsel { flex: none; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--parchment-dk, var(--parchment)); color: var(--ink); font-size: 0.74rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ci-mgr-addsel:disabled { opacity: 0.4; cursor: default; }
+.ci-mgr-row[hidden] { display: none; }
+.ci-mgr-col-onsheet { width: 84px; text-align: center !important; white-space: nowrap; }
+.ci-mgr-addsel-count:not(:empty) { margin-left: 5px; }
+.ci-mgr-none { color: var(--ink-faint); opacity: 0.5; }
+.ci-mgr-sub { display: none; }
+.ci-mgr-name[data-rarity="uncommon"] { color: #1f8a3c; }
+.ci-mgr-name[data-rarity="rare"] { color: #2563eb; }
+.ci-mgr-name[data-rarity="very-rare"] { color: #8b3fd9; }
+.ci-mgr-name[data-rarity="legendary"] { color: #c47a06; }
+.ci-mgr-name[data-rarity="artifact"] { color: #d33a3a; }
+@media (max-width: 560px) {
+  .ci-mgr-col-details, .ci-mgr-meta { display: none; }
+  .ci-mgr-sub { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; font-size: 0.7rem; font-weight: 500; color: var(--ink-faint); }
+  .ci-mgr-col-onsheet { width: 64px; }
+  .ci-mgr-table .ci-mgr-name { white-space: normal; overflow-wrap: anywhere; }
+  .ci-mgr-col-actions { width: 96px; }
+}
 .ci-manager-toolbar {
   display: flex; align-items: center; gap: 6px;
   padding: 8px 16px; border-bottom: 1px solid var(--border);
@@ -9716,8 +9740,8 @@ td:has(> .atk-unheld) { position: relative; }
 .ci-mgr-check, #ci-mgr-selectall { width: 16px; height: 16px; margin: 0; cursor: pointer; vertical-align: middle; }
 .ci-mgr-name { font-weight: 700; font-size: 0.88rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ci-mgr-onsheet {
-  font-weight: 600; font-size: 0.64rem; color: #1c7a33; margin-left: 6px;
-  border: 1px solid #28a745; border-radius: 999px; padding: 0 6px; vertical-align: middle;
+  display: inline-block; min-width: 22px; box-sizing: border-box; font-weight: 700; font-size: 0.72rem; line-height: 18px; color: #1c7a33;
+  border: 1px solid #28a745; border-radius: 999px; padding: 0 6px; text-align: center;
 }
 .ci-mgr-meta { font-size: 0.76rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ci-mgr-row-actions { text-align: right; white-space: nowrap; padding-right: 12px; overflow: visible; }
