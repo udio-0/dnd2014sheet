@@ -15,6 +15,7 @@ window.Icons = {
     scroll: '<path d="M8 4h10a2 2 0 0 1 2 2v12a3 3 0 0 1-3 3H8a3 3 0 0 0 3-3V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3h7"/><path d="M14 9h3M14 13h3"/>',
     landmark: '<path d="M3 10l9-6 9 6zM5 10v8M10 10v8M14 10v8M19 10v8M4 18h16M3 21h18"/>',
     book: '<path d="M12 6c-2-1.500-5-2-9-2v15c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v15"/>',
+    exportFile: '<path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     folderOpen: '<path d="M3 18V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1"/><path d="M3 18l2.500-7a2 2 0 0 1 1.900-1H21l-2.600 8.600A2 2 0 0 1 16.500 20H5a2 2 0 0 1-2-2z"/>',
     note: '<path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',

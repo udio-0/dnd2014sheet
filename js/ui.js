@@ -74,8 +74,31 @@ window.UI = {
     }
   },
 
+  // A window's backdrop closes it on a click. But selecting text in a field and letting go past the
+  // window's edge sends the browser's click to the backdrop too (it's the nearest element holding
+  // both ends of the drag), and the work in the window was lost. So a click counts on a backdrop
+  // only when the press and the release were both on it.
+  _press: null,
+  _release: null,
+  _isBackdrop(el) {
+    if (!(el instanceof Element) || el === document.body || el === document.documentElement) return false;
+    if (getComputedStyle(el).position !== 'fixed') return false;
+    const r = el.getBoundingClientRect(), view = document.documentElement;
+    return r.width >= view.clientWidth * 0.95 && r.height >= view.clientHeight * 0.95;
+  },
+  _onBackdropClick(e) {
+    const { _press: press, _release: release } = this;
+    this._press = this._release = null;
+    // A click from the keyboard has no press, and goes through.
+    if (!press || (press === e.target && release === e.target)) return;
+    if (this._isBackdrop(e.target)) { e.stopImmediatePropagation(); e.preventDefault(); }
+  },
+
   init() {
     Icons.mount();
+    window.addEventListener('pointerdown', e => { this._press = e.target; this._release = null; }, true);
+    window.addEventListener('pointerup', e => { this._release = e.target; }, true);
+    window.addEventListener('click', e => this._onBackdropClick(e), true);
     document.addEventListener('click', e => this._onClickCapture(e), true);
     document.addEventListener('click', e => this._onClick(e));
     window.addEventListener('beforeprint', () => this._printLayout(true));

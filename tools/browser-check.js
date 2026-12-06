@@ -3505,7 +3505,7 @@ async function mainProfile() {
     await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '14', subclassChoices: { 'Ranger:Hunter:hunters-prey': 'Horde Breaker', 'Ranger:Hunter:defensive-tactics': 'Escape the Horde', 'Ranger:Hunter:multiattack': 'Volley' } });
     await dismissPrompts(b);
     const optButtons = await b.evaluate(`[...document.querySelectorAll('#full-optfeat-list [data-opt-feature]')].map(x => x.dataset.optFeature).join(',') + ' | ' + document.querySelector('#full-optfeat-list .optfeat-replaces')?.textContent + ' | ' + [...document.querySelectorAll('#full-class-features [data-opt-feature]')].length`);
-    check('the Features tab offers each optional feature the level has reached, in a box of its own', optButtons === "Deft Explorer,Favored Foe,Spellcasting Focus,Primal Awareness,Martial Versatility,Nature's Veil | In place of Natural Explorer. | 0", optButtons);
+    check('the Features tab offers each optional feature the level has reached, in a box of its own', optButtons === "Deft Explorer,Favored Foe,Spellcasting Focus,Additional Ranger Spells,Primal Awareness,Martial Versatility,Nature's Veil | In place of Natural Explorer. | 0", optButtons);
     await b.evaluate(`document.querySelector('#full-optfeat-list [data-opt-feature="Deft Explorer"]').click()`); await sleep(300);
     const asked = [];
     for (let i = 0; i < 8; i++) {

@@ -345,6 +345,17 @@ window.ClassResources = {
     'Elf': [
       // Base elf has no tracked resources; subrace resources are added via subrace name match
     ],
+    // Fey Step, a bonus-action teleport of 30 feet. Mordenkainen's Monsters of the Multiverse:
+    // proficiency bonus times a Long Rest. Mordenkainen's Tome of Foes (the elf's Eladrin): once a
+    // Short or Long Rest. The DMG's elf Eladrin casts Misty Step instead, counted with the race's
+    // spells, so it has nothing here (which also keeps it from matching the race's entry).
+    'Eladrin|MPMM': [
+      { name: 'Fey Step', maxAt: 'PB', refresh: 'lr' },
+    ],
+    'Eladrin (MTF)': [
+      { name: 'Fey Step', maxAt: [{ level: 1, max: 1 }], refresh: 'sr' },
+    ],
+    'Eladrin': [],
   },
 
   /* ================================================================

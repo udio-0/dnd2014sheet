@@ -4066,6 +4066,8 @@
     & .ci-rows { display: flex; flex-direction: column; gap: 8px; }
     & .ci-rows:not(:empty) { margin-bottom: 10px; }
     & .ci-dyn-row { gap: 8px; margin: 0; }
+    & .ci-mb-join { font: 700 0.72rem/1.2 var(--font-ui); letter-spacing: 0.06em; color: var(--gold-light); }
+    & .ci-mb-now { font-style: italic; color: var(--ink-light); }
     & .custom-item-form :is(.ci-skill-bonus, .ci-spell-cost, .ci-power-cost) { width: 78px; flex: 0 0 78px; text-align: center; font-family: var(--font-title); font-weight: 700; }
     & .ci-dyn-del {
       display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%;
@@ -5696,6 +5698,9 @@
     & .char-card:hover, & .char-card:focus-visible { transform: translateY(-4px); border-color: var(--gold); box-shadow: 0 16px 30px -16px rgba(0, 0, 0, 0.7), 0 0 26px -10px var(--fx-glow); }
     & .char-card-portrait { box-shadow: 0 0 0 3px var(--parchment), 0 0 0 5px var(--gold), 0 0 18px var(--fx-glow); transition: transform 0.3s var(--fx-spring); }
     & .char-card:hover .char-card-portrait { transform: scale(1.07) rotate(-3deg); }
+    & .char-card-foot { border-top-color: color-mix(in srgb, var(--gold) 24%, transparent); }
+    & .char-card-btn { border-color: color-mix(in srgb, var(--gold) 38%, transparent); color: var(--gold-light); font-family: var(--font-ui); letter-spacing: 0.05em; }
+    & .char-card-btn.is-danger { border-color: color-mix(in srgb, #e0564f 45%, transparent); color: #ff8a80; }
 
     /* ---------- Phones ---------- */
     @media (max-width: 700px) {

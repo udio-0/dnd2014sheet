@@ -528,6 +528,11 @@ async function loadAllData(progressCallback) {
     // Deduplicate items: when the same name exists in multiple sources, prefer the PHB version.
     DndData.allItems = deduplicateByName(DndData.allItems, 'PHB');
 
+    // The rules' own coins ("Copper (cp)", "Gold (gp)") are the coins made below, which have icons
+    // and count as money: those are kept, so each coin is offered once. (The bars of trade goods,
+    // "Copper" and "Gold", stay.)
+    DndData.allItems = DndData.allItems.filter(i => String(i.type || '').split('|')[0] !== '$C');
+
     // Synthetic currency items: each coin type is a searchable inventory item.
     // 50 coins = 1 lb → 0.02 lb each. `coinKey` drives icon rendering and the
     // "Coin Weight" carrying-capacity toggle.
@@ -755,6 +760,7 @@ async function loadAllData(progressCallback) {
         });
       });
     }
+    addOptionalSpellListFeatures();
 
     // OPTIONAL FEATURES (Eldritch Invocations, Maneuvers, Runes, ...)
     const optionalData = await fetchJson(`${DATA_BASE}/optionalfeatures.json`);
@@ -1120,10 +1126,70 @@ function _activeSubclassOf(className) {
     : CharStore.lv(`mcSubclass_${className}`, '')) || '';
 }
 
+// Whether a spell is on a class's list. "class" is the list in the class's own book. "classVariant"
+// is a later book adding to it: Xanathar's, Fizban's and the rest put their new spells on the class
+// lists, and so does Tasha's for its own new spells, so those are the class's list too. Tasha's
+// also offers older spells to a class as an optional rule (its "Additional Bard Spells"), which
+// count only when the character has taken it (withOptional).
+function _spellOnClassList(entry, spellSource, className, withOptional = false) {
+  const lower = className.toLowerCase();
+  if (entry.class?.some(c => c.name.toLowerCase() === lower)) return true;
+  return !!entry.classVariant?.some(c => c.name.toLowerCase() === lower
+    && (withOptional || c.definedInSource !== 'TCE' || spellSource === 'TCE'));
+}
+
+// Tasha's optional spell list for a class, taken like an optional class feature by this name.
+function optionalSpellsFeatureName(className) { return `Additional ${className} Spells`; }
+function takesOptionalSpells(className, data) {
+  return (data?.optionalFeatures || []).includes(optionalSpellsFeatureName(className));
+}
+// The spells that rule adds: on the list with it, and not without it.
+function getOptionalClassSpells(className) {
+  const names = new Set();
+  for (const [sourceBook, spellMap] of Object.entries(DndData.spellSources || {})) {
+    for (const [spellName, entry] of Object.entries(spellMap)) {
+      if (_spellOnClassList(entry, sourceBook, className, true) && !_spellOnClassList(entry, sourceBook, className)) names.add(spellName.toLowerCase());
+    }
+  }
+  return (DndData.spells || []).filter(s => names.has(s.name.toLowerCase()));
+}
+
+// Each class with optional spells gets "Additional <Class> Spells" among its optional class features
+// (Tasha's has them as features; the data has only the spells), so it's offered and taken like
+// Magical Inspiration: in the Features tab, or when the character is made.
+function addOptionalSpellListFeatures() {
+  const ORDINAL = n => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[n] || 'th');
+  new Set(Object.values(DndData.classDetails || {})).forEach(details => {
+    const className = details.class?.name;
+    if (!className) return;
+    const name = optionalSpellsFeatureName(className);
+    if (details.features.some(f => f.name === name)) return;
+    const spells = getOptionalClassSpells(className);
+    if (!spells.length) return;
+    const level = { Paladin: 2, Ranger: 2 }[className] || 1;
+    const byLevel = {};
+    spells.forEach(s => (byLevel[s.level] = byLevel[s.level] || []).push(s.name));
+    const lower = className.toLowerCase();
+    details.features.push({
+      name, source: 'TCE', className, classSource: details.class.source, level,
+      isClassFeatureVariant: true, _optionalSpellList: true,
+      entries: [
+        `{@i ${ORDINAL(level)}-level ${lower} {@variantrule optional class features|tce|optional feature}}`,
+        `The spells in the following list expand the ${lower} spell list in the Player's Handbook. Once you take this, they're on your ${lower} spell list, to choose like any other ${lower} spell.`,
+        {
+          type: 'table', colLabels: ['Spell Level', 'Spells'],
+          rows: Object.keys(byLevel).map(Number).sort((a, b) => a - b)
+            .map(l => [l === 0 ? 'Cantrip' : ORDINAL(l), byLevel[l].sort((a, b) => a.localeCompare(b)).map(n => `{@spell ${n}}`).join(', ')]),
+        },
+      ],
+    });
+  });
+}
+
 // Pass subclassName to say which subclass's expanded list applies ('' for none);
-// leave it out to use the open character's.
+// leave it out to use the open character's. Tasha's optional spells count when `data` has taken them.
 function getSpellsForClass(className, subclassName = _activeSubclassOf(className), data = typeof CharStore !== 'undefined' ? CharStore.activeData : null) {
-  const base = _baseSpellsForClass(className);
+  const base = _baseSpellsForClass(className, takesOptionalSpells(className, data));
   if (typeof ContentPacks === 'undefined' || !subclassName) return base;
   const { classes, spells } = ContentPacks.expandedList(className, subclassName, data);
   if (!classes.length && !spells.length) return base;
@@ -1132,7 +1198,7 @@ function getSpellsForClass(className, subclassName = _activeSubclassOf(className
   return DndData.spells.filter(s => names.has(s.name.toLowerCase()));
 }
 
-function _baseSpellsForClass(className) {
+function _baseSpellsForClass(className, withOptional = false) {
   // UA classes can define their spell list explicitly via spellListNames
   const details = DndData.classDetails[className];
   if (details?.class?.spellListNames?.length) {
@@ -1145,9 +1211,7 @@ function _baseSpellsForClass(className) {
   // Iterate over ALL source books in spellSources
   for (const [sourceBook, spellMap] of Object.entries(DndData.spellSources)) {
     for (const [spellName, data] of Object.entries(spellMap)) {
-      if (data.class && data.class.some(c => c.name.toLowerCase() === className.toLowerCase())) {
-        matchingNames.add(spellName.toLowerCase());
-      }
+      if (_spellOnClassList(data, sourceBook, className, withOptional)) matchingNames.add(spellName.toLowerCase());
     }
   }
 
@@ -1661,6 +1725,16 @@ function getRaceInfo(name, source) {
     .filter(sr => sr.raceName === race.name && sr.raceSource === race.source)
     .map(sr => (sr.name ? sr : { ...sr, name: STANDARD_SUBRACE }))
     .sort((a, b) => (b.name === STANDARD_SUBRACE) - (a.name === STANDARD_SUBRACE));
+  // A subrace is chosen and saved by its name, so two books' subraces of one name (the DMG's and
+  // Mordenkainen's Eladrin) would always be the first. The first keeps its name, so characters
+  // saved with it still find it; a later one carries its book: "Eladrin (MTF)".
+  const seenNames = new Set();
+  subraces = subraces.map(sr => {
+    if (!seenNames.has(sr.name)) { seenNames.add(sr.name); return sr; }
+    const named = { ...sr, name: `${sr.name} (${sr.source})` };
+    seenNames.add(named.name);
+    return named;
+  });
 
   // If no subraces but _versions exist, treat versions as lineage choices.
   // Skip versions that are optional-feature variants (name starts with "Variant") —

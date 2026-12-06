@@ -3946,6 +3946,7 @@ textarea::placeholder { color: var(--ink-faint); }
 .inv-container-toggle.open { transform: rotate(90deg); }
 .inv-container-name { font-weight: 600; color: var(--ink); font-size: 0.82rem; flex: 1; }
 .inv-container-count { font-size: 0.7rem; color: var(--ink-faint); }
+.inv-container-count.is-over { color: var(--danger, #c0392b); font-weight: 700; }
 .inv-container-del { background: none; border: none; color: transparent; cursor: pointer; font-size: 0.85rem; padding: 0 2px; transition: color 0.15s; }
 .inv-container-header:hover .inv-container-del { color: var(--ink-faint); }
 .inv-container-del:hover { color: #c0392b !important; }
@@ -6295,30 +6296,52 @@ textarea::placeholder { color: var(--ink-faint); }
   margin-top: 20px;
 }
 
+/* A save slot: the portrait, and beside it the name, what they are and their numbers, using the
+   card's whole width; along the bottom, when it was saved and its two buttons. */
 .char-card {
   background: var(--parchment);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 14px;
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
+  padding: 14px 14px 10px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "portrait info" "foot foot";
+  column-gap: 14px;
+  row-gap: 10px;
+  align-items: center;
   box-shadow: var(--shadow-md);
   transition: transform 0.1s, box-shadow 0.1s;
 }
 .char-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 
 .char-card-icon { font-size: 2rem; flex-shrink: 0; }
-.char-card-info { flex: 1; cursor: pointer; }
+.char-card-portrait { grid-area: portrait; }
+.char-card-info { grid-area: info; min-width: 0; cursor: pointer; }
 .char-card-name {
   font-family: var(--font-title);
   font-size: 1.1rem;
   font-weight: 700;
+  line-height: 1.2;
   color: var(--text-accent);
+  overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
 }
-.char-card-meta { font-size: 0.8rem; color: var(--ink-light); margin-top: 2px; }
-.char-card-time { font-size: 0.7rem; color: var(--ink-faint); margin-top: 4px; }
-.char-card-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+.char-card-meta { font-size: 0.8rem; line-height: 1.3; color: var(--ink-light); margin-top: 2px; }
+.char-card-foot {
+  grid-area: foot; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.char-card-time { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 0.7rem; color: var(--ink-faint); }
+.char-card-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.char-card-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 0 11px 0 9px;
+  border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink-light);
+  font: 600 0.72rem/1 var(--font-body, inherit); cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.char-card-btn .icon { width: 15px; height: 15px; flex: none; }
+.char-card-btn.is-danger { width: 28px; padding: 0; }
+.char-card-btn:hover, .char-card-btn:focus-visible { border-color: var(--gold); color: var(--ink); background: color-mix(in srgb, var(--gold) 12%, transparent); outline: none; }
+.char-card-btn.is-danger:hover, .char-card-btn.is-danger:focus-visible { border-color: var(--danger, #c0392b); color: var(--danger, #c0392b); background: color-mix(in srgb, var(--danger, #c0392b) 12%, transparent); }
 
 .empty-state { text-align: center; padding: 60px 20px; color: var(--gold-dark); }
 .empty-icon { font-size: 3rem; margin-bottom: 12px; }
@@ -6341,7 +6364,6 @@ textarea::placeholder { color: var(--ink-faint); }
   border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
   border-radius: 4px;
   padding: 1px 6px;
-  margin-top: 5px;
 }
 .char-card-unsaved::before { content: '●'; font-size: 0.5rem; }
 [data-theme="dark"] .char-card--dirty { border-color: var(--gold); }
@@ -7401,6 +7423,15 @@ textarea::placeholder { color: var(--ink-faint); }
 
 /* Wizard spells */
 .wiz-spell-group { margin-bottom: 14px; }
+/* Tasha's optional spells for the class: a switch above the lists. */
+.wiz-optional-spells {
+  display: flex; align-items: flex-start; gap: 10px; margin: 0 0 14px; padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 55%, var(--border)); border-radius: var(--radius);
+  font-size: 0.84rem; line-height: 1.45; color: var(--ink-light); cursor: pointer;
+}
+.wiz-optional-spells input { flex: none; margin-top: 3px; accent-color: var(--gold-dark, var(--gold)); }
+.wiz-optional-spells b { color: var(--ink); }
+.wiz-optional-spells-note { font-size: 0.74rem; font-style: italic; color: var(--ink-faint); }
 .wiz-spell-group h3 {
   font-family: var(--font-title);
   font-size: 0.8rem;
@@ -9638,6 +9669,15 @@ button.trait-stat:hover { border-color: var(--gold); }
 .ci-dyn-row .ci-skill-bonus { width: 64px; flex: 0 0 auto; text-align: center; }
 .ci-adv-row { flex-wrap: wrap; }
 .ci-adv-row .ci-adv-when { flex: 1 1 100%; }
+/* A bonus equal to a modifier: "Perception + your Charisma modifier", and what it comes to now. */
+.ci-modbonus-row .ci-mb-to { flex: 1.3 1 0; min-width: 0; }
+.ci-modbonus-row .ci-mb-from { flex: 1 1 0; min-width: 0; }
+.ci-mb-join { flex: none; font-size: 0.78rem; color: var(--ink-light); white-space: nowrap; }
+.ci-mb-now { flex: none; min-width: 3.4em; font-size: 0.74rem; color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 560px) {
+  .ci-modbonus-row { flex-wrap: wrap; }
+  .ci-modbonus-row .ci-mb-to { flex: 1 1 100%; }
+}
 .ci-dyn-del {
   border: none; background: none; color: var(--red); cursor: pointer; font-size: 0.85rem;
   padding: 3px 6px; border-radius: var(--radius); flex: 0 0 auto;
@@ -10458,8 +10498,6 @@ button.ab-token { cursor: pointer; }
   .slot-tile { flex: 1 1 96px; min-width: 0; padding: 5px 8px; gap: 4px; }
   .slot-tile-pips .slot-pip { width: 18px; height: 18px; }
   #tab-spells:not(.spell-editing) .spell-card--cantrip { grid-template-columns: 1fr auto auto; }
-
-  .char-card-actions { flex-direction: column; }
 }
 
 

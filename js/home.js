@@ -168,17 +168,23 @@ window.Home = {
       card.setAttribute('role', 'link');
       card.tabIndex = 0;
       card.setAttribute('aria-label', `Open ${name}`);
+      // The name, what they are and their numbers have the card's width beside the portrait; when
+      // it was saved and the two buttons share a line along the bottom.
+      const meta = [`Level ${c.level || 1}`, c.race, c.class].filter(Boolean).map(esc).join(' ');
+      const icon = n => (typeof Icons !== 'undefined' ? Icons.html(n) : '');
       card.innerHTML = `
         <div class="char-card-portrait">${portrait}</div>
         <div class="char-card-info">
-          <div class="char-card-name">${esc(name)}</div>
-          <div class="char-card-meta">Level ${c.level || 1} ${esc(c.race)} ${esc(c.class)}</div>
+          <div class="char-card-name" title="${esc(name)}">${esc(name)}</div>
+          <div class="char-card-meta">${meta}</div>
           ${stats ? `<div class="char-card-stats">${stats}</div>` : ''}
-          <div class="char-card-time">${timeAgo}${isDirty ? ' · <span class="char-card-unsaved">Unsaved changes</span>' : ''}</div>
         </div>
-        <div class="char-card-actions">
-          <button class="btn btn-sm card-export" title="Export">Export</button>
-          <button class="btn btn-danger btn-sm card-delete" title="Delete">Delete</button>
+        <div class="char-card-foot">
+          <span class="char-card-time">${timeAgo}${isDirty ? '<span class="char-card-unsaved">Unsaved changes</span>' : ''}</span>
+          <div class="char-card-actions">
+            <button type="button" class="char-card-btn card-export" title="Export to a file" aria-label="Export ${esc(name)} to a file">${icon('exportFile')}<span>Export</span></button>
+            <button type="button" class="char-card-btn is-danger card-delete" title="Delete ${esc(name)}" aria-label="Delete ${esc(name)}">${icon('trash')}</button>
+          </div>
         </div>
       `;
 

@@ -3308,10 +3308,23 @@ window.Wizard = {
       ? `Choose ${maxCantrips || 3} cantrips and ${maxSpells} 1st-level spells for your ${className} spellbook. You can prepare up to ${_preparedDescCount} of these spells after a Long Rest (INT modifier + Wizard level).`
       : `Select cantrips and 1st-level spells for your ${className || 'class'}.`;
 
+    // Tasha's optional spells for the class (Additional Bard Spells), if the DM allows them: taken
+    // here, they're on the list now and after, like any optional class feature.
+    const optName = className && typeof optionalSpellsFeatureName === 'function' ? optionalSpellsFeatureName(className) : '';
+    const optSpells = optName ? getOptionalClassSpells(className) : [];
+    const optOn = optName && takesOptionalSpells(className, d);
+    const optSample = [...optSpells].sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)).slice(0, 3).map(s => s.name);
+    const optHtml = optSpells.length ? `
+        <label class="wiz-optional-spells" title="An optional class feature from Tasha's Cauldron of Everything">
+          <input type="checkbox" id="wiz-optional-spells"${optOn ? ' checked' : ''}>
+          <span><b>${optName}</b> <span class="wiz-optional-spells-note">optional, if your DM allows</span><br>
+          Adds ${optSpells.length} spells to the ${className.toLowerCase()} spell list, like ${optSample.join(', ')}. You can take it or put it down later in the Features tab.</span>
+        </label>` : '';
     container.innerHTML = `
       <div class="wiz-section">
         <h2 class="wiz-title">Choose Spells</h2>
         <p class="wiz-desc">${descText}</p>
+        ${optHtml}
         <div class="wiz-spell-group">
           <h3>${cantripLabel} <span id="wiz-cantrip-counter" style="font-size:0.82rem;margin-left:8px"></span></h3>
           <input type="text" id="wiz-cantrip-filter" class="wiz-search wiz-search-sm" placeholder="Filter cantrips..." autocomplete="off">
@@ -3323,6 +3336,17 @@ window.Wizard = {
           <div id="wiz-spell1-list" class="wiz-spell-list"></div>
         </div>
       </div>`;
+
+    // Taking it or putting it down redraws the lists; spells chosen from it go when it's put down.
+    document.getElementById('wiz-optional-spells')?.addEventListener('change', e => {
+      d.optionalFeatures = (d.optionalFeatures || []).filter(n => n !== optName);
+      if (e.target.checked) d.optionalFeatures.push(optName);
+      else {
+        const added = new Set(optSpells.map(s => s.name));
+        d.charSpells = (d.charSpells || []).filter(s => s.racial || s.classGranted || !added.has(s.name));
+      }
+      this._step_spells(container);
+    });
 
     // Build subclass overlap map for warning badges (all subclasses of this class)
     const _wizScOverlapMap = (typeof LevelUp !== 'undefined' && typeof LevelUp._getSubclassOverlapMap === 'function')

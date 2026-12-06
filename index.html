@@ -1035,6 +1035,7 @@
                   <option value="gear">Gear</option>
                   <option value="ammo">Ammunition</option>
                   <option value="tattoo">Tattoo</option>
+                  <option value="mystery" data-note="a mystery">Undefined</option>
                 </select>
               </label>
               <label class="ci-field"><span>Rarity</span>
@@ -1210,6 +1211,10 @@
             <div class="ci-subtitle">Skills</div>
             <div id="ci-skills-rows" class="ci-rows"></div>
             <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-skill">+ Skill bonus</button>
+
+            <div class="ci-subtitle">Bonuses equal to a modifier <span class="ci-hint">like a ranger adding their Wisdom modifier to initiative; it changes when the modifier does</span></div>
+            <div id="ci-modbonus-rows" class="ci-rows"></div>
+            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-modbonus">+ Bonus from a modifier</button>
 
             <div class="ci-subtitle">Advantage and disadvantage <span class="ci-hint">always, or only when something's so</span></div>
             <div id="ci-adv-rows" class="ci-rows"></div>

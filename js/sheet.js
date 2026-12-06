@@ -215,14 +215,52 @@ window.Sheet = {
       spells: [], // [{name, cost}] spells this item lets you cast (cost = charges used)
       customAbilities: [], // [{name, cost, desc}] non-spell powers
       condDefenses: [], // [{cond, kind: 'adv'|'dis'|'imm'}] saves against a condition, or immunity to it
+      modBonuses: [], // [{to, from}] a bonus equal to a modifier: { to: 'skill:perception', from: 'cha' }
       sources: {}, // field -> [{name, value}] for tooltips (e.g. 'ac', 'ability_str', 'save_dex', 'skill_stealth')
     };
+  },
+
+  // What a bonus equal to a modifier can add to: the general numbers, then each skill and each save.
+  _modBonusTargets() {
+    return [
+      { value: 'initiative', label: 'Initiative' },
+      { value: 'ac', label: 'Armor Class' },
+      { value: 'checks', label: 'Every ability check' },
+      { value: 'save:all', label: 'Every saving throw' },
+      { value: 'spellAtk', label: 'Spell attack' },
+      { value: 'spellDc', label: 'Spell save DC' },
+      { value: 'hpMax', label: 'Hit point maximum' },
+      ...this.SKILLS.map(s => ({ value: `skill:${s.key}`, label: s.label, note: 'skill' })),
+      ...this.ABILITIES.map(ab => ({ value: `save:${ab}`, label: `${this.ABILITY_NAMES[ab]} saves`, note: 'saving throw' })),
+    ];
+  },
+  // ...and what it can equal: an ability modifier, or the proficiency bonus.
+  _modBonusFromLabel(from, short = false) {
+    if (from === 'PB') return short ? 'prof. bonus' : 'proficiency bonus';
+    return short ? `${String(from).toUpperCase()} mod` : `${this.ABILITY_NAMES[from] || from} modifier`;
+  },
+
+  // Adds a bonus to one of the targets above, crediting it for the tooltips.
+  _addItemBonusTo(agg, to, value, name, addSrc) {
+    if (!value) return;
+    const [kind, key] = String(to).split(':');
+    if (kind === 'skill') { agg.skills[key] = (agg.skills[key] || 0) + value; addSrc('skill_' + key, name, value); return; }
+    if (kind === 'save') { if (key in agg.saves) { agg.saves[key] += value; addSrc('save_' + key, name, value); } return; }
+    if (kind === 'checks') {
+      // Every ability check: each skill, and initiative, which is a Dexterity check.
+      this.SKILLS.forEach(s => { agg.skills[s.key] = (agg.skills[s.key] || 0) + value; addSrc('skill_' + s.key, name, value); });
+      agg.initiative += value; addSrc('initiative', name, value);
+      agg.checksAll += value; addSrc('checks', name, value);
+      return;
+    }
+    if (['ac', 'initiative', 'spellAtk', 'spellDc', 'hpMax'].includes(kind)) { agg[kind] += value; addSrc(kind, name, value); }
   },
 
   // Aggregate all currently-active custom-item effects into one object.
   _activeItemEffects() {
     const agg = this._emptyItemEffects();
     const inv = this.lv('inventory', []) || [];
+    const pendingMods = [];
     const addSrc = (field, name, value) => {
       if (!value) return;
       (agg.sources[field] = agg.sources[field] || []).push({ name, value });
@@ -270,7 +308,21 @@ window.Sheet = {
       (e.dmgDefenses || []).forEach(d => agg.dmgDefenses.push({ ...d, name: nm }));
       (e.conditions || []).forEach(cond => agg.conditions.push({ cond, name: nm }));
       (e.condDefenses || []).forEach(d => agg.condDefenses.push({ ...d, name: nm }));
+      (e.modBonuses || []).forEach(m => { if (m?.to && m?.from) pendingMods.push({ ...m, name: nm }); });
     });
+    // Bonuses equal to a modifier (Perception + your Charisma modifier) follow the modifier as it
+    // changes. The score it's read from counts the items' own bonuses, gathered above; it's worked
+    // out here rather than asked of the sheet, which would gather the items again.
+    if (pendingMods.length) {
+      const level = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel();
+      const modOf = from => {
+        if (from === 'PB') return Math.floor((Math.max(1, level) - 1) / 4) + 2 + agg.profBonus;
+        if (!this.ABILITIES.includes(from)) return 0;
+        const base = this.getAbilityScore(from), setV = agg.abilitiesSet[from];
+        return this.getModFromScore((setV != null ? Math.max(base, setV) : base) + (agg.abilities[from] || 0));
+      };
+      pendingMods.forEach(m => this._addItemBonusTo(agg, m.to, modOf(m.from), `${m.name} (${this._modBonusFromLabel(m.from)})`, addSrc));
+    }
     return agg;
   },
 
@@ -6122,6 +6174,7 @@ window.Sheet = {
     });
 
     this.$('ci-add-skill')?.addEventListener('click', () => { this._addCiSkillRow(); this._ciFocusLast('ci-skills-rows'); });
+    this.$('ci-add-modbonus')?.addEventListener('click', () => { this._addCiModBonusRow(); this._ciFocusLast('ci-modbonus-rows'); });
     this.$('ci-add-adv')?.addEventListener('click', () => { this._addCiAdvRow(); this._ciFocusLast('ci-adv-rows'); });
     this.$('ci-add-cond')?.addEventListener('click', () => { this._addCiCondRow(); this._ciFocusLast('ci-cond-rows'); });
     this.$('ci-add-dmgdef')?.addEventListener('click', () => { this._addCiDmgDefRow(); this._ciFocusLast('ci-dmgdef-rows'); });
@@ -6196,11 +6249,12 @@ window.Sheet = {
     const set = el => el.value.trim() !== '' && el.value.trim() !== '0';
     const bonuses = [form.fx_ac, form.fx_initiative, form.fx_spellAtk, form.fx_spellDc, form.fx_speed, form.fx_hpMax, form.fx_checks,
       ...form.querySelectorAll('.ci-ab-bonus, .ci-ab-set, .ci-save-bonus')].filter(el => el && set(el)).length
-      + this.$('ci-skills-rows').children.length + this.$('ci-adv-rows').children.length + (this.$('ci-cond-rows')?.children.length || 0)
+      + this.$('ci-skills-rows').children.length + (this.$('ci-modbonus-rows')?.children.length || 0)
+      + this.$('ci-adv-rows').children.length + (this.$('ci-cond-rows')?.children.length || 0)
       + (this.$('ci-dmgdef-rows')?.children.length || 0);
     const charges = parseInt(form.charges.value) > 0;
-    const powers = [...this.$('ci-spell-rows').querySelectorAll('.ci-spell-name'), ...this.$('ci-power-rows').querySelectorAll('.ci-power-name')]
-      .filter(el => el.value.trim()).length + (charges ? 1 : 0);
+    const powers = [...this.$('ci-spell-rows').querySelectorAll('.ci-spell-name')].filter(el => el.value.trim()).length
+      + [...this.$('ci-power-rows').querySelectorAll('.ci-power-row')].filter(row => this._ciPowerRowSet(row)).length + (charges ? 1 : 0);
     const show = (tab, n) => {
       const badge = form.querySelector(`.ci-tab[data-tab="${tab}"] .ci-tab-count`);
       if (!badge) return;
@@ -6310,6 +6364,40 @@ window.Sheet = {
     this._ciRefreshCounts();
   },
 
+  // A bonus equal to a modifier: "Perception + your Charisma modifier". A line beside it says what
+  // that comes to for this character now.
+  _addCiModBonusRow(entry = {}) {
+    const mount = this.$('ci-modbonus-rows');
+    if (!mount) return;
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const row = document.createElement('div');
+    row.className = 'ci-dyn-row ci-modbonus-row';
+    const targets = this._modBonusTargets().map(t => `<option value="${t.value}"${t.note ? ` data-note="${t.note}"` : ''}>${esc(t.label)}</option>`).join('');
+    const froms = [...this.ABILITIES, 'PB'].map(f => `<option value="${f}">${esc(this._modBonusFromLabel(f))}</option>`).join('');
+    row.innerHTML = `
+      <select class="ci-mb-to" data-combo-select aria-label="What it adds to">${targets}</select>
+      <span class="ci-mb-join" aria-hidden="true">+ your</span>
+      <select class="ci-mb-from" data-combo-select aria-label="Equal to your">${froms}</select>
+      <span class="ci-mb-now" aria-live="polite"></span>
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this bonus">✕</button>`;
+    const to = row.querySelector('.ci-mb-to'), from = row.querySelector('.ci-mb-from');
+    if (entry.to && [...to.options].some(o => o.value === entry.to)) to.value = entry.to;
+    else to.value = 'skill:perception';
+    from.value = [...this.ABILITIES, 'PB'].includes(entry.from) ? entry.from : 'wis';
+    const now = () => {
+      const el = row.querySelector('.ci-mb-now');
+      if (typeof CharStore === 'undefined' || !CharStore.activeId) { el.textContent = ''; return; }
+      const v = from.value === 'PB' ? this._totalProfBonus() : this.getEffectiveMod(from.value);
+      el.textContent = `${this.fmtMod(v)} now`;
+      el.title = `Your ${this._modBonusFromLabel(from.value)} is ${this.fmtMod(v)} now, so this adds ${this.fmtMod(v)}. It changes when the ${from.value === 'PB' ? 'bonus' : 'modifier'} does.`;
+    };
+    from.addEventListener('change', now);
+    now();
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
+    mount.appendChild(row);
+    this._ciRefreshCounts();
+  },
+
   _addCiSpellRow(name = '', cost = '') {
     const mount = this.$('ci-spell-rows');
     if (!mount) return;
@@ -6340,7 +6428,7 @@ window.Sheet = {
     const abOpts = this.ABILITIES.map(a => `<option value="mod:${a}">Your ${this.ABILITY_NAMES[a] || a} modifier</option>`).join('');
     row.innerHTML = `
       <div class="ci-power-head">
-        <input type="text" class="ci-power-name" placeholder="Name, e.g. Ram" value="${String(name).replace(/"/g, '&quot;')}" aria-label="Ability name">
+        <input type="text" class="ci-power-name" placeholder="Name (optional), e.g. Ram" value="${String(name).replace(/"/g, '&quot;')}" aria-label="Ability name">
         <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this ability">✕</button>
       </div>
       <div class="ci-power-uses">
@@ -6395,6 +6483,13 @@ window.Sheet = {
     row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
     this._ciRefreshCounts();
+  },
+
+  // An ability row counts once anything's in it: a name, what it does, or how often it's used. A row
+  // left as it was added is skipped.
+  _ciPowerRowSet(row) {
+    return !!(row.querySelector('.ci-power-name').value.trim() || row.querySelector('.ci-power-desc').value.trim()
+      || (row.querySelector('.ci-power-mode')?.value || 'free') !== 'free');
   },
 
   // An ability row's own uses, as saved: { max: 3 | 'PB' | 'LEVEL' | 'mod:cha', refresh }.
@@ -6950,6 +7045,7 @@ window.Sheet = {
     form.versatileDamage.value = '';
     form.name.classList.remove('is-invalid');
     this.$('ci-skills-rows').innerHTML = '';
+    if (this.$('ci-modbonus-rows')) this.$('ci-modbonus-rows').innerHTML = '';
     this.$('ci-adv-rows').innerHTML = '';
     if (this.$('ci-cond-rows')) this.$('ci-cond-rows').innerHTML = '';
     if (this.$('ci-dmgdef-rows')) this.$('ci-dmgdef-rows').innerHTML = '';
@@ -7077,6 +7173,7 @@ window.Sheet = {
       if (el) el.value = e.saves?.[k] || '';
     });
     Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
+    (e.modBonuses || []).forEach(m => this._addCiModBonusRow(m));
     (e.advantage || []).forEach(a => this._addCiAdvRow(a));
     (e.disadvantage || []).forEach(a => this._addCiAdvRow(a, 'dis'));
     (e.conditions || []).forEach(cond => this._addCiCondRow({ kind: 'has', cond }));
@@ -7131,6 +7228,11 @@ window.Sheet = {
       const b = parseInt(row.querySelector('.ci-skill-bonus').value);
       if (key && !isNaN(b) && b !== 0) effects.skills[key] = (effects.skills[key] || 0) + b;
     });
+    effects.modBonuses = [];
+    this.$('ci-modbonus-rows')?.querySelectorAll('.ci-modbonus-row').forEach(row => {
+      const to = row.querySelector('.ci-mb-to').value, from = row.querySelector('.ci-mb-from').value;
+      if (to && from && !effects.modBonuses.some(m => m.to === to && m.from === from)) effects.modBonuses.push({ to, from });
+    });
     effects.advantage = [];
     effects.disadvantage = [];
     this.$('ci-adv-rows').querySelectorAll('.ci-dyn-row').forEach(row => {
@@ -7159,11 +7261,20 @@ window.Sheet = {
       if (nm && !effects.spells.some(s => s.name.toLowerCase() === nm.toLowerCase())) effects.spells.push({ name: nm, cost });
     });
     effects.customAbilities = [];
+    // A name isn't needed. One left without is called Ability, and a name used twice gets a number
+    // (Ability 2), so no ability is lost: the name is what its uses are kept under.
+    const named = new Set();
+    const uniqueName = base => {
+      let nm = base;
+      for (let n = 2; named.has(nm.toLowerCase()); n++) nm = `${base} ${n}`;
+      named.add(nm.toLowerCase());
+      return nm;
+    };
     this.$('ci-power-rows').querySelectorAll('.ci-power-row').forEach(row => {
-      const nm = row.querySelector('.ci-power-name').value.trim();
+      if (!this._ciPowerRowSet(row)) return;
+      const nm = uniqueName(row.querySelector('.ci-power-name').value.trim() || 'Ability');
       const desc = row.querySelector('.ci-power-desc').value.trim();
       const mode = row.querySelector('.ci-power-mode')?.value || 'charges';
-      if (!nm || effects.customAbilities.some(p => p.name.toLowerCase() === nm.toLowerCase())) return;
       if (mode === 'own') effects.customAbilities.push({ name: nm, cost: 0, desc, uses: this._ciPowerUses(row) });
       else effects.customAbilities.push({ name: nm, cost: mode === 'charges' ? Math.max(1, parseInt(row.querySelector('.ci-power-cost').value) || 1) : 0, desc });
     });
@@ -7218,7 +7329,7 @@ window.Sheet = {
 
   // Build an inventory item object from the form definition.
   _customDefToInvItem(def, base = {}) {
-    const catType = { weapon: 'Weapon', armor: 'Armor', gear: 'Adventuring Gear', magic: 'Wondrous Item', tattoo: 'Tattoo' };
+    const catType = { weapon: 'Weapon', armor: 'Armor', gear: 'Adventuring Gear', magic: 'Wondrous Item', tattoo: 'Tattoo', mystery: 'Undefined' };
     const esc = s => String(s).replace(/</g, '&lt;');
     let descHtml = def.description ? `<p>${esc(def.description).replace(/\n/g, '<br>')}</p>` : '';
     // Append custom abilities so they're visible in tooltips and the magic panel.
@@ -7250,7 +7361,8 @@ window.Sheet = {
       value: def.value || '',
       ac: def.category === 'armor' ? (def.baseArmorAC || 0) : 0,
       rarity: def.rarity || 'none',
-      category: def.category === 'ammo' ? 'gear' : def.category,
+      // Ammunition and an undefined item (a mystery) are kept with the gear, and go in bags.
+      category: def.category === 'ammo' || def.category === 'mystery' ? 'gear' : def.category,
       qty: def.category === 'tattoo' ? 1 : base.qty !== undefined ? base.qty : (def.qty || 1),
       reqAttune: def.reqAttune || false,
       attuned: base.attuned || false,
@@ -7440,7 +7552,7 @@ window.Sheet = {
       // In the builder's words: "Wondrous item", "Shield", "Rare".
       const kind = def.category === 'armor'
         ? ({ S: 'Shield', MA: 'Medium armor', HA: 'Heavy armor' }[def.armorType] || 'Light armor')
-        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear', ammo: 'Ammunition', tattoo: 'Tattoo' }[def.category] || title(def.category || 'Gear'));
+        : ({ magic: 'Wondrous item', weapon: 'Weapon', gear: 'Gear', ammo: 'Ammunition', tattoo: 'Tattoo', mystery: 'Undefined' }[def.category] || title(def.category || 'Gear'));
       const a = def.category === 'ammo' ? def.ammo : null;
       const meta = [
         kind,
@@ -7568,6 +7680,7 @@ window.Sheet = {
     if (Object.keys(sv).length) out.saves = sv;
     const sk = {}; Object.entries(e.skills || {}).forEach(([k, v]) => { if (v) sk[k] = v; });
     if (Object.keys(sk).length) out.skills = sk;
+    if (e.modBonuses?.length) out.modBonuses = e.modBonuses.map(m => ({ to: m.to, from: m.from }));
     if (e.advantage?.length) out.advantage = e.advantage;
     if (e.spells?.length) out.spells = e.spells.map(s => { const n = this._normSpell(s); return n.cost ? { name: n.name, cost: n.cost } : { name: n.name }; });
     if (e.customAbilities?.length) out.customAbilities = e.customAbilities.map(p => { const o = { name: p.name }; if (p.cost) o.cost = p.cost; if (p.desc) o.desc = p.desc; if (p.uses) o.uses = { ...p.uses }; return o; });
@@ -7761,6 +7874,10 @@ window.Sheet = {
     if (e.saves?.all) out.push(`${sgn(e.saves.all)} all saves`);
     this.ABILITIES.forEach(ab => { if (e.saves?.[ab]) out.push(`${sgn(e.saves[ab])} ${ab.toUpperCase()} save`); });
     Object.entries(e.skills || {}).forEach(([k, v]) => { const s = this.SKILLS.find(x => x.key === k); out.push(`${sgn(v)} ${s ? s.label : k}`); });
+    (e.modBonuses || []).forEach(m => {
+      const t = this._modBonusTargets().find(x => x.value === m.to);
+      if (t) out.push(`${t.label} + ${this._modBonusFromLabel(m.from, true)}`);
+    });
     if (e.spellAtk)   out.push(`${sgn(e.spellAtk)} spell atk`);
     if (e.spellDc)    out.push(`${sgn(e.spellDc)} spell DC`);
     if (e.initiative) out.push(`${sgn(e.initiative)} init`);
@@ -7913,6 +8030,23 @@ window.Sheet = {
     return null;
   },
 
+  // What an item weighs in a bag. With Coin Weight off, coins weigh nothing at all, so a pouch
+  // holds any number of them.
+  _loadWeight(item, countCoins = this.lv('coinWeight', false)) {
+    if (item.isCoin && !countCoins) return 0;
+    return (parseFloat(item.weight) || 0) * (parseInt(item.qty) || 1);
+  },
+  // What's in a container now, in pounds, leaving out one item (the one being changed or moved),
+  // named by its id or given itself.
+  _containerLoad(inv, containerKey, except = null) {
+    const countCoins = this.lv('coinWeight', false);
+    const left = i => except != null && (i === except || (typeof except === 'string' && i.itemId === except));
+    return inv.filter(i => i.containerId === containerKey && !left(i))
+      .reduce((sum, i) => sum + this._loadWeight(i, countCoins), 0);
+  },
+  // How a container's load reads: "5.5 lb./6 lb."
+  _lbText(n) { return `${Number.isInteger(n) ? n : parseFloat(n.toFixed(2))} lb.`; },
+
   // What a container sees an item as: made ammunition by what fires it (a bow's arrows go in a
   // quiver, a sling's bullets in a pouch), whatever it's called; anything else by its name.
   _AMMO_CONTAINER_NAMES: { bow: ['arrow'], crossbow: ['crossbow bolt'], 'bow-crossbow': ['arrow', 'crossbow bolt'], sling: ['sling bullet'], blowgun: ['blowgun needle'], any: ['arrow', 'crossbow bolt', 'sling bullet', 'blowgun needle'] },
@@ -7994,8 +8128,21 @@ window.Sheet = {
     );
     const isLiquid = this._isLiquidContainer(item.name);
     if (!isContainer && !isLiquid) {
-      const existing = inv.find(i => i.name === item.name && !i.isContainer && i.scrollSpell === item._scrollSpell);
+      const same = inv.filter(i => i.name === item.name && !i.isContainer && i.scrollSpell === item._scrollSpell);
+      // One more joins a stack, unless that stack is in a bag with no room for it.
+      const fullBag = s => {
+        const bag = s.containerId ? inv.find(c => c.containerKey === s.containerId) : null;
+        if (!bag) return null;
+        const max = this._containerMaxWeight(bag), each = this._loadWeight({ ...s, qty: 1 });
+        if (max != null && each > 0 && this._containerLoad(inv, bag.containerKey) + each > max + 1e-9) return bag;
+        const maxCount = this._containerMaxItemCount(bag, s);
+        if (maxCount != null && inv.filter(i => i.containerId === bag.containerKey && this._containerAcceptsItem(bag, i)).reduce((n, i) => n + (parseInt(i.qty) || 1), 0) + 1 > maxCount) return bag;
+        return null;
+      };
+      const existing = same.find(s => !fullBag(s));
       if (existing) { existing.qty++; this.sv('inventory', inv); this.renderInventory(); return; }
+      // Every stack is in a full bag: this one starts a stack of its own, loose.
+      if (same.length) this._showInvWarning(`${fullBag(same[0]).name} is full, so the new ${item.name} is with your loose gear.`);
     }
     const containerKey = isContainer
       ? (Date.now().toString(36) + Math.random().toString(36).slice(2))
@@ -8144,12 +8291,11 @@ window.Sheet = {
       const container = inv.find(i => i.containerKey === it.containerId);
       if (container) {
         const maxWeight = this._containerMaxWeight(container);
-        if (maxWeight != null) {
-          const otherWeight = inv
-            .filter(i => i.containerId === container.containerKey && i.itemId !== itemId)
-            .reduce((sum, i) => sum + (i.weight || 0) * (i.qty || 1), 0);
-          if (otherWeight + (it.weight || 0) * qty > maxWeight) {
-            const maxQty = Math.max(1, Math.floor((maxWeight - otherWeight) / (it.weight || 1)));
+        const each = this._loadWeight({ ...it, qty: 1 });
+        if (maxWeight != null && each > 0) {
+          const otherWeight = this._containerLoad(inv, container.containerKey, it);
+          if (otherWeight + each * qty > maxWeight + 1e-9) {
+            const maxQty = Math.max(1, Math.floor((maxWeight - otherWeight) / each + 1e-9));
             this._showInvWarning(`${container.name} can only fit ${maxQty}× ${it.name} (${maxWeight} lb. limit).`);
             it.qty = maxQty;
             this.sv('inventory', inv);
@@ -8287,13 +8433,11 @@ window.Sheet = {
         }
         const maxWeight = this._containerMaxWeight(container);
         if (maxWeight != null) {
-          const currentWeight = inv
-            .filter(i => i.containerId === container.containerKey)
-            .reduce((sum, i) => sum + (i.weight || 0) * (i.qty || 1), 0);
-          const itemWeight = (item.weight || 0) * (item.qty || 1);
-          if (currentWeight + itemWeight > maxWeight) {
-            const cur = Number.isInteger(currentWeight) ? currentWeight : currentWeight.toFixed(1);
-            this._showInvWarning(`${container.name} is full (${cur} lb./${maxWeight} lb.). Remove items first.`);
+          // Not counting the item itself, if it's in this container already.
+          const currentWeight = this._containerLoad(inv, container.containerKey, item);
+          const itemWeight = this._loadWeight(item);
+          if (itemWeight > 0 && currentWeight + itemWeight > maxWeight + 1e-9) {
+            this._showInvWarning(`${container.name} is full (${this._lbText(currentWeight)}/${maxWeight} lb.). Remove items first.`);
             return;
           }
         }
@@ -8410,13 +8554,27 @@ window.Sheet = {
 
       const savePints = (v) => {
         v = Math.max(0, Math.min(maxPints, v));
-        curEl.textContent = v;
-        valEl.classList.toggle('inv-pints-empty', v === 0);
-        const newWeight = emptyWeight + v * PINT_LBS;
         const inv2 = this.lv('inventory', []);
         const it2  = item.liquidKey
           ? inv2.find(i => i.liquidKey === item.liquidKey)
           : inv2.find(i => i.name === item.name);
+        // Filling it in a bag can't take the bag past what it holds: the liquid weighs as much as
+        // anything else in there. It fills as far as there's room.
+        const was = it2?.pints ?? curPints;
+        const bag = it2?.containerId ? inv2.find(i => i.containerKey === it2.containerId) : null;
+        const bagMax = bag ? this._containerMaxWeight(bag) : null;
+        if (bagMax != null && v > was) {
+          const room = bagMax - this._containerLoad(inv2, bag.containerKey, it2) - emptyWeight;
+          const fits = Math.max(was, Math.floor(room / PINT_LBS + 1e-9));
+          if (v > fits) {
+            this._showInvWarning(`${bag.name} is full: the ${item.name} can only hold ${fits} pint${fits === 1 ? '' : 's'} in it (${bagMax} lb. limit).`);
+            v = fits;
+            if (v === was) return;
+          }
+        }
+        curEl.textContent = v;
+        valEl.classList.toggle('inv-pints-empty', v === 0);
+        const newWeight = emptyWeight + v * PINT_LBS;
         if (it2) { it2.pints = v; it2.weight = newWeight; this.sv('inventory', inv2); }
         const detailEl = card.querySelector('.inv-card-detail');
         if (detailEl) detailEl.textContent = detailEl.textContent.replace(/[\d.]+\s*lb\./, `${newWeight} lb.`);
@@ -8806,6 +8964,7 @@ window.Sheet = {
     if (this.ABILITIES.some(ab => e.abilities?.[ab] || e.abilitiesSet?.[ab] != null || e.saves?.[ab])) return true;
     if (e.saves?.all) return true;
     if (Object.values(e.skills || {}).some(Boolean)) return true;
+    if ((e.modBonuses || []).length) return true;
     if ((e.advantage || []).length || (e.disadvantage || []).length) return true;
     if ((e.dmgDefenses || []).length || (e.conditions || []).length) return true;
     if ((e.spells || []).length) return true;
@@ -9005,11 +9164,11 @@ window.Sheet = {
       const isOpen = container.containerOpen !== false;
 
       // Weight display
-      const currentWeight = contained.reduce((sum, i) => sum + (i.weight || 0) * (i.qty || 1), 0);
+      const currentWeight = this._containerLoad(inv, cKey);
       const maxWeight = this._containerMaxWeight(container);
-      const weightStr = maxWeight != null
-        ? `${Number.isInteger(currentWeight) ? currentWeight : currentWeight.toFixed(1)} lb./${maxWeight} lb.`
-        : null;
+      const weightStr = maxWeight != null ? `${this._lbText(currentWeight)}/${maxWeight} lb.` : null;
+      // Over its limit (coins counted again once Coin Weight is on): the load shows it.
+      const over = maxWeight != null && currentWeight > maxWeight + 1e-9;
 
       const el = document.createElement('div');
       el.className = 'inv-container';
@@ -9018,7 +9177,7 @@ window.Sheet = {
         <div class="inv-container-header">
           <span class="inv-container-toggle${isOpen ? ' open' : ''}">▶</span>
           <span class="inv-container-name">${container.name}</span>
-          <span class="inv-container-count">${contained.length} item${contained.length !== 1 ? 's' : ''}${weightStr ? ` · ${weightStr}` : ''}</span>
+          <span class="inv-container-count${over ? ' is-over' : ''}"${over ? ` title="More than ${this._esc(container.name)} can hold"` : ''}>${contained.length} item${contained.length !== 1 ? 's' : ''}${weightStr ? ` · ${weightStr}` : ''}</span>
           <button class="inv-container-del del-btn" title="Remove">✕</button>
         </div>
         <div class="inv-container-items${isOpen ? '' : ' hidden'}"></div>`;
@@ -9122,6 +9281,8 @@ window.Sheet = {
         const next = !this.lv(key, false);
         this.sv(key, next);
         btn.classList.toggle('carry-toggle-on', next);
+        // Coin Weight also decides what the bags say they hold.
+        if (key === 'coinWeight') this.renderInventory();
         this.renderCarryCapacity();
       });
     };
@@ -9571,7 +9732,9 @@ window.Sheet = {
         }
         for (const e of allEntries) {
           if (e && typeof e === 'object' && e.name && e.name.toLowerCase() === lowerName) {
-            const text = (e.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
+            // Drawn whole, so a list in it (Fey Step's seasons) is kept.
+            const html = typeof entriesToHtml === 'function' ? entriesToHtml(e.entries || []) : '';
+            const text = html || (e.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
             if (text) return text;
           }
         }
