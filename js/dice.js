@@ -367,18 +367,20 @@ window.Dice = {
     const raised = result.raisedFrom != null
       ? `<span class="roll-dropped">${result.raisedFrom}</span> → <span class="roll-kept" title="${result.raisedBy || 'Raised'}: counts as ${result.used}">${result.used}</span>` : '';
     const shown = result.raisedFrom ?? result.used;
+    // A die a feature adds to the roll (Supernatural Defense's d6), after the modifier.
+    const added = (result.bonusDice || []).map(b => ` + ${b.value} (${b.dice})`).join('');
     // Advantage / disadvantage d20 rolls
     if (result.advantage || result.disadvantage) {
       const tag = result.advantage ? 'Adv' : 'Dis';
       const r1Class = shown === result.r1 ? 'roll-kept' : 'roll-dropped';
       const r2Class = shown === result.r2 ? 'roll-kept' : 'roll-dropped';
       const modStr = this._fmtMod(mod);
-      return `<span class="${r1Class}">${result.r1}</span>, <span class="${r2Class}">${result.r2}</span> (${tag}) → ${raised || `<span class="roll-kept">${result.used}</span>`}${modStr} = <strong>${result.total}</strong>`;
+      return `<span class="${r1Class}">${result.r1}</span>, <span class="${r2Class}">${result.r2}</span> (${tag}) → ${raised || `<span class="roll-kept">${result.used}</span>`}${modStr}${added} = <strong>${result.total}</strong>`;
     }
     // Normal d20 roll
     if (result.used !== undefined && result.r1 !== undefined) {
       const modStr = this._fmtMod(mod);
-      return `${raised || `<span class="roll-kept">${result.used}</span>`}${modStr} = <strong>${result.total}</strong>`;
+      return `${raised || `<span class="roll-kept">${result.used}</span>`}${modStr}${added} = <strong>${result.total}</strong>`;
     }
     // Expression roll (damage, etc.)
     if (result.kept && result.kept.length) {

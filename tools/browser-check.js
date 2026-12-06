@@ -3545,6 +3545,57 @@ async function mainProfile() {
     })()`);
     check('Psychic Blades: in the attack list, a finesse thrown weapon that can Sneak Attack', blades === '1d6 | Psychic | 1 | 60/120 ft | Sneak Attack', blades);
 
+    // A moment's features: rolling asks, and what's ticked counts.
+    await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '8', skillProf_nature: true, favoredEnemies: ['Undead'], favoredTerrains: ['Forest'],
+      subclassChoices: { 'Ranger::favored-enemy-language-1': ['None'], 'Ranger::favored-enemy-language-6': ['None'] } });
+    await dismissPrompts(b);
+    const sitRoll = async (sel, tick) => b.evaluate(`(() => {
+      document.querySelectorAll('.roll-toast').forEach(t => t.remove());
+      document.querySelector('${sel}').click();
+      const o = document.querySelector('.sit-ask');
+      const asked = o ? [...o.querySelectorAll('.sit-opt b')].map(x => x.textContent).join(' + ') : 'nothing';
+      if (o) { ${JSON.stringify(tick)}.forEach(i => o.querySelectorAll('.sit-opt input')[i].click()); o.querySelector('.sit-roll').click(); }
+      return asked + ' => ' + (document.querySelector('.roll-toast-label')?.textContent || 'no roll');
+    })()`);
+    const sitSurvival = await sitRoll('#skill-survival', [0, 1]);
+    check('Survival asks about tracking the favored enemy and the favored terrain; ticked, the roll has both', sitSurvival === 'Tracking Undead + About your favored terrain (Forest) => Survival Check (Natural Explorer: proficiency doubled) (Adv: Favored Enemy)', sitSurvival);
+    const sitHistory = await sitRoll('#skill-history', [0]);
+    check('an Intelligence check asks about recalling the favored enemy (no doubling without proficiency)', sitHistory === 'Recalling information about Undead => History Check (Adv: Favored Enemy)', sitHistory);
+    const sitStealth = await sitRoll('#skill-stealth', []);
+    check('a roll nothing applies to rolls at once', sitStealth === 'nothing => Stealth Check', sitStealth);
+    const sitNone = await sitRoll('#skill-perception', []);
+    check('nothing ticked rolls plainly', sitNone === 'About your favored terrain (Forest) => Perception Check', sitNone);
+    check('the skill\'s card says what rolling asks', /^Rolling asks: Tracking Undead gives advantage \(Favored Enemy\)/.test(await b.evaluate(`document.getElementById('skill-survival')._calcBreakdown.footer`)));
+    await openFixture(b, { ...RGR, charSubclass: 'Monster Slayer', charLevel: '18', conditions: ['Blinded'] });
+    await dismissPrompts(b);
+    const slayerSave = await b.evaluate(`(() => {
+      document.querySelector('.save-tile[data-save-ab="wis"]').click();
+      const o = document.querySelector('.sit-ask'); o.querySelector('.sit-opt input').click(); o.querySelector('.sit-roll').click();
+      return document.querySelector('.roll-toast-label').textContent + ' | ' + document.querySelector('.roll-toast-breakdown').textContent.includes(' (1d6) = ');
+    })()`);
+    check('Supernatural Defense adds a d6 to a save against your prey', slayerSave === 'Wisdom Save (Supernatural Defense +1d6) | true', slayerSave);
+    const feral = await b.evaluate(`(() => { document.querySelector('#attacks-body tr .atk-bonus-btn').click(); return document.querySelector('.roll-toast-label').textContent; })()`);
+    check('Feral Senses: blinded, the attack has no disadvantage', feral === 'Longbow Attack', feral);
+    await openFixture(b, { ...ROG, charSubclass: 'Assassin', charLevel: '5', skillProf_insight: true });
+    await dismissPrompts(b);
+    const assassinate = await b.evaluate(`(() => {
+      const tr = document.querySelector('#attacks-body tr');
+      tr.querySelector('.atk-feat[data-feat="cf-assassinate"]').click();
+      tr.querySelector('.atk-bonus-btn').click();
+      return document.querySelector('.roll-toast-label').textContent;
+    })()`);
+    check('Assassinate is a switch that gives the attack advantage', assassinate === 'Rapier Attack (Adv: Assassinate)', assassinate);
+    await openFixture(b, { ...ROG, charSubclass: 'Inquisitive', charLevel: '3', skillProf_insight: true });
+    await dismissPrompts(b);
+    const deceit = await b.evaluate(`(() => {
+      const r = Math.random; Math.random = () => 0.05;
+      document.getElementById('skill-insight').click();
+      const o = document.querySelector('.sit-ask'); o.querySelector('.sit-opt input').click(); o.querySelector('.sit-roll').click();
+      Math.random = r;
+      return document.querySelector('.roll-toast-label').textContent + ' ' + document.querySelector('.roll-toast-total').textContent;
+    })()`);
+    check('Ear for Deceit: telling a lie, a 2 counts as 8', deceit === 'Insight Check (Ear for Deceit) 11', deceit);
+
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);

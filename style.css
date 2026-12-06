@@ -10751,6 +10751,14 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .dmg-crit[hidden] { display: none; }
 .dmg-crit small { color: var(--ink-faint); }
 .dmg-crit input { accent-color: var(--gold); }
+/* Before a roll, a feature that applies only at the moment (tracking your favored enemy): a box to tick for each. */
+.sit-opts { display: grid; gap: 8px; margin: 4px 0 14px; text-align: left; }
+.sit-opt { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.sit-opt:has(input:checked) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
+.sit-opt input { flex: none; margin: 3px 0 0; accent-color: var(--gold); }
+.sit-opt-text { display: grid; gap: 2px; }
+.sit-opt-text b { font-weight: 600; color: var(--ink); }
+.sit-opt-text small { font-size: 0.78rem; color: var(--ink-light); }
 /* Reactions that lessen a hit (Uncanny Dodge), over the damage window's footer. */
 .dmg-reactions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 10px 18px 2px; }
 .dmg-reactions[hidden] { display: none; }

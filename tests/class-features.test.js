@@ -93,3 +93,31 @@ test('Psychic Blades belong to a Soulknife', () => {
   assert.deepEqual(plain(blades('Soulknife')), ['Psychic Blades', 'Psychic Blade (bonus action)']);
   assert.deepEqual(plain(blades('Thief')), []);
 });
+
+test('a moment\'s features: Favored Enemy on tracking and recalling, Natural Explorer on its terrain', () => {
+  const ranger = (data = {}) => char({ classes: [{ className: 'Ranger', level: 8, subclassName: 'Hunter' }], data: { favoredEnemies: ['Undead', 'Fey'], favoredTerrains: ['Forest'], ...data } });
+  const at = (x, type, ab, skill) => ClassFeatures.situational(type, ab, skill, x).map(o => `${o.name}: ${o.when}${o.adv ? ' (adv)' : ''}${o.double ? ' (double)' : ''}`);
+  assert.deepEqual(plain(at(ranger(), 'check', 'wis', 'survival')), ['Favored Enemy: Tracking Undead or Fey (adv)', 'Natural Explorer: About your favored terrain (Forest) (double)']);
+  assert.deepEqual(plain(at(ranger(), 'check', 'int', 'history')), ['Favored Enemy: Recalling information about Undead or Fey (adv)', 'Natural Explorer: About your favored terrain (Forest) (double)']);
+  assert.deepEqual(plain(at(ranger(), 'check', 'int', undefined)), ['Favored Enemy: Recalling information about Undead or Fey (adv)']);
+  assert.deepEqual(plain(at(ranger(), 'check', 'dex', 'stealth')), []);
+  assert.deepEqual(plain(at(ranger(), 'save', 'str')), ["Land's Stride: Against plants made or moved by magic to hold you back, like Entangle (adv)"]);
+  assert.deepEqual(plain(at(ranger({ optionalFeatures: ['Favored Foe', 'Deft Explorer'] }), 'check', 'wis', 'survival')), []);
+});
+
+test('a moment\'s features for subclasses: a die, a floor, advantage', () => {
+  const one = (cls, sub, level, type, ab, skill) => ClassFeatures.situational(type, ab, skill, char({ classes: [{ className: cls, level, subclassName: sub }] }))
+    .map(o => `${o.name} ${o.dice || o.floor || (o.adv ? 'adv' : '')}`);
+  assert.deepEqual(plain(one('Ranger', 'Monster Slayer', 7, 'save', 'cha')), ['Supernatural Defense 1d6']);
+  assert.deepEqual(plain(one('Rogue', 'Inquisitive', 9, 'check', 'wis', 'insight')), ['Ear for Deceit 8']);
+  assert.deepEqual(plain(one('Rogue', 'Inquisitive', 9, 'check', 'wis', 'perception')), ['Steady Eye adv']);
+  assert.deepEqual(plain(one('Rogue', 'Thief', 8, 'check', 'dex', 'stealth')), []);
+  assert.deepEqual(plain(one('Rogue', 'Thief', 9, 'check', 'dex', 'stealth')), ['Supreme Sneak adv']);
+});
+
+test('advantage on an attack, as a switch: Assassinate; Steady Aim once taken', () => {
+  const adv = (sub, data = {}) => ClassFeatures.attackSwitches(char({ classes: [{ className: 'Rogue', level: 13, subclassName: sub }], data })).filter(s => s.adv).map(s => s.feat);
+  assert.deepEqual(plain(adv('Assassin')), ['Assassinate']);
+  assert.deepEqual(plain(adv('Assassin', { optionalFeatures: ['Steady Aim'] })), ['Assassinate', 'Steady Aim']);
+  assert.deepEqual(plain(adv('Scout')), ['Ambush Master']);
+});

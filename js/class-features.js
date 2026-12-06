@@ -35,6 +35,34 @@ window.ClassFeatures = {
     { name: 'Survivalist', cls: 'Rogue', sub: 'Scout', level: 3, skills: { nature: 2, survival: 2 } },
     { name: 'Superior Mobility', cls: 'Rogue', sub: 'Scout', level: 9, speed: 10 },
     { name: 'Ambush Master', cls: 'Rogue', sub: 'Scout', level: 13, initiativeAdvantage: true },
+    // Not seeing the target doesn't give disadvantage on the attack (Blinded's does, otherwise).
+    { name: 'Feral Senses', cls: 'Ranger', level: 18, attackIgnores: ['Blinded'] },
+  ],
+
+  // What applies only at the moment: tracking your favored enemy, moving no more than half your speed.
+  // The sheet can't know, so a roll it could apply to asks first. Which rolls: skills by key, checks
+  // with an ability (skillOnly: only skill checks), saves by ability ('all' for every one). What it
+  // gives: advantage (adv), proficiency doubled on a skill you're proficient in (double), a die to
+  // add (dice), or a least the d20 counts as (floor). when() says the moment, as the question shows it.
+  SITUATIONAL: [
+    { name: 'Favored Enemy', cls: 'Ranger', level: 1, unless: 'Favored Foe', adv: true, skills: ['survival'],
+      when: x => `Tracking ${ClassFeatures._chosen(x, 'favoredEnemies', 'your favored enemies')}` },
+    { name: 'Favored Enemy', cls: 'Ranger', level: 1, unless: 'Favored Foe', adv: true, abilities: ['int'],
+      when: x => `Recalling information about ${ClassFeatures._chosen(x, 'favoredEnemies', 'your favored enemies')}` },
+    { name: 'Natural Explorer', cls: 'Ranger', level: 1, unless: 'Deft Explorer', double: true, abilities: ['int', 'wis'], skillOnly: true,
+      when: x => `About your favored terrain${ClassFeatures._chosen(x, 'favoredTerrains', '') ? ` (${ClassFeatures._chosen(x, 'favoredTerrains', '')})` : ''}` },
+    { name: "Land's Stride", cls: 'Ranger', level: 8, adv: true, saves: ['str', 'dex'],
+      when: () => 'Against plants made or moved by magic to hold you back, like Entangle' },
+    { name: 'Supernatural Defense', cls: 'Ranger', sub: 'Monster Slayer', level: 7, dice: '1d6', saves: 'all', skills: ['athletics', 'acrobatics'],
+      when: () => 'Against the target of your Slayer\'s Prey (a save it forces, or escaping its grapple)' },
+    { name: 'Supreme Sneak', cls: 'Rogue', sub: 'Thief', level: 9, adv: true, skills: ['stealth'],
+      when: () => 'You move no more than half your speed this turn' },
+    { name: 'Steady Eye', cls: 'Rogue', sub: 'Inquisitive', level: 9, adv: true, skills: ['perception', 'investigation'],
+      when: () => 'You move no more than half your speed this turn' },
+    { name: 'Ear for Deceit', cls: 'Rogue', sub: 'Inquisitive', level: 3, floor: 8, skills: ['insight'],
+      when: () => 'Telling whether a creature is lying' },
+    { name: 'Elegant Maneuver', cls: 'Rogue', sub: 'Swashbuckler', level: 13, adv: true, skills: ['acrobatics', 'athletics'],
+      when: () => 'You used your bonus action for it this turn' },
   ],
 
   // Choices a class feature asks for (a subclass's are in its content pack). Kept with the
@@ -77,6 +105,19 @@ window.ClassFeatures = {
       rule: 'Here it adds to the damage. To add it to the attack roll instead, add it yourself before you know if you hit.' },
     { key: 'cf-eye-weakness', feat: 'Eye for Weakness', cls: 'Rogue', sub: 'Inquisitive', level: 17, dice: () => '3d6', fits: w => w.finesse || w.ranged,
       does: 'While your Insightful Fighting applies to a creature, your Sneak Attack deals an extra 3d6 to it.', rule: 'With Sneak Attack, on the creature you read.' },
+  ],
+
+  // Advantage on an attack that a feature gives at the moment: a switch, like the extra damage.
+  ATTACK_ADVANTAGE: [
+    { key: 'cf-assassinate', feat: 'Assassinate', cls: 'Rogue', sub: 'Assassin', level: 3, once: 'Until it has acted',
+      does: 'Advantage on attack rolls against a creature that hasn\'t taken a turn in the combat yet. A hit on a surprised creature is a critical hit.',
+      rule: 'Only while the target hasn\'t acted. Mark a hit on a surprised creature as a critical yourself.' },
+    { key: 'cf-steady-aim', feat: 'Steady Aim', cls: 'Rogue', level: 3, optional: 'Steady Aim', once: 'Your next attack',
+      does: 'As a bonus action, advantage on your next attack roll this turn.', rule: 'Only if you haven\'t moved this turn, and your speed is 0 until it ends.' },
+    { key: 'cf-versatile', feat: 'Versatile Trickster', cls: 'Rogue', sub: 'Arcane Trickster', level: 13, once: 'This turn',
+      does: 'As a bonus action, advantage on attack rolls this turn against a creature within 5 feet of your Mage Hand.', rule: 'The creature must be within 5 feet of the hand.' },
+    { key: 'cf-ambush', feat: 'Ambush Master', cls: 'Rogue', sub: 'Scout', level: 13, once: 'Until your next turn',
+      does: 'The first creature you hit in the first round of a combat: attack rolls against it have advantage until the start of your next turn.', rule: 'Only against that creature.' },
   ],
 
   // A feature's own weapon: offered in the attack list, and known to the attack rows.
@@ -148,7 +189,7 @@ window.ClassFeatures = {
   effects(ctx) {
     const x = this._ctx(ctx);
     const choices = x.lv('subclassChoices', {}) || {};
-    const fx = { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [] };
+    const fx = { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [] };
     const rules = this.active(x);
     rules.forEach(r => {
       if (r.initiative) fx.initiative.push({ label: r.name, value: x.mod(r.initiative), note: `${this.ABILITY_NAMES[r.initiative]} modifier (${r.sub || r.cls})` });
@@ -163,6 +204,7 @@ window.ClassFeatures = {
       (r.defenses || []).forEach(([cond, kind]) => fx.defenses.push({ cond, kind, name: r.name }));
       if (r.reliable) fx.reliable = r.name;
       if (r.reaction && !fx.reactions.some(q => q.name === r.name)) fx.reactions.push({ name: r.name, kind: r.reaction, uses: r.uses || null });
+      (r.attackIgnores || []).forEach(cond => fx.attackIgnores.push({ cond, name: r.name }));
     });
     // Iron Mind: Wisdom saves, or, for someone who has them already, Intelligence or Charisma.
     rules.filter(r => r.ironMind).forEach(r => {
@@ -205,6 +247,11 @@ window.ClassFeatures = {
   attackSwitches(ctx) {
     const x = this._ctx(ctx);
     const out = [];
+    x.classes.forEach(c => this.ATTACK_ADVANTAGE.forEach(s => {
+      if (!this._has(s, c, x) || out.some(o => o.key === s.key)) return;
+      out.push({ key: s.key, feat: s.feat, adv: true, dice: '', type: '', damage: 0, once: s.once, classFeature: true, fits: () => true, does: s.does, rule: s.rule,
+        onText: 'The attack roll here has advantage. Switch it off once it no longer applies.' });
+    }));
     x.classes.forEach(c => this.ATTACK_SWITCHES.forEach(s => {
       if (!this._has(s, c, x) || out.some(o => o.key === s.key)) return;
       const dice = s.dice ? s.dice(c) : '';
@@ -215,6 +262,30 @@ window.ClassFeatures = {
         fits: s.fits || (() => true), does: s.does, rule: s.rule,
         onText: `The damage here includes ${dice ? `the ${dice}${s.type ? ` ${s.type}` : ''}` : `your ${this.ABILITY_NAMES[s.flat]} modifier`}. Switch it off once you've used it.`,
       });
+    }));
+    return out;
+  },
+
+  // A list the player chose (favored enemies, terrains), as words, or the fallback.
+  _chosen(x, key, fallback) {
+    const list = (x.lv(key, []) || []).filter(Boolean);
+    return list.length ? list.join(list.length > 2 ? ', ' : ' or ').replace(/, ([^,]+)$/, ', or $1') : fallback;
+  },
+
+  // What a moment's feature could do for this roll: rollType 'check' (with the ability and the skill,
+  // if it's a skill check) or 'save' (with the ability). Each { name, when, adv, double, dice, floor }.
+  situational(rollType, abilityKey, skillKey, ctx) {
+    const x = this._ctx(ctx);
+    const out = [];
+    x.classes.forEach(c => this.SITUATIONAL.forEach(s => {
+      if (!this._has(s, c, x)) return;
+      const hit = rollType === 'save' ? (s.saves === 'all' || (s.saves || []).includes(abilityKey))
+        : rollType === 'check' ? ((s.skills || []).includes(skillKey) || ((s.abilities || []).includes(abilityKey) && (!s.skillOnly || !!skillKey)))
+        : false;
+      if (!hit) return;
+      const when = s.when(x);
+      if (out.some(o => o.name === s.name && o.when === when)) return;
+      out.push({ name: s.name, when, adv: !!s.adv, double: !!s.double, dice: s.dice || '', floor: s.floor || 0 });
     }));
     return out;
   },

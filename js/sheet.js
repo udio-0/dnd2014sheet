@@ -559,7 +559,7 @@ window.Sheet = {
   // fault there never stops the sheet: it adds nothing instead.
   _classFx() {
     try { if (typeof ClassFeatures !== 'undefined') return ClassFeatures.effects(); } catch (e) { console.error('Class features:', e); }
-    return { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [] };
+    return { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [] };
   },
 
   // A bonus a feature gives every check with one ability (Otherworldly Glamour, to Charisma), as tip lines.
@@ -571,6 +571,46 @@ window.Sheet = {
   _abilityCheckMod(ab) {
     return this.getEffectiveMod(ab) + (this._hasJackOfAllTrades() ? Math.floor(this._totalProfBonus() / 2) : 0)
       + this._featureCheckParts(ab).reduce((sum, p) => sum + p.value, 0);
+  },
+
+  // A moment's features (js/class-features.js) that could apply to a check or save: tracking your
+  // favored enemy, moving no more than half your speed. Natural Explorer's doubling needs a skill
+  // you're proficient in, and gives nothing on top of expertise.
+  _situationalOffers(rollType, abilityKey, skillKey) {
+    if (typeof ClassFeatures === 'undefined' || (rollType !== 'check' && rollType !== 'save')) return [];
+    let offers;
+    try { offers = ClassFeatures.situational(rollType, abilityKey, skillKey); } catch (e) { console.error('Class features:', e); return []; }
+    const state = skillKey ? parseInt(this.qs(`.skill-state-toggle[data-skill="${skillKey}"]`)?.dataset.state || '0') : 0;
+    return offers.filter(o => !o.double || state === 1).map(o => (o.double ? { ...o, bonus: this._totalProfBonus() } : o));
+  },
+  _situationalEffect(o) {
+    return o.adv ? 'advantage' : o.double ? `proficiency bonus doubled (+${o.bonus})` : o.dice ? `+${o.dice}` : o.floor ? `a d20 roll of ${o.floor - 1} or lower counts as ${o.floor}` : '';
+  },
+  // For a number's card: what rolling it will ask about.
+  _situationalNote(rollType, abilityKey, skillKey) {
+    const offers = this._situationalOffers(rollType, abilityKey, skillKey);
+    return offers.length ? `Rolling asks: ${offers.map(o => `${o.when} gives ${this._situationalEffect(o)} (${o.name})`).join('; ')}.` : '';
+  },
+  // Asks before the roll: a box to tick for each feature that could apply, then Roll (or Enter).
+  _askSituational(label, offers, done) {
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const overlay = Dice._ask(`
+      <h3 class="choice-title">${esc(label)}</h3>
+      <p class="sp-note">Does any of this apply to this roll? Tick it, then roll.</p>
+      <div class="sit-opts">${offers.map((o, i) => `<label class="sit-opt"><input type="checkbox" data-i="${i}"><span class="sit-opt-text"><b>${esc(o.when)}</b><small>${esc(o.name)}: ${esc(this._situationalEffect(o))}</small></span></label>`).join('')}</div>
+      <div class="choice-actions">
+        <button type="button" class="feat-opts-btn cancel dice-ask-cancel">Cancel</button>
+        <button type="button" class="feat-opts-btn confirm sit-roll">Roll</button>
+      </div>`, (e, close, ov) => {
+      if (!e.target.closest('.sit-roll')) return;
+      const chosen = [...ov.querySelectorAll('.sit-opt input:checked')].map(cb => offers[cb.dataset.i]);
+      close();
+      done(chosen);
+    });
+    overlay.classList.add('sit-ask');
+    overlay.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); overlay.querySelector('.sit-roll').click(); }
+    });
   },
 
   // Reliable Talent: on a check that adds your proficiency bonus, a d20 roll of 9 or lower counts as 10.
@@ -1199,7 +1239,7 @@ window.Sheet = {
           parts: this._abilityScoreTipParts(ab, itemFx),
           total: mods[ab],
           totalFormatted: this.fmtMod(mods[ab]),
-          footer: `Click to roll a ${name} check: d20 ${this.fmtMod(check)}${withs.length ? `, with ${withs.join(' and ')}` : ''}.`,
+          footer: [`Click to roll a ${name} check: d20 ${this.fmtMod(check)}${withs.length ? `, with ${withs.join(' and ')}` : ''}.`, this._situationalNote('check', ab)].filter(Boolean).join(' '),
         });
       }
     });
@@ -1287,6 +1327,7 @@ window.Sheet = {
           parts,
           total,
           totalFormatted: this.fmtMod(total),
+          footer: this._situationalNote('save', s.key),
         });
       }
     });
@@ -1333,6 +1374,7 @@ window.Sheet = {
           parts,
           total,
           totalFormatted: this.fmtMod(total),
+          footer: this._situationalNote('check', s.ability, s.key),
         });
       }
       if (s.key === 'perception') {
@@ -2247,7 +2289,7 @@ window.Sheet = {
       const offNote = offhandOn ? (this._hasFightingStyle('Two-Weapon Fighting') ? 'Off-hand attack: Two-Weapon Fighting keeps your ability modifier on the damage. ' : 'Off-hand attack: no ability modifier on the damage. ') : '';
       const sneakDice = !isSpellRow && this._attackFeats(tr).on.some(f => f.sneak) ? CastRolls._sneakDice() : '';
       const sneakNote = sneakDice ? `Includes Sneak Attack's ${sneakDice}: once per turn, when you have advantage on the attack or an ally is next to the target. ` : '';
-      const featureNote = isSpellRow ? '' : this._attackFeats(tr).on.filter(f => f.classFeature).map(f => `Includes ${f.dice ? `${f.dice}${f.type ? ` ${f.type}` : ''}` : this.fmtMod(f.damage)} from ${f.feat}. `).join('');
+      const featureNote = isSpellRow ? '' : this._attackFeats(tr).on.filter(f => f.classFeature && (f.dice || f.damage)).map(f => `Includes ${f.dice ? `${f.dice}${f.type ? ` ${f.type}` : ''}` : this.fmtMod(f.damage)} from ${f.feat}. `).join('');
       const extraNote = extras.length ? `Also on every hit: ${extras.map(p => this._damagePartText(p)).join(', ')}. ` : '';
       const loadedNow = isSpellRow ? null : this._loadedAmmo(tr);
       const magicNote = !isSpellRow && (this._isMagicalWeapon(nameInput.value) || loadedNow?.ammo?.magical) ? 'Magical damage. ' : '';
@@ -2288,7 +2330,7 @@ window.Sheet = {
           if (Dice.manual || !result) return;
           if (result.used === 20) tr.dataset.crit = '1'; else delete tr.dataset.crit;
           refreshRow();
-        });
+        }, undefined, this._attackFeats(tr).on.filter(f => f.adv).map(f => ({ name: f.feat, adv: true })));
       };
       if (tr.dataset.isSpell !== '1' && this._askToEquip(nameInput.value, attack)) return;
       attack();
@@ -2711,7 +2753,7 @@ window.Sheet = {
     const keys = [...offered.map(f => 'f:' + f.key), ...riders.map(r => 'r:' + r.key), ...ammo.map(a => 'a:' + a.itemId + ':' + a.qty)].join();
     if (box.dataset.keys !== keys) {
       box.dataset.keys = keys;
-      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.dice ? `+${f.dice}${f.type ? ` ${f.type}` : ''}, ${f.once.charAt(0).toLowerCase()}${f.once.slice(1)}` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : f.sneak ? `+${CastRolls._sneakDice()} damage, once a turn` : '');
+      const effect = f => (f.toHit ? `${f.toHit} to hit, +${f.damage} damage` : f.adv ? `Advantage, ${f.once.charAt(0).toLowerCase()}${f.once.slice(1)}` : f.dice ? `+${f.dice}${f.type ? ` ${f.type}` : ''}, ${f.once.charAt(0).toLowerCase()}${f.once.slice(1)}` : f.damage ? `+${f.damage} damage` : f.reroll ? 'Damage rolled twice' : f.offhand ? 'No modifier on the damage' : f.sneak ? `+${CastRolls._sneakDice()} damage, once a turn` : '');
       box.innerHTML = offered.map(f => `<span class="atk-mod"><button type="button" class="atk-feat" data-feat="${f.key}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(f.feat)}</b><small>${esc(effect(f))}</small></span></span>`).join('')
         + riders.map(r => `<span class="atk-mod"><button type="button" class="atk-rider" data-rider="${esc(r.key)}"><span class="atk-feat-ic" aria-hidden="true"></span></button><span class="atk-mod-text"><b>${esc(r.name)}</b><small>+${esc(r.dice.join(' + '))}${r.type ? ' ' + esc(r.type) : ''} on a hit${r.once ? ', this one' : ''}</small></span></span>`).join('')
         + ammo.map(a => `<span class="atk-mod"><button type="button" class="atk-ammo" data-ammo="${esc(a.itemId)}"><span class="atk-feat-ic" aria-hidden="true"></span><span class="atk-ammo-left">${a.qty}</span></button><span class="atk-mod-text"><b>${esc(a.name)}</b><small>${esc(this._ammoSummary(a))} · ${a.qty} left</small></span></span>`).join('');
@@ -12471,27 +12513,58 @@ window.Sheet = {
   },
 
   /* ---- CONDITION-AWARE D20 ROLLING ---- */
-  _getConditionRollMode(rollType, abilityKey, skillKey) {
+  _getConditionRollMode(rollType, abilityKey, skillKey, extraAdv = []) {
     const active = this.lv('conditions', []);
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
 
-    return ConditionRules.resolveRollMode({
+    const res = ConditionRules.resolveRollMode({
       rollType, abilityKey, activeConditions: active,
       exhaustionLevel,
-      extraAdvSources: this._itemAdvantageSources(rollType, abilityKey, skillKey),
+      extraAdvSources: [...this._itemAdvantageSources(rollType, abilityKey, skillKey), ...extraAdv],
       extraDisSources: [],
     });
+    // Feral Senses: not seeing the target gives no disadvantage on the attack.
+    const ignore = rollType === 'attack' ? this._classFx().attackIgnores.map(i => i.cond) : [];
+    if (ignore.length && res.disSources.some(s => ignore.includes(s))) {
+      res.disSources = res.disSources.filter(s => !ignore.includes(s));
+      res.mode = res.advSources.length && res.disSources.length ? undefined : res.disSources.length ? 'disadvantage' : res.advSources.length ? 'advantage' : undefined;
+    }
+    return res;
   },
 
-  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey) {
-    const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey);
-    const adjMod = modifier; // penalty already applied to displayed modifier
+  // picked: the moment's features that apply (ticked when asked, or an attack's switches). Left out,
+  // a roll one could apply to asks first.
+  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, picked = null) {
+    if (!picked) {
+      const offers = this._situationalOffers(rollType, abilityKey, skillKey);
+      if (offers.length) {
+        this._askSituational(label, offers, chosen => this._conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, chosen));
+        return;
+      }
+    }
+    picked = picked || [];
+    const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey, picked.filter(o => o.adv).map(o => o.name));
+    // Proficiency doubled (Natural Explorer) adds to the modifier, a die (Supernatural Defense) to the
+    // roll, and the d20 counts as at least the highest floor that applies (Reliable Talent, Ear for Deceit).
+    const adjMod = modifier + picked.reduce((sum, o) => sum + (o.bonus || 0), 0);
+    const dice = picked.filter(o => o.dice);
+    const reliable = this._reliableFor(rollType, skillKey);
+    const floor = [...picked.filter(o => o.floor).map(o => ({ n: o.floor, name: o.name })), ...(reliable ? [{ n: 10, name: reliable }] : [])].sort((a, b) => b.n - a.n)[0];
+    const extras = picked.map(o => (o.double ? `${o.name}: proficiency doubled` : o.dice ? `${o.name} +${o.dice}` : '')).filter(Boolean);
+    label += extras.length ? ` (${extras.join(', ')})` : '';
+    const finish = r => {
+      let out = floor ? Dice.withFloor(r, floor.n, floor.name) : r;
+      dice.forEach(o => {
+        const d = Dice.rollDamageString(o.dice);
+        out = { ...out, total: out.total + d.total, bonusDice: [...(out.bonusDice || []), { name: o.name, dice: o.dice, value: d.total }] };
+      });
+      return out;
+    };
     if (Dice.manual) {
       const why = mode === 'disadvantage' ? disSources : mode === 'advantage' ? advSources : [];
-      const reliable = this._reliableFor(rollType, skillKey);
-      Dice.showManual(label, `d20${Dice._signedText(adjMod)}`, {
+      Dice.showManual(label, `d20${Dice._signedText(adjMod)}${dice.map(o => ` + ${o.dice}`).join('')}`, {
         mode: mode && mode !== 'normal' ? `${Dice.modeText(mode)}${why.length ? ` (${why.join(', ')})` : ''}` : '',
-        note: [penalty > 0 ? `Includes −${penalty} from exhaustion.` : '', reliable ? `${reliable}: a d20 roll of 9 or lower counts as 10.` : ''].filter(Boolean).join(' '),
+        note: [penalty > 0 ? `Includes −${penalty} from exhaustion.` : '', floor ? `${floor.name}: a d20 roll of ${floor.n - 1} or lower counts as ${floor.n}.` : ''].filter(Boolean).join(' '),
       });
       return;
     }
@@ -12515,12 +12588,12 @@ window.Sheet = {
     if (promptConditions.length > 0 && mode === 'disadvantage') {
       // Show DM confirmation popup
       const promptText = promptConditions.map(c => ConditionRules.CONDITIONS[c].rollPrompt).join('\n\n');
-      this._showConditionRollPopup(label, adjMod, promptText, mode, callback, r => this._reliableRoll(r, rollType, skillKey));
+      this._showConditionRollPopup(label, adjMod, promptText, mode, callback, finish);
       return;
     }
 
     // No prompt needed — roll directly
-    const result = this._reliableRoll(Dice.rollD20(adjMod, mode), rollType, skillKey);
+    const result = finish(Dice.rollD20(adjMod, mode));
     const modeLabel = mode === 'disadvantage' ? ` (Disadv: ${disSources.join(', ')})` :
                       mode === 'advantage' ? ` (Adv: ${advSources.join(', ')})` : '';
     const penaltyLabel = penalty > 0 ? ` [−${penalty} Exhaustion]` : '';
