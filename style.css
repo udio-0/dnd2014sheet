@@ -2967,6 +2967,10 @@ textarea::placeholder { color: var(--ink-faint); }
 .add-spell-item-name { font-weight: 600; font-size: 0.82rem; color: var(--ink); flex: 1; }
 .add-spell-item-meta { font-size: 0.68rem; color: var(--ink-faint); white-space: nowrap; }
 .add-spell-item-check { font-size: 0.75rem; color: var(--green, #27ae60); font-weight: 700; }
+/* Add Spell to Attacks: the Add Spell list, without its tabs and preview, as tall as its spells. */
+.spell-atk-modal { max-height: 80vh; }
+.spell-atk-modal .add-spell-list { flex: 0 1 auto; }
+.add-spell-item-dice { min-width: 3.5em; text-align: right; font-size: 0.75rem; font-weight: 600; color: var(--ink-light); white-space: nowrap; }
 .add-spell-preview {
   flex: 1 1 0;
   min-width: 280px;
@@ -4605,6 +4609,10 @@ textarea::placeholder { color: var(--ink-faint); }
 #attacks-body .atk-name[readonly] { cursor: pointer; caret-color: transparent; padding-right: 18px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M6%209l6%206%206-6%27%20fill%3D%27none%27%20stroke%3D%27%23886b4a%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") right 3px center / 9px no-repeat; }
 .atk-sub > span + span::before { content: ' · '; }
 .atk-sneak { color: #7d3cb5; font-weight: 700; }
+/* A firearm's shots (click to reload), and its Burst Fire. */
+.atk-shots, .atk-burst { cursor: pointer; font-weight: 700; color: var(--ink); }
+.atk-shots:is(:hover, :focus-visible), .atk-burst:is(:hover, :focus-visible) { text-decoration: underline; outline: none; }
+.atk-shots.is-empty { color: #b8322a; }
 .weapon-pick-tag { margin-left: 6px; font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
 .weapon-pick .sp-list-row.is-unfit { opacity: 0.5; cursor: not-allowed; }
 /* A typed field's dropdown (race, background, alignment, an attack's weapon). */
@@ -9720,6 +9728,9 @@ button.trait-stat:hover { border-color: var(--gold); }
 .ci-magical { min-height: 30px; }
 .ci-magical input:disabled { cursor: default; }
 .ci-magic-hint { flex-basis: 100%; margin: 0; font-size: 0.76rem; color: var(--ink-faint); }
+/* The weapon it is (a Rapier, a Pistol), and beside it whether the character is proficient. */
+.ci-weapon-type-row { align-items: end; margin-bottom: 10px; }
+.ci-base-note { grid-column: span 2; align-self: center; margin: 0; font-size: 0.76rem; color: var(--ink-faint); }
 .ci-damage-summary { margin: 10px 0 0; padding: 6px 10px; border-left: 3px solid var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); font-size: 0.8rem; color: var(--ink-light); }
 .ci-damage-summary:empty { display: none; }
 .ci-weapon-extras .ci-dice { padding-top: 2px; }

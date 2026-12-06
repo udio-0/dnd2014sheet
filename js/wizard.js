@@ -208,7 +208,9 @@ window.Wizard = {
       const at = out.findIndex(x => x.name === target);
       if (at >= 0) out[at] = e; else out.push(e);
     });
-    return out;
+    // An eladrin's season, once chosen: Fey Step shows only what it adds.
+    const season = SEASONS.includes(this.draft?._eladrinSeason) ? this.draft._eladrinSeason : '';
+    return season ? out.map(e => ({ ...e, entries: withSeason(e.entries, season) })) : out;
   },
 
   _raceBoardHtml(info, subrace, spells, picks) {
@@ -449,6 +451,7 @@ window.Wizard = {
       if (racialSpells?.cantripChoices?.length && d._racialCantripChoice == null) return 'Please choose a racial cantrip.';
       const defenses = getRaceDefenses(d._raceInfo, subraceObj);
       if (defenses.resistChoice && !defenses.resistChoice.includes(d._raceResistChoice)) return defenses.ancestry ? 'Please choose your draconic ancestry.' : 'Please choose a damage resistance for your race.';
+      if (raceSeasons(d._raceInfo, subraceObj).length && !SEASONS.includes(d._eladrinSeason)) return 'Please choose your season.';
       if ((d._raceInfo?.sizes?.length || 0) > 1 && !d._raceSizeChoice) return 'Please choose a size for your race.';
       const _needSkillChoices = this._raceSkillChoice();
       if (_needSkillChoices) {
@@ -928,6 +931,8 @@ window.Wizard = {
     // A Dragonborn's ancestry. The sheet puts the resistance on when it opens.
     if (d._raceResistChoice) d.raceResistChoice = d._raceResistChoice;
     if (d._draconicAncestry) d.draconicAncestry = d._draconicAncestry;
+    // An eladrin's season.
+    if (SEASONS.includes(d._eladrinSeason) && raceSeasons(d._raceInfo, this._chosenSubrace()).length) d.eladrinSeason = d._eladrinSeason;
 
     // Apply race skill proficiencies (fixed ones like Astral Elf -> Perception, and chosen ones like Changeling)
     const _specSkills = this._raceSkillEntries();
@@ -1421,6 +1426,27 @@ window.Wizard = {
         });
       }
 
+      // ---- An eladrin's season: it decides what Fey Step does ----
+      const seasons = lineageChosen ? raceSeasons(info, subraceInfo) : [];
+      if (seasons.length) {
+        const chosen = SEASONS.includes(d._eladrinSeason) ? d._eladrinSeason : '';
+        picks.more.push({
+          label: 'Season',
+          value: chosen || 'Nothing chosen yet',
+          tip: 'Your season decides what your Fey Step does besides teleporting, from 3rd level. You can change it when you finish a long rest.',
+          pick: { key: 'raceSeason', ...this._pickState(1, chosen ? 1 : 0) },
+        });
+        handlers.raceSeason = () => ChoicePopup.open({
+          title: 'Season',
+          sections: [{
+            key: 'season', label: 'Choose 1', count: 1, selected: chosen ? [chosen] : [],
+            note: 'It decides what your Fey Step does besides teleporting, from 3rd level. You can change it when you finish a long rest.',
+            options: seasons.map(i => ({ value: i.name, label: i.name, detail: stripTags(i.entry || '') })),
+          }],
+          onDone: result => { d._eladrinSeason = result.season[0] || null; redraw(); },
+        });
+      }
+
       // ---- Spells (Astral Elf's cantrip, and spell abilities some races choose) ----
       if (lineageChosen && racialSpells.cantripChoices) {
         const chosen = d._racialCantripChoice;
@@ -1478,7 +1504,7 @@ window.Wizard = {
         d.charRace = null; d._raceInfo = null; d.charSubrace = null;
         return;
       }
-      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; d._raceResistChoice = null; d._draconicAncestry = null; }
+      if (d.charRace !== name) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; d._raceResistChoice = null; d._draconicAncestry = null; d._eladrinSeason = null; }
       d.charRace = name;
       d._raceInfo = info;
       this._renderProgress();

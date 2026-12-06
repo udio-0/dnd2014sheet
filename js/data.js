@@ -24,7 +24,7 @@ const DMG_TYPE_MAP = {
 
 const ITEM_TYPE_MAP = {
   S: 'Shield', LA: 'Light Armor', MA: 'Medium Armor', HA: 'Heavy Armor',
-  M: 'Melee Weapon', R: 'Ranged Weapon', A: 'Ammunition', AF: 'Ammunition (futuristic)',
+  M: 'Melee Weapon', R: 'Ranged Weapon', A: 'Ammunition', AF: 'Ammunition (Firearm)',
   G: 'Adventuring Gear', SCF: 'Spellcasting Focus', AT: "Artisan's Tools",
   T: 'Tools', INS: 'Instrument', GS: 'Gaming Set', OTH: 'Other',
   P: 'Potion', RD: 'Rod', RG: 'Ring', SC: 'Scroll', WD: 'Wand',
@@ -33,8 +33,8 @@ const ITEM_TYPE_MAP = {
 };
 
 const PROPERTY_MAP = {
-  A: 'Ammunition', AF: 'Ammunition (futuristic)', F: 'Finesse', H: 'Heavy',
-  L: 'Light', LD: 'Loading', R: 'Reach', S: 'Special', T: 'Thrown',
+  A: 'Ammunition', AF: 'Ammunition (Firearm)', BF: 'Burst Fire', F: 'Finesse', H: 'Heavy',
+  L: 'Light', LD: 'Loading', R: 'Reach', RLD: 'Reload', S: 'Special', T: 'Thrown',
   '2H': 'Two-Handed', V: 'Versatile',
 };
 
@@ -930,8 +930,26 @@ function formatItemProperties(item) {
   if (!item.property || !item.property.length) return '';
   return item.property.map(p => {
     const code = typeof p === 'string' ? p.split('|')[0] : p;
+    // A firearm's Reload says how many shots it fires before it's reloaded.
+    if (code === 'RLD' && item.reload) return `Reload (${item.reload} shots)`;
     return PROPERTY_MAP[code] || code;
   }).join(', ');
+}
+
+// The weapons a custom weapon can be (a Rapier, a Longbow, a Pistol), one of each name, with its
+// kind: 'simple', 'martial' or 'firearm'. The DMG's firearms are martial weapons in the data, but
+// being proficient with martial weapons doesn't cover them.
+function getBaseWeapons() {
+  const seen = new Map();
+  (DndData.baseItems || []).filter(i => i.weaponCategory && (!i.rarity || i.rarity === 'none')
+    && !(typeof is2024Source === 'function' && is2024Source(i.source))).forEach(i => {
+    const had = seen.get(i.name);
+    if (!had || (i.source === 'PHB' && had.source !== 'PHB')) seen.set(i.name, i);
+  });
+  return [...seen.values()].map(i => ({
+    name: i.name, item: i, ranged: String(i.type || '').startsWith('R'),
+    kind: i.firearm ? 'firearm' : i.weaponCategory,
+  }));
 }
 
 function categorizeItem(item) {
@@ -2214,6 +2232,43 @@ function getRaceDefenses(raceInfo, subrace) {
     }
   }
   return out;
+}
+
+// An eladrin's season (Mordenkainen's Tome of Foes, Monsters of the Multiverse): it decides what
+// Fey Step does besides the teleport, and can change when a long rest ends. The rules give it as
+// a list in Fey Step with an item per season.
+const SEASONS = ['Autumn', 'Winter', 'Spring', 'Summer'];
+const _isSeasonList = x => x?.type === 'list' && Array.isArray(x.items) && x.items.length > 1
+  && x.items.every(i => SEASONS.includes(i?.name));
+
+// The season items ({ name, entry }) in these entries, or none.
+function seasonItems(entries) {
+  for (const x of entries || []) {
+    if (!x || typeof x !== 'object') continue;
+    if (_isSeasonList(x)) return x.items;
+    const inner = seasonItems(x.entries);
+    if (inner.length) return inner;
+  }
+  return [];
+}
+
+// The race's (or lineage's) seasons: the items of the trait that lists them, or none.
+function raceSeasons(raceInfo, subrace) {
+  const own = seasonItems(subrace?.entries);
+  return own.length ? own : seasonItems(raceInfo?.traitsRaw);
+}
+
+// The entries with each list of seasons cut to the chosen season. With no season, as they are.
+function withSeason(entries, season) {
+  if (!season || !Array.isArray(entries)) return entries;
+  return entries.map(x => {
+    if (!x || typeof x !== 'object') return x;
+    if (_isSeasonList(x)) {
+      const items = x.items.filter(i => i.name === season);
+      return items.length ? { ...x, items } : x;
+    }
+    return Array.isArray(x.entries) ? { ...x, entries: withSeason(x.entries, season) } : x;
+  });
 }
 
 // What the lineage picker compares: { ability, spells, traits, darkvision, speed, resist, source }.

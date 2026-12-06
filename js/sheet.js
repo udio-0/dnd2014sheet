@@ -1097,7 +1097,10 @@ window.Sheet = {
     // (a fighter dwarf's axes and hammers), unless the player added it.
     const covered = w => {
       if (w.from === 'custom' || typeof DndData === 'undefined') return false;
-      const category = this._findDndItem(w.key)?.weaponCategory;
+      const item = this._findDndItem(w.key);
+      // Martial weapons don't cover a firearm (DMG).
+      if (item?.firearm) return false;
+      const category = item?.weaponCategory;
       return !!(category && weaponKinds[category.toLowerCase()]);
     };
     for (let i = weapons.length - 1; i >= 0; i--) if (covered(weapons[i])) weapons.splice(i, 1);
@@ -1264,14 +1267,18 @@ window.Sheet = {
           .sort((a, b) => kind(a).localeCompare(kind(b)) || a.name.localeCompare(b.name))
           .map(i => ({ value: i.name, label: i.name, group: kind(i), disabled: closed(i.name), reason: 'proficient' }));
       } else {
-        const kind = i => `${i.weaponCategory === 'martial' ? 'Martial' : 'Simple'} ${String(i.type || '').startsWith('R') ? 'ranged' : 'melee'}`;
+        // Firearms are a group of their own: proficiency with martial weapons doesn't cover them (DMG).
+        const kind = i => (i.firearm ? 'Firearms' : `${i.weaponCategory === 'martial' ? 'Martial' : 'Simple'} ${String(i.type || '').startsWith('R') ? 'ranged' : 'melee'}`);
         const seen = new Set();
         options = (DndData.allItems || []).filter(i => i.weaponCategory && (!i.rarity || i.rarity === 'none') && !seen.has(i.name) && seen.add(i.name))
           .sort((a, b) => kind(a).localeCompare(kind(b)) || a.name.localeCompare(b.name))
           .map(i => {
-            const covered = !!p.weaponKinds[i.weaponCategory];
-            return { value: i.name, label: i.name, group: kind(i), disabled: closed(i.name) || closed(i.name.replace(/s$/, '')) || covered, reason: covered ? `${i.weaponCategory} covers it` : 'proficient' };
+            const covered = i.firearm ? closed('Firearms') || closed('Firearm') : !!p.weaponKinds[i.weaponCategory];
+            return { value: i.name, label: i.name, group: kind(i), disabled: closed(i.name) || closed(i.name.replace(/s$/, '')) || covered, reason: covered ? `${i.firearm ? 'firearms' : i.weaponCategory} covers it` : 'proficient' };
           });
+        const allGuns = closed('Firearms') || closed('Firearm');
+        options.unshift({ value: 'Firearms', label: 'Firearms (all of them)', group: 'Firearms', disabled: allGuns, reason: 'proficient',
+          detail: 'Every firearm: pistols, muskets, revolvers, rifles, shotguns and the like. In most campaigns no one has this; the DM decides who can learn it.' });
       }
       ChoicePopup.open({
         title: `Add a ${word}`,
@@ -2132,10 +2139,11 @@ window.Sheet = {
         const wait = window.FX?.xpCommit?.() || 0;
         if (xpLevel > currentLevel && xpLevel <= 20) {
           const before = xpSnapshot;
-          // The levels XP gives go to the class being levelled (the main one, or the last levelled).
+          // The level XP gives goes to the class being levelled (the main one, or the last levelled).
+          // One at a time: a second level XP reached opens once the first is confirmed.
           const open = () => {
-            LevelUp.open({ levels: xpLevel - currentLevel });
             LevelUp._xpBeforeLevelUp = before;
+            LevelUp.open({ levels: 1 });
           };
           if (wait) setTimeout(open, wait); else open();
         } else {
@@ -2306,6 +2314,7 @@ window.Sheet = {
     if (data.sneak && !(data.featToggles || []).includes('sneak')) data = { ...data, featToggles: [...(data.featToggles || []), 'sneak'] };
     if (data.riderOff?.length) tr.dataset.ridersOff = data.riderOff.join('|');
     if (data.ammo) tr.dataset.ammo = data.ammo;
+    if (data.shots != null) tr.dataset.shots = data.shots;
 
     const abilities = ['str','dex','con','int','wis','cha'];
     const savedAb = data.ability || 'str';
@@ -2552,6 +2561,15 @@ window.Sheet = {
     };
     tr._refreshRow = refreshRow;
 
+    // A firearm's shots under its name: click them to reload; Burst Fire spends ten.
+    tr.addEventListener('click', e => {
+      const act = e.target.closest?.('.atk-sub [data-act]');
+      if (act) this._attackSubAction(tr, act.dataset.act);
+    });
+    tr.addEventListener('keydown', e => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.atk-sub [data-act]')) { e.preventDefault(); this._attackSubAction(tr, e.target.dataset.act); }
+    });
+
     // ---- bonus button: click to roll attack ----
     const openSwingSpell = (forAttack = false) => {
       if (!tr.classList.contains('atk-weapon-spell') && !(forAttack && tr.classList.contains('atk-no-attack'))) return false;
@@ -2564,6 +2582,7 @@ window.Sheet = {
       // Read when it rolls: taking the weapon in hand first can change the bonus.
       const attack = () => {
         const toHit = parseInt(bonusBtn.textContent) || 0;
+        if (!this._spendShot(tr)) return;
         this._spendAmmo(tr);
         this._conditionRollD20(`${nameInput.value || 'Attack'} Attack`, toHit, 'attack', undefined, result => {
           // A natural 20 makes this attack's next damage roll a critical hit; any other roll doesn't.
@@ -2706,14 +2725,19 @@ window.Sheet = {
         profCb.dataset.state = '1';
         refreshRow(); this.saveAttacks(); return;
       }
+      // Another weapon: its shots start full.
+      delete tr.dataset.shots;
+      // Everyone is proficient with an unarmed strike; an improvised weapon takes Tavern Brawler.
       if (val === 'unarmed strike') {
         abilitySelect.value = 'str'; diceEdit.value = '';
         tr.querySelector('.atk-type').value = 'Bludgeoning';
+        profCb.dataset.state = '1';
         refreshRow(); this.saveAttacks(); return;
       }
       if (val === 'improvised weapon') {
         abilitySelect.value = 'str'; diceEdit.value = '1d4';
         tr.querySelector('.atk-type').value = 'Bludgeoning';
+        profCb.dataset.state = this._hasFeat('Tavern Brawler') ? '1' : '0';
         refreshRow(); this.saveAttacks(); return;
       }
 
@@ -2733,6 +2757,9 @@ window.Sheet = {
           refreshRow();
         }
       }
+      // Proficient with it or not, from what the character is proficient with (still a switch).
+      const proficient = this._weaponProficiency(nameInput.value);
+      if (proficient !== null) profCb.dataset.state = proficient ? '1' : '0';
       // Whatever it is now, the row shows it (a typed name drops the old weapon's range).
       refreshRow();
       this.saveAttacks();
@@ -2860,6 +2887,7 @@ window.Sheet = {
         ...(tr.dataset.feats && { featToggles: tr.dataset.feats.split(',').filter(Boolean) }),
         ...(tr.dataset.ridersOff && { riderOff: tr.dataset.ridersOff.split('|').filter(Boolean) }),
         ...(tr.dataset.ammo && { ammo: tr.dataset.ammo }),
+        ...(tr.dataset.shots !== undefined && { shots: parseInt(tr.dataset.shots) || 0 }),
         isSpell:    tr.dataset.isSpell === '1',
       });
     });
@@ -3130,11 +3158,13 @@ window.Sheet = {
   _slayPlural(type) {
     return ({ Undead: 'undead', Fey: 'fey', Monstrosity: 'monstrosities' }[type] || String(type).toLowerCase() + 's');
   },
-  _AMMO_FOR: { 'bow-crossbow': 'Bows and crossbows', bow: 'Bows', crossbow: 'Crossbows', sling: 'Slings', blowgun: 'Blowguns', any: 'Any ranged weapon' },
-  // Whether a weapon fires that ammunition: by its name (longbow, hand crossbow...) or, for any, its range.
+  _AMMO_FOR: { 'bow-crossbow': 'Bows and crossbows', bow: 'Bows', crossbow: 'Crossbows', sling: 'Slings', blowgun: 'Blowguns', firearm: 'Firearms', any: 'Any ranged weapon' },
+  // Whether a weapon fires that ammunition: by its name (longbow, hand crossbow...), a firearm by its
+  // kind, or, for any, its range.
   _ammoFits(kind, weaponName) {
     const n = String(weaponName || '').toLowerCase();
     const cross = /crossbow/.test(n), bow = !cross && /(long|short)?bow\b/.test(n), sling = /\bsling\b/.test(n), blow = /blowgun/.test(n);
+    if (kind === 'firearm') return this._weaponKind(weaponName)?.kind === 'firearm';
     return { 'bow-crossbow': bow || cross, bow, crossbow: cross, sling, blowgun: blow, any: bow || cross || sling || blow || !!this._weaponProfile(weaponName)?.ranged }[kind || 'bow-crossbow'] || false;
   },
   // What a ranged attack can load: ammunition in the inventory, with some left, that its weapon fires.
@@ -4200,6 +4230,43 @@ window.Sheet = {
     });
   },
 
+  // The race and lineage the character has now: [info, lineage], or [] with no race.
+  _raceAndLineage() {
+    const info = typeof getRaceInfo === 'function' ? getRaceInfo(this.lv('charRace', '')) : null;
+    if (!info) return [];
+    return [info, info.subraces?.find(s => s.name === this.lv('charSubrace', ''))];
+  },
+
+  // An eladrin's season, when the race has seasons and one is chosen; otherwise ''.
+  _raceSeason(info, subraceInfo) {
+    const season = this.lv('eladrinSeason', '');
+    return SEASONS.includes(season) && raceSeasons(info, subraceInfo).length ? season : '';
+  },
+
+  _setRaceSeason(season) {
+    if (!SEASONS.includes(season) || season === this.lv('eladrinSeason', '')) return;
+    this.sv('eladrinSeason', season);
+    const [info, sr] = this._raceAndLineage();
+    if (info) this._renderRaceTraits(info, sr);
+  },
+
+  // An eladrin's season, chosen (or changed) from the race's traits on the sheet.
+  _chooseRaceSeason(info, subraceInfo) {
+    const items = raceSeasons(info, subraceInfo);
+    if (!items.length) return;
+    const current = this._raceSeason(info, subraceInfo);
+    ChoicePopup.open({
+      title: 'Season',
+      sections: [{
+        key: 'season', label: 'Choose 1', count: 1,
+        note: 'Your season decides what your Fey Step does besides teleporting, from 3rd level. You can change it when you finish a long rest.',
+        selected: current ? [current] : [],
+        options: items.map(i => ({ value: i.name, label: i.name, detail: stripTags(i.entry || '') })),
+      }],
+      onDone: result => this._setRaceSeason(result.season[0]),
+    });
+  },
+
   _applyRacialSpells(info, subraceName) {
     // A chosen subrace/legacy (e.g. Tiefling "Glasya") carries its own spell list that
     // replaces the base race's. Prefer it; fall back to the base race spells (which for
@@ -4245,7 +4312,8 @@ window.Sheet = {
       list.push(entry.known ? { ...s, name: entry.name, level: entry.level } : s);
     });
     wanted.forEach((entry, key) => {
-      if (list.some(s => s.name.toLowerCase() === key)) return;
+      // An item giving the same spell doesn't stand in for the race's: the item can go.
+      if (list.some(s => s.name.toLowerCase() === key && !s.itemSource)) return;
       changed = true;
       list.push({ name: entry.name, level: entry.level, prepared: true, ...(entry.always && { alwaysPrepared: true }), racial: true });
     });
@@ -4329,6 +4397,8 @@ window.Sheet = {
     const resist = [...defenses.resist, ...(chosen ? [chosen] : [])].map(capType);
     const immune = defenses.immune.map(capType);
     const vulnerable = defenses.vulnerable.map(capType);
+    // An eladrin's season: Fey Step shows only what that season adds.
+    const season = this._raceSeason(info, sr);
 
     const box = this.$('race-info-box');
     const textEl = this.$('race-traits-text');
@@ -4356,6 +4426,10 @@ window.Sheet = {
       if (immune.length) stats.push(stat('resist', 'Immune', immune.join(', '), `Immunity: you take no damage of ${immune.length > 1 ? 'these types' : 'this type'}.`));
       if (vulnerable.length) stats.push(stat('resist', 'Vulnerable', vulnerable.join(', '), `Vulnerability: you take double damage of ${vulnerable.length > 1 ? 'these types' : 'this type'}.`));
       if (subraceInfo && subraceInfo.name !== STANDARD_SUBRACE) stats.push(stat('lineage', 'Lineage', subraceInfo.name));
+      if (raceSeasons(info, subraceInfo).length) {
+        const tip = season ? 'Your season decides what Fey Step does. You can change it when you finish a long rest, or here.' : 'Choose your season: it decides what your Fey Step does.';
+        stats.push(`<button type="button" class="trait-stat is-pick${season ? '' : ' is-needed'}" data-kind="season" id="race-season-pick" title="${esc(tip)}"><span class="trait-stat-label">Season</span><span class="trait-stat-value">${esc(season || 'Choose')}</span></button>`);
+      }
       const parts = [`<div class="trait-stats">${stats.join('')}</div>`];
       // Extract trait names from race entries for the compact box
       const traitEntries = [
@@ -4377,10 +4451,11 @@ window.Sheet = {
       }
       // Skip traits that are already represented by stats above
       const skipNames = /^(creature type|size|darkvision|speed)$/i;
-      const shownTraits = traitEntries.filter(e => e.name && !skipNames.test(e.name));
+      const shownTraits = traitEntries.filter(e => e.name && !skipNames.test(e.name))
+        .map(e => season ? { ...e, entries: withSeason(e.entries, season) } : e);
       const textOf = e => (e.entries || []).map(x => {
         if (typeof x === 'string') return stripTags(x);
-        if (Array.isArray(x?.items)) return x.items.map(i => stripTags(typeof i === 'string' ? i : i?.entry || i?.name || '')).join('; ');
+        if (Array.isArray(x?.items)) return x.items.map(i => stripTags(typeof i === 'string' ? i : (i?.name && i?.entry ? `${i.name}: ${i.entry}` : i?.entry || i?.name || ''))).join('; ');
         return '';
       }).join(' ').trim();
       // A card per trait: its first sentence, and the rest folded away.
@@ -4398,6 +4473,7 @@ window.Sheet = {
       if (about.length) parts.push(`<details class="trait-lore"><summary>${about.map(e => esc(e.name)).join(' · ')}</summary><div class="trait-list">${about.map(card).join('')}</div></details>`);
       textEl.innerHTML = parts.join('');
       textEl.querySelector('#race-resist-pick')?.addEventListener('click', () => this._chooseRaceResist(info, subraceInfo));
+      textEl.querySelector('#race-season-pick')?.addEventListener('click', () => this._chooseRaceSeason(info, subraceInfo));
     }
 
     const fullEl = this.$('full-race-traits');
@@ -4420,7 +4496,7 @@ window.Sheet = {
           <span class="feature-entry-name">${info.name}</span>
           <span class="feature-entry-level">${info.src}</span>
         </div>
-        <div class="feature-entry-text">${this._highlightSpellText(statsHtml + (info.traitsHtml || ''))}</div>`;
+        <div class="feature-entry-text">${this._highlightSpellText(statsHtml + ((season ? entriesToHtml(withSeason(info.traitsRaw, season)) : info.traitsHtml) || ''))}</div>`;
       fullEl.appendChild(div);
 
       // Subrace entry
@@ -4432,7 +4508,7 @@ window.Sheet = {
             <span class="feature-entry-name">${subraceInfo.name} Lineage</span>
             <span class="feature-entry-level">${subraceInfo._src || info.src}</span>
           </div>
-          <div class="feature-entry-text">${this._highlightSpellText(entriesToHtml(subraceInfo.entries))}</div>`;
+          <div class="feature-entry-text">${this._highlightSpellText(entriesToHtml(withSeason(subraceInfo.entries, season)))}</div>`;
         fullEl.appendChild(srDiv);
       }
     }
@@ -5494,7 +5570,8 @@ window.Sheet = {
     }
     if (isConc) badges += `<span class="spell-badge spell-badge-conc" title="Concentration">C</span>`;
     if (isRitual) badges += `<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>`;
-    if (isRacial && !saved?.featSource && !saved?.featureSource) {
+    // A race's spell (an item's has its own badge below, and casts through the item).
+    if (saved?.racial) {
       badges += `<span class="spell-badge spell-badge-racial" title="Racial spell — always prepared">✦</span>`;
       // Show which ability this racial spell uses
       const racialAb = (this.lv('racialSpellAbility', '') || '').toLowerCase();
@@ -6200,6 +6277,9 @@ window.Sheet = {
       btn.addEventListener('click', () => this._ciShowTab(btn.dataset.tab));
     });
 
+    // The weapon it is (a Rapier, a Pistol): it fills what's still empty, and says who's proficient.
+    form.baseWeapon?.addEventListener('change', () => this._ciApplyBaseWeapon());
+
     // Weapon properties: pick from the menu → chip
     const propSel = this.$('ci-prop-select');
     if (propSel) {
@@ -6286,7 +6366,69 @@ window.Sheet = {
   },
 
   // Properties that give a weapon a normal/long range.
-  _RANGE_PROPS: ['range', 'thrown', 'ammunition'],
+  _RANGE_PROPS: ['range', 'thrown', 'ammunition', 'ammunition (firearm)'],
+
+  // The weapon types on offer, filled once: every weapon in the rules by kind, then one of your own.
+  _ciFillBaseWeapons() {
+    const sel = this.$('ci-base-weapon');
+    if (!sel || sel.options.length > 1 || typeof getBaseWeapons !== 'function') return;
+    const ORDER = ['simple', 'martial', 'firearm'];
+    const kindText = w => (w.kind === 'firearm' ? 'Firearm' : `${w.kind === 'martial' ? 'Martial' : 'Simple'} ${w.ranged ? 'ranged' : 'melee'}`);
+    const weapons = getBaseWeapons().sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.ranged - b.ranged || a.name.localeCompare(b.name));
+    sel.insertAdjacentHTML('beforeend',
+      weapons.map(w => `<option value="${this._esc(w.name)}" data-note="${kindText(w)}">${this._esc(w.name)}</option>`).join('')
+      + ORDER.map(k => `<option value="other:${k}" data-note="your own">${k === 'firearm' ? 'Other firearm' : `Other ${k} weapon`}</option>`).join(''));
+  },
+
+  // The weapon type chosen: { name, item (the rules weapon, or null for one of your own), kind }.
+  _ciBaseWeapon() {
+    const v = this.$('custom-item-form')?.baseWeapon?.value || '';
+    if (v.startsWith('other:')) return { name: '', item: null, kind: v.slice(6), ranged: false };
+    const w = v && typeof getBaseWeapons === 'function' ? getBaseWeapons().find(x => x.name === v) : null;
+    return w ? { name: w.name, item: w.item, kind: w.kind, ranged: w.ranged } : null;
+  },
+
+  // A weapon type chosen: what's still empty takes that weapon's own (damage, properties, range,
+  // two-handed damage, weight, shots), and the line beside it says if the character is proficient.
+  _ciApplyBaseWeapon() {
+    const form = this.$('custom-item-form');
+    const it = this._ciBaseWeapon()?.item;
+    if (form && it) {
+      const main = this.$('ci-damage-rows')?.querySelector('.ci-damage-row');
+      const own = this._readCiDamageRows()[0] || {};
+      if (it.dmg1 && !own.dice && !own.flat) {
+        const row = this._addCiDamageRow({ dice: it.dmg1, type: DMG_TYPE_MAP[it.dmgType] || own.type || '' }, true);
+        if (main && row) main.replaceWith(row);
+      }
+      if (!this._ciPropChipValues().length) {
+        (it.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0])
+          .forEach(code => { if (PROPERTY_MAP[code]) this._addCiPropChip(PROPERTY_MAP[code]); });
+      }
+      const [near, far] = String(it.range || '').split('/').map(x => parseInt(x) || 0);
+      if (near && this._ciHasRangeProp() && !form.rangeNormal.value) {
+        form.rangeNormal.value = near;
+        if (far && !form.rangeLong.value) form.rangeLong.value = far;
+      }
+      if (it.dmg2 && !form.versatileDamage.value) { form.versatileDamage.value = it.dmg2; this.$('ci-versatile-dice')?._setDice(it.dmg2); }
+      if (it.weight && !form.weight.value) form.weight.value = it.weight;
+      if (it.reload && form.reload && !form.reload.value) form.reload.value = it.reload;
+      this._ciSyncRangeFields();
+      this._ciRefreshMagic();
+      this._ciRefreshCounts();
+    }
+    this._ciBaseNote();
+  },
+
+  _ciBaseNote() {
+    const note = this.$('ci-base-note');
+    if (!note) return;
+    const w = this._ciBaseWeapon();
+    if (!w) { note.textContent = 'Choose one, and the attack table knows if you\'re proficient with it.'; return; }
+    const what = w.kind === 'firearm' ? 'A firearm: it takes proficiency with firearms.'
+      : `A ${w.kind} ${w.item ? (w.ranged ? 'ranged ' : 'melee ') : ''}weapon.`;
+    const known = typeof CharStore !== 'undefined' && CharStore.activeId;
+    note.textContent = known ? `${what} ${this._proficientWith({ base: w.name, kind: w.kind }) ? 'You\'re proficient with it.' : 'You aren\'t proficient with it.'}` : what;
+  },
 
   _ciHasRangeProp() {
     return this._ciPropChipValues().some(v => this._RANGE_PROPS.includes(v.toLowerCase()));
@@ -6309,6 +6451,10 @@ window.Sheet = {
     const versatile = chips.includes('versatile');
     form.querySelector('.ci-versatile-only')?.toggleAttribute('hidden', !versatile);
     if (!versatile && clearIfDisabled) { form.versatileDamage.value = ''; this.$('ci-versatile-dice')?._setDice(''); }
+    // A firearm's Reload: how many shots before it's reloaded.
+    const reload = chips.includes('reload');
+    form.querySelector('.ci-reload-only')?.toggleAttribute('hidden', !reload);
+    if (!reload && clearIfDisabled && form.reload) form.reload.value = '';
     [...(this.$('ci-prop-select')?.options || [])].forEach(o => {
       if (!o.value) return;
       o.disabled = chips.includes(o.value.toLowerCase());
@@ -7039,6 +7185,7 @@ window.Sheet = {
     const modal = this.$('custom-item-modal');
     const form = this.$('custom-item-form');
     if (!modal || !form) return;
+    this._ciFillBaseWeapons();
     form.reset();
     // A reset leaves hidden fields as they were: these are emptied by hand, so a new item starts clean.
     form.chargeRoll.value = '';
@@ -7078,6 +7225,7 @@ window.Sheet = {
 
     this._ciSyncCategory();
     this._ciSyncRangeFields();
+    this._ciBaseNote();
     this._ciRefreshCounts();
     this._ciRefreshMagic();
     const cond = form.querySelector('.ci-attune-cond');
@@ -7141,6 +7289,9 @@ window.Sheet = {
     if ((parseInt(item.rangeNormal) || 0) > 0 && !this._ciHasRangeProp()) this._addCiPropChip('Range');
     form.rangeNormal.value = item.rangeNormal || '';
     form.rangeLong.value = item.rangeLong || '';
+    // The weapon it is, and a firearm's shots.
+    if (form.baseWeapon) form.baseWeapon.value = item.baseWeapon || (item.weaponKind ? `other:${item.weaponKind}` : '');
+    if (form.reload) form.reload.value = item.reload || '';
     this._ciSyncRangeFields();
     // Items saved before armor had a kind were all treated as light armor; a shield named so is one.
     form.armorType.value = item.armorType || (/shield/i.test(item.name || '') ? 'S' : 'LA');
@@ -7285,6 +7436,7 @@ window.Sheet = {
     const props = this._ciPropChipValues();
     const isWeapon = form.category.value === 'weapon';
     const damageParts = isWeapon ? this._readCiDamageRows() : [];
+    const base = isWeapon ? this._ciBaseWeapon() : null;
 
     return {
       name,
@@ -7304,6 +7456,10 @@ window.Sheet = {
       versatileDamage: props.some(p => /^versatile$/i.test(p)) ? form.versatileDamage.value.trim() : '',
       rangeNormal: this._ciHasRangeProp() ? (parseInt(form.rangeNormal.value) || 0) : 0,
       rangeLong: this._ciHasRangeProp() ? (parseInt(form.rangeLong.value) || 0) : 0,
+      // What weapon it is (a Rapier), or a kind of one's own: simple, martial or firearm.
+      baseWeapon: base?.name || '',
+      weaponKind: base?.kind || '',
+      reload: isWeapon && props.some(p => /^reload$/i.test(p)) ? Math.max(0, parseInt(form.reload?.value) || 0) : 0,
       armorType: form.category.value === 'armor' ? form.armorType.value : '',
       baseArmorAC: parseInt(form.baseArmorAC.value) || 0,
       description: form.description.value.trim(),
@@ -7339,15 +7495,21 @@ window.Sheet = {
     });
     if (def.cursed) descHtml += `<p class="inv-curse-text"><strong>Curse.</strong> ${esc(def.curse || 'This item is cursed.')}</p>`;
     const armorType = def.category === 'armor' ? (def.armorType || 'LA') : '';
-    // "Versatile (1d10)": how the sheet finds the damage in two hands.
+    // "Versatile (1d10)": how the sheet finds the damage in two hands. "Reload (6 shots)" says its shots.
     const props = def.category === 'weapon'
       ? String(def.properties || '').split(',').map(p => p.trim()).filter(Boolean)
-        .map(p => (/^versatile$/i.test(p) && def.versatileDamage ? `Versatile (${def.versatileDamage})` : p)).join(', ')
+        .map(p => (/^versatile$/i.test(p) && def.versatileDamage ? `Versatile (${def.versatileDamage})` : /^reload$/i.test(p) && def.reload ? `Reload (${def.reload} shots)` : p)).join(', ')
       : '';
+    // Ranged like the weapon it's based on, or with ammunition.
+    const baseItem = def.category === 'weapon' && def.baseWeapon && typeof getBaseWeapons === 'function' ? getBaseWeapons().find(w => w.name === def.baseWeapon) : null;
+    const ranged = baseItem ? baseItem.ranged : /\bammunition\b/i.test(def.properties || '');
     return {
       name: def.name,
       type: armorType === 'S' ? 'Shield' : def.category === 'ammo' ? 'Ammunition' : (catType[def.category] || 'Item'),
-      typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? armorType : def.category === 'ammo' ? 'A' : 'G',
+      typeCode: def.category === 'weapon' ? (ranged ? 'R' : 'M') : def.category === 'armor' ? armorType : def.category === 'ammo' ? 'A' : 'G',
+      ...(def.category === 'weapon' && def.baseWeapon && { baseWeapon: def.baseWeapon }),
+      ...(def.category === 'weapon' && def.weaponKind && { weaponKind: def.weaponKind }),
+      ...(def.category === 'weapon' && def.reload && { reload: def.reload }),
       ...(def.category === 'ammo' && def.ammo ? { ammo: JSON.parse(JSON.stringify(def.ammo)) } : {}),
       ...(def.category === 'tattoo' && { tattoo: true, placement: def.placement || '' }),
       ...(def.cursed && { cursed: true, curse: def.curse || '', curseLock: def.curseLock !== false, ...(base.curseBroken && { curseBroken: true }) }),
@@ -7703,6 +7865,9 @@ window.Sheet = {
       if (def.rangeNormal) out.rangeNormal = def.rangeNormal;
       if (def.rangeLong) out.rangeLong = def.rangeLong;
       if (def.versatileDamage) out.versatileDamage = def.versatileDamage;
+      if (def.baseWeapon) out.baseWeapon = def.baseWeapon;
+      if (def.weaponKind) out.weaponKind = def.weaponKind;
+      if (def.reload) out.reload = def.reload;
     }
     if (def.category === 'armor' && def.armorType) out.armorType = def.armorType;
     if (def.category === 'armor' && def.baseArmorAC) out.baseArmorAC = def.baseArmorAC;
@@ -8049,7 +8214,7 @@ window.Sheet = {
 
   // What a container sees an item as: made ammunition by what fires it (a bow's arrows go in a
   // quiver, a sling's bullets in a pouch), whatever it's called; anything else by its name.
-  _AMMO_CONTAINER_NAMES: { bow: ['arrow'], crossbow: ['crossbow bolt'], 'bow-crossbow': ['arrow', 'crossbow bolt'], sling: ['sling bullet'], blowgun: ['blowgun needle'], any: ['arrow', 'crossbow bolt', 'sling bullet', 'blowgun needle'] },
+  _AMMO_CONTAINER_NAMES: { bow: ['arrow'], crossbow: ['crossbow bolt'], 'bow-crossbow': ['arrow', 'crossbow bolt'], sling: ['sling bullet'], blowgun: ['blowgun needle'], firearm: ['renaissance bullet', 'modern bullet', 'energy cell'], any: ['arrow', 'crossbow bolt', 'sling bullet', 'blowgun needle'] },
   _containerNamesFor(item) {
     const names = typeof item === 'string' ? [item] : item?.ammo ? (this._AMMO_CONTAINER_NAMES[item.ammo.for] || this._AMMO_CONTAINER_NAMES['bow-crossbow']) : [item?.name || ''];
     return names.map(n => n.toLowerCase().replace(/\s*\(\d+\)\s*$/, '').trim());
@@ -8804,7 +8969,100 @@ window.Sheet = {
     const props = String(own.properties || '').toLowerCase().split(/\s*,\s*/);
     const n = parseInt(own.rangeNormal) || 0, l = parseInt(own.rangeLong) || 0;
     const thrown = props.includes('thrown');
-    return { ranged: props.includes('ammunition') || (props.includes('range') && !thrown), thrown, twoHanded: props.includes('two-handed'), finesse: props.includes('finesse'), light: props.includes('light'), range: n ? { normal: n, long: l || n } : null };
+    return { ranged: props.some(p => p.startsWith('ammunition')) || (props.includes('range') && !thrown), thrown, twoHanded: props.includes('two-handed'), finesse: props.includes('finesse'), light: props.includes('light'), range: n ? { normal: n, long: l || n } : null };
+  },
+
+  // What kind of weapon this is, for proficiency: the weapon it is at heart (a +1 Longsword is a
+  // longsword; a custom weapon is the one it was made as), and 'simple', 'martial' or 'firearm'.
+  // Null for a weapon the sheet can't tell.
+  _weaponKind(name) {
+    const low = String(name || '').trim().toLowerCase();
+    if (!low || typeof DndData === 'undefined') return null;
+    const kindOf = item => (item?.weaponCategory ? (item.firearm ? 'firearm' : item.weaponCategory) : '');
+    const own = (this.lv('inventory', []) || []).find(i => i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low);
+    if (own?.custom && (own.baseWeapon || own.weaponKind)) {
+      const base = own.baseWeapon ? this._findDndItem(own.baseWeapon) : null;
+      const kind = kindOf(base) || own.weaponKind;
+      return kind ? { base: own.baseWeapon || '', kind } : null;
+    }
+    const data = this._findDndItem(name);
+    const baseName = own?.variantOf?.base || String(data?.baseItem || '').split('|')[0] || (data?.weaponCategory ? data.name : '');
+    const base = baseName ? this._findDndItem(baseName) : null;
+    const kind = kindOf(base) || kindOf(data);
+    return kind ? { base: base?.name || baseName, kind } : null;
+  },
+
+  // Whether the character is proficient with a kind of weapon ({ base, kind }, and the weapon's own
+  // name). A weapon named on its own (an elf's longswords) counts; simple and martial cover their
+  // weapons; a firearm takes proficiency with firearms, or with that gun, as the DMG has it.
+  _proficientWith(w, name = '') {
+    const p = this.getProficiencies();
+    const key = s => String(s || '').trim().toLowerCase().replace(/s$/, '');
+    const own = new Set(p.weapons.map(x => x.key));
+    if ((name && own.has(key(name))) || (w.base && own.has(key(w.base)))) return true;
+    if (w.kind === 'firearm') return own.has('firearm');
+    return !!p.weaponKinds[w.kind];
+  },
+
+  // Proficient with this weapon: true or false, or null when the sheet can't tell.
+  _weaponProficiency(name) {
+    const w = this._weaponKind(name);
+    return w ? this._proficientWith(w, name) : null;
+  },
+
+  // A firearm's Reload: how many shots it fires before it's reloaded. 0 for a weapon without it.
+  _weaponReload(name) {
+    const low = String(name || '').trim().toLowerCase();
+    if (!low || typeof DndData === 'undefined') return 0;
+    const own = (this.lv('inventory', []) || []).find(i => i.custom && i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low);
+    if (own) return /\breload\b/i.test(own.properties || '') ? parseInt(own.reload) || 0 : 0;
+    const data = this._findDndItem(name);
+    return data?.weaponCategory && this._dataProps(data).includes('RLD') ? parseInt(data.reload) || 0 : 0;
+  },
+  _weaponBurstFire(name) {
+    const low = String(name || '').trim().toLowerCase();
+    if (!low || typeof DndData === 'undefined') return false;
+    const own = (this.lv('inventory', []) || []).find(i => i.custom && i.category === 'weapon' && String(i.name || '').trim().toLowerCase() === low);
+    if (own) return /\bburst fire\b/i.test(own.properties || '');
+    const data = this._findDndItem(name);
+    return !!data?.weaponCategory && this._dataProps(data).includes('BF');
+  },
+  _dataProps(item) { return (item?.property || []).map(p => String(typeof p === 'string' ? p : p?.uid || '').split('|')[0]); },
+
+  // The shots a Reload weapon's attack has left: { left, max }, or null for a weapon without Reload.
+  _shotsLeft(tr) {
+    if (!tr || tr.dataset.isSpell === '1') return null;
+    const max = this._weaponReload(tr.querySelector('.atk-name')?.value);
+    if (!max) return null;
+    const n = parseInt(tr.dataset.shots);
+    return { max, left: Number.isNaN(n) ? max : Math.min(max, Math.max(0, n)) };
+  },
+  // An attack fires one shot; with none left, it asks for a reload first (false: don't roll).
+  _spendShot(tr) {
+    const shots = this._shotsLeft(tr);
+    if (!shots) return true;
+    const name = this._esc(tr.querySelector('.atk-name')?.value.trim() || 'The weapon');
+    if (!shots.left) { this._toastMsg(`${name} is out of shots. Reload it first (an action or a bonus action): click its shots.`, true); return false; }
+    tr.dataset.shots = shots.left - 1;
+    tr._refreshRow?.();
+    this.saveAttacks();
+    return true;
+  },
+  // Under a firearm's name: click its shots to reload, or Burst Fire to spend ten.
+  _attackSubAction(tr, act) {
+    const shots = this._shotsLeft(tr);
+    if (!shots) return;
+    const name = this._esc(tr.querySelector('.atk-name')?.value.trim() || 'The weapon');
+    if (act === 'reload') {
+      tr.dataset.shots = shots.max;
+      this._toastMsg(`${name} reloaded: ${shots.max} shots. Reloading takes an action or a bonus action.`);
+    } else if (act === 'burst') {
+      if (shots.left < 10) { this._toastMsg(`Burst Fire uses 10 shots, and ${name} has ${shots.left}. Reload it first.`, true); return; }
+      tr.dataset.shots = shots.left - 10;
+      this._toastMsg(`Burst Fire: 10 shots spray a 10-foot cube. Each creature in it makes a DC 15 Dexterity saving throw, or takes ${name}'s damage: roll it.`);
+    } else return;
+    tr._refreshRow?.();
+    this.saveAttacks();
   },
 
   // "150/600 ft." (or "30 ft." with one range).
@@ -8849,6 +9107,13 @@ window.Sheet = {
       const thrown = weapon.thrown && !weapon.ranged;
       const tip = `${thrown ? 'Thrown: ' : ''}range ${weapon.range.normal} ft${weapon.range.long > weapon.range.normal ? `; out to ${weapon.range.long} ft with disadvantage` : ''}.`;
       parts.push(`<span class="atk-range${thrown ? ' is-thrown' : ''}" title="${esc(tip)}">${this._weaponRangeText(weapon.range).replace(' ft.', ' ft')}</span>`);
+    }
+    // A firearm's Reload: its shots, a click to reload; and Burst Fire, which spends ten.
+    const shots = this._shotsLeft(tr);
+    if (shots) {
+      const tip = `Reload: ${shots.max} shots, then it's reloaded with an action or a bonus action. ${shots.left ? `${shots.left} left` : 'Out of shots'}: click to reload.`;
+      parts.push(`<span class="atk-shots${shots.left ? '' : ' is-empty'}" role="button" tabindex="0" data-act="reload" title="${esc(tip)}">${shots.left}/${shots.max} shots</span>`);
+      if (this._weaponBurstFire(nameInput.value)) parts.push(`<span class="atk-burst" role="button" tabindex="0" data-act="burst" title="${esc('Burst Fire: spray a 10-foot cube within normal range with 10 shots. Each creature in it makes a DC 15 Dexterity saving throw, or takes the weapon\'s damage. Click to spend the shots.')}">Burst</span>`);
     }
     // The first extra in full, and how many more: all of them are on the hover, and in the roll.
     if (extras.length) {
@@ -9726,15 +9991,15 @@ window.Sheet = {
       const info = getRaceInfo(raceName);
       if (info) {
         const allEntries = [...(info.traitsRaw || [])];
-        if (subraceName) {
-          const sr = info.subraces?.find(s => s.name === subraceName);
-          if (sr?.entries) allEntries.push(...sr.entries);
-        }
+        const sr = subraceName ? info.subraces?.find(s => s.name === subraceName) : null;
+        if (sr?.entries) allEntries.push(...sr.entries);
+        const season = this._raceSeason(info, sr);
         for (const e of allEntries) {
           if (e && typeof e === 'object' && e.name && e.name.toLowerCase() === lowerName) {
-            // Drawn whole, so a list in it (Fey Step's seasons) is kept.
-            const html = typeof entriesToHtml === 'function' ? entriesToHtml(e.entries || []) : '';
-            const text = html || (e.entries || []).map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
+            // Drawn whole, so a list in it is kept: Fey Step's seasons, or only the one chosen.
+            const entries = withSeason(e.entries || [], season);
+            const html = typeof entriesToHtml === 'function' ? entriesToHtml(entries) : '';
+            const text = html || entries.map(x => typeof x === 'string' ? stripTags(x) : '').join(' ').trim();
             if (text) return text;
           }
         }
@@ -10320,19 +10585,20 @@ window.Sheet = {
     const existing = document.getElementById('spell-atk-picker');
     if (existing) existing.remove();
 
+    // Drawn like the Add Spell window (the dialog's frame and colours come from its backdrop's class).
     const backdrop = document.createElement('div');
     backdrop.id = 'spell-atk-picker';
-    backdrop.className = 'modal-backdrop';
-    backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:9999;color:var(--ink);';
+    backdrop.className = 'rest-modal-backdrop';
+    backdrop.style.display = 'flex';
     backdrop.innerHTML = `
-      <div class="rest-modal" style="max-width:560px;width:90%;max-height:80vh;display:flex;flex-direction:column;color:var(--ink);">
+      <div class="rest-modal spell-atk-modal">
         <div class="rest-modal-header">
           <h2 class="rest-modal-title">Add Spell to Attacks</h2>
           <button class="rest-modal-close" title="Close">✕</button>
         </div>
-        <div class="rest-modal-body" style="overflow-y:auto;padding:10px;">
-          <input type="text" id="spell-atk-search" placeholder="Search spells..." autocomplete="off" style="width:100%;margin-bottom:8px;padding:6px;background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:4px;">
-          <div id="spell-atk-list"></div>
+        <div class="rest-modal-body add-spell-body">
+          <input type="text" class="add-spell-search" id="spell-atk-search" placeholder="Search spells..." autocomplete="off">
+          <div class="add-spell-list" id="spell-atk-list"></div>
         </div>
       </div>`;
     document.body.appendChild(backdrop);
@@ -10349,14 +10615,15 @@ window.Sheet = {
       const filtered = q ? resolved.filter(s => s.name.toLowerCase().includes(q)) : resolved;
       filtered.sort((a, b) => (a.level - b.level) || a.name.localeCompare(b.name));
       listEl.innerHTML = '';
-      if (!filtered.length) { listEl.innerHTML = '<p style="color:var(--ink-faint);text-align:center;padding:20px;">No spells found.</p>'; return; }
+      if (!filtered.length) { listEl.innerHTML = '<p class="add-spell-preview-empty">No spells found.</p>'; return; }
       filtered.forEach(s => {
         const dice = this._extractDice(s);
         const btn = document.createElement('button');
+        btn.type = 'button';
         btn.className = 'add-spell-item';
-        btn.style.cssText = 'display:flex;justify-content:space-between;width:100%;padding:6px 10px;margin-bottom:4px;text-align:left;background:var(--bg-alt,var(--bg));color:var(--ink);border:1px solid var(--border);border-radius:4px;cursor:pointer;';
-        btn.innerHTML = `<span><strong>${s.name}</strong> <span style="color:var(--ink-faint);font-size:.8rem;">${s.level === 0 ? 'Cantrip' : 'Lv ' + s.level}${s._schoolName ? ' · ' + s._schoolName : ''}</span></span>
-          <span style="color:var(--ink-faint);font-size:.8rem;">${dice[0] || '—'}</span>`;
+        btn.innerHTML = `<span class="add-spell-item-name">${s.name}</span>
+          <span class="add-spell-item-meta">${s.level === 0 ? 'Cantrip' : 'Level ' + s.level}${s._schoolName ? ' · ' + s._schoolName : ''}</span>
+          <span class="add-spell-item-dice">${dice[0] || '—'}</span>`;
         btn.addEventListener('click', () => {
           this.addAttackRow(this._spellToAttackData(s));
           this.saveAttacks();
@@ -12287,6 +12554,22 @@ window.Sheet = {
         </div>
       </div>` : '';
 
+    // An eladrin can change season as a long rest ends.
+    const [raceInfo, raceSub] = this._raceAndLineage();
+    const seasonOptions = raceInfo ? raceSeasons(raceInfo, raceSub) : [];
+    const seasonNow = raceInfo ? this._raceSeason(raceInfo, raceSub) : '';
+    const seasonHtml = seasonOptions.length ? `
+      <div class="rest-modal-section" id="rest-season-section">
+        <div class="rest-modal-section-title">Season</div>
+        <p class="rest-modal-desc">As an <strong>eladrin</strong>, you can change your season when you finish a long rest. It decides what your Fey Step does.</p>
+        <div class="rest-swap-fields">
+          <select id="rest-season" class="rest-select" aria-label="Season">
+            ${seasonNow ? '' : '<option value="">— Choose —</option>'}
+            ${seasonOptions.map(i => `<option value="${i.name}"${i.name === seasonNow ? ' selected' : ''}>${i.name}</option>`).join('')}
+          </select>
+        </div>
+      </div>` : '';
+
     body.innerHTML = `
       <div class="rest-modal-section rest-summary-section">
         <div class="rest-modal-section-title">Long Rest Summary</div>
@@ -12300,6 +12583,7 @@ window.Sheet = {
         </ul>
       </div>
       ${artificerCantripHtml}
+      ${seasonHtml}
       ${lrResourcesHtml}
       ${preparedSpellHtml}
       ${attunedNote}
@@ -12540,6 +12824,8 @@ window.Sheet = {
         }
         this.sv('charSpells', spells);
       }
+      // An eladrin's season, changed as the rest ends.
+      this._setRaceSeason(body.querySelector('#rest-season')?.value);
     }
 
     this.buildSpellSlots();

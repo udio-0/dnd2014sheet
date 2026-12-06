@@ -150,9 +150,11 @@ window.LevelUp = {
     return Math.max(1, 20 - otherLevels);
   },
 
-  // levels: how many levels to put in to start with (the Level Up button: 1; XP: the levels it
-  // reached). With none, the window starts at the current level.
+  // levels: whether to put the next level in to start with (the Level Up button, or XP reaching it).
+  // With none, the window starts at the current level. One level at a time, however many XP reached:
+  // the next opens once this one is confirmed.
   open({ levels = 0 } = {}) {
+    levels = Math.min(1, Math.max(0, levels));
     // Restore the last leveled class tab, falling back to the primary class.
     const primary    = CharStore.lv('charClass', '');
     const lastClass  = Sheet.lv('lastLeveledClass', '') || primary;
@@ -230,6 +232,8 @@ window.LevelUp = {
     const multiclasses = typeof Multiclass !== 'undefined' ? Multiclass.getMulticlasses() : [];
     const active       = this._getActiveClass();
     const atCap        = this._atCap();
+    const canAdd       = this._canAddClass();
+    const gainedIn     = this._levelGainedIn() || active;
 
     let html = '';
 
@@ -250,7 +254,8 @@ window.LevelUp = {
     });
 
     // "+" add multiclass button
-    html += `<button class="lu-tab lu-tab-add" id="lu-tab-add"${atCap ? ' disabled title="Level 20 reached"' : ''}>+ Multiclass</button>`;
+    const addTip = atCap ? 'Level 20 reached' : !canAdd ? `One level at a time: take back the level in ${gainedIn} first` : '';
+    html += `<button class="lu-tab lu-tab-add" id="lu-tab-add"${canAdd ? '' : ` disabled title="${addTip}"`}>+ Multiclass</button>`;
 
     return html;
   },
@@ -311,6 +316,34 @@ window.LevelUp = {
     return this._getPendingTotalLevel() - (this._auto ? 1 : 0) >= 20;
   },
 
+  // One level at a time: the window gains one level, in one class (or a new one). The level the
+  // window put in by itself doesn't count, as it moves to whichever class is raised or added.
+  // Taking levels off is still any number.
+  _gainsLevel(cls) {
+    const active = cls === this._getActiveClass();
+    const st = active ? { newLevel: this._newLevel, startLevel: this._startLevel } : this._statsByClass[cls];
+    if (!st || st.newLevel <= st.startLevel) return false;
+    return !(this._auto && cls === this._autoTab);
+  },
+
+  // The class gaining this window's level, if it isn't the one shown.
+  _levelGainedIn() {
+    const active = this._getActiveClass();
+    return Object.keys(this._statsByClass).find(cls => cls !== active && this._gainsLevel(cls)) || null;
+  },
+
+  // Whether + can raise the class shown: a level taken off can come back, and one level can be gained.
+  _canGainLevel() {
+    if (this._newLevel >= this._getMaxLevelForClass(this._getActiveClass())) return false;
+    if (this._newLevel < this._startLevel) return true;
+    return this._newLevel === this._startLevel && !this._levelGainedIn();
+  },
+
+  // Whether a class can be added: it takes this window's one level.
+  _canAddClass() {
+    return !this._atCap() && !this._gainsLevel(this._getActiveClass()) && !this._levelGainedIn();
+  },
+
   // Remove a multiclass and switch back to the primary class tab.
   _removeMulticlassTab(className) {
     if (typeof Multiclass === 'undefined') return;
@@ -343,6 +376,8 @@ window.LevelUp = {
   },
 
   close() {
+    // A next level XP reached waits: the Level Up button calls it out, and takes it when pressed.
+    this._xpChain = false;
     // Revert XP if level-up was triggered by XP change and not confirmed
     if (this._xpBeforeLevelUp !== undefined) {
       const xpEl = document.getElementById('charXP');
@@ -693,6 +728,16 @@ window.LevelUp = {
   // ---- Spells and levels ----
   _isAutoSpell(s) {
     return !!(s.featSource || s.itemSource || s.optionSource || s.featureSource);
+  },
+
+  // A spell or cantrip the class chose (at creation or a level-up): the only kind a level's swap
+  // replaces. Not one a race, feat, item, invocation, feature, subclass or the class itself gives,
+  // nor another class's pick.
+  _isChosenClassSpell(s, className) {
+    if (!s || this._isAutoSpell(s) || s.racial || s.classGranted || s.subclass || s.alwaysPrepared) return false;
+    if (s.cls) return s.cls === className;
+    const multi = typeof Multiclass !== 'undefined' && Multiclass.getMulticlasses().length;
+    return !multi || Sheet._spellOrigin?.(s)?.cls === className;
   },
 
   // Notes what a level changed on the spell list, so lowering the level can undo exactly that.
@@ -1141,7 +1186,7 @@ window.LevelUp = {
         <div class="lu-level-row">
           <button class="lu-level-btn" id="lu-lvl-dec" ${nl <= 1 ? 'disabled' : ''}>−</button>
           <div class="lu-level-value" id="lu-level-val">${nl}</div>
-          <button class="lu-level-btn" id="lu-lvl-inc" ${nl >= maxLvl ? 'disabled' : ''}>+</button>
+          <button class="lu-level-btn" id="lu-lvl-inc" ${this._canGainLevel() ? '' : 'disabled'} title="${this._incTip()}">+</button>
           <div class="lu-level-note" id="lu-level-note">${this._levelNote(cl, nl)}</div>
         </div>
         <div class="lu-level-track" id="lu-level-track" aria-hidden="true">${this._levelTrackHtml(cl, nl, maxLvl)}</div>
@@ -1253,8 +1298,16 @@ window.LevelUp = {
 
   _levelNote(cl, nl) {
     if (nl < cl) return `<span style="color:var(--red)">⚠ Reducing from ${cl}</span>`;
+    const elsewhere = nl === cl && this._levelGainedIn();
+    if (elsewhere) return `<span class="lu-one-level" style="color:var(--ink-faint)">One level at a time: this one goes to ${elsewhere}</span>`;
     if (nl === cl) return `<span style="color:var(--ink-faint)">Same as current</span>`;
-    return `<span style="color:var(--ink-faint)">Current: ${cl}</span>`;
+    // XP that reached further: the levels after this one follow, one at a time.
+    const xp = parseInt(document.getElementById('charXP')?.value) || 0;
+    const due = Math.min(20, Sheet.levelForXP?.(xp) || 0);
+    const chained = this._xpBeforeLevelUp !== undefined || this._xpChain;
+    const next = chained && due > this._getPendingTotalLevel()
+      ? ` <span class="lu-next-level">· XP reaches level ${due}: the next level follows this one</span>` : '';
+    return `<span style="color:var(--ink-faint)">Current: ${cl}${next}</span>`;
   },
 
   _updatePickerUI() {
@@ -1263,22 +1316,35 @@ window.LevelUp = {
     const maxLvl    = this._getMaxLevelForClass(className);
     document.getElementById('lu-level-val').textContent = nl;
     document.getElementById('lu-lvl-dec').disabled = nl <= 1;
-    document.getElementById('lu-lvl-inc').disabled = nl >= maxLvl;
+    const inc = document.getElementById('lu-lvl-inc');
+    inc.disabled = !this._canGainLevel();
+    inc.title = this._incTip();
     document.getElementById('lu-level-note').innerHTML = this._levelNote(cl, nl);
     this._drawTitleLevel();
     const track = document.getElementById('lu-level-track');
     if (track) track.innerHTML = this._levelTrackHtml(cl, nl, maxLvl);
     this._updateHpSection();
     const addBtn = document.getElementById('lu-tab-add');
-    if (addBtn) addBtn.disabled = this._atCap();
+    if (addBtn) {
+      addBtn.disabled = !this._canAddClass();
+      addBtn.title = this._atCap() ? 'Level 20 reached' : addBtn.disabled ? `One level at a time: take back the level in ${this._levelGainedIn() || this._getActiveClass()} first` : '';
+    }
+  },
+
+  // What + does, or why it can't.
+  _incTip() {
+    if (this._canGainLevel()) return this._newLevel < this._startLevel ? 'Put a level back' : 'Gain a level';
+    if (this._newLevel >= this._getMaxLevelForClass(this._getActiveClass())) return 'Level 20 reached';
+    const elsewhere = this._levelGainedIn();
+    return elsewhere ? `One level at a time: take back the level in ${elsewhere} first`
+      : 'One level at a time: confirm this level, then level up again for the next';
   },
 
   _incLevel() {
+    if (!this._canGainLevel()) return;
     // Raising another class takes the level the window put in (Level Up's, or XP's) from where it was:
     // the level goes to this class instead of one more on top.
     if (this._auto && this._getActiveClass() !== this._autoTab) this._releaseAutoLevel();
-    const maxLvl = this._getMaxLevelForClass(this._getActiveClass());
-    if (this._newLevel >= maxLvl) return;
     this._auto = 0;
     const cl = this._startLevel;
     this._newLevel++;
@@ -2330,10 +2396,10 @@ window.LevelUp = {
     const swapListEl = document.getElementById(`lu-swap-list-${level}`);
     const swapChosenEl = document.getElementById(`lu-swap-chosen-${level}`);
     if (swapOutEl && swapInSection) {
-      // Populate swap-out: all class-learned spells (level 1+) excluding always-prepared,
-      // racial, feat-sourced, and class-auto-granted spells — prepared flag is irrelevant
+      // Populate swap-out: the spells (level 1+) this class chose, not ones given by a race, feat,
+      // item, feature or subclass — prepared flag is irrelevant
       const swappableSpells = (Sheet.lv('charSpells', []) || []).filter(s =>
-        s.level > 0 && !s.alwaysPrepared && !s.racial && !s.featSource && !s.classGranted && !s.subclass
+        s.level > 0 && this._isChosenClassSpell(s, className)
       );
       // Include spells chosen/swapped at earlier pending levels
       for (const [lvl, p] of Object.entries(this._pending)) {
@@ -2541,9 +2607,9 @@ window.LevelUp = {
     const swapChosenEl = document.getElementById(`lu-cantrip-swap-chosen-${level}`);
     if (!swapOutEl) return;
 
-    // Populate "replace" dropdown with current class cantrips (non-racial, non-subclass)
+    // Populate "replace" dropdown with the cantrips this class chose (not a race's, feat's, item's...)
     const currentSpells = Sheet.lv('charSpells', []) || [];
-    const knownCantrips = currentSpells.filter(s => s.level === 0 && !s.racial && !s.subclass);
+    const knownCantrips = currentSpells.filter(s => s.level === 0 && this._isChosenClassSpell(s, className));
     // Include cantrips chosen/swapped at earlier pending levels
     for (const [lvl, p] of Object.entries(this._pending)) {
       if (parseInt(lvl) < level) {
@@ -4069,7 +4135,8 @@ window.LevelUp = {
         // Apply cantrip swap
         if (p.cantripSwapOut && p.cantripSwapIn) {
           const spells = Sheet.lv('charSpells', []) || [];
-          const idx = spells.findIndex(s => s.name === p.cantripSwapOut && s.level === 0);
+          // The class's own copy goes, not an item's or a race's of the same cantrip.
+          const idx = spells.findIndex(s => s.name === p.cantripSwapOut && s.level === 0 && this._isChosenClassSpell(s, className));
           if (idx !== -1) spells.splice(idx, 1);
           if (!spells.some(s => s.name === p.cantripSwapIn && s.level === 0)) {
             spells.push({ name: p.cantripSwapIn, level: 0, prepared: true, cls: className });
@@ -4093,7 +4160,7 @@ window.LevelUp = {
         // Apply spell swap
         if (p.swapOut && p.swapIn) {
           const spells = Sheet.lv('charSpells', []) || [];
-          const idx = spells.findIndex(s => s.name === p.swapOut && s.level > 0);
+          const idx = spells.findIndex(s => s.name === p.swapOut && s.level > 0 && this._isChosenClassSpell(s, className));
           if (idx !== -1) {
             spells.splice(idx, 1);
             const spell = DndData.spells.find(s => s.name === p.swapIn);
@@ -4262,6 +4329,8 @@ window.LevelUp = {
     Sheet.renderInventory();
     Sheet.refreshProfLanguages();
     this._statsByClass = {};
+    // XP that reached more than one level: the next opens once this one is in, one level at a time.
+    const fromXP = this._xpBeforeLevelUp !== undefined || this._xpChain;
     this._xpBeforeLevelUp = undefined;
     this._added = new Set();
     // Apply long rest effects on level up
@@ -4269,6 +4338,16 @@ window.LevelUp = {
     this.close();
     // The hit dice rolled for the new levels, shown like any other roll.
     if (hpRolled.rolls.length) Dice.showResult('Hit points', { rolls: hpRolled.rolls, kept: hpRolled.rolls, dropped: [], modifier: hpRolled.modifier, total: hpRolled.total, expr: '' }, null, { always: true });
+    const xp = parseInt(document.getElementById('charXP')?.value) || 0;
+    if (fromXP && !levelDrop && totalLevel < 20 && Sheet.levelForXP(xp) > totalLevel) {
+      const id = CharStore.activeId;
+      clearTimeout(this._nextLevelTimer);
+      this._nextLevelTimer = setTimeout(() => {
+        if (CharStore.activeId !== id || document.getElementById('levelup-backdrop')?.style.display === 'flex') return;
+        this._xpChain = true;
+        this.open({ levels: 1 });
+      }, 700);
+    }
   },
 
   // The Level Up button is in the sheet, which is put back fresh for each character opened, so it's

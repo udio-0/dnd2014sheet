@@ -2396,6 +2396,120 @@ async function mainProfile() {
     check('a lineage that replaces the resistance (Draconblood) has none', (await defs()) === '{"r":["acid"],"i":[]}' && !(await b.evaluate(`!!document.getElementById('race-resist-pick')`)), await defs());
     check('a chromatic dragonborn resists its colour\'s damage', await b.evaluate(`getRaceDefenses(getRaceInfo('Dragonborn (Chromatic)'), getRaceInfo('Dragonborn (Chromatic)').subraces.find(s => /Green/.test(s.name))).resist.join() === 'poison'`));
 
+    console.log('\n-- An eladrin\'s season');
+    const seasonsIn = s => ['Autumn', 'Winter', 'Spring', 'Summer'].filter(x => new RegExp(x).test(s || '')).join();
+    const seasonChip = () => b.evaluate(`(() => { const c = document.getElementById('race-season-pick'); return c ? c.textContent + (c.classList.contains('is-needed') ? ' (needed)' : '') : ''; })()`);
+    const feyTip = async () => seasonsIn(await b.evaluate(`Sheet._getResourceTooltip('Fey Step')`));
+    await openFixture(b, { charRace: 'Eladrin', charSubrace: '', charClass: 'Bard', charLevel: '3' });
+    await dismissPrompts(b);
+    const noSeason = `${await seasonChip()} | ${await feyTip()}`;
+    check('an eladrin with no season is asked for one, and Fey Step lists all four', noSeason === 'SeasonChoose (needed) | Autumn,Winter,Spring,Summer', noSeason);
+    await b.evaluate(`document.getElementById('race-season-pick').click()`); await sleep(150);
+    const seasonOpts = await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].map(o => o.dataset.value).join()`);
+    await b.evaluate(`document.querySelector('.choice-overlay .cp-option[data-value="Winter"]').click(); document.querySelector('.choice-overlay .cp-done').click()`); await sleep(150);
+    const winter = await b.evaluate(`(() => {
+      const card = [...document.querySelectorAll('#race-traits-text .trait-card')].find(x => x.querySelector('.trait-name').textContent === 'Fey Step');
+      return [CharStore.lv('eladrinSeason'), card?.textContent || '', document.getElementById('full-race-traits').textContent];
+    })()`);
+    const winterShown = `${seasonOpts} | ${winter[0]} | ${await seasonChip()} | ${seasonsIn(winter[1])} ${/Winter: When you use your Fey Step/.test(winter[1])} | ${seasonsIn(winter[2])} | ${await feyTip()}`;
+    check('Winter chosen: Fey Step shows only Winter, on its card, in the Features tab and in its tooltip', winterShown === 'Autumn,Winter,Spring,Summer | Winter | SeasonWinter | Winter true | Winter | Winter', winterShown);
+    await b.evaluate(`Sheet._openRestModal('long')`); await sleep(150);
+    const restSeasons = await b.evaluate(`[...document.getElementById('rest-season')?.options || []].map(o => o.value + (o.selected ? '*' : '')).join()`);
+    await b.evaluate(`(() => { document.getElementById('rest-season').value = 'Summer'; document.getElementById('rest-modal-confirm').click(); })()`); await sleep(200);
+    const summer = `${restSeasons} | ${await b.evaluate(`CharStore.lv('eladrinSeason')`)} | ${await seasonChip()} | ${await feyTip()}`;
+    check('a long rest offers to change the season, and Fey Step follows', summer === 'Autumn,Winter*,Spring,Summer | Summer | SeasonSummer | Summer', summer);
+    await openFixture(b, { charRace: 'Elf', charSubrace: 'Eladrin (MTF)', charClass: 'Bard', charLevel: '3', eladrinSeason: 'Spring' });
+    await dismissPrompts(b);
+    const tomeOfFoes = `${await seasonChip()} | ${await feyTip()}`;
+    await openFixture(b, { charRace: 'Elf', charSubrace: 'Eladrin', charClass: 'Bard', charLevel: '3', eladrinSeason: 'Spring' });
+    await dismissPrompts(b);
+    const dmgEladrin = await seasonChip();
+    await b.evaluate(`Sheet._openRestModal('long')`); await sleep(150);
+    const dmgRest = await b.evaluate(`!!document.getElementById('rest-season-section')`);
+    await b.evaluate(`document.getElementById('rest-modal-cancel').click()`); await sleep(80);
+    check('the Tome of Foes eladrin has seasons too; the DMG\'s has none, on the sheet or at a long rest', tomeOfFoes === 'SeasonSpring | Spring' && !dmgEladrin && !dmgRest, `${tomeOfFoes} | ${dmgEladrin} | ${dmgRest}`);
+
+    console.log('\n-- Adding a spell to the attacks');
+    await openFixture(b, { charClass: 'Wizard', charLevel: '3', int: 16, charSpells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Shield', level: 1, prepared: true }] });
+    await dismissPrompts(b);
+    await b.evaluate(`document.getElementById('btn-add-spell-attack').click()`); await sleep(200);
+    const spellPicker = await b.evaluate(`(() => {
+      const m = document.querySelector('#spell-atk-picker .rest-modal'), row = document.querySelector('#spell-atk-picker .add-spell-item');
+      const solid = el => { const s = getComputedStyle(el); return s.backgroundImage !== 'none' || !/rgba\\(0, 0, 0, 0\\)|transparent/.test(s.backgroundColor); };
+      return [document.getElementById('spell-atk-picker').className, solid(m), solid(row), solid(document.getElementById('spell-atk-search')), [...document.querySelectorAll('#spell-atk-picker .add-spell-item')].map(r => r.textContent.replace(/\\s+/g, ' ').trim()).join(' | ')].join(' / ');
+    })()`);
+    await b.evaluate(`[...document.querySelectorAll('#spell-atk-picker .add-spell-item')].find(r => /Fire Bolt/.test(r.textContent)).click()`); await sleep(150);
+    const spellAdded = await b.evaluate(`!document.getElementById('spell-atk-picker') && [...document.querySelectorAll('#attacks-body .atk-name')].some(i => i.value === 'Fire Bolt')`);
+    check('Add Spell is a dialog like the others: solid, its spells with their dice; one picked joins the attacks', spellPicker === 'rest-modal-backdrop / true / true / true / Fire Bolt Cantrip · Evocation 1d10 | Shield Level 1 · Abjuration —' && spellAdded, spellPicker);
+
+    console.log('\n-- Weapon types, proficiency and firearms');
+    // A new attack row with this weapon picked, as the player would; its index.
+    const pickWeapon = name => b.evaluate(`(() => {
+      Sheet.addAttackRow();
+      const rows = document.querySelectorAll('#attacks-body tr'), tr = rows[rows.length - 1];
+      const i = tr.querySelector('.atk-name'); i.value = ${JSON.stringify(name)}; i.dispatchEvent(new Event('change'));
+      return rows.length - 1;
+    })()`);
+    const gunRowDo = (i, what) => b.evaluate(`(() => { const tr = document.querySelectorAll('#attacks-body tr')[${i}]; return ${what}; })()`);
+    const profOf = i => gunRowDo(i, `tr.querySelector('.atk-prof-cb').dataset.state`);
+    const subOf = i => gunRowDo(i, `tr.querySelector('.atk-sub')?.textContent || ''`);
+    const gunLabels = await b.evaluate(`['Revolver', 'Automatic Rifle', 'Pistol'].map(n => DndData.allItems.find(i => i.name === n && !i._isMagic)).map(i => i._propStr)`);
+    check('firearms read Ammunition (Firearm), Reload with its shots, and Burst Fire', gunLabels[0] === 'Ammunition (Firearm), Reload (6 shots)' && /Burst Fire.*Reload \(30 shots\)/.test(gunLabels[1]) && gunLabels[2] === 'Ammunition (Firearm), Loading', JSON.stringify(gunLabels));
+    await openFixture(b, { charClass: 'Wizard', charLevel: '3', int: 16, dex: 14, inventory: [] });
+    await dismissPrompts(b);
+    const wizardProf = [];
+    for (const n of ['Dagger', 'Longsword', 'Quarterstaff', 'Unarmed Strike']) wizardProf.push(await profOf(await pickWeapon(n)));
+    check('picking a weapon marks proficiency: a wizard\'s dagger, longsword, quarterstaff, unarmed strike', wizardProf.join() === '1,0,1,1', wizardProf.join());
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', dex: 16, inventory: [] });
+    await dismissPrompts(b);
+    await b.evaluate(`['Revolver', 'Automatic Rifle', 'Longbow'].forEach(n => Sheet.addItemToInventory(DndData.allItems.find(i => i.name === n && !i._isMagic)))`); await sleep(100);
+    await b.evaluate(`(() => { const inv = CharStore.lv('inventory'); inv.forEach(i => { i.equipped = true; }); CharStore.sv('inventory', inv); Sheet.renderInventory(); })()`); await sleep(100);
+    const firstRevolver = await pickWeapon('Revolver'), longbowRow = await pickWeapon('Longbow');
+    check('a fighter is proficient with a longbow, not a revolver: martial weapons don\'t cover firearms', `${await profOf(longbowRow)},${await profOf(firstRevolver)}` === '1,0');
+    await b.evaluate(`document.querySelector('.prof-add[data-group="weapons"]').click()`); await sleep(200);
+    const gunGroup = await b.evaluate(`[...document.querySelectorAll('.choice-overlay .cp-option')].filter(o => /^(Firearms|Revolver|Longsword)$/.test(o.dataset.value)).map(o => o.dataset.value + (o.getAttribute('aria-disabled') === 'true' ? ' (closed)' : '')).join(', ')`);
+    await b.evaluate(`document.querySelector('.choice-overlay .cp-option[data-value="Firearms"]').click(); document.querySelector('.choice-overlay .cp-done').click()`); await sleep(200);
+    const revolverRow = await pickWeapon('Revolver');
+    check('the weapon proficiency picker offers Firearms; taken, a revolver is proficient', /^Firearms, .*Revolver.*Longsword \(closed\)$/.test(gunGroup) && (await profOf(revolverRow)) === '1', `${gunGroup} | ${await profOf(revolverRow)}`);
+    const fullShots = await subOf(revolverRow);
+    await gunRowDo(revolverRow, `tr.querySelector('.atk-bonus-btn').click()`); await sleep(150);
+    const oneFired = await subOf(revolverRow);
+    for (let k = 0; k < 5; k++) { await gunRowDo(revolverRow, `tr.querySelector('.atk-bonus-btn').click()`); await sleep(60); }
+    const noShots = await subOf(revolverRow);
+    await gunRowDo(revolverRow, `tr.querySelector('.atk-bonus-btn').click()`); await sleep(100);
+    const reloadToast = await b.evaluate(`document.querySelector('.roll-toast')?.textContent || ''`);
+    await gunRowDo(revolverRow, `tr.querySelector('.atk-shots').click()`); await sleep(100);
+    const reloadedShots = await subOf(revolverRow);
+    check('a Reload weapon counts its shots: each attack fires one; out of them, it asks for a reload; a click reloads', /40\/120 ft.*6\/6 shots/.test(fullShots) && /5\/6 shots/.test(oneFired) && /0\/6 shots/.test(noShots) && /out of shots/i.test(reloadToast) && /6\/6 shots/.test(reloadedShots), [fullShots, oneFired, noShots, reloadToast.slice(0, 40), reloadedShots].join(' / '));
+    const rifleRow = await pickWeapon('Automatic Rifle');
+    await gunRowDo(rifleRow, `tr.querySelector('.atk-burst').click()`); await sleep(100);
+    check('Burst Fire spends ten shots', /20\/30 shots.*Burst/.test(await subOf(rifleRow)), await subOf(rifleRow));
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', dex: 16, inventory: [], customItems: [] });
+    await dismissPrompts(b);
+    const makeWeapon = (name, base) => b.evaluate(`(() => {
+      Sheet.openCustomItemModal();
+      const f = document.getElementById('custom-item-form');
+      f.name.value = ${JSON.stringify(name)}; f.category.value = 'weapon'; f.category.dispatchEvent(new Event('change', { bubbles: true }));
+      f.baseWeapon.value = ${JSON.stringify(base)}; f.baseWeapon.dispatchEvent(new Event('change', { bubbles: true }));
+      const out = [Sheet._damagePartText(Sheet._readCiDamageRows()[0] || {}), Sheet._ciPropChipValues().join(', '), f.weight.value, f.reload.value, document.getElementById('ci-base-note').textContent].join(' | ');
+      Sheet.saveCustomItem({ addToSheet: true });
+      return out;
+    })()`);
+    const sting = await makeWeapon('Sting', 'Rapier');
+    check('a weapon type fills what\'s empty and says who\'s proficient: a Rapier', sting === '1d8 piercing | Finesse | 2 |  | A martial melee weapon. You\'re proficient with it.', sting);
+    const dragon = await makeWeapon('Dragon Pistol', 'Revolver');
+    check('and a Revolver: firearm ammunition, Reload with its 6 shots, firearm proficiency', dragon === '2d8 piercing | Ammunition (Firearm), Reload | 3 | 6 | A firearm: it takes proficiency with firearms. You aren\'t proficient with it.', dragon);
+    await b.evaluate(`(() => {
+      Sheet.openCustomItemModal();
+      const f = document.getElementById('custom-item-form');
+      f.name.value = 'Silver Bullet'; f.category.value = 'ammo'; f.category.dispatchEvent(new Event('change', { bubbles: true })); f.ammoFor.value = 'firearm'; f.qty.value = 6;
+      Sheet.saveCustomItem({ addToSheet: true });
+    })()`); await sleep(150);
+    const stingRow = await pickWeapon('Sting'), dragonRow = await pickWeapon('Dragon Pistol');
+    const madeGuns = [await profOf(stingRow), await profOf(dragonRow), await gunRowDo(dragonRow, `Sheet._ammoFor(tr).map(a => a.name).join()`), (await subOf(dragonRow)).replace(/\s+/g, ' '),
+      await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Dragon Pistol').properties`)].join(' | ');
+    check('the made weapons in the attack table: Sting proficient; the gun not, with its shots and the firearm ammunition', madeGuns === '1 | 0 | Silver Bullet | 40/120 ft6/6 shots | Ammunition (Firearm), Reload (6 shots)', madeGuns);
+
     console.log('\n-- The attack ability menu');
     await openFixture(b, { charClass: 'Rogue', charLevel: '5', dex: 16, str: 8, attacks: [{ name: 'Rapier', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }] });
     await dismissPrompts(b);
@@ -2460,27 +2574,145 @@ async function mainProfile() {
     const afterCancel = await b.evaluate(`JSON.stringify(CharStore.lv('multiclasses', []))`);
     check('Cancel takes the class added in the window off again', afterCancel === '[]', afterCancel);
 
+    // One level at a time: a level gained by hand leaves no second one, and no class to add on top.
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
     await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
+    const oneLevel = await b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._startLevel + '->' + LevelUp._newLevel, document.getElementById('lu-lvl-inc').disabled, document.getElementById('lu-tab-add').disabled, document.getElementById('lu-tab-add').title].join(' | ')`);
+    check('one level at a time: raised by hand, the Wizard gains one level, and no class can be added on top', oneLevel === 'Character level 4→5 | 4->5 | true | true | One level at a time: take back the level in Wizard first', oneLevel);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(600);
+    const sentBack = await b.evaluate(`[document.getElementById('lu-need')?.textContent, CharStore.lv('charLevel')].join(' | ')`);
+    check('a choice missing is named, and nothing is applied', sentBack === 'Please choose 2 new spellbook spells at level 5. | 4', sentBack);
+    const pickTwo = lvl => b.evaluate(`(() => { for (let k = 0; k < 2; k++) document.querySelector('#lu-spellbook-list-${lvl} .wiz-spell-row:not(.disabled):not(.selected) input')?.click(); return LevelUp._pending[${lvl}].newSpells.join(); })()`);
+    await pickTwo(5); await sleep(100);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    // The next level goes to a new class.
+    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
     await addArtificer();
     const twoClasses = await luState();
-    check('raised by hand, the Wizard keeps its levels, and the title counts the level before right', twoClasses === 'Character level 4→7 | Artificer | Artificer | Wizard 4->6', twoClasses);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(600);
-    const sentBack = await b.evaluate(`[document.getElementById('lu-need')?.textContent, LevelUp._getActiveClass(), document.querySelector('.lu-tab-active')?.dataset.luTab, !!document.getElementById('lu-spellbook-section-5'), CharStore.lv('charLevel')].join(' | ')`);
-    check('a choice missing on another class opens that class at it, named, and nothing is applied', sentBack === 'Wizard: Please choose 2 new spellbook spells at level 5. | Wizard | Wizard | true | 4', sentBack);
-    await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
-    const onArtificer = await b.evaluate(`LevelUp._getActiveClass()`);
+    check('the next level-up can go to a new class instead, and the title counts the level before right', twoClasses === 'Character level 5→6 | Artificer | Artificer | Wizard 5->5', twoClasses);
     await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Wizard"]').click()`); await sleep(400);
-    check('after it, the tabs still switch both ways', onArtificer === 'Artificer' && (await b.evaluate(`LevelUp._getActiveClass() + ':' + !!document.getElementById('lu-spellbook-section-5')`)) === 'Wizard:true');
-    const pickTwo = lvl => b.evaluate(`(() => { for (let k = 0; k < 2; k++) document.querySelector('#lu-spellbook-list-${lvl} .wiz-spell-row:not(.disabled):not(.selected) input')?.click(); return LevelUp._pending[${lvl}].newSpells.join(); })()`);
-    const at5 = await pickTwo(5); await sleep(100);
-    const closedAt6 = await b.evaluate(`[...document.querySelectorAll('#lu-spellbook-list-6 .wiz-spell-row')].filter(r => /chosen at level 5/.test(r.textContent) && r.querySelector('input').disabled).length`);
-    check('a spell chosen for level 5 is closed at level 6, so the same one can\'t be taken twice', closedAt6 === 2 && at5.split(',').length === 2, closedAt6 + ' ' + at5);
-    await pickTwo(6); await sleep(100);
+    const onWizard = await b.evaluate(`[LevelUp._getActiveClass(), document.getElementById('lu-lvl-inc').disabled, document.getElementById('lu-level-note').textContent].join(' | ')`);
+    await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
+    check('the tabs switch both ways, and the Wizard says the level went to the Artificer', onWizard === 'Wizard | true | One level at a time: this one goes to Artificer' && (await b.evaluate(`LevelUp._getActiveClass()`)) === 'Artificer', onWizard);
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
     const done = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('multiclasses', []).map(m => m.className + m.level).join(), Multiclass.getTotalLevel(), CharStore.lv('charXP'), new Set(CharStore.lv('charSpells').map(s => s.name)).size].join(' | ')`);
-    check('then it all goes through: Wizard 6, Artificer 1, level 7, its XP, four new spells', done === '6 | Artificer1 | 7 | 23000 | 6', done);
+    check('then it all goes through, a level at a time: Wizard 5, Artificer 1, level 6, its XP, two new spells', done === '5 | Artificer1 | 6 | 14000 | 4', done);
     await dismissPrompts(b);
+
+    {
+      const ev = x => b.evaluate(x);
+      const picker = () => ev(`(() => {
+        const inc = document.getElementById('lu-lvl-inc'), add = document.getElementById('lu-tab-add');
+        return { lvl: document.getElementById('lu-level-val').textContent, inc: inc.disabled, incTip: inc.title, add: add?.disabled, addTip: add?.title || '',
+          note: document.getElementById('lu-level-note').textContent, title: document.getElementById('levelup-total-level').textContent.replace(/\\s+/g, '') };
+      })()`);
+      const isOpen = () => ev(`document.getElementById('levelup-backdrop').style.display === 'flex'`);
+
+      console.log('\n-- One level at a time');
+      await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', hpMethod: 'fixed', hpMax: 36, hpCurrent: 36, charXP: 2700 });
+      await ev(`document.getElementById('btn-level-up').click()`); await sleep(600);
+      let p = await picker();
+      check('the Level Up button puts one level in, and + can add no second', p.lvl === '5' && p.inc && /One level at a time/.test(p.incTip) && p.title === 'Characterlevel4→5', JSON.stringify(p));
+      check('a class can still be added: it takes that level', p.add === false, JSON.stringify(p));
+      await ev(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
+      p = await picker();
+      check('taking it back, + can gain it again', p.lvl === '4' && !p.inc, JSON.stringify(p));
+      await ev(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
+      await ev(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
+      await ev(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
+      p = await picker();
+      check('a level taken off comes back, then one more, and no further', p.lvl === '5' && p.inc, JSON.stringify(p));
+      check('with a level gained by hand, a class can\'t be added too', p.add === true && /take back the level in Fighter/.test(p.addTip), JSON.stringify(p));
+      await ev(`LevelUp._incLevel(); LevelUp._incLevel()`); await sleep(300);
+      check('stepping it from code is held to one too', (await picker()).lvl === '5');
+      await ev(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
+      // A multiclass: a level gained in one class leaves the other's + off.
+      await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', multiclasses: [{ className: 'Rogue', level: 2 }], hpMethod: 'fixed', hpMax: 50, hpCurrent: 50, charXP: 14000 });
+      await ev(`LevelUp.open()`); await sleep(600);
+      await ev(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
+      await ev(`document.querySelector('[data-lu-tab="Rogue"]').click()`); await sleep(500);
+      p = await picker();
+      check('a multiclass with Fighter gaining the level: Rogue\'s + is off and says where the level went', p.lvl === '2' && p.inc && /this one goes to Fighter/.test(p.note) && /take back the level in Fighter/.test(p.incTip), JSON.stringify(p));
+      await ev(`document.querySelector('[data-lu-tab="Fighter"]').click()`); await sleep(500);
+      await ev(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
+      await ev(`document.querySelector('[data-lu-tab="Rogue"]').click()`); await sleep(500);
+      p = await picker();
+      check('taken back in Fighter, Rogue can gain it', !p.inc && !/goes to/.test(p.note), JSON.stringify(p));
+      await ev(`document.getElementById('levelup-cancel').click()`); await sleep(300);
+
+      console.log('\n-- XP that reaches more than one level');
+      await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Champion', hpMethod: 'fixed', hpMax: 28, hpCurrent: 28, charXP: 900 });
+      await ev(`(() => { const x = document.getElementById('charXP'); x.value = 6500; x.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(2600);
+      p = await picker();
+      check('XP for level 5 opens the level-up at 4, and says level 5 follows', await isOpen() && p.lvl === '4' && p.inc && /XP reaches level 5: the next level follows/.test(p.note), JSON.stringify(p));
+      await ev(`(() => { LevelUp._pending[4] ??= {}; LevelUp._pending[4].asi = { type: 'asi', deltas: { str: 2 } }; document.getElementById('levelup-confirm').click(); })()`); await sleep(400);
+      const between = await ev(`[CharStore.lv('charLevel'), document.getElementById('levelup-backdrop').style.display].join()`);
+      await sleep(1200);
+      p = await picker();
+      check('confirmed, level 4 is in, and the level-up for 5 opens by itself', /^4,/.test(between) && await isOpen() && p.lvl === '5' && p.title === 'Characterlevel4→5' && !/follows/.test(p.note), `${between} ${JSON.stringify(p)}`);
+      await ev(`document.getElementById('levelup-cancel').click()`); await sleep(500);
+      const kept = await ev(`[CharStore.lv('charLevel'), CharStore.lv('charXP'), document.getElementById('btn-level-up').classList.contains('is-ready'), document.getElementById('levelup-backdrop').style.display].join()`);
+      check('closing the second keeps level 4 and the XP; the Level Up button calls the next one out', kept === '4,6500,true,none', kept);
+      await sleep(900);
+      check('and nothing opens again by itself', !(await isOpen()));
+      await ev(`document.getElementById('btn-level-up').click()`); await sleep(600);
+      p = await picker();
+      check('Level Up then takes level 5', p.lvl === '5', JSON.stringify(p));
+      await ev(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+      check('level 5 confirmed; XP needed no more, so nothing else opens', String(await ev(`CharStore.lv('charLevel')`)) === '5' && !(await isOpen()), await ev(`CharStore.lv('charLevel')`));
+
+      console.log('\n-- Swapping only spells the class chose');
+      await openFixture(b, { charName: 'Swap', charRace: 'Tiefling', charClass: 'Sorcerer', charLevel: '3', charSubclass: 'Draconic Bloodline', spellcastingAbility: 'cha', cha: 16,
+        hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, charMetamagic: ['Quickened Spell', 'Twinned Spell'],
+        charSpells: [
+          { name: 'Fire Bolt', level: 0, prepared: true },
+          { name: 'Prestidigitation', level: 0, prepared: true, cls: 'Sorcerer' },
+          { name: 'Magic Missile', level: 1, prepared: true },
+          { name: 'Sleep', level: 1, prepared: true, cls: 'Sorcerer' },
+        ] });
+      await ev(`(() => {
+        const effects = Object.assign(Sheet._emptyItemEffects(), { spells: [{ name: 'Detect Magic' }, { name: 'Mage Hand' }, { name: 'Magic Missile', cost: 1 }] });
+        const inv = Sheet.lv('inventory', []) || [];
+        inv.push({ name: 'Ring of Echoes', custom: true, active: true, qty: 1, effects });
+        Sheet.sv('inventory', inv);
+        Sheet._syncItemSpells(); Sheet._syncRacialSpells(); Sheet.restoreSpells();
+      })()`); await sleep(400);
+      const held = await ev(`(CharStore.lv('charSpells') || []).map(s => s.name + (s.itemSource ? '[item]' : s.racial ? '[race]' : '')).sort().join()`);
+      check('the fixture holds chosen, racial and item spells', /Detect Magic\[item\]/.test(held) && /Thaumaturgy\[race\]/.test(held) && /Magic Missile\[item\]/.test(held) && /Hellish Rebuke\[race\]/.test(held), held);
+
+      // The badge: an item's spell isn't called racial.
+      const badges = await ev(`(() => {
+        const card = n => [...document.querySelectorAll('.spell-card')].filter(c => c.dataset.spellName === n);
+        const say = c => [...c.querySelectorAll('.spell-badge')].map(x => x.className.replace('spell-badge ', '') + ':' + (x.title || '').slice(0, 30)).join('|');
+        return { detect: card('Detect Magic').map(say), rebuke: card('Hellish Rebuke').map(say), dcRacial: Sheet._dcOptions().filter(o => /Racial/.test(o.label)).length };
+      })()`);
+      check('an item\'s spell has the item badge, not "Racial spell"', badges.detect.length === 1 && /spell-badge-item/.test(badges.detect[0]) && !/racial/i.test(badges.detect[0]), JSON.stringify(badges));
+      check('a race\'s spell still has the racial badge', badges.rebuke.length === 1 && /spell-badge-racial:Racial spell/.test(badges.rebuke[0]), JSON.stringify(badges));
+
+      await ev(`document.getElementById('btn-level-up').click()`); await sleep(800);
+      const swaps = await ev(`(() => {
+        const opts = id => [...(document.getElementById(id)?.options || [])].map(o => o.value).filter(Boolean).join();
+        return { spells: opts('lu-swap-out-4'), cantrips: opts('lu-cantrip-swap-out-4') };
+      })()`);
+      check('the spell swap offers only the Sorcerer\'s picks (no item or racial spells)', swaps.spells === 'Magic Missile,Sleep', JSON.stringify(swaps));
+      check('the cantrip swap offers only the Sorcerer\'s picks (no item or racial cantrips)', swaps.cantrips === 'Fire Bolt,Prestidigitation', JSON.stringify(swaps));
+      // Swapping Magic Missile takes the class's copy, and the ring's stays.
+      const after = await ev(`(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const p = LevelUp._pending[4];
+        p.asi = { type: 'asi', deltas: { cha: 2 } };
+        p.newPreparedSpells = ['Shield'];
+        p.swapOut = 'Magic Missile'; p.swapIn = 'Chromatic Orb';
+        p.cantripSwapOut = 'Fire Bolt'; p.cantripSwapIn = 'Ray of Frost';
+        p.newCantrips = ['Light'];
+        document.getElementById('levelup-confirm').click(); await wait(1500);
+        return (CharStore.lv('charSpells') || []).map(s => s.name + (s.itemSource ? '[item]' : s.racial ? '[race]' : '')).sort().join();
+      })()`);
+      check('confirmed: the class\'s Magic Missile and Fire Bolt go, the ring\'s Magic Missile stays', !/Magic Missile,/.test(after.replace('Magic Missile[item]', '')) && /Magic Missile\[item\]/.test(after) && /Chromatic Orb/.test(after) && !/Fire Bolt/.test(after) && /Ray of Frost/.test(after), after);
+    }
 
     console.log('\n-- Class options in the level-up, and taking a level back');
     const artFix = { charClass: 'Wizard', charLevel: '6', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, spellcastingAbility: 'int', multiclasses: [{ className: 'Artificer', level: 1 }], lastLeveledClass: 'Artificer', charSpells: [{ name: 'Magic Missile', level: 1, prepared: true }] };
@@ -3867,13 +4099,19 @@ async function mainProfile() {
     check('it does not count against known spells', counted === '3,3', counted);
     check('its card is shown as free, with no remove button', await b.evaluate(`(() => { const c = document.querySelector('.spell-card[data-spell-name="Speak with Animals"]'); return c.dataset.removable !== '1' && /Primal Awareness/.test(c.querySelector('.spell-badge-feat').title); })()`));
     check('its free casts are tracked', (await resources(b))['Primal Awareness']?.max === 1);
+    // A level at a time: 4, then 5.
     await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
+    await b.evaluate(String.raw`(async () => {
+      LevelUp._pending[4].asi = { type: 'asi', deltas: { wis: 2 } };
+      document.getElementById('levelup-confirm').click(); await new Promise(r => setTimeout(r, 1200));
+    })()`);
+    await dismissPrompts(b);
+    await b.evaluate('LevelUp.open()'); await sleep(800);
     await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
     const needs = await b.evaluate(`[...document.querySelectorAll('#levelup-body .lu-section-title')].map(e => e.textContent.trim()).join(' | ')`);
     const toFive = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
-      LevelUp._pending[4].asi = { type: 'asi', deltas: { wis: 2 } };
       LevelUp._pending[5] ??= {};
       LevelUp._pending[5].newPreparedSpells = ['Absorb Elements'];
       document.getElementById('levelup-confirm').click(); await wait(1200);
@@ -4194,6 +4432,7 @@ async function driveWizard(spec) {
   if (spec.featChoices) d()._raceFeatChoices = spec.featChoices;
   if (Wizard._raceMixedCount()) d()._raceMixedChoices = spec.raceMixed || ALL_SKILL_KEYS.slice(0, Wizard._raceMixedCount()).map(sk => 'skill:' + _normalizeSkillKey(sk));
   if ((d()._raceInfo?.sizes?.length || 0) > 1) d()._raceSizeChoice = d()._raceInfo.sizes[0];
+  if (raceSeasons(d()._raceInfo, Wizard._chosenSubrace()).length) d()._eladrinSeason = spec.season || 'Winter';
   const ancestryTile = document.querySelector('#wiz-race-preview [data-pick="raceResist"]');
   if (ancestryTile) {
     ancestryTile.click(); await wait(80);
@@ -4781,6 +5020,24 @@ async function wizardEveryClass() {
     const halfElfMade = await callWizard(b, { race: 'Half-Elf', lineage: 'Standard', bg: 'Hermit', cls: 'Fighter', abilityPicks: ['str', 'dex'], raceSkills: ['stealth', 'arcana'] });
     const halfElfSheet = await b.evaluate("[CharStore.lv('skillProf_stealth'), CharStore.lv('skillProf_arcana')]");
     check('Half-Elf reaches the sheet with its 2 skills', halfElfSheet[0] === true && halfElfSheet[1] === true, JSON.stringify([halfElfSheet, halfElfMade.blocked]));
+    await dismissPrompts(b);
+    const seasonAsked = await b.evaluate(String.raw`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      location.hash = '#home'; await wait(150);
+      document.getElementById('btn-new-char').click(); await wait(250);
+      const i = document.getElementById('wiz-race-search'); i.value = 'Eladrin'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); await wait(120);
+      const tile = () => [...document.querySelectorAll('#wizard-body .is-pick')].find(t => t.querySelector('.db-label')?.textContent === 'Season');
+      const html = () => document.getElementById('wiz-race-preview').innerHTML;
+      const seasons = s => ['Autumn', 'Winter', 'Spring', 'Summer'].filter(x => s.includes(x)).join();
+      const before = [Wizard.draft.charRace, tile()?.querySelector('.db-value')?.textContent, Wizard._validateStep(), seasons(html())].join(' | ');
+      await window.__open('Season'); await window.__tap('season', 'Spring'); await window.__done(); await wait(100);
+      return { before, after: [tile()?.querySelector('.db-value')?.textContent, Wizard._validateStep() === 'Please choose your season.', seasons(html())].join(' | ') };
+    })()`);
+    check('the wizard asks an eladrin for a season before the race step goes on', seasonAsked.before === 'Eladrin | Nothing chosen yet | Please choose your season. | Autumn,Winter,Spring,Summer', seasonAsked.before);
+    check('chosen, the step goes on, and Fey Step shows only that season', seasonAsked.after === 'Spring | false | Spring', seasonAsked.after);
+    const eladrinMade = await callWizard(b, { race: 'Eladrin', bg: 'Hermit', cls: 'Bard', abilityPicks: ['dex', 'cha'], season: 'Autumn' });
+    const eladrinSheet = await b.evaluate(`CharStore.lv('eladrinSeason') + ' | ' + document.getElementById('race-season-pick')?.textContent`);
+    check('an eladrin made through the wizard keeps its season', eladrinSheet === 'Autumn | SeasonAutumn', `${eladrinSheet} ${JSON.stringify(eladrinMade.blocked)}`);
     await dismissPrompts(b);
 
     const mixed = await b.evaluate(String.raw`(async () => {

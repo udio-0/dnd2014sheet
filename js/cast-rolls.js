@@ -92,7 +92,9 @@ const CastRolls = {
     const best = ['str', 'dex'].sort((a, b) => Sheet.getEffectiveMod(b) - Sheet.getEffectiveMod(a))[0];
     const ability = row?.ability || (finesse ? best : ranged ? 'dex' : 'str');
     const known = [...(Sheet.lv('classWeaponProf', []) || []), ...(Sheet.lv('featWeaponProf', []) || []), Sheet.lv('profLanguages', '')].join(' ').toLowerCase();
-    const prof = row ? !!row.prof : !known.trim() || known.includes(name.toLowerCase()) || !!(data.weaponCategory && known.includes(data.weaponCategory.toLowerCase()));
+    // Without a row in the attack table, the sheet's own answer (firearms take their own proficiency).
+    const sure = typeof Sheet._weaponProficiency === 'function' ? Sheet._weaponProficiency(name) : null;
+    const prof = row ? !!row.prof : sure ?? (!known.trim() || known.includes(name.toLowerCase()) || !!(data.weaponCategory && known.includes(data.weaponCategory.toLowerCase())));
     // A weapon made in the builder has its damage in parts: its own, and what it adds on a hit.
     const parts = item?.damageParts?.length ? item.damageParts : null;
     const own = parts ? parts[0] : null;

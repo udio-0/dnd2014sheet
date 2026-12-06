@@ -1061,6 +1061,14 @@
             <!-- Weapon -->
             <section class="ci-section ci-weapon-only">
               <div class="ci-subtitle">Weapon</div>
+              <div class="ci-grid ci-weapon-type-row">
+                <label class="ci-field ci-col-2" title="What weapon it is: it decides who is proficient with it"><span>Weapon type</span>
+                  <select name="baseWeapon" id="ci-base-weapon" data-combo-select>
+                    <option value="">Choose…</option>
+                  </select>
+                </label>
+                <p class="ci-base-note" id="ci-base-note"></p>
+              </div>
               <div class="ci-field ci-col-full ci-damage-field">
                 <div class="ci-damage-head"><span>Damage</span></div>
                 <div class="ci-damage-rows" id="ci-damage-rows"></div>
@@ -1074,6 +1082,7 @@
               <p class="ci-damage-summary" id="ci-damage-summary"></p>
               <div class="ci-grid ci-weapon-extras">
                 <div class="ci-field ci-versatile-only ci-col-full" title="The damage dice when it's held in two hands"><span>Two-handed damage</span><div class="ci-dice" id="ci-versatile-dice"></div><input type="hidden" name="versatileDamage"></div>
+                <label class="ci-field ci-reload-only" hidden title="Reload: how many shots it fires before it has to be reloaded, with an action or a bonus action"><span>Shots before reloading</span><input type="number" name="reload" min="1" max="999" placeholder="e.g. 6"></label>
               </div>
               <div class="ci-field ci-col-full" id="ci-properties-field">
                 <span>Properties</span>
@@ -1082,12 +1091,15 @@
                   <select class="ci-prop-select" id="ci-prop-select" data-combo-select aria-label="Add a property">
                     <option value="" hidden selected>+ Add property</option>
                     <option value="Ammunition">Ammunition</option>
+                    <option value="Ammunition (Firearm)" data-note="a firearm's">Ammunition (Firearm)</option>
+                    <option value="Burst Fire" data-note="a firearm's">Burst Fire</option>
                     <option value="Finesse">Finesse</option>
                     <option value="Heavy">Heavy</option>
                     <option value="Light">Light</option>
                     <option value="Loading">Loading</option>
                     <option value="Range">Range</option>
                     <option value="Reach">Reach</option>
+                    <option value="Reload" data-note="a firearm's">Reload</option>
                     <option value="Special">Special</option>
                     <option value="Thrown">Thrown</option>
                     <option value="Two-Handed">Two-Handed</option>
@@ -1113,6 +1125,7 @@
                     <option value="crossbow">Crossbows</option>
                     <option value="sling">Slings</option>
                     <option value="blowgun">Blowguns</option>
+                    <option value="firearm">Firearms</option>
                     <option value="any">Any ranged weapon</option>
                   </select>
                 </label>
