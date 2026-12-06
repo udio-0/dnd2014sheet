@@ -10676,7 +10676,8 @@ button.ab-token { cursor: pointer; }
 }
 button.prof-chip { cursor: pointer; }
 button.prof-chip:hover { border-color: var(--gold); }
-button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700; color: var(--text-accent, var(--red)); }
+/* A tool's bonus, after its name. */
+.prof-chip[data-group="tools"]::after { content: attr(data-bonus); order: 2; font-weight: 700; color: var(--text-accent, var(--red)); }
 .prof-chip.is-custom { border-style: dashed; }
 .prof-chip[data-kind="exotic"]::before, .prof-chip[data-kind="secret"]::before {
   content: ''; flex: none; width: 11px; height: 11px; background: currentColor; opacity: 0.65;
@@ -10694,6 +10695,21 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .prof-add:hover, .prof-add:focus-visible { border-color: var(--gold); color: var(--ink); }
 .prof-add-input { width: 160px; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 0.8rem; }
 .prof-empty { font-size: 0.76rem; font-style: italic; color: var(--ink-faint); }
+/* The tiles line up in columns, each as wide as the next, its name in the middle and where it's from
+   beneath. Adding is a tile of its own at the end. */
+.prof-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; align-items: stretch; }
+.prof-grid > .prof-chip, .prof-grid > .prof-add { position: relative; width: 100%; min-height: 34px; margin: 0; justify-content: center; text-align: center; border-radius: 10px; }
+.prof-grid > .prof-chip { flex-direction: column; gap: 1px; padding: 5px 18px; line-height: 1.15; }
+.prof-grid > .prof-chip[data-group="tools"] { flex-direction: row; gap: 6px; padding: 5px 10px; }
+.prof-grid > .prof-hint { grid-column: 1 / -1; justify-content: center; border-radius: 10px; }
+.prof-grid > .prof-add { gap: 5px; }
+.prof-chip-name { font-weight: 600; }
+.prof-chip-from { font-size: 0.58rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-faint); }
+.prof-grid .prof-chip-x { position: absolute; top: 3px; right: 6px; margin: 0; }
+.prof-grid .prof-chip[data-kind]::before { position: absolute; top: 6px; left: 7px; }
+.prof-chip-edit { position: absolute; top: 6px; right: 7px; width: 10px; height: 10px; background: currentColor; opacity: 0.45; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020h4L19%209l-4-4L4%2016z%20M13.5%206.5l4%204%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M4%2020h4L19%209l-4-4L4%2016z%20M13.5%206.5l4%204%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; transition: opacity 0.2s; }
+.prof-chip.is-pick { cursor: pointer; }
+.prof-chip.is-pick:hover .prof-chip-edit, .prof-chip.is-pick:focus-visible .prof-chip-edit { opacity: 1; }
 @media print {
   .prof-kind:not(.is-on), .prof-add, .prof-add-input, .prof-chip-x, .prof-hint, .prof-empty { display: none !important; }
   .prof-group:not(:has(.prof-chip, .prof-kind.is-on)) { display: none !important; }
@@ -10769,22 +10785,43 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .dmg-crit[hidden] { display: none; }
 .dmg-crit small { color: var(--ink-faint); }
 .dmg-crit input { accent-color: var(--gold); }
-/* A right-click on a roll: advantage, normal or disadvantage, when a feature gives one, and a moment's bonus to add. */
-.roll-menu { position: fixed; z-index: 10001; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); padding: 10px; border: 1px solid var(--gold); border-radius: 10px; background: var(--parchment); color: var(--ink); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); font-size: 0.82rem; }
-.roll-menu-title { margin: 0 2px 8px; font-weight: 700; color: var(--text-accent); }
-.roll-menu-modes { display: flex; gap: 6px; }
-.roll-menu-btn { flex: 1 1 auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.roll-menu-btn:hover, .roll-menu-btn:focus-visible { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); outline: none; }
-.roll-menu-btn.is-adv span { color: #2e8b4f; }
-.roll-menu-btn.is-dis span { color: #c8741a; }
-.roll-menu-when { margin: 8px 2px 0; padding: 5px 8px; border-left: 3px solid rgba(26, 160, 182, 0.9); border-radius: 6px; background: rgba(26, 160, 182, 0.1); font-size: 0.78rem; line-height: 1.35; }
-.roll-menu-when.is-dis { border-left-color: rgba(230, 140, 30, 0.9); background: rgba(230, 140, 30, 0.1); }
+/* A right-click on a roll: a tray of three dice (two kept high, one, two kept low), when a feature gives
+   advantage or disadvantage, and a moment's bonus to tick. Each tile has its colour in --c. */
+.roll-menu { position: fixed; z-index: 10001; width: min(372px, calc(100vw - 16px)); padding: 12px; border: 1px solid var(--gold); border-radius: 14px; background: var(--parchment); color: var(--ink); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38); font-family: var(--font-ui); font-size: 0.82rem; transform-origin: top left; animation: rm-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.roll-menu-head { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; padding-bottom: 9px; border-bottom: 1px dashed color-mix(in srgb, var(--gold) 45%, transparent); }
+.rm-emblem { flex: none; width: 20px; height: 20px; background: var(--gold); -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2l8.5%204.9v9.8L12%2021.8l-8.5-4.9V7.1z%20M12%206.6l5.4%209H6.6z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.2l8.5%204.9v9.8L12%2021.8l-8.5-4.9V7.1z%20M12%206.6l5.4%209H6.6z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+.roll-menu-title { flex: 1; min-width: 0; font-weight: 700; color: var(--text-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-mod { flex: none; padding: 1px 10px; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--gold) 16%, transparent); font-size: 0.9rem; color: var(--ink); }
+.roll-menu-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.roll-menu-btn { --c: var(--gold); display: grid; justify-items: center; align-content: start; gap: 3px; padding: 11px 4px 9px; border: 1px solid color-mix(in srgb, var(--c) 40%, var(--border)); border-radius: 12px; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%), transparent; color: var(--ink); font: inherit; cursor: pointer; transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s, border-color 0.2s; }
+.roll-menu-btn.is-adv { --c: #2e9b58; }
+.roll-menu-btn.is-dis { --c: #d27a1e; }
+.roll-menu-btn:hover, .roll-menu-btn:focus-visible { outline: none; transform: translateY(-3px); border-color: var(--c); box-shadow: 0 10px 20px -12px var(--c), inset 0 0 16px -8px var(--c); }
+.roll-menu-btn:active { transform: translateY(0) scale(0.97); }
+.rm-dice { position: relative; display: block; width: 46px; height: 34px; }
+.rm-die { position: absolute; top: 3px; left: 9px; width: 28px; height: 28px; background: linear-gradient(160deg, color-mix(in srgb, var(--c) 55%, #fff), var(--c) 55%, color-mix(in srgb, var(--c) 60%, #000)); -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.6l9%205.2v10.4l-9%205.2-9-5.2V6.8z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.6l9%205.2v10.4l-9%205.2-9-5.2V6.8z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.rm-die::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.38); -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%206.4l5.6%209.4H6.4z%20M12%201.8v4.6%20M3.2%2017l3.2-1.2%20M20.8%2017l-3.2-1.2%20M3.2%207l3.2%208.8%20M20.8%207l-3.2%208.8%20M12%2022.2l-5.6-6.4%20M12%2022.2l5.6-6.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.3%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%206.4l5.6%209.4H6.4z%20M12%201.8v4.6%20M3.2%2017l3.2-1.2%20M20.8%2017l-3.2-1.2%20M3.2%207l3.2%208.8%20M20.8%207l-3.2%208.8%20M12%2022.2l-5.6-6.4%20M12%2022.2l5.6-6.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.3%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+/* Two dice: the one dropped grey and set back, the one kept in front, higher for advantage, lower for disadvantage. */
+.rm-dice:has(.rm-die + .rm-die) .rm-die:first-child { left: 0; width: 24px; height: 24px; filter: grayscale(1) brightness(0.8); opacity: 0.55; }
+.rm-dice:has(.rm-die + .rm-die) .rm-die:last-child { left: 17px; }
+.is-adv .rm-die:first-child { top: 10px; }
+.is-adv .rm-die:last-child { top: 0; }
+.is-dis .rm-die:first-child { top: 0; }
+.is-dis .rm-die:last-child { top: 6px; }
+.roll-menu-btn:hover .rm-die:last-child, .roll-menu-btn:focus-visible .rm-die:last-child { transform: rotate(-14deg) scale(1.08); }
+.rm-label { font-weight: 700; font-size: 0.8rem; }
+.rm-sub { font-size: 0.64rem; line-height: 1.2; color: var(--ink-light); text-align: center; }
+.roll-menu-when { position: relative; margin: 10px 0 0; padding: 6px 10px 6px 28px; border: 1px solid rgba(26, 160, 182, 0.4); border-radius: 10px; background: linear-gradient(90deg, rgba(26, 160, 182, 0.14), transparent 85%); font-size: 0.77rem; line-height: 1.35; }
+.roll-menu-when::before { content: ''; position: absolute; left: 9px; top: 8px; width: 12px; height: 12px; background: rgb(26, 160, 182); -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l2.6%206.9%206.9%202.6-6.9%202.6L12%2021.5l-2.6-6.9L2.5%2012l6.9-2.6z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l2.6%206.9%206.9%202.6-6.9%202.6L12%2021.5l-2.6-6.9L2.5%2012l6.9-2.6z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+.roll-menu-when.is-dis { border-color: rgba(230, 140, 30, 0.45); background: linear-gradient(90deg, rgba(230, 140, 30, 0.14), transparent 85%); }
+.roll-menu-when.is-dis::before { background: rgb(230, 140, 30); }
 .roll-menu-when span { opacity: 0.75; }
 .roll-menu-extras { display: grid; gap: 6px; margin-top: 8px; }
-.roll-menu-extra { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.35; cursor: pointer; }
-.roll-menu-extra:has(input:checked) { border-color: rgba(26, 160, 182, 0.9); background: rgba(26, 160, 182, 0.1); }
+.roll-menu-extra { display: flex; align-items: flex-start; gap: 8px; padding: 7px 10px; border: 1px dashed rgba(26, 160, 182, 0.5); border-radius: 10px; line-height: 1.35; cursor: pointer; transition: background 0.2s, border-color 0.2s, box-shadow 0.2s; }
+.roll-menu-extra:has(input:checked) { border-style: solid; border-color: rgba(26, 160, 182, 0.9); background: rgba(26, 160, 182, 0.12); box-shadow: 0 0 14px -6px rgba(26, 160, 182, 0.9); }
 .roll-menu-extra input { flex: none; margin: 2px 0 0; accent-color: rgb(26, 160, 182); }
-.roll-menu-extra small { display: block; font-size: 0.74rem; color: var(--ink-light); }
+.roll-menu-extra small { display: block; font-size: 0.72rem; color: var(--ink-light); }
+@keyframes rm-in { from { opacity: 0; transform: scale(0.9) translateY(-4px); } }
 /* Disadvantage that applies only at a moment (a curse's): a dashed orange outline, apart from any ring. */
 .cond-sit-dis { outline: 2px dashed rgba(230, 140, 30, 0.9); outline-offset: 3px; }
 /* Reactions that lessen a hit (Uncanny Dodge), over the damage window's footer. */
@@ -11153,6 +11190,20 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 [data-theme="dark"] .inv-curse-text { color: #ff8f9f; }
 .ci-needs-curse[hidden] { display: none; }
 .ci-needs-curse .ci-check { margin-top: 12px; }
+/* Trying to part with a cursed item: its skull in a turning ring, the curse's words, keep it or break it. */
+.curse-ask { text-align: center; }
+.curse-ask-sigil { position: relative; display: grid; place-items: center; width: 76px; height: 76px; margin: 0 auto 8px; }
+.curse-ask-sigil::before { content: ''; position: absolute; inset: 0; border: 2px dashed rgba(180, 50, 70, 0.6); border-radius: 50%; animation: curse-spin 16s linear infinite; }
+.curse-ask-sigil::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: radial-gradient(circle, rgba(190, 40, 65, 0.38), transparent 70%); }
+.curse-ask-skull { position: relative; z-index: 1; width: 38px; height: 38px; background: linear-gradient(180deg, #ef8a9b, #9b2438 70%); -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%202.5c-4.7%200-8%203.2-8%207.6%200%202.6%201.2%204.6%203.2%205.8v2.6c0%20.8.6%201.5%201.4%201.5h.9v-2h1.6v2h1.8v-2h1.6v2h.9c.8%200%201.4-.7%201.4-1.5v-2.6c2-1.2%203.2-3.2%203.2-5.8%200-4.4-3.3-7.6-8-7.6zM8.8%209.4a1.9%201.9%200%201%201%200%203.8%201.9%201.9%200%200%201%200-3.8zm6.4%200a1.9%201.9%200%201%201%200%203.8%201.9%201.9%200%200%201%200-3.8zM12%2013.6l1.1%202h-2.2z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%202.5c-4.7%200-8%203.2-8%207.6%200%202.6%201.2%204.6%203.2%205.8v2.6c0%20.8.6%201.5%201.4%201.5h.9v-2h1.6v2h1.8v-2h1.6v2h.9c.8%200%201.4-.7%201.4-1.5v-2.6c2-1.2%203.2-3.2%203.2-5.8%200-4.4-3.3-7.6-8-7.6zM8.8%209.4a1.9%201.9%200%201%201%200%203.8%201.9%201.9%200%200%201%200-3.8zm6.4%200a1.9%201.9%200%201%201%200%203.8%201.9%201.9%200%200%201%200-3.8zM12%2013.6l1.1%202h-2.2z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; animation: curse-pulse 2.4s ease-in-out infinite; }
+.curse-ask-what { margin: 4px 0 0; color: var(--ink); }
+.curse-ask-words { margin: 10px 0 0; padding: 8px 12px; border-left: 3px solid #b4475a; border-radius: 6px; background: rgba(180, 71, 90, 0.1); font-style: italic; text-align: left; line-height: 1.45; }
+.curse-ask-how { margin: 10px 0 2px; font-size: 0.78rem; color: var(--ink-light); }
+.curse-ask-break-ic { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202l1.6%206.2L19%204.6l-3%206.1L22%2012l-6%201.3%203%206.1-5.4-3.6L12%2022l-1.6-6.2L5%2019.4l3-6.1L2%2012l6-1.3-3-6.1%205.4%203.6z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202l1.6%206.2L19%204.6l-3%206.1L22%2012l-6%201.3%203%206.1-5.4-3.6L12%2022l-1.6-6.2L5%2019.4l3-6.1L2%2012l6-1.3-3-6.1%205.4%203.6z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; }
+.curse-ask .curse-ask-break { background: linear-gradient(180deg, #c63a52, #8c1f33); border-color: #8c1f33; color: #fff; }
+.curse-ask .choice-actions { justify-content: center; }
+@keyframes curse-spin { to { rotate: 360deg; } }
+@keyframes curse-pulse { 0%, 100% { filter: drop-shadow(0 0 2px rgba(220, 60, 80, 0.5)); } 50% { filter: drop-shadow(0 0 10px rgba(255, 70, 100, 0.95)); } }
 /* A condition an item gives you: no ×, since it lasts while the item's on you. */
 .cond-chip--item { padding-right: 9px; border-style: dashed; }
 .condition-tooltip .ct-from { display: block; margin: 4px 0 2px; font-size: 0.74rem; font-style: italic; opacity: 0.85; }

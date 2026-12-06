@@ -1340,9 +1340,14 @@ async function mainProfile() {
     check('a kind the DM grants lights up as your own, and counts', (await kinds()) === 'light,medium*,simple' && /Armor: Light, Medium/.test(await profText()));
     await b.evaluate(`document.querySelector('.prof-kind[data-kind="medium"]').click()`); await sleep(30);
     check('and clicks off again', (await kinds()) === 'light,simple');
-    const addProf = (group, value) => b.evaluate(`(() => { document.querySelector('.prof-add[data-group="${group}"]').click(); const i = document.querySelector('.prof-add-input'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+    const addProf = (group, value) => b.evaluate(`(() => {
+      document.querySelector('.prof-add[data-group="${group}"]').click();
+      const o = [...document.querySelectorAll('.choice-overlay .cp-option')].find(x => x.dataset.value.toLowerCase() === ${JSON.stringify(value)}.toLowerCase());
+      if (o) o.click(); else { document.querySelector('.choice-overlay .cp-custom-input').value = ${JSON.stringify(value)}; document.querySelector('.choice-overlay .cp-custom-add').click(); }
+      document.querySelector('.choice-overlay .cp-done').click();
+    })()`);
     await addProf('languages', 'sylvan'); await sleep(50);
-    check('an added language is named the way the rules write it, with who speaks it', await b.evaluate(`(() => { const c = document.querySelector('.prof-chip[data-name="Sylvan"]'); return !!c && c.classList.contains('is-custom') && c.dataset.kind === 'exotic' && /fey creatures/i.test(c.title) && CharStore.lv('profExtras').languages.includes('sylvan'); })()`) && /Sylvan/.test(await profText()));
+    check('an added language is named the way the rules write it, with who speaks it', await b.evaluate(`(() => { const c = document.querySelector('.prof-chip[data-name="Sylvan"]'); return !!c && c.classList.contains('is-custom') && c.dataset.kind === 'exotic' && /fey creatures/i.test(c.title) && CharStore.lv('profExtras').languages.some(l => l.toLowerCase() === 'sylvan'); })()`) && /Sylvan/.test(await profText()));
     await b.evaluate(`document.querySelector('.prof-chip[data-name="Sylvan"] .prof-chip-x').click()`); await sleep(50);
     check('and can be taken away', await b.evaluate(`!document.querySelector('.prof-chip[data-name="Sylvan"]')`) && !/Sylvan/.test(await profText()));
     await addProf('tools', 'Lute'); await sleep(50);
@@ -1351,6 +1356,40 @@ async function mainProfile() {
     check('and its chip rolls the check', await b.evaluate(`/Lute Check/.test(document.querySelector('.roll-toast')?.textContent || '')`));
     await b.evaluate(`document.querySelector('.roll-toast')?.remove(); document.querySelector('.prof-chip[data-name="Lute"] .prof-chip-x').click()`); await sleep(50);
     check("Thieves' Cant is marked as a secret language", await b.evaluate(`document.querySelector('.prof-chip[data-group="languages"][data-kind="secret"]')?.textContent.includes("Thieves' Cant")`));
+    // Languages say where they come from: fixed ones stay put, a pick changes within its choice, yours come off.
+    await openFixture(b, { charClass: 'Ranger', charLevel: '3', charRace: 'Half-Elf', charSubrace: 'Standard', spellcastingAbility: 'wis',
+      languages: ['Common', 'Elvish', 'Dwarvish'], bgLanguages: { fixed: [], chooseCount: 0 }, favoredEnemies: ['Fiends'],
+      subclassChoices: { 'Ranger::favored-enemy-language-1': ['Abyssal'] }, profExtras: { armor: [], weapons: [], tools: [], languages: ['Sylvan'] } });
+    await dismissPrompts(b);
+    const langTiles = () => b.evaluate(`[...document.querySelectorAll('.prof-grid .prof-chip[data-group="languages"]')].map(c => c.dataset.name + ':' + (c.querySelector('.prof-chip-from')?.textContent || '') + (c.classList.contains('is-pick') ? '*' : '') + (c.querySelector('.prof-chip-x') ? 'x' : '')).join(', ')`);
+    const tilesBefore = await langTiles();
+    check('each language says where it comes from: the race\'s fixed, a pick (changeable), a feature\'s pick, yours', tilesBefore === 'Common:Race, Elvish:Race, Dwarvish:Your pick*, Abyssal:Favored Enemy*, Sylvan:Added by youx', tilesBefore);
+    const sameWidth = await b.evaluate(`(() => { const w = [...document.querySelectorAll('.prof-grid.is-langs > *')].map(c => Math.round(c.getBoundingClientRect().width)); return new Set(w).size === 1; })()`);
+    check('the tiles line up: every one the same width', sameWidth);
+    const fixedClick = await b.evaluate(`(() => { document.querySelector('.prof-chip[data-name="Common"]').click(); return !document.querySelector('.choice-overlay'); })()`);
+    check('a fixed language opens nothing', fixedClick);
+    const pickChange = await b.evaluate(`(async () => {
+      document.querySelector('.prof-chip.is-pick[data-name="Dwarvish"]').click();
+      await new Promise(r => setTimeout(r, 100));
+      const pop = document.querySelector('.choice-overlay');
+      const title = pop.querySelector('.choice-title').textContent;
+      const elvishClosed = pop.querySelector('.cp-option[data-value="Elvish"]').getAttribute('aria-disabled') === 'true';
+      pop.querySelector('.cp-option[data-value="Giant"]').click();
+      pop.querySelector('.cp-done').click();
+      await new Promise(r => setTimeout(r, 150));
+      document.querySelector('.prof-chip.is-pick[data-name="Abyssal"]').click();
+      await new Promise(r => setTimeout(r, 100));
+      const pop2 = document.querySelector('.choice-overlay');
+      pop2.querySelector('.cp-option[data-value="Infernal"]').click();
+      pop2.querySelector('.cp-done').click();
+      await new Promise(r => setTimeout(r, 150));
+      return [title, elvishClosed, CharStore.lv('languages').join('/'), JSON.stringify(CharStore.lv('subclassChoices')['Ranger::favored-enemy-language-1'])].join(' | ');
+    })()`);
+    check('a pick changes to another language of the same choice, with those known closed', pickChange === 'Change Dwarvish | true | Common/Elvish/Giant | ["Infernal"]', pickChange);
+    const tilesAfter = await langTiles();
+    check('and shows as the new language, still a pick', tilesAfter === 'Common:Race, Elvish:Race, Giant:Your pick*, Infernal:Favored Enemy*, Sylvan:Added by youx', tilesAfter);
+    const addPop = await b.evaluate(`(() => { document.querySelector('.prof-add[data-group="languages"]').click(); const pop = document.querySelector('.choice-overlay'); const r = [pop.querySelector('.choice-title').textContent, pop.querySelector('.cp-option[data-value="Giant"]').getAttribute('aria-disabled'), [...pop.querySelectorAll('.cp-group')].map(g => g.textContent).join('/')].join(' | '); pop.querySelector('.cp-cancel').click(); return r; })()`);
+    check('adding opens the themed pick window, grouped, with what you know closed', addPop === 'Add a language | true | Standard/Exotic/Secret', addPop);
     await openFixture(b, { charClass: 'Druid', charLevel: '1' });
     check("a druid's armor carries the class's metal rule", await b.evaluate(`/will not wear armor or use shields made of metal/i.test(document.querySelector('.prof-group[data-group="armor"] .prof-note')?.textContent || '')`) && (await kinds()) === 'light,medium,shields', await kinds());
 
@@ -3575,7 +3614,7 @@ async function mainProfile() {
       const m = document.querySelector('.roll-menu');
       const first = document.activeElement === m.querySelector('.roll-menu-btn');
       m.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-      const second = document.activeElement.textContent.trim();
+      const second = document.activeElement.querySelector('.rm-label')?.textContent;
       m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       return first + ' ' + second + ' ' + !document.querySelector('.roll-menu') + ' ' + (Dice.pending === null);
     })()`);
@@ -3677,10 +3716,10 @@ async function mainProfile() {
       const stone = () => CharStore.lv('inventory').find(i => i.itemId === 'c1');
       Sheet.toggleItemActive('c1'); await wait();
       const asked = document.querySelector('.dice-ask .choice-title')?.textContent;
-      document.querySelector('.dice-ask .dice-ask-no').click(); await wait();
+      document.querySelector('.curse-ask .curse-ask-keep').click(); await wait();
       const kept = stone().active !== false;
       Sheet.toggleItemActive('c1'); await wait();
-      document.querySelector('.dice-ask .dice-ask-yes').click(); await wait();
+      document.querySelector('.curse-ask .curse-ask-break').click(); await wait();
       const freed = stone().active === false && document.getElementById('skill-athletics').textContent;
       Sheet.toggleItemActive('c1'); await wait();
       const back = Sheet._curseHolds(stone());
@@ -3695,7 +3734,7 @@ async function mainProfile() {
       if (!row) return 'no row';
       row.click(); await new Promise(r => setTimeout(r, 120));
       const asked = !!document.querySelector('.dice-ask');
-      document.querySelector('.dice-ask .dice-ask-no')?.click();
+      document.querySelector('.curse-ask .curse-ask-keep')?.click();
       const still = !!row.querySelector('.rest-attune-cb.checked') || row.querySelector('.rest-attune-cb')?.classList.contains('checked');
       Sheet._closeRestModal();
       return asked + ' ' + still;

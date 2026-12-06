@@ -638,18 +638,19 @@ window.Sheet = {
 
   // What a roll target rolls: its name, and what decides what could apply to it.
   _rollSpec(el) {
+    const num = t => (/^\s*[+−-]?\d+\s*$/.test(String(t || '')) ? String(t).trim() : '');
     const skill = this.SKILLS.find(s => el.id === `skill-${s.key}`);
-    if (skill) return { title: `${skill.label} check`, rollType: 'check', abilityKey: skill.ability, skillKey: skill.key };
-    if (el.classList.contains('save-tile')) return { title: `${this.ABILITY_NAMES[el.dataset.saveAb]} save`, rollType: 'save', abilityKey: el.dataset.saveAb };
-    if (el.classList.contains('ability-mod-circle')) { const ab = el.id.replace(/-mod$/, ''); return { title: `${this.ABILITY_NAMES[ab]} check`, rollType: 'check', abilityKey: ab }; }
-    if (el.id === 'initiative') return { title: 'Initiative', rollType: 'initiative', abilityKey: 'dex' };
-    if (el.classList.contains('atk-bonus-btn')) return { title: `${el.closest('tr')?.querySelector('.atk-name')?.value || 'Weapon'} attack`, rollType: 'attack' };
-    if (el.id === 'spellAttackBonus' || el.classList.contains('spell-origin-atk')) return { title: 'Spell attack', rollType: 'attack' };
-    if (el.closest('.tool-prof-row')) return { title: `${el.closest('.tool-prof-row').querySelector('.stat-label')?.textContent || 'Tool'} check`, rollType: 'tool' };
-    if (el.classList.contains('prof-chip')) return { title: `${el.dataset.name} check`, rollType: 'tool' };
-    if (el.matches('.conc-roll, #btn-conc-check, #btn-conc-check-dmg')) return { title: 'Concentration save', rollType: 'save', abilityKey: 'con' };
-    if (el.id === 'btn-death-save-roll') return { title: 'Death save', rollType: 'death' };
-    return { title: el.getAttribute('aria-label') || el.title || 'Roll', rollType: 'other' };
+    if (skill) return { title: `${skill.label} check`, rollType: 'check', abilityKey: skill.ability, skillKey: skill.key, mod: num(el.textContent) };
+    if (el.classList.contains('save-tile')) return { title: `${this.ABILITY_NAMES[el.dataset.saveAb]} save`, rollType: 'save', abilityKey: el.dataset.saveAb, mod: num(this.$(`save-${el.dataset.saveAb}`)?.textContent) };
+    if (el.classList.contains('ability-mod-circle')) { const ab = el.id.replace(/-mod$/, ''); return { title: `${this.ABILITY_NAMES[ab]} check`, rollType: 'check', abilityKey: ab, mod: this.fmtMod(this._abilityCheckMod(ab)) }; }
+    if (el.id === 'initiative') return { title: 'Initiative', rollType: 'initiative', abilityKey: 'dex', mod: num(el.textContent) };
+    if (el.classList.contains('atk-bonus-btn')) return { title: `${el.closest('tr')?.querySelector('.atk-name')?.value || 'Weapon'} attack`, rollType: 'attack', mod: num(el.textContent) };
+    if (el.id === 'spellAttackBonus' || el.classList.contains('spell-origin-atk')) return { title: 'Spell attack', rollType: 'attack', mod: num(el.textContent) };
+    if (el.closest('.tool-prof-row')) return { title: `${el.closest('.tool-prof-row').querySelector('.stat-label')?.textContent || 'Tool'} check`, rollType: 'tool', mod: num(el.textContent) };
+    if (el.classList.contains('prof-chip')) return { title: `${el.dataset.name} check`, rollType: 'tool', mod: el.dataset.bonus || '' };
+    if (el.matches('.conc-roll, #btn-conc-check, #btn-conc-check-dmg')) return { title: 'Concentration save', rollType: 'save', abilityKey: 'con', mod: this.fmtMod(this._concentrationMod()) };
+    if (el.id === 'btn-death-save-roll') return { title: 'Death save', rollType: 'death', mod: '' };
+    return { title: el.getAttribute('aria-label') || el.title || 'Roll', rollType: 'other', mod: '' };
   },
 
   _initRollMenu() {
@@ -684,11 +685,15 @@ window.Sheet = {
     menu.className = 'roll-menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', `Roll ${spec.title}`);
-    menu.innerHTML = `<div class="roll-menu-title">${esc(spec.title)}</div>
+    // A tray of three dice: two kept high, one, two kept low. Under them, when a feature gives one,
+    // and a moment's bonus to tick.
+    const tile = (mode, cls, label, sub, dice) => `<button type="button" role="menuitem" class="roll-menu-btn ${cls}" data-mode="${mode}" aria-label="${label}: ${sub}">
+        <span class="rm-dice" aria-hidden="true">${'<i class="rm-die"></i>'.repeat(dice)}</span><b class="rm-label">${label}</b><small class="rm-sub">${sub}</small></button>`;
+    menu.innerHTML = `<div class="roll-menu-head"><span class="rm-emblem" aria-hidden="true"></span><span class="roll-menu-title">${esc(spec.title)}</span>${spec.mod ? `<b class="rm-mod">${esc(spec.mod)}</b>` : ''}</div>
       <div class="roll-menu-modes">
-        <button type="button" role="menuitem" class="roll-menu-btn is-adv" data-mode="advantage"><span aria-hidden="true">▲</span> Advantage</button>
-        <button type="button" role="menuitem" class="roll-menu-btn" data-mode="">Normal</button>
-        <button type="button" role="menuitem" class="roll-menu-btn is-dis" data-mode="disadvantage"><span aria-hidden="true">▼</span> Disadvantage</button>
+        ${tile('advantage', 'is-adv', 'Advantage', '2d20, keep the higher', 2)}
+        ${tile('', 'is-normal', 'Normal', 'One d20', 1)}
+        ${tile('disadvantage', 'is-dis', 'Disadvantage', '2d20, keep the lower', 2)}
       </div>
       ${whens.map(o => `<p class="roll-menu-when${o.dis ? ' is-dis' : ''}"><b>${o.dis ? 'Disadvantage' : 'Advantage'}</b> when ${esc(lower(o.when))} <span>· ${esc(o.name)}</span></p>`).join('')}
       ${extras.length ? `<div class="roll-menu-extras">${extras.map((o, i) => `<label class="roll-menu-extra"><input type="checkbox" data-i="${i}"><span><b>${esc(o.name)}</b>: ${esc(this._situationalEffect(o))}<small>${esc(o.when)}</small></span></label>`).join('')}</div>` : ''}`;
@@ -1058,19 +1063,34 @@ window.Sheet = {
     });
     addTools(this.lv('toolProficiencies', []), 'known'); addTools(extras.tools, 'custom');
 
-    // Languages, named the way the rules write them.
+    // Languages, named the way the rules write them, with where each comes from: fixed by the race or
+    // the background, picked for them (pick: changeable within that choice), the class's, a feat's, a
+    // feature's choice (Favored Enemy's, changeable too), or added by you.
     const langs = [];
-    const addLangs = (list, from) => (list || []).forEach(l => {
+    const addLangs = (list, from, extra = {}) => (list || []).forEach(l => {
       const text = clean(l);
       if (!text) return;
       const info = this.LANGUAGES[text.toLowerCase()] || null;
       const name = info?.name || titled(text);
-      if (!langs.some(x => x.name.toLowerCase() === name.toLowerCase())) langs.push({ name, from, info });
+      if (!langs.some(x => x.name.toLowerCase() === name.toLowerCase())) langs.push({ name, from, info, ...extra });
     });
     const chosen = this.lv('languages', []) || [];
     const bgLang = this.lv('bgLanguages', { fixed: [], chooseCount: 0 }) || {};
-    addLangs(chosen.length ? chosen : bgLang.fixed, 'known'); addLangs(this.lv('classLanguages', []), 'class');
-    addLangs(this.lv('featLanguages', []), 'feat'); addLangs(this._classFx().languages.map(l => l.name), 'class'); addLangs(extras.languages, 'custom');
+    const parseLang = typeof parseLanguageProf === 'function' ? parseLanguageProf : () => ({ fixed: [], chooseCount: 0 });
+    const raceInfo = raceName && typeof getRaceInfo === 'function' ? getRaceInfo(raceName) : null;
+    const raceFixed = new Set(['common', ...[raceInfo?.languageProf, sub?.languageProf]
+      .flatMap(lp => parseLang(Array.isArray(lp) ? (lp[0] || {}) : (lp || {})).fixed).map(n => n.toLowerCase())]);
+    const bgFixed = new Set((bgLang.fixed || []).map(n => String(n).toLowerCase()));
+    (chosen.length ? chosen : bgLang.fixed || []).forEach(l => {
+      const low = clean(l).toLowerCase();
+      if (raceFixed.has(low)) addLangs([l], 'race');
+      else if (bgFixed.has(low)) addLangs([l], 'background');
+      else addLangs([l], 'pick', { pick: { store: 'languages', value: clean(l) } });
+    });
+    addLangs(this.lv('classLanguages', []), 'class');
+    addLangs(this.lv('featLanguages', []), 'feat');
+    this._classFx().languages.forEach(l => addLangs([l.name], 'feature', { fromName: l.from, ...(l.key && { pick: { store: 'choice', key: l.key, value: l.name } }) }));
+    addLangs(extras.languages, 'custom');
     const langHint = !chosen.length && bgLang.chooseCount ? `${bgLang.chooseCount} more of your choice` : '';
 
     return { armor, armorNotes, weaponKinds, weapons, weaponHints, tools, langs, langHint, raceLabel, pb };
@@ -1112,23 +1132,31 @@ window.Sheet = {
         : `Not proficient with ${what}. ${group === 'armor' ? "Using it gives disadvantage on any ability check, saving throw or attack roll that uses Strength or Dexterity, and you can't cast spells." : 'Attacks with them get no proficiency bonus.'} Click if your DM grants it.`;
       return `<button type="button" class="prof-kind${f ? ' is-on' : ''}${f === 'custom' ? ' is-custom' : ''}" data-group="${group}" data-kind="${key}" aria-pressed="${!!f}" ${f && f !== 'custom' ? 'aria-disabled="true" ' : ''}title="${esc(title)}"><span class="prof-kind-name">${label}</span></button>`;
     };
-    const chip = (group, item, label, title, extra = '') => {
+    // A tile: its name, where it's from underneath, and the one thing it does. Tools roll; a language
+    // picked for a choice changes within it; one you added comes off with its ×; the rest are fixed.
+    const chip = (group, item, label, title, { extra = '', caption = '', button = false, pick = false } = {}) => {
       const custom = item.from === 'custom';
-      const tag = group === 'tools' ? 'button type="button"' : 'span';
-      const close = group === 'tools' ? 'button' : 'span';
-      return `<${tag} class="prof-chip${custom ? ' is-custom' : ''}"${extra} data-group="${group}" data-name="${esc(item.raw || item.name)}" title="${esc(title)}">${esc(label)}${custom ? `<span class="prof-chip-x" role="button" tabindex="0" aria-label="Remove ${esc(item.name)}" title="Remove">×</span>` : ''}</${close}>`;
+      const tag = button ? 'button type="button"' : 'span';
+      return `<${tag} class="prof-chip${custom ? ' is-custom' : ''}${pick ? ' is-pick' : ''}"${extra} data-group="${group}" data-name="${esc(item.raw || item.name)}" title="${esc(title)}">`
+        + `<span class="prof-chip-name">${esc(label)}</span>${caption ? `<span class="prof-chip-from">${esc(caption)}</span>` : ''}`
+        + `${custom ? `<span class="prof-chip-x" role="button" tabindex="0" aria-label="Remove ${esc(item.name)}" title="Remove">×</span>` : ''}${pick ? '<span class="prof-chip-edit" aria-hidden="true"></span>' : ''}</${button ? 'button' : 'span'}>`;
     };
-    const add = (group, what) => `<button type="button" class="prof-add" data-group="${group}" title="Add ${what} you're proficient with">+ Add</button>`;
+    const add = (group, what) => `<button type="button" class="prof-add" data-group="${group}" title="Add ${what} you're proficient with"><span aria-hidden="true">+</span> Add</button>`;
     const hint = text => `<span class="prof-hint">${esc(text)}</span>`;
+    const ORIGIN = { race: 'Race', background: 'Background', pick: 'Your pick', class: 'Class', feat: 'Feat', custom: 'Added by you', known: 'Known' };
 
-    const weaponChips = p.weapons.map(w => chip('weapons', w, w.name, `${w.name}: proficient, ${from(w.from)}. You add your proficiency bonus (${pb}) to attacks with them.`)).join('');
+    const weaponChips = p.weapons.map(w => chip('weapons', w, w.name, `${w.name}: proficient, ${from(w.from)}. You add your proficiency bonus (${pb}) to attacks with them.`,
+      { caption: ORIGIN[w.from] || '' })).join('');
     const toolChips = p.tools.map(t => chip('tools', t, t.name,
       `${t.name}: ${t.expert ? 'expertise' : 'proficient'}${t.from === 'custom' ? ', added by you' : ''}. Add ${this.fmtMod(t.bonus)} to ability checks you make with them. Click to roll.`,
-      ` data-bonus="${this.fmtMod(t.bonus)}"`)).join('');
+      { extra: ` data-bonus="${this.fmtMod(t.bonus)}"`, button: true })).join('');
     const langChips = p.langs.map(l => {
       const i = l.info;
       const about = !i ? 'A language you know.' : i.note || `${cap(i.kind)} language, spoken by ${i.speakers.charAt(0).toLowerCase() + i.speakers.slice(1)}. Script: ${i.script || 'none'}.`;
-      return chip('languages', l, l.name, `${l.name}: ${about}${l.from === 'custom' ? ' Added by you.' : ''}`, i ? ` data-kind="${i.kind}"` : '');
+      const caption = l.from === 'feature' ? l.fromName : ORIGIN[l.from] || '';
+      const where = { race: `From your race${p.raceLabel ? ` (${p.raceLabel})` : ''}.`, background: 'From your background.', class: 'From your class.', feat: 'From a feat.', custom: 'Added by you.' }[l.from]
+        || (l.pick ? `Picked for ${l.from === 'feature' ? l.fromName : 'your race or background'}: click to change it.` : `From ${caption}.`);
+      return chip('languages', l, l.name, `${l.name}: ${about} ${where}`, { extra: i ? ` data-kind="${i.kind}"` : '', caption, button: !!l.pick, pick: !!l.pick });
     }).join('');
 
     const html = `
@@ -1140,15 +1168,15 @@ window.Sheet = {
       <section class="prof-group" data-group="weapons">
         <h4 class="prof-head">Weapons</h4>
         <div class="prof-kinds">${this.PROF_WEAPONS.map(k => kindTile('weapons', k)).join('')}</div>
-        <div class="prof-chips">${weaponChips}${p.weaponHints.map(hint).join('')}${add('weapons', 'a weapon')}</div>
+        <div class="prof-chips prof-grid">${weaponChips}${add('weapons', 'a weapon')}${p.weaponHints.map(hint).join('')}</div>
       </section>
       <section class="prof-group" data-group="tools">
         <h4 class="prof-head">Tools</h4>
-        <div class="prof-chips">${toolChips || (p.tools.length ? '' : '<span class="prof-empty">None yet</span>')}${add('tools', 'a tool')}</div>
+        <div class="prof-chips prof-grid">${toolChips}${add('tools', 'a tool')}</div>
       </section>
       <section class="prof-group" data-group="languages">
         <h4 class="prof-head">Languages</h4>
-        <div class="prof-chips">${langChips}${p.langHint ? hint(p.langHint) : ''}${add('languages', 'a language')}</div>
+        <div class="prof-chips prof-grid is-langs">${langChips}${add('languages', 'a language')}${p.langHint ? hint(p.langHint) : ''}</div>
       </section>`;
     // Only redraw when something changed, so a half-typed addition survives a recalculation.
     if (view._html !== html) { view.innerHTML = html; view._html = html; }
@@ -1166,42 +1194,76 @@ window.Sheet = {
       this.buildToolProficiencies();
       this.recalcAll();
     };
-    const lists = {
-      languages: () => Object.values(this.LANGUAGES).map(l => l.name),
-      tools: () => [...new Set((DndData.allItems || []).filter(i => /^(AT|GS|INS|T)(\||$)/.test(String(i.type || ''))).map(i => i.name))].sort(),
-      weapons: () => [...new Set((DndData.allItems || []).filter(i => i.weaponCategory && (!i.rarity || i.rarity === 'none')).map(i => i.name))].sort(),
-    };
     const openAdd = btn => {
       const group = btn.dataset.group;
-      const listId = `prof-list-${group}`;
-      let list = document.getElementById(listId);
-      if (!list) {
-        list = document.createElement('datalist');
-        list.id = listId;
-        list.innerHTML = lists[group]().map(n => `<option value="${String(n).replace(/"/g, '&quot;')}">`).join('');
-        document.body.appendChild(list);
+      const p = this.getProficiencies();
+      const held = new Set((group === 'languages' ? p.langs : group === 'tools' ? p.tools : p.weapons).map(x => String(x.raw || x.name).toLowerCase()));
+      const word = { languages: 'language', tools: 'tool', weapons: 'weapon' }[group];
+      const closed = name => held.has(String(name).toLowerCase());
+      let options;
+      if (group === 'languages') {
+        const kinds = { standard: 'Standard', exotic: 'Exotic', secret: 'Secret' };
+        options = Object.values(this.LANGUAGES).map(l => ({ value: l.name, label: l.name, group: kinds[l.kind] || 'Other', disabled: closed(l.name), reason: 'known',
+          detail: l.note || `Spoken by ${l.speakers.charAt(0).toLowerCase()}${l.speakers.slice(1)}.` }));
+      } else if (group === 'tools') {
+        const kind = i => ({ AT: "Artisan's tools", GS: 'Gaming sets', INS: 'Musical instruments' }[String(i.type || '').split('|')[0]] || 'Other tools');
+        const seen = new Set();
+        options = (DndData.allItems || []).filter(i => /^(AT|GS|INS|T)(\||$)/.test(String(i.type || '')) && !seen.has(i.name) && seen.add(i.name))
+          .sort((a, b) => kind(a).localeCompare(kind(b)) || a.name.localeCompare(b.name))
+          .map(i => ({ value: i.name, label: i.name, group: kind(i), disabled: closed(i.name), reason: 'proficient' }));
+      } else {
+        const kind = i => `${i.weaponCategory === 'martial' ? 'Martial' : 'Simple'} ${String(i.type || '').startsWith('R') ? 'ranged' : 'melee'}`;
+        const seen = new Set();
+        options = (DndData.allItems || []).filter(i => i.weaponCategory && (!i.rarity || i.rarity === 'none') && !seen.has(i.name) && seen.add(i.name))
+          .sort((a, b) => kind(a).localeCompare(kind(b)) || a.name.localeCompare(b.name))
+          .map(i => {
+            const covered = !!p.weaponKinds[i.weaponCategory];
+            return { value: i.name, label: i.name, group: kind(i), disabled: closed(i.name) || closed(i.name.replace(/s$/, '')) || covered, reason: covered ? `${i.weaponCategory} covers it` : 'proficient' };
+          });
       }
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'prof-add-input';
-      input.setAttribute('list', listId);
-      input.placeholder = { languages: 'Language', tools: 'Tool', weapons: 'Weapon' }[group];
-      input.setAttribute('aria-label', `Add a ${input.placeholder.toLowerCase()}`);
-      btn.replaceWith(input);
-      input.focus();
-      let done = false;
-      const finish = keep => {
-        if (done) return;
-        done = true;
-        const value = input.value.trim();
-        if (keep && value) save(x => { if (!x[group].some(v => v.toLowerCase() === value.toLowerCase())) x[group].push(value); });
-        else { view._html = ''; this.renderProfView(); }
-      };
-      input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-        else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      ChoicePopup.open({
+        title: `Add a ${word}`,
+        sections: [{ key: 'add', label: `A ${word} you're proficient with`, note: 'Or write your own at the bottom, for something homebrew.', count: 1, custom: true, selected: [], options }],
+        onDone: result => {
+          let value = result.add?.[0];
+          if (!value) return;
+          if (value.startsWith(ChoicePopup.CUSTOM)) value = value.slice(ChoicePopup.CUSTOM.length).trim();
+          if (value) save(x => { if (!x[group].some(v => v.toLowerCase() === value.toLowerCase())) x[group].push(value); });
+        },
       });
-      input.addEventListener('blur', () => finish(true));
+    };
+    // A language picked for a choice (your race's or background's, Favored Enemy's): another of the
+    // same choice in its place. Those known already can't be taken twice.
+    const changeLanguage = chipEl => {
+      const p = this.getProficiencies();
+      const lang = p.langs.find(l => l.name === chipEl.dataset.name);
+      if (!lang?.pick) return;
+      const others = new Set(p.langs.filter(l => l !== lang).map(l => l.name.toLowerCase()));
+      const options = Object.values(this.LANGUAGES).filter(l => l.kind !== 'secret').map(l => ({
+        value: l.name, label: l.name, group: l.kind === 'exotic' ? 'Exotic' : 'Standard', disabled: others.has(l.name.toLowerCase()), reason: 'known',
+        detail: `Spoken by ${l.speakers.charAt(0).toLowerCase()}${l.speakers.slice(1)}.`,
+      }));
+      const whose = lang.from === 'feature' ? lang.fromName : 'your race or background';
+      ChoicePopup.open({
+        title: `Change ${lang.name}`,
+        sections: [{ key: 'lang', label: `A language of your choice, for ${whose}`, count: 1, custom: true, selected: [lang.name], options }],
+        onDone: result => {
+          let pick = result.lang?.[0];
+          if (!pick) return;
+          if (pick.startsWith(ChoicePopup.CUSTOM)) pick = pick.slice(ChoicePopup.CUSTOM.length).trim();
+          if (!pick || pick.toLowerCase() === lang.name.toLowerCase()) return;
+          const same = v => String(v).trim().toLowerCase() === lang.pick.value.toLowerCase();
+          if (lang.pick.store === 'languages') this.sv('languages', (this.lv('languages', []) || []).map(v => (same(v) ? pick : v)));
+          else {
+            const all = { ...(this.lv('subclassChoices', {}) || {}) };
+            all[lang.pick.key] = [].concat(all[lang.pick.key] || []).map(v => (same(v) ? pick : v));
+            this.sv('subclassChoices', all);
+          }
+          this.refreshProfLanguages();
+          this.recalcAll();
+          this._toastMsg(`${lang.name} is now ${pick}.`);
+        },
+      });
     };
     const remove = x => {
       const chip = x.closest('.prof-chip');
@@ -1220,6 +1282,8 @@ window.Sheet = {
       }
       const addBtn = e.target.closest('.prof-add');
       if (addBtn) { openAdd(addBtn); return; }
+      const picked = e.target.closest('.prof-chip.is-pick[data-group="languages"]');
+      if (picked) { changeLanguage(picked); return; }
       const tool = e.target.closest('.prof-chip[data-group="tools"]');
       if (tool) Dice.showResult(`${tool.dataset.name.replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase())} Check`,
         this._reliableRoll(Dice.rollD20(parseInt(tool.dataset.bonus) || 0), 'check', null, 'tool_' + tool.dataset.name.replace(/\W+/g, '_').toLowerCase()));
@@ -7604,18 +7668,28 @@ window.Sheet = {
   },
   // Trying to part with it asks: keep it, or the curse is broken (remove curse), and then go on.
   _askCurse(item, what, go) {
-    if (typeof Dice === 'undefined' || !Dice.askOutcome) return;
-    Dice.askOutcome({
-      title: `${this._esc(item.name)} is cursed`,
-      text: `You can't ${what} until the curse is broken, with a remove curse spell or similar magic.${item.curse ? `<br><em>${this._esc(item.curse)}</em>` : ''}`,
-      yes: 'The curse is broken', no: 'Keep it',
-    }, broken => {
-      if (!broken) return;
+    if (typeof Dice === 'undefined' || !Dice._ask) return;
+    const esc = s => this._esc(s);
+    const overlay = Dice._ask(`
+      <div class="curse-ask-sigil" aria-hidden="true"><span class="curse-ask-skull"></span></div>
+      <h3 class="choice-title curse-ask-title">${esc(item.name)} is cursed</h3>
+      <p class="curse-ask-what">You can't ${esc(what)} while its curse holds you.</p>
+      ${item.curse ? `<blockquote class="curse-ask-words">${esc(item.curse)}</blockquote>` : ''}
+      <p class="curse-ask-how">A <b>remove curse</b> spell, or magic like it, breaks the curse.</p>
+      <div class="choice-actions curse-ask-actions">
+        <button type="button" class="feat-opts-btn cancel dice-ask-cancel curse-ask-keep">Keep it</button>
+        <button type="button" class="feat-opts-btn confirm curse-ask-break"><span class="curse-ask-break-ic" aria-hidden="true"></span>Break the curse</button>
+      </div>`, (e, close) => {
+      if (!e.target.closest('.curse-ask-break')) return;
+      close();
       const inv = this.lv('inventory', []);
       const it = inv.find(i => i.itemId === item.itemId);
       if (it) { it.curseBroken = true; this.sv('inventory', inv); }
       go();
     });
+    overlay.classList.add('curse-ask-overlay');
+    overlay.querySelector('.dice-ask')?.classList.add('curse-ask');
+    overlay.querySelector('.curse-ask-keep')?.focus();
   },
 
   // Toggle a non-attunement custom item's active state (effects on/off).

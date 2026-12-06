@@ -24,6 +24,11 @@
 
 @keyframes fx-sheen { 0%, 72% { background-position: 100% 0; } 100% { background-position: 0% 0; } }
 @keyframes fx-spin { to { transform: rotate(360deg); } }
+@keyframes curse-in { from { opacity: 0; transform: scale(0.9) translateY(10px); } }
+@keyframes curse-smoke { from { transform: translate(-4%, 4%) scale(1); } to { transform: translate(5%, -6%) scale(1.12); } }
+@keyframes ld-orbit { to { rotate: 360deg; } }
+@keyframes ld-breathe { 0%, 100% { filter: drop-shadow(0 0 6px var(--fx-glow)); scale: 1; } 50% { filter: drop-shadow(0 0 18px var(--fx-glow)); scale: 1.06; } }
+@keyframes ld-sheen { from { translate: -100% 0; } to { translate: 100% 0; } }
 /* The stat list's icons on hover: a bolt that crackles, a boot that strides, a star that turns, a star that rises. */
 @keyframes fx-zap {
   0%, 46%, 100% { transform: none; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.3)); }
@@ -1373,15 +1378,59 @@
     & .prof-chip[data-kind="exotic"]::before { background: #9b6bd6; opacity: 0.9; }
     & .prof-chip[data-kind="secret"] { border-color: color-mix(in srgb, var(--red) 50%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--red) 10%, var(--white)), var(--white)); }
     & .prof-chip[data-kind="secret"]::before { background: var(--text-accent); opacity: 0.85; }
-    & button.prof-chip { padding-right: 5px; }
-    & button.prof-chip::after { padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 22%, transparent); font-size: 0.72rem; }
-    & button.prof-chip:hover::after { background: color-mix(in srgb, var(--gold) 40%, transparent); }
-    & button.prof-chip::before {
+    & .prof-chip[data-group="tools"] { padding-right: 5px; }
+    & .prof-chip[data-group="tools"]::after { padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--gold) 22%, transparent); font-size: 0.72rem; }
+    & .prof-chip[data-group="tools"]:hover::after { background: color-mix(in srgb, var(--gold) 40%, transparent); }
+    & .prof-chip[data-group="tools"]::before {
       content: ''; flex: none; width: 12px; height: 12px; background: var(--gold-dark); opacity: 0.8;
       -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%202.5l8.3%204.8v9.4L12%2021.5l-8.3-4.8V7.3z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.9%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M12%207.2l4.6%208H7.4z%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
       transition: transform 0.4s var(--fx-spring);
     }
-    & button.prof-chip:hover::before { transform: rotate(180deg); }
+    & .prof-chip[data-group="tools"]:hover::before { transform: rotate(180deg); }
+    /* The grid's tiles: the same size, softly squared, where it's from in small gold capitals. */
+    & .prof-grid { gap: 7px; }
+    & .prof-grid > .prof-chip, & .prof-grid > .prof-add { border-radius: 11px; min-height: 40px; }
+    & .prof-grid > .prof-chip-name, & .prof-chip-name { font: 600 0.8rem/1.2 var(--font-ui); }
+    & .prof-chip-from { color: color-mix(in srgb, var(--gold) 65%, var(--ink-light)); letter-spacing: 0.1em; }
+    & .prof-grid > .prof-add { border: 1px dashed color-mix(in srgb, var(--gold) 45%, transparent); background: color-mix(in srgb, var(--gold) 5%, transparent); color: var(--ink-light); font: 600 0.76rem/1 var(--font-ui); letter-spacing: 0.04em; transition: border-color 0.2s, color 0.2s, background 0.2s, transform 0.2s var(--fx-spring); }
+    & .prof-grid > .prof-add span { font-size: 1rem; color: var(--gold); }
+    & .prof-grid > .prof-add:hover, & .prof-grid > .prof-add:focus-visible { transform: translateY(-1px); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); color: var(--ink); }
+    & .prof-chip.is-pick { border-style: solid; }
+    & .prof-chip.is-pick .prof-chip-from { color: #3fcfe0; }
+    & .prof-chip.is-pick:hover { border-color: #3fcfe0; box-shadow: 0 5px 14px -8px rgba(63, 207, 224, 0.9); }
+
+    /* Loading: a die in a ring of runes, its light turning round it, and a bar of gold that fills. */
+    & .loading-overlay {
+      background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 56%),
+        radial-gradient(ellipse at 50% 125%, color-mix(in srgb, var(--red) 20%, transparent), transparent 62%), var(--body-bg);
+    }
+    & .loading-box { display: grid; justify-items: center; }
+    & .loading-dragon {
+      position: relative; width: 118px; height: 118px; margin: 0 0 22px; font-size: 0; animation: none;
+      border: 1px dashed color-mix(in srgb, var(--gold) 40%, transparent); border-radius: 50%;
+      box-shadow: inset 0 0 26px -10px var(--fx-glow), 0 0 30px -12px var(--fx-glow);
+    }
+    & .loading-dragon::before {
+      content: ''; position: absolute; inset: -6px; border-radius: 50%;
+      background: conic-gradient(from 0deg, transparent 0 62%, color-mix(in srgb, var(--gold) 85%, transparent) 88%, var(--gold-light) 96%, transparent 100%);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+      filter: drop-shadow(0 0 6px var(--fx-glow)); animation: ld-orbit 1.6s linear infinite;
+    }
+    & .loading-dragon::after {
+      content: ''; position: absolute; inset: 26px; background: linear-gradient(160deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
+      -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%206.4l5.6%209.4H6.4z%20M12%201.8v4.6%20M3.2%2017l3.2-1.2%20M20.8%2017l-3.2-1.2%20M3.2%207l3.2%208.8%20M20.8%207l-3.2%208.8%20M12%2022.2l-5.6-6.4%20M12%2022.2l5.6-6.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.1%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat, url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.6l9%205.2v10.4l-9%205.2-9-5.2V6.8z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; -webkit-mask-composite: xor;
+      mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%206.4l5.6%209.4H6.4z%20M12%201.8v4.6%20M3.2%2017l3.2-1.2%20M20.8%2017l-3.2-1.2%20M3.2%207l3.2%208.8%20M20.8%207l-3.2%208.8%20M12%2022.2l-5.6-6.4%20M12%2022.2l5.6-6.4%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.1%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat exclude, url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20d%3D%27M12%201.6l9%205.2v10.4l-9%205.2-9-5.2V6.8z%27%2F%3E%3C%2Fsvg%3E") center / contain no-repeat; animation: ld-breathe 2.2s ease-in-out infinite;
+    }
+    & .loading-title {
+      margin: 0 0 18px; font: 700 1.45rem/1.2 var(--font-title); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold);
+      background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 12px var(--fx-glow));
+    }
+    & .loading-bar { width: min(300px, 70vw); height: 7px; padding: 1px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 38%, transparent); }
+    & .loading-fill { position: relative; overflow: hidden; border-radius: 999px; background: linear-gradient(90deg, var(--gold-dark), var(--gold), var(--gold-light)); box-shadow: 0 0 12px var(--fx-glow); }
+    & .loading-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent); animation: ld-sheen 1.3s linear infinite; }
+    & .loading-text { margin-top: 14px; font: 600 0.7rem/1.4 var(--font-ui); letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-light); }
+    & .loading-overlay.hidden :is(.loading-dragon, .loading-fill)::before, & .loading-overlay.hidden :is(.loading-dragon, .loading-fill)::after { animation: none; }
     & .prof-chip.is-custom, & .prof-kind.is-custom { border-style: dashed; }
     & :is(.prof-add, .prof-hint) { transition: border-color 0.2s, color 0.2s, background 0.2s; }
     & .prof-add:hover { background: color-mix(in srgb, var(--gold) 12%, transparent); }
@@ -2689,10 +2738,60 @@
     /* Disadvantage that applies only at a moment: a dashed amber line just outside. */
     & .cond-sit-dis { outline: 1.5px dashed color-mix(in srgb, #f0a040 90%, transparent); outline-offset: 3px; }
     /* The right-click menu: the cards' dark glass and gold edge. */
-    & .roll-menu { border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--parchment) 96%, #fff 4%), var(--parchment)); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 18px -8px var(--fx-glow); font-family: var(--font-ui); }
-    & .roll-menu-title { font: 700 0.95rem/1.2 var(--font-title); letter-spacing: 0.04em; }
-    & .roll-menu-btn.is-adv span { color: #3fc477; }
-    & .roll-menu-btn.is-dis span { color: #f0a040; }
+    & .roll-menu {
+      border-color: color-mix(in srgb, var(--gold) 55%, transparent); border-radius: 16px;
+      background: radial-gradient(ellipse at 50% -20%, color-mix(in srgb, var(--gold) 22%, transparent), transparent 62%),
+        linear-gradient(180deg, color-mix(in srgb, var(--parchment) 94%, #fff 6%), color-mix(in srgb, var(--parchment) 96%, #000));
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 20px 46px rgba(0, 0, 0, 0.6), 0 0 26px -8px var(--fx-glow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    & .roll-menu::before { content: ''; position: absolute; inset: 4px; border: 1px solid color-mix(in srgb, var(--gold) 16%, transparent); border-radius: 12px; pointer-events: none; }
+    & .roll-menu-title { font: 700 0.98rem/1.2 var(--font-title); letter-spacing: 0.05em; }
+    & .rm-emblem { background: linear-gradient(160deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); filter: drop-shadow(0 0 5px var(--fx-glow)); animation: fx-spin 9s linear infinite; }
+    & .rm-mod { font: 700 0.95rem/1.3 var(--font-title); border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 20%, transparent); color: var(--text-accent); }
+    & .roll-menu-btn { border-radius: 13px; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 72%), color-mix(in srgb, var(--ink) 4%, transparent); }
+    & .roll-menu-btn.is-adv { --c: #3fc477; }
+    & .roll-menu-btn.is-dis { --c: #f0a040; }
+    & .roll-menu-btn.is-normal { --c: var(--gold); }
+    & .rm-die { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 65%, transparent)); }
+    & .rm-label { font: 700 0.74rem/1.2 var(--font-title); letter-spacing: 0.01em; white-space: nowrap; }
+    & .roll-menu-btn:hover .rm-label, & .roll-menu-btn:focus-visible .rm-label { color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
+    & .roll-menu-when { border-color: rgba(63, 207, 224, 0.38); background: linear-gradient(90deg, rgba(63, 207, 224, 0.16), transparent 85%); }
+    & .roll-menu-when::before { background: #3fcfe0; filter: drop-shadow(0 0 4px rgba(63, 207, 224, 0.8)); }
+    & .roll-menu-when.is-dis { border-color: rgba(240, 160, 64, 0.42); background: linear-gradient(90deg, rgba(240, 160, 64, 0.16), transparent 85%); }
+    & .roll-menu-when.is-dis::before { background: #f0a040; filter: drop-shadow(0 0 4px rgba(240, 160, 64, 0.8)); }
+    & .roll-menu-extra { border-color: rgba(63, 207, 224, 0.45); }
+    & .roll-menu-extra:has(input:checked) { border-color: #3fcfe0; background: rgba(63, 207, 224, 0.13); box-shadow: 0 0 16px -6px rgba(63, 207, 224, 0.9); }
+    & .roll-menu-extra input { accent-color: #3fcfe0; }
+
+    /* Trying to part with a cursed item: a crimson card in drifting smoke, a burning ribbon, a seal to break. */
+    & .curse-ask-overlay { background: radial-gradient(ellipse at 50% 45%, rgba(110, 10, 30, 0.38), rgba(0, 0, 0, 0.74) 72%); }
+    & .choice-modal.dice-ask.curse-ask {
+      --mood: #9b2438; position: relative; overflow: hidden; width: min(390px, calc(100vw - 32px)); padding: 22px 22px 16px;
+      background: radial-gradient(ellipse at 50% -10%, rgba(170, 30, 55, 0.42), transparent 62%), linear-gradient(180deg, color-mix(in srgb, var(--parchment) 88%, #2a0008), var(--parchment));
+      box-shadow: 0 0 0 1px rgba(255, 110, 130, 0.38), 0 26px 60px rgba(0, 0, 0, 0.65), 0 0 46px -12px rgba(230, 60, 90, 0.75), inset 0 0 50px rgba(90, 0, 20, 0.35);
+      animation: curse-in 0.4s var(--fx-spring) both;
+    }
+    & .curse-ask::before {
+      content: ''; position: absolute; inset: -30% -25%; z-index: 0; pointer-events: none;
+      background: radial-gradient(circle at 25% 75%, rgba(210, 40, 70, 0.2), transparent 38%), radial-gradient(circle at 75% 65%, rgba(130, 20, 70, 0.24), transparent 42%), radial-gradient(circle at 50% 100%, rgba(255, 80, 100, 0.12), transparent 45%);
+      animation: curse-smoke 7s ease-in-out infinite alternate;
+    }
+    & .curse-ask > * { position: relative; z-index: 1; }
+    & .curse-ask .choice-actions { margin: 14px 0 0; padding: 0; border: none; background: none; box-shadow: none; gap: 10px; }
+    & .curse-ask .choice-title { margin-bottom: 6px; color: #ffe9ec; }
+    & .curse-ask-sigil::before { border-color: rgba(255, 110, 130, 0.55); box-shadow: 0 0 16px -4px rgba(255, 70, 100, 0.7), inset 0 0 14px -6px rgba(255, 70, 100, 0.7); }
+    & .curse-ask-what { color: var(--ink); font: 500 0.86rem/1.45 var(--font-ui); }
+    & .curse-ask-words { border-left-color: rgba(255, 110, 130, 0.75); background: rgba(150, 20, 45, 0.24); color: color-mix(in srgb, var(--ink) 90%, #ffb3bd); }
+    & .curse-ask-how { font: 500 0.74rem/1.4 var(--font-ui); }
+    & .curse-ask-how b { color: #ff9eae; }
+    & .curse-ask .feat-opts-btn.curse-ask-break {
+      padding: 8px 18px; border-radius: 999px; border: 1px solid rgba(255, 150, 160, 0.6); color: #fff0f2; font-weight: 700; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+      background: linear-gradient(180deg, #d24660, #8c1f33 60%, #5c1020);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 0 rgba(0, 0, 0, 0.35), 0 0 18px -4px rgba(255, 70, 100, 0.75);
+      transition: transform 0.15s var(--fx-spring), filter 0.2s;
+    }
+    & .curse-ask .feat-opts-btn.curse-ask-break:hover { transform: translateY(-1px); filter: brightness(1.12); }
+    & .curse-ask .feat-opts-btn.curse-ask-break:hover .curse-ask-break-ic { animation: fx-spin 1.2s linear infinite; }
     & .cond-sit-glow { --cs: #3fcfe0; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 70%, transparent); }
     & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow).cond-sit-glow { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 90%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 60%, transparent); }
     & :is(#speed, #hpMax):is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { border-radius: 8px; }

@@ -213,15 +213,15 @@ window.ClassFeatures = {
       if (ab) fx.saves[ab] ??= r.name;
     });
     // What was chosen for a class feature (Canny), and languages chosen for a subclass's (Master of Intrigue).
-    this._heldClassChoices(x).forEach(({ choice, value }) => {
+    this._heldClassChoices(x).forEach(({ choice, key, value }) => {
       const list = [].concat(value || []).filter(v => v && v !== 'None');
       if (choice.skills) list.forEach(k => this._skill(fx, k, 2, choice.title));
-      if (choice.languages) list.forEach(name => fx.languages.push({ name, from: choice.title }));
+      if (choice.languages) list.forEach(name => fx.languages.push({ name, from: choice.title, key }));
     });
     x.classes.forEach(c => {
       const pack = typeof ContentPacks !== 'undefined' && c.subclassName ? ContentPacks.get(c.className, c.subclassName) : null;
       (pack?.choices || []).filter(ch => ch.languages && c.level >= ch.level).forEach(ch => {
-        [].concat(choices[this._subKey(c, ch.id)] || []).filter(v => v && v !== 'None').forEach(name => fx.languages.push({ name, from: ch.title || c.subclassName }));
+        [].concat(choices[this._subKey(c, ch.id)] || []).filter(v => v && v !== 'None').forEach(name => fx.languages.push({ name, from: ch.title || c.subclassName, key: this._subKey(c, ch.id) }));
       });
     });
     return fx;
