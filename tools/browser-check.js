@@ -3565,7 +3565,6 @@ async function mainProfile() {
     check('a roll nothing applies to rolls at once', sitStealth === 'nothing => Stealth Check', sitStealth);
     const sitNone = await sitRoll('#skill-perception', []);
     check('nothing ticked rolls plainly', sitNone === 'About your favored terrain (Forest) => Perception Check', sitNone);
-    check('the skill\'s card says what rolling asks', /^Rolling asks: Tracking Undead gives advantage \(Favored Enemy\)/.test(await b.evaluate(`document.getElementById('skill-survival')._calcBreakdown.footer`)));
     await openFixture(b, { ...RGR, charSubclass: 'Monster Slayer', charLevel: '18', conditions: ['Blinded'] });
     await dismissPrompts(b);
     const slayerSave = await b.evaluate(`(() => {
@@ -3595,6 +3594,45 @@ async function mainProfile() {
       return document.querySelector('.roll-toast-label').textContent + ' ' + document.querySelector('.roll-toast-total').textContent;
     })()`);
     check('Ear for Deceit: telling a lie, a 2 counts as 8', deceit === 'Insight Check (Ear for Deceit) 11', deceit);
+
+    // Conditional advantage: a teal outline on what it could apply to, the moment on hover; an item's too.
+    await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '5', favoredEnemies: ['Undead'], favoredTerrains: ['Forest'],
+      subclassChoices: { 'Ranger::favored-enemy-language-1': ['None'] } });
+    await dismissPrompts(b);
+    const sitGlow = await b.evaluate(`['skill-survival', 'skill-history', 'int-mod', 'skill-stealth', 'save-str'].map(id => id + ':' + document.getElementById(id).classList.contains('cond-sit-glow')).join(' ')`);
+    check('a teal outline on each roll a moment\'s feature could apply to', sitGlow === 'skill-survival:true skill-history:true int-mod:true skill-stealth:false save-str:false', sitGlow);
+    const sitTip = await b.evaluate(`(() => { const e = document.getElementById('skill-survival'); return Sheet._buildCalcTipHTML(e._calcBreakdown, e._condEffect, e._sitEffect).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(); })()`);
+    check('hovering it says when, and what it gives', /SOMETIMES|Sometimes/.test(sitTip) && sitTip.includes('Advantage when tracking Undead Favored Enemy') && sitTip.includes('Rolling asks whether it applies.'), sitTip);
+    await openFixture(b, { ...ROG, charSubclass: 'Thief', charLevel: '9', skillProf_perception: true,
+      inventory: [
+        { name: 'Boots of Quiet', category: 'gear', qty: 1, itemId: 'b1', custom: true, effects: { advantage: [{ roll: 'skill', key: 'stealth' }] } },
+        { name: 'Eyes of the Hawk', category: 'gear', qty: 1, itemId: 'e1', custom: true, effects: { advantage: [{ roll: 'skill', key: 'perception', when: 'it relies on sight' }] } },
+      ] });
+    await dismissPrompts(b);
+    const itemGlow = await b.evaluate(`['stealth', 'perception'].map(k => { const e = document.getElementById('skill-' + k); return k + ':' + ['cond-adv-glow', 'cond-sit-glow'].filter(c => e.classList.contains(c)).join('+'); }).join(' ')`);
+    check('an item\'s advantage with a moment is teal; one that always applies is green, and makes Supreme Sneak\'s moot', itemGlow === 'stealth:cond-adv-glow perception:cond-sit-glow', itemGlow);
+    const itemAsk = await b.evaluate(`(() => {
+      document.querySelectorAll('.roll-toast').forEach(t => t.remove());
+      document.getElementById('skill-perception').click();
+      const o = document.querySelector('.sit-ask'); const asked = [...o.querySelectorAll('.sit-opt')].map(l => l.querySelector('b').textContent + ' / ' + l.querySelector('small').textContent).join('');
+      o.querySelector('.sit-opt input').click(); o.querySelector('.sit-roll').click();
+      document.getElementById('skill-stealth').click();
+      return asked + ' => ' + [...document.querySelectorAll('.roll-toast-label')].map(t => t.textContent).join(' / ') + ' | ' + !!document.querySelector('.sit-ask');
+    })()`);
+    check('rolling asks about the item\'s moment, and a roll with advantage already asks nothing', itemAsk === 'It relies on sight / Eyes of the Hawk: advantage => Stealth Check (Adv: Boots of Quiet) | false', itemAsk);
+    const itemForm = await b.evaluate(`(() => {
+      Sheet.openCustomItemModal();
+      document.getElementById('custom-item-form').name.value = 'Keen Nose';
+      document.getElementById('ci-add-adv').click();
+      const row = document.querySelector('#ci-adv-rows .ci-adv-row');
+      row.querySelector('.ci-adv-type').value = 'skill'; row.querySelector('.ci-adv-type').dispatchEvent(new Event('change'));
+      row.querySelector('.ci-adv-target').value = 'perception';
+      row.querySelector('.ci-adv-when').value = '  it relies on smell ';
+      const adv = Sheet._readCustomItemForm().effects.advantage;
+      Sheet._closeCustomItemModal();
+      return JSON.stringify(adv);
+    })()`);
+    check('the item creator\'s advantage takes an "only when"', itemForm === '[{"roll":"skill","key":"perception","when":"it relies on smell"}]', itemForm);
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });

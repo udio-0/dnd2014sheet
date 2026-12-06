@@ -577,19 +577,41 @@ window.Sheet = {
   // favored enemy, moving no more than half your speed. Natural Explorer's doubling needs a skill
   // you're proficient in, and gives nothing on top of expertise.
   _situationalOffers(rollType, abilityKey, skillKey) {
-    if (typeof ClassFeatures === 'undefined' || (rollType !== 'check' && rollType !== 'save')) return [];
-    let offers;
-    try { offers = ClassFeatures.situational(rollType, abilityKey, skillKey); } catch (e) { console.error('Class features:', e); return []; }
+    let offers = [];
+    if (typeof ClassFeatures !== 'undefined' && (rollType === 'check' || rollType === 'save')) {
+      try { offers = ClassFeatures.situational(rollType, abilityKey, skillKey); } catch (e) { console.error('Class features:', e); }
+    }
     const state = skillKey ? parseInt(this.qs(`.skill-state-toggle[data-skill="${skillKey}"]`)?.dataset.state || '0') : 0;
-    return offers.filter(o => !o.double || state === 1).map(o => (o.double ? { ...o, bonus: this._totalProfBonus() } : o));
+    offers = offers.filter(o => !o.double || state === 1).map(o => (o.double ? { ...o, bonus: this._totalProfBonus() } : o));
+    // An item's advantage that applies only at a moment ("when moving silently").
+    ((this._itemEffectsCache || this._activeItemEffects()).advantage || []).filter(a => a.when && this._advFits(a, rollType, abilityKey, skillKey)).forEach(a => {
+      if (!offers.some(o => o.name === a.name && o.when === a.when)) offers.push({ name: a.name, when: a.when.charAt(0).toUpperCase() + a.when.slice(1), adv: true, item: true });
+    });
+    // Advantage that always applies (boots that always quiet your steps) leaves another, sometimes, nothing to add.
+    if (offers.some(o => o.adv) && this._getConditionRollMode(rollType, abilityKey, skillKey).advSources.length) offers = offers.filter(o => !o.adv);
+    return offers;
   },
   _situationalEffect(o) {
     return o.adv ? 'advantage' : o.double ? `proficiency bonus doubled (+${o.bonus})` : o.dice ? `+${o.dice}` : o.floor ? `a d20 roll of ${o.floor - 1} or lower counts as ${o.floor}` : '';
   },
-  // For a number's card: what rolling it will ask about.
-  _situationalNote(rollType, abilityKey, skillKey) {
-    const offers = this._situationalOffers(rollType, abilityKey, skillKey);
-    return offers.length ? `Rolling asks: ${offers.map(o => `${o.when} gives ${this._situationalEffect(o)} (${o.name})`).join('; ')}.` : '';
+  // Conditional advantage and the like, on the numbers they could apply to: a teal outline, beside the
+  // green of advantage that always applies, and on hover, each moment and what it gives.
+  _applySituationalGlows() {
+    const mark = (el, offers) => {
+      if (!el || !offers.length) return;
+      el.classList.add('cond-sit-glow');
+      el._sitEffect = offers;
+      if (el.getAttribute('data-has-calc') !== '1') el.title = offers.map(o => `${o.when}: ${this._situationalEffect(o)} (${o.name})`).join('\n');
+    };
+    this.SKILLS.forEach(s => mark(this.$(`skill-${s.key}`), this._situationalOffers('check', s.ability, s.key)));
+    this.ABILITIES.forEach(ab => {
+      mark(this.$(`save-${ab}`), this._situationalOffers('save', ab));
+      mark(this.$(`${ab}-mod`), this._situationalOffers('check', ab));
+    });
+    mark(this.$('initiative'), this._situationalOffers('initiative', 'dex'));
+    const onAttacks = this._situationalOffers('attack');
+    this.qsa('.atk-bonus-btn').forEach(btn => mark(btn, onAttacks));
+    mark(this.$('spellAttackBonus'), onAttacks);
   },
   // Asks before the roll: a box to tick for each feature that could apply, then Roll (or Enter).
   _askSituational(label, offers, done) {
@@ -1239,7 +1261,7 @@ window.Sheet = {
           parts: this._abilityScoreTipParts(ab, itemFx),
           total: mods[ab],
           totalFormatted: this.fmtMod(mods[ab]),
-          footer: [`Click to roll a ${name} check: d20 ${this.fmtMod(check)}${withs.length ? `, with ${withs.join(' and ')}` : ''}.`, this._situationalNote('check', ab)].filter(Boolean).join(' '),
+          footer: `Click to roll a ${name} check: d20 ${this.fmtMod(check)}${withs.length ? `, with ${withs.join(' and ')}` : ''}.`,
         });
       }
     });
@@ -1327,7 +1349,6 @@ window.Sheet = {
           parts,
           total,
           totalFormatted: this.fmtMod(total),
-          footer: this._situationalNote('save', s.key),
         });
       }
     });
@@ -1374,7 +1395,6 @@ window.Sheet = {
           parts,
           total,
           totalFormatted: this.fmtMod(total),
-          footer: this._situationalNote('check', s.ability, s.key),
         });
       }
       if (s.key === 'perception') {
@@ -2330,7 +2350,7 @@ window.Sheet = {
           if (Dice.manual || !result) return;
           if (result.used === 20) tr.dataset.crit = '1'; else delete tr.dataset.crit;
           refreshRow();
-        }, undefined, this._attackFeats(tr).on.filter(f => f.adv).map(f => ({ name: f.feat, adv: true })));
+        }, undefined, null, this._attackFeats(tr).on.filter(f => f.adv).map(f => ({ name: f.feat, adv: true })));
       };
       if (tr.dataset.isSpell !== '1' && this._askToEquip(nameInput.value, attack)) return;
       attack();
@@ -6336,7 +6356,10 @@ window.Sheet = {
         <option value="check">Ability checks</option>
       </select>
       <select class="ci-adv-target" data-combo-select aria-label="Which one"></select>
-      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this advantage">✕</button>`;
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this advantage">✕</button>
+      <input type="text" class="ci-adv-when" maxlength="120" placeholder="Only when… (leave empty for always)" aria-label="Only when (leave empty for always)">`;
+    row.classList.add('ci-adv-row');
+    if (entry.when) row.querySelector('.ci-adv-when').value = entry.when;
     const typeSel = row.querySelector('.ci-adv-type');
     const targetSel = row.querySelector('.ci-adv-target');
     const syncTarget = () => {
@@ -6876,7 +6899,8 @@ window.Sheet = {
       const roll = row.querySelector('.ci-adv-type').value;
       const targetSel = row.querySelector('.ci-adv-target');
       const key = (roll === 'attack' || roll === 'initiative') ? undefined : targetSel.value;
-      effects.advantage.push(key ? { roll, key } : { roll });
+      const when = row.querySelector('.ci-adv-when')?.value.trim();
+      effects.advantage.push({ roll, ...(key && { key }), ...(when && { when }) });
     });
     effects.condDefenses = [];
     this.$('ci-cond-rows')?.querySelectorAll('.ci-cond-row').forEach(row => {
@@ -7427,6 +7451,8 @@ window.Sheet = {
     if (a.roll === 'check') return 'Adv: ' + (a.key === 'all' ? 'all checks' : (this.ABILITY_NAMES[a.key] || a.key) + ' checks');
     return 'Adv';
   },
+  // With its moment, when it has one.
+  _advText(a) { return this._advLabel(a) + (a.when ? ` when ${a.when}` : ''); },
 
   // Short human-readable badge strings for a custom item's effects.
   _effectBadgeList(item) {
@@ -7446,7 +7472,7 @@ window.Sheet = {
     if (e.spellAtk)   out.push(`${sgn(e.spellAtk)} spell atk`);
     if (e.spellDc)    out.push(`${sgn(e.spellDc)} spell DC`);
     if (e.initiative) out.push(`${sgn(e.initiative)} init`);
-    (e.advantage || []).forEach(a => out.push(this._advLabel(a)));
+    (e.advantage || []).forEach(a => out.push(this._advText(a)));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); out.push(`Casts: ${n.name}${n.cost ? ` (${n.cost}c)` : ''}`); });
     (e.customAbilities || []).forEach(p => out.push(`${p.name}${p.uses ? ` (${this._itemAbilityUsesText(p.uses)})` : p.cost ? ` (${p.cost}c)` : ''}`));
     (e.condDefenses || []).forEach(d => out.push(d.kind === 'imm' ? `Immune: ${d.cond}` : `${d.kind === 'adv' ? 'Adv' : 'Dis'} vs ${d.cond}`));
@@ -12149,7 +12175,7 @@ window.Sheet = {
     const tip = document.createElement('div');
     tip.className = 'calc-tip';
     tip.id = 'calc-tip-active';
-    tip.innerHTML = this._buildCalcTipHTML(b, el._condEffect);
+    tip.innerHTML = this._buildCalcTipHTML(b, el._condEffect, el._sitEffect);
     document.body.appendChild(tip);
     this._positionCalcTip(tip, ev);
     requestAnimationFrame(() => tip.classList.add('show'));
@@ -12173,7 +12199,7 @@ window.Sheet = {
     if (tip) tip.remove();
   },
 
-  _buildCalcTipHTML(b, condEffect) {
+  _buildCalcTipHTML(b, condEffect, sitEffect) {
     const fmt = v => (v >= 0 ? '+' + v : '' + v);
     const rows = (b.parts || []).filter(p => {
       // Hide zero-valued signed modifiers — they contribute nothing to the total.
@@ -12196,6 +12222,14 @@ window.Sheet = {
     const condBlock = condEffect ? `<div class="calc-tip-cond type-${condEffect.type}">
         <span class="calc-tip-cond-kw">${condEffect.word || condWords[condEffect.type] || 'Effect'}</span>${condEffect.text || ''}
       </div>` : '';
+    const sitBlock = sitEffect?.length ? `<div class="calc-tip-cond type-sit">
+        <span class="calc-tip-cond-kw">Sometimes</span>
+        <ul class="calc-tip-sit">${sitEffect.map(o => {
+          const effect = this._situationalEffect(o);
+          return `<li><b>${this._esc(effect.charAt(0).toUpperCase() + effect.slice(1))}</b> when ${this._esc(o.when.charAt(0).toLowerCase() + o.when.slice(1))} <span class="calc-tip-sit-from">${this._esc(o.name)}</span></li>`;
+        }).join('')}</ul>
+        <div class="calc-tip-sit-hint">Rolling asks whether it applies.</div>
+      </div>` : '';
     return `<div class="calc-tip-header">
         <div class="calc-tip-title">${b.title || ''}</div>
         ${subtitle}
@@ -12206,6 +12240,7 @@ window.Sheet = {
         <span class="calc-tip-total-val">${totalTxt}</span>
       </div>
       ${condBlock}
+      ${sitBlock}
       ${footer}`;
   },
 
@@ -12286,6 +12321,11 @@ window.Sheet = {
   applyConditionEffects() {
     // Clear all condition glow classes, tooltips, and event listeners
     this.$('speed-effective')?.remove();
+    document.querySelectorAll('.cond-sit-glow').forEach(el => {
+      el.classList.remove('cond-sit-glow');
+      el._sitEffect = null;
+      if (el.getAttribute('data-has-calc') !== '1') el.removeAttribute('title');
+    });
     document.querySelectorAll('.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow').forEach(el => {
       el.classList.remove('cond-fail-glow', 'cond-dis-glow', 'cond-pen-glow', 'cond-adv-glow');
       el.removeAttribute('data-cond-tip');
@@ -12303,8 +12343,9 @@ window.Sheet = {
     });
     this._hideConditionTooltip();
 
-    // Advantage granted by active custom items (independent of conditions).
+    // Advantage granted by active custom items (independent of conditions), and what applies only sometimes.
     this._applyItemAdvantageGlows();
+    this._applySituationalGlows();
     this._renderConditionStatus();
     this._renderPassives();
 
@@ -12468,7 +12509,7 @@ window.Sheet = {
   /* ---- ITEM-GRANTED ADVANTAGE ---- */
   // Green "advantage" glow on roll targets for each active custom item that grants it.
   _applyItemAdvantageGlows() {
-    const adv = (this._itemEffectsCache || this._activeItemEffects()).advantage || [];
+    const adv = ((this._itemEffectsCache || this._activeItemEffects()).advantage || []).filter(a => !a.when);
     const glow = (el, name) => { if (el) this._applyCondGlow(el, 'adv', 'Adv: ' + name); };
     // A feature's advantage on initiative (Ambush Master) glows the same way.
     this._classFx().initiativeAdvantage.forEach(nm => glow(this.$('initiative'), nm));
@@ -12493,21 +12534,21 @@ window.Sheet = {
     });
   },
 
-  // Names of active items granting advantage on a specific roll (fed to resolveRollMode).
+  // Does an item's advantage fit this roll?
+  _advFits(a, rollType, abilityKey, skillKey) {
+    return (a.roll === 'attack' && rollType === 'attack')
+      || (a.roll === 'initiative' && rollType === 'initiative')
+      || (a.roll === 'save' && rollType === 'save' && (a.key === 'all' || a.key === abilityKey))
+      || (a.roll === 'skill' && rollType === 'check' && a.key === skillKey)
+      || (a.roll === 'check' && (rollType === 'check' || rollType === 'initiative') && (a.key === 'all' || a.key === abilityKey));
+  },
+
+  // Names of active items granting advantage that always applies on a specific roll (fed to
+  // resolveRollMode), and a feature's advantage on initiative (Ambush Master). One that applies only
+  // at a moment asks instead (_situationalOffers).
   _itemAdvantageSources(rollType, abilityKey, skillKey) {
-    const adv = (this._itemEffectsCache || this._activeItemEffects()).advantage || [];
-    const out = [];
-    adv.forEach(a => {
-      const nm = a.name || 'Item';
-      let match = false;
-      if (a.roll === 'attack' && rollType === 'attack') match = true;
-      else if (a.roll === 'initiative' && rollType === 'initiative') match = true;
-      else if (a.roll === 'save' && rollType === 'save' && (a.key === 'all' || a.key === abilityKey)) match = true;
-      else if (a.roll === 'skill' && rollType === 'check' && a.key === skillKey) match = true;
-      else if (a.roll === 'check' && (rollType === 'check' || rollType === 'initiative') && (a.key === 'all' || a.key === abilityKey)) match = true;
-      if (match) out.push(nm);
-    });
-    // A feature's advantage on initiative (Ambush Master).
+    const adv = ((this._itemEffectsCache || this._activeItemEffects()).advantage || []).filter(a => !a.when);
+    const out = adv.filter(a => this._advFits(a, rollType, abilityKey, skillKey)).map(a => a.name || 'Item');
     if (rollType === 'initiative') out.push(...this._classFx().initiativeAdvantage);
     return out;
   },
@@ -12534,15 +12575,16 @@ window.Sheet = {
 
   // picked: the moment's features that apply (ticked when asked, or an attack's switches). Left out,
   // a roll one could apply to asks first.
-  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, picked = null) {
+  // preset: what applies for certain (an attack's switches).
+  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, picked = null, preset = []) {
     if (!picked) {
       const offers = this._situationalOffers(rollType, abilityKey, skillKey);
       if (offers.length) {
-        this._askSituational(label, offers, chosen => this._conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, chosen));
+        this._askSituational(label, offers, chosen => this._conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, chosen, preset));
         return;
       }
     }
-    picked = picked || [];
+    picked = [...preset, ...(picked || [])];
     const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey, picked.filter(o => o.adv).map(o => o.name));
     // Proficiency doubled (Natural Explorer) adds to the modifier, a die (Supernatural Defense) to the
     // roll, and the d20 counts as at least the highest floor that applies (Reliable Talent, Ear for Deceit).
