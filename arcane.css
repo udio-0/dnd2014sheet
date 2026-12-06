@@ -668,9 +668,13 @@
     & .combat-grid .speed-tile:is(:hover, :focus-within) .spin-btn { opacity: 1; }
     & .combat-grid .speed-tile .spin-btn:hover { color: var(--text-accent); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 26%, transparent); }
     & .combat-grid .speed-tile #speed { width: 2.6ch; padding: 0; text-align: right; font-size: 1.4rem; line-height: 1.1; color: var(--text-accent); }
-    & .combat-grid > .dc-tile .dc-main { grid-column: 3; grid-row: 1; align-items: flex-end; text-align: right; gap: 0; min-width: 0; }
-    & .combat-grid > .dc-tile .dc-value { font-size: 1.4rem; line-height: 1.1; color: var(--text-accent); }
-    & .combat-grid > .dc-tile .dc-sub { font-size: 0.66rem; max-width: 160px; }
+    /* The DC on the name's line and the to-hit line under both, so the name keeps the middle to itself;
+       a name too long for it (Magic Initiate spells, or any on a tablet) wraps instead of being cut. */
+    & .combat-grid > .dc-tile { grid-template-rows: auto auto; }
+    & .combat-grid > .dc-tile .dc-main { display: contents; }
+    & .combat-grid > .dc-tile .dc-value { grid-column: 3; grid-row: 1; justify-self: end; font-size: 1.4rem; line-height: 1.1; color: var(--text-accent); }
+    & .combat-grid > .dc-tile .dc-sub { grid-column: 2 / 4; grid-row: 2; justify-self: end; max-width: 100%; font-size: 0.66rem; text-align: right; }
+    & .combat-grid > .dc-tile > .combat-label { white-space: normal; line-height: 1.25; text-align: left; }
     & .combat-grid > .insp-tile { cursor: pointer; }
     & .combat-grid > .insp-tile .insp-mark { grid-column: 1; grid-row: 1; justify-self: center; font-size: 1.3rem; line-height: 1; color: color-mix(in srgb, var(--ink-faint) 75%, transparent); transition: color 0.3s; }
     & .combat-grid > .insp-tile .insp-state { grid-column: 3; grid-row: 1; justify-self: end; }
@@ -868,7 +872,8 @@
 
     /* ---- Hit points: one long bar with the number inside ---- */
     & .combat-grid > .hp-box {
-      display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto;
+      /* The plaque's column never narrows past the plaque, so it can't slide over Max. */
+      display: grid; grid-template-columns: minmax(max-content, 1fr) auto auto; grid-template-rows: auto auto;
       grid-template-areas: "label max temp" "bar bar bar";
       column-gap: 14px; row-gap: 8px; align-items: center; align-content: center;
       margin-top: 10px; padding: 4px 14px 2px;
@@ -1256,6 +1261,10 @@
     }
     /* Too narrow for five across: the HP buttons take two rows, as on a phone. */
     @media (min-width: 701px) and (max-width: 960px) {
+      /* An upright iPad: the plaque, Max and Temp still share one line, packed closer. */
+      & .combat-grid > .hp-box { column-gap: 8px; padding-inline: 10px; }
+      & .hp-box .hp-sub-field { gap: 5px; }
+      & .hp-box .hp-inline-input { width: 42px; }
       & .combat-grid #hp-actions-box .hp-quick { grid-template-columns: 82px minmax(0, 1fr) minmax(0, 1fr); }
       & .combat-grid #hp-actions-box .hp-quick > .temp-btn { grid-column: 1 / span 1; }
       & .combat-grid #hp-actions-box .hp-quick > .resist-edit-btn { grid-column: 2 / span 2; }
@@ -2266,14 +2275,14 @@
     /* ---------- Spells: each school has its colour ---------- */
     & .spell-card { transition: transform 0.15s var(--fx-ease), box-shadow 0.2s, border-color 0.2s; box-shadow: inset 3px 0 0 var(--fx-school, transparent); }
     & .spell-card:hover { transform: translateY(-1px); box-shadow: inset 3px 0 0 var(--fx-school, var(--gold)), 0 8px 18px -12px var(--fx-school, var(--fx-glow)); border-color: var(--fx-school, var(--gold)); }
-    & .spell-card[data-school="abjuration"] { --fx-school: #3b82f6; }
-    & .spell-card[data-school="conjuration"] { --fx-school: #d4a017; }
-    & .spell-card[data-school="divination"] { --fx-school: #7aa6c2; }
-    & .spell-card[data-school="enchantment"] { --fx-school: #e05aa8; }
-    & .spell-card[data-school="evocation"] { --fx-school: #e5533d; }
-    & .spell-card[data-school="illusion"] { --fx-school: #8b5cf6; }
-    & .spell-card[data-school="necromancy"] { --fx-school: #3f9e5a; }
-    & .spell-card[data-school="transmutation"] { --fx-school: #e07b2a; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="abjuration"] { --fx-school: #3b82f6; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="conjuration"] { --fx-school: #d4a017; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="divination"] { --fx-school: #7aa6c2; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="enchantment"] { --fx-school: #e05aa8; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="evocation"] { --fx-school: #e5533d; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="illusion"] { --fx-school: #8b5cf6; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="necromancy"] { --fx-school: #3f9e5a; }
+    & :is(.spell-card, .spell-picker .sp-list-row)[data-school="transmutation"] { --fx-school: #e07b2a; }
     & .spell-card .spell-card-school { color: color-mix(in srgb, var(--fx-school, var(--ink-light)) 75%, var(--ink)); }
     & .spell-level-heading {
       border-bottom: none; padding-bottom: 5px; letter-spacing: 2px;
@@ -3930,21 +3939,21 @@
     & .combo-opt.is-danger::before { background: #e0564f; box-shadow: none; }
 
     /* ---------- Which weapon? A card for each weapon: its name, and its to-hit and damage on a chip ---------- */
-    & .weapon-pick { width: min(440px, calc(100vw - 32px)); padding: 20px 20px 14px; border: none; border-radius: 16px; }
-    & .weapon-pick .choice-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: 700 1.2rem/1.2 var(--font-title); letter-spacing: 0.04em; color: var(--text-accent); }
-    & .weapon-pick .choice-title::before {
+    & :is(.weapon-pick, .spell-picker) { width: min(440px, calc(100vw - 32px)); padding: 20px 20px 14px; border: none; border-radius: 16px; }
+    & :is(.weapon-pick, .spell-picker) .choice-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font: 700 1.2rem/1.2 var(--font-title); letter-spacing: 0.04em; color: var(--text-accent); }
+    & :is(.weapon-pick, .spell-picker) .choice-title::before {
       content: ''; flex: none; width: 9px; height: 9px; rotate: 45deg; border-radius: 1px;
       background: linear-gradient(135deg, var(--gold-light), var(--gold) 55%, var(--gold-dark)); box-shadow: 0 0 8px var(--fx-glow);
     }
     & .weapon-pick-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 6px; }
-    & .weapon-pick .sp-list-row {
+    & :is(.weapon-pick, .spell-picker) .sp-list-row {
       display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 14px; border-radius: 12px; cursor: pointer; text-align: left;
       border: 1px solid color-mix(in srgb, var(--gold) 30%, transparent);
       background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white));
       transition: transform 0.2s var(--fx-spring), border-color 0.2s, box-shadow 0.2s;
     }
-    & .weapon-pick .sp-list-row:is(:hover, :focus-visible) { outline: none; transform: translateY(-1px); border-color: var(--gold); box-shadow: 0 10px 20px -12px var(--fx-glow); }
-    & .weapon-pick .sp-list-name { display: flex; align-items: center; gap: 8px; font: 600 1.02rem/1.2 var(--font-body); color: var(--ink); }
+    & :is(.weapon-pick, .spell-picker) .sp-list-row:is(:hover, :focus-visible) { outline: none; transform: translateY(-1px); border-color: var(--gold); box-shadow: 0 10px 20px -12px var(--fx-glow); }
+    & :is(.weapon-pick, .spell-picker) .sp-list-name { display: flex; align-items: center; gap: 8px; font: 600 1.02rem/1.2 var(--font-body); color: var(--ink); }
     & .weapon-pick .weapon-pick-tag {
       padding: 2px 7px; border-radius: 999px; font: 800 0.5rem/1.3 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase;
       color: #1A1208; background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
@@ -3952,11 +3961,58 @@
     & .weapon-pick .sp-list-row.is-unfit { cursor: not-allowed; opacity: 0.5; transform: none; box-shadow: none; border-style: dashed; }
     & .weapon-pick .sp-list-row.is-unfit .sp-list-time { background: none; border-color: transparent; font-style: italic; }
     & .sneak-pick .sp-note b { color: #c9a4ff; }
-    & .weapon-pick .sp-list-time {
+    & :is(.weapon-pick, .spell-picker) .sp-list-time {
       flex: none; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
       border: 1px solid color-mix(in srgb, var(--gold) 32%, transparent); background: color-mix(in srgb, var(--gold) 10%, transparent);
       font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.04em; color: var(--ink-light);
     }
+
+    /* Cast a Spell: those cards, with the school's colour down the side, under the Spells tab's level gems.
+       The casting time is a chip in its action's colour, as on the spell cards. */
+    & .spell-picker { width: min(480px, calc(100vw - 32px)); max-height: min(86vh, 780px); }
+    & .spell-picker .sp-search {
+      height: 38px; margin: 12px 0 2px; padding: 0 14px 0 36px; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--fx-frame) 55%, var(--border));
+      background: color-mix(in srgb, var(--ink) 4%, var(--white)) url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Ccircle%20cx%3D%2710%27%20cy%3D%2710%27%20r%3D%276.2%27%20fill%3D%27none%27%20stroke%3D%27%23c9a35f%27%20stroke-width%3D%272.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M14.6%2014.6L21%2021%27%20fill%3D%27none%27%20stroke%3D%27%23c9a35f%27%20stroke-width%3D%273.2%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%2F%3E%3C%2Fsvg%3E") 13px center / 15px 15px no-repeat;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.12); font: 500 0.9rem var(--font-ui);
+    }
+    & .spell-picker .sp-search:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 25%, transparent); }
+    & .spell-picker .sp-list {
+      display: flex; flex-direction: column; gap: 8px; margin: 8px -8px 8px; padding: 6px 8px 8px;
+      scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 50%, transparent) transparent;
+    }
+    & .spell-picker .sp-list-level {
+      display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 0;
+      font: 700 0.78rem/1 var(--font-title); letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-accent);
+    }
+    & .spell-picker .sp-list-level:first-child { margin-top: 0; }
+    & .spell-picker .sp-list-level::before {
+      content: attr(data-level); display: grid; place-items: center; flex: none; width: 24px; height: 24px;
+      clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); font: 700 0.72rem/1 var(--font-title); letter-spacing: 0; color: #0d1c3f; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+      background: linear-gradient(135deg, #f2f8ff, #8cbcff 32%, #3f74dc 68%, #213f99);
+    }
+    & .spell-picker .sp-list-level[data-level="0"]::before { content: '✦'; color: #2a1a05; background: linear-gradient(135deg, #fff6d8, var(--gold-light) 35%, var(--gold) 65%, var(--gold-dark)); }
+    & .spell-picker .sp-list-level::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--fx-frame), transparent); }
+    & .spell-picker .sp-list-row {
+      --fx-sc: var(--fx-school, var(--gold));
+      margin: 0; padding: 10px 12px 10px 15px; border-color: color-mix(in srgb, var(--fx-frame) 38%, transparent);
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--fx-sc) 13%, transparent), transparent 55%), linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white));
+      box-shadow: inset 3px 0 0 var(--fx-sc);
+    }
+    & .spell-picker .sp-list-row:is(:hover, :focus-visible) {
+      border-color: color-mix(in srgb, var(--fx-sc) 75%, transparent);
+      background: radial-gradient(ellipse at 0% 50%, color-mix(in srgb, var(--fx-sc) 22%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--white) 84%, #fff), var(--white));
+      box-shadow: inset 3px 0 0 var(--fx-sc), 0 10px 20px -14px var(--fx-sc);
+    }
+    & .spell-picker .sp-list-name { min-width: 0; font-size: 0.98rem; }
+    & .spell-picker .sp-list-time { font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase; }
+    & .spell-picker .sp-list-time[data-act="action"] { --fx-cast: #2e9e5b; }
+    & .spell-picker .sp-list-time[data-act="bonus"] { --fx-cast: #d9731a; }
+    & .spell-picker .sp-list-time[data-act="reaction"] { --fx-cast: #b3920b; }
+    & .spell-picker .sp-list-time:is([data-act="action"], [data-act="bonus"], [data-act="reaction"]) {
+      color: var(--fx-cast); border-color: color-mix(in srgb, var(--fx-cast) 55%, transparent); background: color-mix(in srgb, var(--fx-cast) 13%, transparent);
+    }
+    & .spell-picker .sp-note { margin: 10px 0; font: 500 0.84rem/1.45 var(--font-ui); color: var(--ink-light); }
 
     /* ---------- Custom items: the builder and the library in the Arcane frame. Fields are dark wells
        with a gold rim, each section opens with a gem, the tabs are a gilt bar, and what a tab holds is

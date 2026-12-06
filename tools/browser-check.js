@@ -4369,6 +4369,46 @@ async function mainProfile() {
     const foreign = await b.evaluate(`Object.keys(localStorage).filter(k => !k.startsWith('dnd14_') && !k.startsWith('dnd2014_'))`);
     check('only dnd14_ keys in localStorage', foreign.length === 0, foreign.join());
 
+    console.log('\n-- An upright iPad');
+    await openFixture(b, {
+      charClass: 'Bard', charLevel: '5', cha: 16,
+      charSpells: [{ name: 'Vicious Mockery', level: 0 }, { name: 'Healing Word', level: 1, prepared: true }, { name: 'Dissonant Whispers', level: 1, prepared: true }, { name: 'Hypnotic Pattern', level: 3, prepared: true }],
+    });
+    for (const width of [744, 820, 1024]) {
+      await b.send('Emulation.setDeviceMetricsOverride', { width, height: 1180, deviceScaleFactor: 1, mobile: true });
+      await sleep(300);
+      const ipad = await b.evaluate(`(async () => {
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        const r = s => document.querySelector(s).getBoundingClientRect();
+        const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        const out = { hpHidden: meet(r('#btn-hp-recalc'), r('.hp-box .hp-sub-field:first-of-type')) };
+        // The DC tile's name is whole, with the usual line under it and with a long one.
+        const label = document.getElementById('dc-tile-label');
+        out.dcCut = [];
+        for (const [name, sub] of [[label.textContent, document.getElementById('dc-tile-sub').textContent], ['Magic Initiate spells', 'Hypnotic Pattern · Charisma']]) {
+          label.textContent = name; document.getElementById('dc-tile-sub').textContent = sub;
+          if (label.scrollWidth > label.clientWidth + 1 || meet(r('#dc-tile-btn'), r('#dc-tile-value')) || meet(r('#dc-tile-btn'), r('#dc-tile-sub'))) out.dcCut.push(name);
+        }
+        Sheet._renderDcTile();
+        out.dcName = label.textContent;
+        document.querySelector('.tab[data-tab="spells"]').click(); await wait(200);
+        out.spellColumns = getComputedStyle(document.querySelector('.spell-cards')).gridTemplateColumns.split(' ').length;
+        document.querySelector('.tab[data-tab="main"]').click(); await wait(200);
+        document.getElementById('btn-cast-spell').click(); await wait(100);
+        const row = [...document.querySelectorAll('.spell-picker .sp-list-row')].find(x => x.dataset.name === 'Healing Word');
+        out.picker = { school: row?.dataset.school, act: row?.querySelector('.sp-list-time').dataset.act, stripe: getComputedStyle(row).boxShadow, gem: getComputedStyle(document.querySelector('.spell-picker .sp-list-level[data-level="1"]'), '::before').content };
+        SpellPopup.close();
+        return out;
+      })()`);
+      check(`${width}px: the Maximum HP plaque leaves Max in view`, !ipad.hpHidden);
+      check(`${width}px: the DC tile's name isn't cut`, ipad.dcName === 'Bard spells' && !ipad.dcCut.length, JSON.stringify([ipad.dcName, ipad.dcCut]));
+      check(`${width}px: one spell across`, ipad.spellColumns === 1, String(ipad.spellColumns));
+      check(`${width}px: Cast a Spell has the school's stripe, the action's chip and the level's gem`, ipad.picker.school === 'evocation' && ipad.picker.act === 'bonus' && /inset/.test(ipad.picker.stripe) && ipad.picker.gem === '"1"', JSON.stringify(ipad.picker));
+    }
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(200);
+    check('a desktop keeps two spells across', (await b.evaluate(`getComputedStyle(document.querySelector('.spell-cards')).gridTemplateColumns.split(' ').length`)) === 2);
+
     console.log('\n-- Screens open without errors');
     await b.evaluate(`location.hash = '#home'`);
     await sleep(500);

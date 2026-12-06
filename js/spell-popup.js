@@ -506,12 +506,13 @@ const SpellPopup = {
     const draw = q => {
       const shown = spells.filter(s => s.name.toLowerCase().includes(q));
       const levels = [...new Set(shown.map(s => s.level))];
+      // The level, the school and the kind of action are marked for the Arcane look's gems and colours.
       list.innerHTML = levels.map(lvl => `
-        <div class="sp-list-level">${lvl ? `${this.ORDINALS[lvl]} Level` : 'Cantrips'}</div>
+        <div class="sp-list-level" data-level="${lvl}">${lvl ? `${this.ORDINALS[lvl]} Level` : 'Cantrips'}</div>
         ${shown.filter(s => s.level === lvl).map(s => `
-          <button type="button" class="sp-list-row" data-name="${this._esc(s.name)}">
+          <button type="button" class="sp-list-row" data-name="${this._esc(s.name)}" data-school="${this._esc((s._schoolName || '').toLowerCase())}">
             <span class="sp-list-name">${this._esc(s.name)}</span>
-            <span class="sp-list-time">${this._esc(s._castTime || '')}</span>
+            <span class="sp-list-time" data-act="${Sheet._getActionType(s)}">${this._esc(s._castTime || '')}</span>
           </button>`).join('')}`).join('')
         || `<p class="sp-note">${spells.length ? 'No spells match that.' : 'You have no spells to cast yet. Add them on the Spells tab.'}</p>`;
     };

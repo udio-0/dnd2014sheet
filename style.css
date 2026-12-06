@@ -3171,6 +3171,8 @@ textarea::placeholder { color: var(--ink-faint); }
 .spell-table-header span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .spell-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+/* A tablet held upright (up to an iPad Pro's 1024px) has room for one spell across, not two. */
+@media screen and (max-width: 1024px) { .spell-cards { grid-template-columns: 1fr; } }
 .spell-card--cantrip input[type="checkbox"] { display: none; }
 #tab-spells:not(.spell-editing) .spell-card--cantrip { grid-template-columns: 1fr auto 62px 50px 42px 40px 18px; }
 .spell-list-empty { margin: 16px 0; color: var(--ink-light); }
