@@ -2470,6 +2470,8 @@
     & .cond-chip { gap: 5px; height: 27px; padding: 0 3px 0 8px; border: 1px solid color-mix(in srgb, #ff8a80 55%, transparent); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4); }
     & .cond-chip-name::before { content: ''; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; mask: var(--cond-ic, url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%203l2.2%206.8L21%2012l-6.8%202.2L12%2021l-2.2-6.8L3%2012l6.8-2.2z%22%2F%3E%3C%2Fsvg%3E")) center / contain no-repeat; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.4)); }
     & .cond-chip--exh { background: linear-gradient(180deg, #e0a050, #a8661c); border-color: rgba(255, 200, 120, 0.6); box-shadow: 0 0 0 1px rgba(168, 102, 28, 0.45), 0 4px 12px -5px rgba(224, 160, 80, 0.6); }
+    & .cond-chip--item { padding-right: 9px; border-style: dashed; }
+    & .inv-curse-text { color: #ff8f9f; }
     & .cond-chip--custom { background: linear-gradient(180deg, #a07ad8, #6a46b0); border-color: rgba(200, 170, 255, 0.55); box-shadow: 0 0 0 1px rgba(106, 70, 176, 0.45), 0 4px 12px -5px rgba(160, 122, 216, 0.6); }
     & .cond-chip-x { display: grid; place-items: center; }
     & .cond-chip-name:focus-visible { outline-color: #ffe9c4; }
@@ -2684,6 +2686,13 @@
       box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 85%, transparent), 0 0 14px -2px color-mix(in srgb, var(--ce) 70%, transparent);
     }
     /* Advantage that applies only at a moment: a teal ring, outside another ring when there is one. */
+    /* Disadvantage that applies only at a moment: a dashed amber line just outside. */
+    & .cond-sit-dis { outline: 1.5px dashed color-mix(in srgb, #f0a040 90%, transparent); outline-offset: 3px; }
+    /* The right-click menu: the cards' dark glass and gold edge. */
+    & .roll-menu { border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--parchment) 96%, #fff 4%), var(--parchment)); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 0 18px -8px var(--fx-glow); font-family: var(--font-ui); }
+    & .roll-menu-title { font: 700 0.95rem/1.2 var(--font-title); letter-spacing: 0.04em; }
+    & .roll-menu-btn.is-adv span { color: #3fc477; }
+    & .roll-menu-btn.is-dis span { color: #f0a040; }
     & .cond-sit-glow { --cs: #3fcfe0; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 70%, transparent); }
     & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow).cond-sit-glow { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 90%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 60%, transparent); }
     & :is(#speed, #hpMax):is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { border-radius: 8px; }

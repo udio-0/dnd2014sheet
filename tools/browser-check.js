@@ -2371,7 +2371,7 @@ async function mainProfile() {
 
     console.log('\n-- The custom item builder');
     await b.evaluate(`Sheet.openCustomItemsManager(); document.getElementById('ci-mgr-create').click()`); await sleep(150);
-    check('Basics, Bonuses, and Spells & Charges', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab')].map(t => t.dataset.tab).join()`)) === 'basics,bonuses,powers');
+    check('Basics, Bonuses, Spells & Charges, and Curse', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab')].map(t => t.dataset.tab).join()`)) === 'basics,bonuses,powers,curse');
     await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = ''; document.querySelector('.ci-tab[data-tab="bonuses"]').click(); document.getElementById('custom-item-submit').click(); })()`); await sleep(60);
     check('saving without a name goes back to the name, and says so', await b.evaluate(`document.querySelector('.ci-tab.active').dataset.tab === 'basics' && document.querySelector('#custom-item-form [name=name]').classList.contains('is-invalid') && /name/.test(document.getElementById('custom-item-status').textContent) && !document.getElementById('custom-item-modal').hidden`));
     const rangeShown = () => b.evaluate(`!document.querySelector('#custom-item-form .ci-range-row').hidden`);
@@ -2380,7 +2380,7 @@ async function mainProfile() {
     await b.evaluate(`(() => { const s = document.getElementById('ci-prop-select'); s.value = 'Thrown'; s.dispatchEvent(new Event('change')); s.value = 'Versatile'; s.dispatchEvent(new Event('change')); })()`); await sleep(30);
     check('the range fields come with a range property, the two-handed damage with Versatile, and an added property is greyed', !rangeBefore && (await rangeShown()) && await b.evaluate(`!document.querySelector('#custom-item-form .ci-versatile-only').hidden && document.querySelector('#ci-prop-select option[value="Thrown"]').disabled`));
     await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); document.querySelector('#ci-versatile-dice .ci-die[data-sides="8"]').click(); f.rangeNormal.value = 20; f.rangeLong.value = 60; f.fx_ac.value = 1; f.charges.value = 3; f.dispatchEvent(new Event('input')); document.getElementById('ci-add-spell').click(); })()`); await sleep(30);
-    check('each tab counts what it holds, and a charge cost column shows with charges', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1' && await b.evaluate(`!document.getElementById('custom-item-form').classList.contains('ci-no-charges')`), await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`));
+    check('each tab counts what it holds, and a charge cost column shows with charges', (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1,-' && await b.evaluate(`!document.getElementById('custom-item-form').classList.contains('ci-no-charges')`), await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`));
     check('a spell is picked from the themed list', await b.evaluate(`document.querySelector('#ci-spell-rows .ci-spell-name').dataset.combo === 'ci-spell-list' && document.getElementById('ci-spell-list').options.length > 300`));
     await b.evaluate(`document.querySelector('#ci-spell-rows .ci-dyn-del').click(); document.getElementById('custom-item-save-add').click()`); await sleep(150);
     const spear = await b.evaluate(`(() => { const i = CharStore.lv('inventory').find(x => x.name === 'Storm Spear'); return i ? [i.properties, i.rangeNormal, i.rangeLong].join(' | ') : 'missing'; })()`);
@@ -2530,7 +2530,7 @@ async function mainProfile() {
     const sizesBefore = await tabSizes();
     await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.fx_ac.value = 1; f.charges.value = 2; f.dispatchEvent(new Event('input')); })()`); await sleep(400);
     const sizesAfter = await tabSizes();
-    check('a tab showing its count keeps its size', sizesBefore === sizesAfter && (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1', sizesBefore + ' / ' + sizesAfter);
+    check('a tab showing its count keeps its size', sizesBefore === sizesAfter && (await b.evaluate(`[...document.querySelectorAll('#ci-tabs .ci-tab-count')].map(c => c.hidden ? '-' : c.textContent).join()`)) === '1,1,-', sizesBefore + ' / ' + sizesAfter);
     await b.evaluate(`Sheet._closeCustomItemModal()`);
     const toolHead = async () => b.evaluate(`(() => { const list = document.getElementById('skill-list'); const kids = [...list.children]; const h = list.querySelector('.tool-group'); return [h?.textContent, kids.indexOf(h) === kids.length - 3, [...list.querySelectorAll('.tool-prof-row .stat-label')].map(x => x.textContent).join(', ')].join(' | '); })()`);
     const headAlpha = await toolHead();
@@ -3545,34 +3545,48 @@ async function mainProfile() {
     })()`);
     check('Psychic Blades: in the attack list, a finesse thrown weapon that can Sneak Attack', blades === '1d6 | Psychic | 1 | 60/120 ft | Sneak Attack', blades);
 
-    // A moment's features: rolling asks, and what's ticked counts.
+    // A moment's features: no question when rolling; a right-click offers advantage or disadvantage,
+    // says when a feature gives one, and adds a moment's bonus ticked there.
     await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '8', skillProf_nature: true, favoredEnemies: ['Undead'], favoredTerrains: ['Forest'],
       subclassChoices: { 'Ranger::favored-enemy-language-1': ['None'], 'Ranger::favored-enemy-language-6': ['None'] } });
     await dismissPrompts(b);
-    const sitRoll = async (sel, tick) => b.evaluate(`(() => {
+    const menuRoll = async (sel, mode, tick = []) => b.evaluate(`(() => {
       document.querySelectorAll('.roll-toast').forEach(t => t.remove());
-      document.querySelector('${sel}').click();
-      const o = document.querySelector('.sit-ask');
-      const asked = o ? [...o.querySelectorAll('.sit-opt b')].map(x => x.textContent).join(' + ') : 'nothing';
-      if (o) { ${JSON.stringify(tick)}.forEach(i => o.querySelectorAll('.sit-opt input')[i].click()); o.querySelector('.sit-roll').click(); }
-      return asked + ' => ' + (document.querySelector('.roll-toast-label')?.textContent || 'no roll');
+      document.querySelector('${sel}').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+      const m = document.querySelector('.roll-menu');
+      if (!m) return 'no menu';
+      const said = [...m.querySelectorAll('.roll-menu-when, .roll-menu-extra')].map(x => x.textContent.trim()).join(' + ') || 'nothing';
+      ${JSON.stringify(tick)}.forEach(i => m.querySelectorAll('.roll-menu-extra input')[i].click());
+      m.querySelector('.roll-menu-btn[data-mode="${mode}"]').click();
+      return said + ' => ' + (document.querySelector('.roll-toast-label')?.textContent || 'no roll') + (document.querySelector('.roll-menu') ? ' (menu open)' : '');
     })()`);
-    const sitSurvival = await sitRoll('#skill-survival', [0, 1]);
-    check('Survival asks about tracking the favored enemy and the favored terrain; ticked, the roll has both', sitSurvival === 'Tracking Undead + About your favored terrain (Forest) => Survival Check (Natural Explorer: proficiency doubled) (Adv: Favored Enemy)', sitSurvival);
-    const sitHistory = await sitRoll('#skill-history', [0]);
-    check('an Intelligence check asks about recalling the favored enemy (no doubling without proficiency)', sitHistory === 'Recalling information about Undead => History Check (Adv: Favored Enemy)', sitHistory);
-    const sitStealth = await sitRoll('#skill-stealth', []);
-    check('a roll nothing applies to rolls at once', sitStealth === 'nothing => Stealth Check', sitStealth);
-    const sitNone = await sitRoll('#skill-perception', []);
-    check('nothing ticked rolls plainly', sitNone === 'About your favored terrain (Forest) => Perception Check', sitNone);
+    const plainSurvival = await b.evaluate(`(() => { document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.getElementById('skill-survival').click(); return !document.querySelector('.dice-ask-overlay, .roll-menu') + ' ' + document.querySelector('.roll-toast-label').textContent; })()`);
+    check('a left-click rolls at once, with no question', plainSurvival === 'true Survival Check', plainSurvival);
+    const sitSurvival = await menuRoll('#skill-survival', 'advantage', [0]);
+    check('right-click Survival: when Favored Enemy gives advantage, Natural Explorer to tick; with both, the roll has both', sitSurvival === 'Advantage when tracking Undead · Favored Enemy + Natural Explorer: proficiency bonus doubled (+3)About your favored terrain (Forest) => Survival Check (Natural Explorer: proficiency doubled) (Adv: your choice)', sitSurvival);
+    const sitHistory = await menuRoll('#skill-history', 'advantage');
+    check('an Intelligence check: recalling the favored enemy (no doubling without proficiency)', sitHistory === 'Advantage when recalling information about Undead · Favored Enemy => History Check (Adv: your choice)', sitHistory);
+    const sitStealth = await menuRoll('#skill-stealth', 'disadvantage');
+    check('any roll can take disadvantage from the menu', sitStealth === 'nothing => Stealth Check (Disadv: your choice)', sitStealth);
+    const sitAfter = await b.evaluate(`(() => { document.querySelectorAll('.roll-toast').forEach(t => t.remove()); document.getElementById('skill-stealth').click(); return document.querySelector('.roll-toast-label').textContent; })()`);
+    check('the next roll is plain again', sitAfter === 'Stealth Check', sitAfter);
+    const menuKeys = await b.evaluate(`(() => {
+      document.getElementById('skill-arcana').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      const m = document.querySelector('.roll-menu');
+      const first = document.activeElement === m.querySelector('.roll-menu-btn');
+      m.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      const second = document.activeElement.textContent.trim();
+      m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return first + ' ' + second + ' ' + !document.querySelector('.roll-menu') + ' ' + (Dice.pending === null);
+    })()`);
+    check('the menu takes focus, the arrows move along it, and Escape closes it with nothing pending', menuKeys === 'true Normal true true', menuKeys);
+    const attackDis = await menuRoll('#attacks-body tr .atk-bonus-btn', 'disadvantage');
+    check('an attack takes disadvantage from the menu', attackDis === 'nothing => Longbow Attack (Disadv: your choice)', attackDis);
     await openFixture(b, { ...RGR, charSubclass: 'Monster Slayer', charLevel: '18', conditions: ['Blinded'] });
     await dismissPrompts(b);
-    const slayerSave = await b.evaluate(`(() => {
-      document.querySelector('.save-tile[data-save-ab="wis"]').click();
-      const o = document.querySelector('.sit-ask'); o.querySelector('.sit-opt input').click(); o.querySelector('.sit-roll').click();
-      return document.querySelector('.roll-toast-label').textContent + ' | ' + document.querySelector('.roll-toast-breakdown').textContent.includes(' (1d6) = ');
-    })()`);
-    check('Supernatural Defense adds a d6 to a save against your prey', slayerSave === 'Wisdom Save (Supernatural Defense +1d6) | true', slayerSave);
+    const slayerSave = await menuRoll('.save-tile[data-save-ab="wis"]', '', [0]);
+    const slayerDie = await b.evaluate(`document.querySelector('.roll-toast-breakdown').textContent.includes(' (1d6) = ')`);
+    check('Supernatural Defense, ticked in the menu, adds a d6 to a save against your prey', slayerSave.endsWith('=> Wisdom Save (Supernatural Defense +1d6)') && slayerDie, slayerSave);
     const feral = await b.evaluate(`(() => { document.querySelector('#attacks-body tr .atk-bonus-btn').click(); return document.querySelector('.roll-toast-label').textContent; })()`);
     check('Feral Senses: blinded, the attack has no disadvantage', feral === 'Longbow Attack', feral);
     await openFixture(b, { ...ROG, charSubclass: 'Assassin', charLevel: '5', skillProf_insight: true });
@@ -3586,14 +3600,10 @@ async function mainProfile() {
     check('Assassinate is a switch that gives the attack advantage', assassinate === 'Rapier Attack (Adv: Assassinate)', assassinate);
     await openFixture(b, { ...ROG, charSubclass: 'Inquisitive', charLevel: '3', skillProf_insight: true });
     await dismissPrompts(b);
-    const deceit = await b.evaluate(`(() => {
-      const r = Math.random; Math.random = () => 0.05;
-      document.getElementById('skill-insight').click();
-      const o = document.querySelector('.sit-ask'); o.querySelector('.sit-opt input').click(); o.querySelector('.sit-roll').click();
-      Math.random = r;
-      return document.querySelector('.roll-toast-label').textContent + ' ' + document.querySelector('.roll-toast-total').textContent;
-    })()`);
-    check('Ear for Deceit: telling a lie, a 2 counts as 8', deceit === 'Insight Check (Ear for Deceit) 11', deceit);
+    await b.evaluate(`window.__rand = Math.random; Math.random = () => 0.05`);
+    const deceit = await menuRoll('#skill-insight', '', [0]);
+    const deceitTotal = await b.evaluate(`(() => { Math.random = window.__rand; return document.querySelector('.roll-toast-total').textContent; })()`);
+    check('Ear for Deceit, ticked: telling a lie, a 2 counts as 8', deceit.endsWith('=> Insight Check (Ear for Deceit)') && deceitTotal === '11', deceit + ' ' + deceitTotal);
 
     // Conditional advantage: a teal outline on what it could apply to, the moment on hover; an item's too.
     await openFixture(b, { ...RGR, charSubclass: 'Hunter', charLevel: '5', favoredEnemies: ['Undead'], favoredTerrains: ['Forest'],
@@ -3602,7 +3612,7 @@ async function mainProfile() {
     const sitGlow = await b.evaluate(`['skill-survival', 'skill-history', 'int-mod', 'skill-stealth', 'save-str'].map(id => id + ':' + document.getElementById(id).classList.contains('cond-sit-glow')).join(' ')`);
     check('a teal outline on each roll a moment\'s feature could apply to', sitGlow === 'skill-survival:true skill-history:true int-mod:true skill-stealth:false save-str:false', sitGlow);
     const sitTip = await b.evaluate(`(() => { const e = document.getElementById('skill-survival'); return Sheet._buildCalcTipHTML(e._calcBreakdown, e._condEffect, e._sitEffect).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim(); })()`);
-    check('hovering it says when, and what it gives', /SOMETIMES|Sometimes/.test(sitTip) && sitTip.includes('Advantage when tracking Undead Favored Enemy') && sitTip.includes('Rolling asks whether it applies.'), sitTip);
+    check('hovering it says when, and what it gives', /SOMETIMES|Sometimes/.test(sitTip) && sitTip.includes('Advantage when tracking Undead Favored Enemy') && sitTip.includes('Right-click to roll with it.'), sitTip);
     await openFixture(b, { ...ROG, charSubclass: 'Thief', charLevel: '9', skillProf_perception: true,
       inventory: [
         { name: 'Boots of Quiet', category: 'gear', qty: 1, itemId: 'b1', custom: true, effects: { advantage: [{ roll: 'skill', key: 'stealth' }] } },
@@ -3611,15 +3621,9 @@ async function mainProfile() {
     await dismissPrompts(b);
     const itemGlow = await b.evaluate(`['stealth', 'perception'].map(k => { const e = document.getElementById('skill-' + k); return k + ':' + ['cond-adv-glow', 'cond-sit-glow'].filter(c => e.classList.contains(c)).join('+'); }).join(' ')`);
     check('an item\'s advantage with a moment is teal; one that always applies is green, and makes Supreme Sneak\'s moot', itemGlow === 'stealth:cond-adv-glow perception:cond-sit-glow', itemGlow);
-    const itemAsk = await b.evaluate(`(() => {
-      document.querySelectorAll('.roll-toast').forEach(t => t.remove());
-      document.getElementById('skill-perception').click();
-      const o = document.querySelector('.sit-ask'); const asked = [...o.querySelectorAll('.sit-opt')].map(l => l.querySelector('b').textContent + ' / ' + l.querySelector('small').textContent).join('');
-      o.querySelector('.sit-opt input').click(); o.querySelector('.sit-roll').click();
-      document.getElementById('skill-stealth').click();
-      return asked + ' => ' + [...document.querySelectorAll('.roll-toast-label')].map(t => t.textContent).join(' / ') + ' | ' + !!document.querySelector('.sit-ask');
-    })()`);
-    check('rolling asks about the item\'s moment, and a roll with advantage already asks nothing', itemAsk === 'It relies on sight / Eyes of the Hawk: advantage => Stealth Check (Adv: Boots of Quiet) | false', itemAsk);
+    const itemAsk = await menuRoll('#skill-perception', 'advantage');
+    const mootAsk = await menuRoll('#skill-stealth', '');
+    check('the menu says when the item gives advantage; with advantage always, there\'s nothing to say', itemAsk === 'Advantage when it relies on sight · Eyes of the Hawk => Perception Check (Adv: your choice)' && mootAsk === 'nothing => Stealth Check (Adv: Boots of Quiet)', itemAsk + ' / ' + mootAsk);
     const itemForm = await b.evaluate(`(() => {
       Sheet.openCustomItemModal();
       document.getElementById('custom-item-form').name.value = 'Keen Nose';
@@ -3633,6 +3637,95 @@ async function mainProfile() {
       return JSON.stringify(adv);
     })()`);
     check('the item creator\'s advantage takes an "only when"', itemForm === '[{"roll":"skill","key":"perception","when":"it relies on smell"}]', itemForm);
+
+    console.log('\n-- Cursed items: penalties, disadvantage, conditions, vulnerability, and a curse that holds');
+    const curseFx = { cursed: true, curseLock: true, custom: true, category: 'gear', qty: 1 };
+    await openFixture(b, { charClass: 'Fighter', charSubclass: 'Champion', charLevel: '5', str: 16, dex: 14, hpMax: 44, hpCurrent: 44, saveProf_str: true, skillProf_athletics: true,
+      classWeaponProf: ['simple', 'martial'],
+      inventory: [
+        { name: 'Longsword', category: 'weapon', qty: 1, itemId: 'w1', equipped: true },
+        { ...curseFx, name: 'Stone of Ill Luck', itemId: 'c1', curse: 'A -2 penalty to ability checks and saving throws.', effects: { checks: -2, saves: { all: -2 } } },
+        { ...curseFx, name: 'Infernal Amulet', itemId: 'c2', effects: { disadvantage: [{ roll: 'save', key: 'str' }, { roll: 'check', key: 'str' }] } },
+        { ...curseFx, name: 'Javelin of Backbiting', itemId: 'c3', curseLock: false, effects: { disadvantage: [{ roll: 'attack', when: 'attacking with any other weapon' }] } },
+        { ...curseFx, name: 'Armor of Vulnerability', itemId: 'c4', reqAttune: true, attuned: true, effects: { dmgDefenses: [{ kind: 'res', type: 'slashing' }, { kind: 'vul', type: 'piercing' }, { kind: 'vul', type: 'bludgeoning' }] } },
+      ],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] });
+    await dismissPrompts(b);
+    const cursePen = await b.evaluate(`[document.getElementById('skill-athletics').textContent, document.getElementById('save-str').textContent, document.getElementById('save-dex').textContent, Sheet._abilityCheckMod('dex')].join(' ')`);
+    check('penalties: -2 to every check and save (a Stone of Ill Luck)', cursePen === '+4 +4 +0 0', cursePen);
+    const curseDis = await b.evaluate(`(() => {
+      const glows = ['save-str', 'skill-athletics', 'str-mod'].map(id => document.getElementById(id).classList.contains('cond-dis-glow')).join(',');
+      document.querySelector('.save-tile[data-save-ab="str"]').click();
+      return glows + ' | ' + document.querySelector('.roll-toast-label').textContent;
+    })()`);
+    check('disadvantage that always applies glows orange and counts (an Infernal Amulet)', curseDis === 'true,true,true | Strength Save (Disadv: Infernal Amulet)', curseDis);
+    const curseSometimes = await b.evaluate(`(() => {
+      const btn = document.querySelector('#attacks-body tr .atk-bonus-btn');
+      const dashed = btn.classList.contains('cond-sit-dis');
+      btn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 200 }));
+      const said = document.querySelector('.roll-menu .roll-menu-when.is-dis')?.textContent;
+      Sheet._closeRollMenu();
+      return dashed + ' | ' + said;
+    })()`);
+    check('disadvantage only at a moment: a dashed outline, and the menu says when', curseSometimes === 'true | Disadvantage when attacking with any other weapon · Javelin of Backbiting', curseSometimes);
+    const curseDmg = await b.evaluate(`['slashing', 'piercing', 'bludgeoning', 'fire'].map(t => Sheet._damageDefense(t) || 'normal').join(' ') + ' | ' + (Sheet._resistSet || []).filter(x => x.item).length`);
+    check('an item\'s resistance and vulnerabilities count against damage, and show with the resistances', curseDmg === 'resistant vulnerable vulnerable normal | 3', curseDmg);
+    const curseBadge = await b.evaluate(`[...document.querySelectorAll('.inv-card')].filter(c => c.querySelector('.item-kind-badge[data-kind="cursed"]')).length`);
+    check('cursed items wear a skull', curseBadge === 4, String(curseBadge));
+    const curseHold = await b.evaluate(`(async () => {
+      const wait = () => new Promise(r => setTimeout(r, 120));
+      const stone = () => CharStore.lv('inventory').find(i => i.itemId === 'c1');
+      Sheet.toggleItemActive('c1'); await wait();
+      const asked = document.querySelector('.dice-ask .choice-title')?.textContent;
+      document.querySelector('.dice-ask .dice-ask-no').click(); await wait();
+      const kept = stone().active !== false;
+      Sheet.toggleItemActive('c1'); await wait();
+      document.querySelector('.dice-ask .dice-ask-yes').click(); await wait();
+      const freed = stone().active === false && document.getElementById('skill-athletics').textContent;
+      Sheet.toggleItemActive('c1'); await wait();
+      const back = Sheet._curseHolds(stone());
+      Sheet.removeFromInventory('c3'); await wait();
+      const javelinGone = !CharStore.lv('inventory').some(i => i.itemId === 'c3') && !document.querySelector('.dice-ask');
+      return [asked, kept, freed, back, javelinGone].join(' | ');
+    })()`);
+    check('a cursed item holds: switching it off asks; kept, it stays; broken, it goes; on again, it holds; one without the hold goes freely', curseHold === 'Stone of Ill Luck is cursed | true | +6 | true | true', curseHold);
+    const curseAttune = await b.evaluate(`(async () => {
+      Sheet._openRestModal('short'); await new Promise(r => setTimeout(r, 300));
+      const row = [...document.querySelectorAll('.rest-attune-row')].find(r => r.textContent.includes('Armor of Vulnerability'));
+      if (!row) return 'no row';
+      row.click(); await new Promise(r => setTimeout(r, 120));
+      const asked = !!document.querySelector('.dice-ask');
+      document.querySelector('.dice-ask .dice-ask-no')?.click();
+      const still = !!row.querySelector('.rest-attune-cb.checked') || row.querySelector('.rest-attune-cb')?.classList.contains('checked');
+      Sheet._closeRestModal();
+      return asked + ' ' + still;
+    })()`);
+    check('ending attunement to a cursed item at a rest asks first, and "Keep it" keeps it', curseAttune === 'true true', curseAttune);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', hpMax: 30, hpCurrent: 30,
+      inventory: [{ ...curseFx, name: 'Helm of Sickness', itemId: 'h1', effects: { conditions: ['Poisoned'] } }] });
+    await dismissPrompts(b);
+    const curseCond = await b.evaluate(`[...document.querySelectorAll('#conditions-active .cond-chip')].map(c => c.dataset.chipName + ':' + c.classList.contains('cond-chip--item') + ':' + !!c.querySelector('.cond-chip-x')).join(',') + ' | ' + Sheet._getConditionRollMode('attack').mode`);
+    check('a condition an item gives you: a chip with no ×, and it counts (Poisoned: disadvantage on attacks)', curseCond === 'Poisoned:true:false | disadvantage', curseCond);
+    const curseForm = await b.evaluate(`(() => {
+      Sheet.openCustomItemModal();
+      const f = document.getElementById('custom-item-form');
+      f.name.value = 'Shield of Missile Attraction';
+      f.fx_checks.value = '-1'; f.fx_speed.value = '-5'; f.fx_hpMax.value = '-3';
+      document.getElementById('ci-add-adv').click();
+      const adv = document.querySelector('#ci-adv-rows .ci-adv-row'); adv.querySelector('.ci-adv-mode').value = 'dis'; adv.querySelector('.ci-adv-type').value = 'save'; adv.querySelector('.ci-adv-type').dispatchEvent(new Event('change')); adv.querySelector('.ci-adv-target').value = 'dex';
+      document.getElementById('ci-add-cond').click();
+      const cond = document.querySelector('#ci-cond-rows .ci-cond-row'); cond.querySelector('.ci-cond-kind').value = 'has'; cond.querySelector('.ci-cond-kind').dispatchEvent(new Event('change')); cond.querySelector('.ci-cond-name').value = 'Deafened';
+      document.getElementById('ci-add-dmgdef').click();
+      const dmg = document.querySelector('#ci-dmgdef-rows .ci-dmgdef-row'); dmg.querySelector('.ci-dmgdef-kind').value = 'vul'; dmg.querySelector('.ci-dmgdef-type').value = 'piercing';
+      const hiddenBefore = f.querySelector('.ci-needs-curse').hidden;
+      f.cursed.checked = true; f.cursed.dispatchEvent(new Event('change'));
+      f.curse.value = 'Ranged attacks within 10 feet of you target you instead.';
+      const def = Sheet._readCustomItemForm();
+      Sheet._closeCustomItemModal();
+      const e = def.effects;
+      return [hiddenBefore, def.cursed, def.curse, def.curseLock, e.checks, e.speed, e.hpMax, JSON.stringify(e.disadvantage), JSON.stringify(e.conditions), JSON.stringify(e.dmgDefenses)].join(' | ');
+    })()`);
+    check('the creator makes a cursed item: penalties, disadvantage, a condition, a vulnerability, the curse and its hold', curseForm === 'true | true | Ranged attacks within 10 feet of you target you instead. | true | -1 | -5 | -3 | [{"roll":"save","key":"dex"}] | ["Deafened"] | [{"kind":"vul","type":"piercing"}]', curseForm);
 
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });

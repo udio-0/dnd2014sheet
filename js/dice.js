@@ -265,6 +265,23 @@ window.Dice = {
     return { r1, r2, used, total: used + modifier, disadvantage: true, modifier };
   },
 
+  // ---- A ROLL ASKED FOR WITH A RIGHT-CLICK ----
+  // Advantage or disadvantage (and any extras, like Natural Explorer's doubling) for the next d20 only.
+  // Whatever rolls it takes it: the sheet's own rolls (_conditionRollD20) read it all, and any other
+  // d20 (a tool, a death save) its mode. It goes if something else is clicked first, or after a minute.
+  pending: null,
+  setPending(mode, extras = []) { this.pending = { mode, extras, at: Date.now() }; },
+  takePending() {
+    const p = this.pending;
+    this.pending = null;
+    return p && Date.now() - p.at < 60000 ? p : null;
+  },
+  // Two modes together: advantage and disadvantage cancel out.
+  combineModes(...modes) {
+    const set = new Set(modes.filter(m => m === 'advantage' || m === 'disadvantage'));
+    return set.size === 1 ? [...set][0] : undefined;
+  },
+
   // A d20 roll that can't count below a number: Reliable Talent makes a 9 or lower a 10. The roll
   // keeps what the die showed (raisedFrom), so the result can say so.
   withFloor(result, floor, why = '') {
@@ -274,6 +291,8 @@ window.Dice = {
 
   // Roll d20 with modifier, respecting advantage mode
   rollD20(modifier, mode) {
+    const asked = this.takePending();
+    if (asked) mode = this.combineModes(mode, asked.mode);
     if (mode === 'advantage') return this.rollAdvantage(modifier);
     if (mode === 'disadvantage') return this.rollDisadvantage(modifier);
     const r = this.roll(20);

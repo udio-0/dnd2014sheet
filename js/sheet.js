@@ -207,8 +207,11 @@ window.Sheet = {
       abilitiesSet: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
       saves:  { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0, all: 0 },
       skills: {},
-      spellAtk: 0, spellDc: 0, speed: 0, hpMax: 0, initiative: 0, weaponBonus: 0, profBonus: 0, concentration: 0,
+      spellAtk: 0, spellDc: 0, speed: 0, hpMax: 0, initiative: 0, weaponBonus: 0, profBonus: 0, concentration: 0, checksAll: 0,
       advantage: [],
+      disadvantage: [], // [{roll, key, when}] like advantage: a curse's
+      dmgDefenses: [], // [{kind: 'res'|'vul'|'imm', type}] resistance, vulnerability or immunity to a damage type
+      conditions: [], // conditions the item gives you while it's on: [{cond, name}] once gathered
       spells: [], // [{name, cost}] spells this item lets you cast (cost = charges used)
       customAbilities: [], // [{name, cost, desc}] non-spell powers
       condDefenses: [], // [{cond, kind: 'adv'|'dis'|'imm'}] saves against a condition, or immunity to it
@@ -259,8 +262,13 @@ window.Sheet = {
         });
         agg.initiative += e.checks;
         addSrc('initiative', nm, e.checks);
+        agg.checksAll += e.checks;
+        addSrc('checks', nm, e.checks);
       }
       (e.advantage || []).forEach(a => agg.advantage.push({ ...a, name: nm }));
+      (e.disadvantage || []).forEach(a => agg.disadvantage.push({ ...a, name: nm }));
+      (e.dmgDefenses || []).forEach(d => agg.dmgDefenses.push({ ...d, name: nm }));
+      (e.conditions || []).forEach(cond => agg.conditions.push({ cond, name: nm }));
       (e.condDefenses || []).forEach(d => agg.condDefenses.push({ ...d, name: nm }));
     });
     return agg;
@@ -405,6 +413,7 @@ window.Sheet = {
     this._initScrollButtons();
     this._initCalcTooltip();
     this._initThemeTooltip();
+    this._initRollMenu();
     this._initResetCreation();
 
     this._dcCastNote = null; // the last spell cast belongs to the character it was cast by
@@ -570,7 +579,8 @@ window.Sheet = {
   // A plain ability check: the modifier, Jack of All Trades, and a feature's bonus to that ability's checks.
   _abilityCheckMod(ab) {
     return this.getEffectiveMod(ab) + (this._hasJackOfAllTrades() ? Math.floor(this._totalProfBonus() / 2) : 0)
-      + this._featureCheckParts(ab).reduce((sum, p) => sum + p.value, 0);
+      + this._featureCheckParts(ab).reduce((sum, p) => sum + p.value, 0)
+      + ((this._itemEffectsCache || this._activeItemEffects()).checksAll || 0);
   },
 
   // A moment's features (js/class-features.js) that could apply to a check or save: tracking your
@@ -587,19 +597,27 @@ window.Sheet = {
     ((this._itemEffectsCache || this._activeItemEffects()).advantage || []).filter(a => a.when && this._advFits(a, rollType, abilityKey, skillKey)).forEach(a => {
       if (!offers.some(o => o.name === a.name && o.when === a.when)) offers.push({ name: a.name, when: a.when.charAt(0).toUpperCase() + a.when.slice(1), adv: true, item: true });
     });
-    // Advantage that always applies (boots that always quiet your steps) leaves another, sometimes, nothing to add.
-    if (offers.some(o => o.adv) && this._getConditionRollMode(rollType, abilityKey, skillKey).advSources.length) offers = offers.filter(o => !o.adv);
+    // An item's disadvantage that applies only at a moment ("with any other weapon").
+    ((this._itemEffectsCache || this._activeItemEffects()).disadvantage || []).filter(a => a.when && this._advFits(a, rollType, abilityKey, skillKey)).forEach(a => {
+      if (!offers.some(o => o.name === a.name && o.when === a.when)) offers.push({ name: a.name, when: a.when.charAt(0).toUpperCase() + a.when.slice(1), dis: true, item: true });
+    });
+    // What always applies (boots that always quiet your steps) leaves the same, sometimes, nothing to add.
+    if (offers.some(o => o.adv || o.dis)) {
+      const now = this._getConditionRollMode(rollType, abilityKey, skillKey);
+      offers = offers.filter(o => !(o.adv && now.advSources.length) && !(o.dis && now.disSources.length));
+    }
     return offers;
   },
   _situationalEffect(o) {
-    return o.adv ? 'advantage' : o.double ? `proficiency bonus doubled (+${o.bonus})` : o.dice ? `+${o.dice}` : o.floor ? `a d20 roll of ${o.floor - 1} or lower counts as ${o.floor}` : '';
+    return o.adv ? 'advantage' : o.dis ? 'disadvantage' : o.double ? `proficiency bonus doubled (+${o.bonus})` : o.dice ? `+${o.dice}` : o.floor ? `a d20 roll of ${o.floor - 1} or lower counts as ${o.floor}` : '';
   },
   // Conditional advantage and the like, on the numbers they could apply to: a teal outline, beside the
   // green of advantage that always applies, and on hover, each moment and what it gives.
   _applySituationalGlows() {
     const mark = (el, offers) => {
       if (!el || !offers.length) return;
-      el.classList.add('cond-sit-glow');
+      if (offers.some(o => !o.dis)) el.classList.add('cond-sit-glow');
+      if (offers.some(o => o.dis)) el.classList.add('cond-sit-dis');
       el._sitEffect = offers;
       if (el.getAttribute('data-has-calc') !== '1') el.title = offers.map(o => `${o.when}: ${this._situationalEffect(o)} (${o.name})`).join('\n');
     };
@@ -613,26 +631,102 @@ window.Sheet = {
     this.qsa('.atk-bonus-btn').forEach(btn => mark(btn, onAttacks));
     mark(this.$('spellAttackBonus'), onAttacks);
   },
-  // Asks before the roll: a box to tick for each feature that could apply, then Roll (or Enter).
-  _askSituational(label, offers, done) {
+  // ---- RIGHT-CLICK: ROLL WITH ADVANTAGE OR DISADVANTAGE ----
+  // Anything that rolls a d20 opens a small menu on a right-click (or the menu key): Advantage, Normal or
+  // Disadvantage, the moments when a feature or item gives one, and a moment's bonus to tick and add.
+  ROLL_TARGETS: '#skill-list .stat-val[id^="skill-"], #save-list .save-tile, .ability-mod-circle, #initiative, .atk-bonus-btn, #spellAttackBonus, .spell-origin-atk, .tool-prof-row .stat-val, .prof-chip[data-group="tools"], .conc-roll, #btn-conc-check, #btn-conc-check-dmg, #btn-death-save-roll, .sp-check-roll, [data-d20]',
+
+  // What a roll target rolls: its name, and what decides what could apply to it.
+  _rollSpec(el) {
+    const skill = this.SKILLS.find(s => el.id === `skill-${s.key}`);
+    if (skill) return { title: `${skill.label} check`, rollType: 'check', abilityKey: skill.ability, skillKey: skill.key };
+    if (el.classList.contains('save-tile')) return { title: `${this.ABILITY_NAMES[el.dataset.saveAb]} save`, rollType: 'save', abilityKey: el.dataset.saveAb };
+    if (el.classList.contains('ability-mod-circle')) { const ab = el.id.replace(/-mod$/, ''); return { title: `${this.ABILITY_NAMES[ab]} check`, rollType: 'check', abilityKey: ab }; }
+    if (el.id === 'initiative') return { title: 'Initiative', rollType: 'initiative', abilityKey: 'dex' };
+    if (el.classList.contains('atk-bonus-btn')) return { title: `${el.closest('tr')?.querySelector('.atk-name')?.value || 'Weapon'} attack`, rollType: 'attack' };
+    if (el.id === 'spellAttackBonus' || el.classList.contains('spell-origin-atk')) return { title: 'Spell attack', rollType: 'attack' };
+    if (el.closest('.tool-prof-row')) return { title: `${el.closest('.tool-prof-row').querySelector('.stat-label')?.textContent || 'Tool'} check`, rollType: 'tool' };
+    if (el.classList.contains('prof-chip')) return { title: `${el.dataset.name} check`, rollType: 'tool' };
+    if (el.matches('.conc-roll, #btn-conc-check, #btn-conc-check-dmg')) return { title: 'Concentration save', rollType: 'save', abilityKey: 'con' };
+    if (el.id === 'btn-death-save-roll') return { title: 'Death save', rollType: 'death' };
+    return { title: el.getAttribute('aria-label') || el.title || 'Roll', rollType: 'other' };
+  },
+
+  _initRollMenu() {
+    if (this._rollMenuWired) return;
+    this._rollMenuWired = true;
+    document.addEventListener('contextmenu', e => {
+      const el = e.target.closest?.(this.ROLL_TARGETS);
+      if (!el) return;
+      // While marking save proficiencies, a save isn't a roll.
+      if (el.classList.contains('save-tile') && this.$('save-list')?.classList.contains('is-editing')) return;
+      e.preventDefault();
+      // The menu key has no pointer: the menu opens under the number.
+      const r = el.getBoundingClientRect();
+      const fromKey = !e.clientX && !e.clientY;
+      this._openRollMenu(el, fromKey ? r.left : e.clientX, fromKey ? r.bottom + 4 : e.clientY);
+    });
+    // A mode asked for waits for its roll; something else clicked or typed first, and it goes.
+    const drop = e => { if (Dice.pending && !e.target.closest?.('.roll-menu, .dice-ask-overlay')) Dice.pending = null; };
+    document.addEventListener('pointerdown', drop, true);
+    document.addEventListener('keydown', drop, true);
+  },
+
+  _openRollMenu(el, x, y) {
+    this._closeRollMenu();
     const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const overlay = Dice._ask(`
-      <h3 class="choice-title">${esc(label)}</h3>
-      <p class="sp-note">Does any of this apply to this roll? Tick it, then roll.</p>
-      <div class="sit-opts">${offers.map((o, i) => `<label class="sit-opt"><input type="checkbox" data-i="${i}"><span class="sit-opt-text"><b>${esc(o.when)}</b><small>${esc(o.name)}: ${esc(this._situationalEffect(o))}</small></span></label>`).join('')}</div>
-      <div class="choice-actions">
-        <button type="button" class="feat-opts-btn cancel dice-ask-cancel">Cancel</button>
-        <button type="button" class="feat-opts-btn confirm sit-roll">Roll</button>
-      </div>`, (e, close, ov) => {
-      if (!e.target.closest('.sit-roll')) return;
-      const chosen = [...ov.querySelectorAll('.sit-opt input:checked')].map(cb => offers[cb.dataset.i]);
-      close();
-      done(chosen);
+    const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
+    const spec = this._rollSpec(el);
+    const offers = ['check', 'save', 'initiative', 'attack'].includes(spec.rollType) ? this._situationalOffers(spec.rollType, spec.abilityKey, spec.skillKey) : [];
+    const whens = offers.filter(o => o.adv || o.dis);
+    const extras = offers.filter(o => !o.adv && !o.dis);
+    const menu = document.createElement('div');
+    menu.className = 'roll-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', `Roll ${spec.title}`);
+    menu.innerHTML = `<div class="roll-menu-title">${esc(spec.title)}</div>
+      <div class="roll-menu-modes">
+        <button type="button" role="menuitem" class="roll-menu-btn is-adv" data-mode="advantage"><span aria-hidden="true">▲</span> Advantage</button>
+        <button type="button" role="menuitem" class="roll-menu-btn" data-mode="">Normal</button>
+        <button type="button" role="menuitem" class="roll-menu-btn is-dis" data-mode="disadvantage"><span aria-hidden="true">▼</span> Disadvantage</button>
+      </div>
+      ${whens.map(o => `<p class="roll-menu-when${o.dis ? ' is-dis' : ''}"><b>${o.dis ? 'Disadvantage' : 'Advantage'}</b> when ${esc(lower(o.when))} <span>· ${esc(o.name)}</span></p>`).join('')}
+      ${extras.length ? `<div class="roll-menu-extras">${extras.map((o, i) => `<label class="roll-menu-extra"><input type="checkbox" data-i="${i}"><span><b>${esc(o.name)}</b>: ${esc(this._situationalEffect(o))}<small>${esc(o.when)}</small></span></label>`).join('')}</div>` : ''}`;
+    document.body.appendChild(menu);
+    const w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = `${Math.max(8, Math.min(x, innerWidth - w - 8))}px`;
+    menu.style.top = `${Math.max(8, y + h + 8 > innerHeight ? y - h : y)}px`;
+    menu.addEventListener('click', ev => {
+      const btn = ev.target.closest('.roll-menu-btn');
+      if (!btn) return;
+      const picked = [...menu.querySelectorAll('.roll-menu-extra input:checked')].map(cb => extras[cb.dataset.i]);
+      this._closeRollMenu();
+      Dice.setPending(btn.dataset.mode || undefined, picked);
+      el.click();
     });
-    overlay.classList.add('sit-ask');
-    overlay.addEventListener('keydown', e => {
-      if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); overlay.querySelector('.sit-roll').click(); }
+    menu.addEventListener('keydown', ev => {
+      if (ev.key === 'Escape') { ev.preventDefault(); this._closeRollMenu(); el.focus?.({ preventScroll: true }); return; }
+      if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+      const btns = [...menu.querySelectorAll('.roll-menu-btn')];
+      const at = btns.indexOf(document.activeElement);
+      if (at < 0) return;
+      ev.preventDefault();
+      btns[(at + (ev.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length].focus();
     });
+    this._rollMenu = menu;
+    this._rollMenuAway = ev => { if (!menu.contains(ev.target)) this._closeRollMenu(); };
+    this._rollMenuScroll = () => this._closeRollMenu();
+    document.addEventListener('pointerdown', this._rollMenuAway, true);
+    window.addEventListener('scroll', this._rollMenuScroll, { passive: true, capture: true });
+    menu.querySelector('.roll-menu-btn').focus({ preventScroll: true });
+  },
+
+  _closeRollMenu() {
+    if (!this._rollMenu) return;
+    this._rollMenu.remove();
+    this._rollMenu = null;
+    document.removeEventListener('pointerdown', this._rollMenuAway, true);
+    window.removeEventListener('scroll', this._rollMenuScroll, true);
   },
 
   // Reliable Talent: on a check that adds your proficiency bonus, a d20 roll of 9 or lower counts as 10.
@@ -1250,7 +1344,7 @@ window.Sheet = {
       const el = this.$(`${ab}-mod`);
       if (el) {
         const name = this.ABILITY_NAMES[ab];
-        const featureParts = this._featureCheckParts(ab, cfx);
+        const featureParts = [...this._featureCheckParts(ab, cfx), ...(itemFx.sources.checks || []).map(s => ({ label: s.name, value: s.value }))];
         const check = mods[ab] + (_jackOfAllTrades ? halfProf : 0) + featureParts.reduce((sum, p) => sum + p.value, 0);
         const withs = [_jackOfAllTrades ? `${this.fmtMod(halfProf)} from Jack of All Trades` : '', ...featureParts.map(p => `${this.fmtMod(p.value)} from ${p.label}`)].filter(Boolean);
         el.textContent = this.fmtMod(mods[ab]);
@@ -1589,6 +1683,8 @@ window.Sheet = {
     this.refreshProfLanguages();
     // A level that changes a feature's darkvision (Umbral Sight) redraws the racial traits that show it.
     if (this._raceTraitsArgs && JSON.stringify(cfx.darkvision) !== this._classDarkKey) this._renderRaceTraits(...this._raceTraitsArgs);
+    // What items give against damage (a curse's vulnerability) shows with the resistances.
+    if (this.$('btn-edit-resistances')) this._updateResistSummary();
     window.FX?.refresh();
   },
 
@@ -1807,6 +1903,14 @@ window.Sheet = {
     const isWeapon = item.category === 'weapon';
     const shield = this._isShield(item);
     const step = !item.equipped ? 1 : (this._canHoldPair(item) && (item.equippedQty || 1) === 1 ? 2 : 0);
+    // A cursed item that holds you can't be taken off, nor pushed off by another (armor for armor, or
+    // hands that are full), until the curse is broken.
+    const handsNeeded = step === 0 ? 0 : this._handsFor({ ...item, equipped: true });
+    const stuck = step === 0 ? (this._curseHolds(item) ? item : null)
+      : inv.find(i => i !== item && i.equipped && this._curseHolds(i) && (
+        (item.category === 'armor' && i.category === 'armor' && this._isShield(i) === this._isShield(item))
+        || (handsNeeded && this._handsFor(i) > 0 && inv.filter(o => o !== item).reduce((s, o) => s + this._handsFor(o), 0) + handsNeeded > 2)));
+    if (stuck) { this._askCurse(stuck, stuck === item ? 'take it off' : 'put it away', () => this.toggleEquipArmor(itemId)); return; }
     const away = [];
     if (step === 0) {
       item.equipped = false;
@@ -2350,7 +2454,7 @@ window.Sheet = {
           if (Dice.manual || !result) return;
           if (result.used === 20) tr.dataset.crit = '1'; else delete tr.dataset.crit;
           refreshRow();
-        }, undefined, null, this._attackFeats(tr).on.filter(f => f.adv).map(f => ({ name: f.feat, adv: true })));
+        }, undefined, this._attackFeats(tr).on.filter(f => f.adv).map(f => ({ name: f.feat, adv: true })));
       };
       if (tr.dataset.isSpell !== '1' && this._askToEquip(nameInput.value, attack)) return;
       attack();
@@ -5956,6 +6060,8 @@ window.Sheet = {
     this.$('ci-add-skill')?.addEventListener('click', () => { this._addCiSkillRow(); this._ciFocusLast('ci-skills-rows'); });
     this.$('ci-add-adv')?.addEventListener('click', () => { this._addCiAdvRow(); this._ciFocusLast('ci-adv-rows'); });
     this.$('ci-add-cond')?.addEventListener('click', () => { this._addCiCondRow(); this._ciFocusLast('ci-cond-rows'); });
+    this.$('ci-add-dmgdef')?.addEventListener('click', () => { this._addCiDmgDefRow(); this._ciFocusLast('ci-dmgdef-rows'); });
+    this.$('custom-item-form')?.cursed?.addEventListener('change', () => this._ciSyncCurse());
     this.$('ci-add-ammo-damage')?.addEventListener('click', () => { this._addCiDamageRow({}, false, this._CI_AMMO_ROW); this._ciFocusLast('ci-ammo-damage-rows'); });
     if (this.$('ci-ammo-slay-dice') && !this.$('ci-ammo-slay-dice')._setDice) this._mountDicePicker(this.$('ci-ammo-slay-dice'), '', () => {});
     ['ammoSlay', 'ammoSlayHow'].forEach(n => this.$('custom-item-form')?.[n]?.addEventListener('change', () => this._ciSyncCategory()));
@@ -6024,9 +6130,10 @@ window.Sheet = {
     const form = this.$('custom-item-form');
     if (!form) return;
     const set = el => el.value.trim() !== '' && el.value.trim() !== '0';
-    const bonuses = [form.fx_ac, form.fx_initiative, form.fx_spellAtk, form.fx_spellDc,
-      ...form.querySelectorAll('.ci-ab-bonus, .ci-ab-set, .ci-save-bonus')].filter(set).length
-      + this.$('ci-skills-rows').children.length + this.$('ci-adv-rows').children.length + (this.$('ci-cond-rows')?.children.length || 0);
+    const bonuses = [form.fx_ac, form.fx_initiative, form.fx_spellAtk, form.fx_spellDc, form.fx_speed, form.fx_hpMax, form.fx_checks,
+      ...form.querySelectorAll('.ci-ab-bonus, .ci-ab-set, .ci-save-bonus')].filter(el => el && set(el)).length
+      + this.$('ci-skills-rows').children.length + this.$('ci-adv-rows').children.length + (this.$('ci-cond-rows')?.children.length || 0)
+      + (this.$('ci-dmgdef-rows')?.children.length || 0);
     const charges = parseInt(form.charges.value) > 0;
     const powers = [...this.$('ci-spell-rows').querySelectorAll('.ci-spell-name'), ...this.$('ci-power-rows').querySelectorAll('.ci-power-name')]
       .filter(el => el.value.trim()).length + (charges ? 1 : 0);
@@ -6038,6 +6145,7 @@ window.Sheet = {
     };
     show('bonuses', bonuses);
     show('powers', powers);
+    show('curse', form.cursed?.checked ? 1 : 0);
     form.classList.toggle('ci-no-charges', !charges);
   },
 
@@ -6329,26 +6437,72 @@ window.Sheet = {
     row.className = 'ci-dyn-row ci-cond-row';
     row.innerHTML = `
       <select class="ci-cond-kind" data-combo-select aria-label="What it gives">
+        <option value="has">It gives you</option>
         <option value="adv">Advantage on saves against</option>
         <option value="dis">Disadvantage on saves against</option>
         <option value="imm">Immunity to</option>
       </select>
-      <select class="ci-cond-name" data-combo-select aria-label="Which condition">${this.DEFENSE_CONDITIONS.map(c => `<option value="${this._escA(c)}">${this._esc(c)}</option>`).join('')}</select>
+      <select class="ci-cond-name" data-combo-select aria-label="Which condition"></select>
       <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this condition">✕</button>`;
-    if (entry.kind) row.querySelector('.ci-cond-kind').value = entry.kind;
-    if (entry.cond) row.querySelector('.ci-cond-name').value = entry.cond;
+    const kindSel = row.querySelector('.ci-cond-kind'), nameSel = row.querySelector('.ci-cond-name');
+    // One it gives you is one of the rules' conditions; saves and immunity cover magical sleep and disease too.
+    const syncNames = () => {
+      const keep = nameSel.value;
+      const list = kindSel.value === 'has' ? (typeof ConditionRules !== 'undefined' ? ConditionRules.CONDITION_LIST : []) : this.DEFENSE_CONDITIONS;
+      nameSel.innerHTML = list.map(c => `<option value="${this._escA(c)}">${this._esc(c)}</option>`).join('');
+      if (list.includes(keep)) nameSel.value = keep;
+    };
+    kindSel.value = entry.kind || 'adv';
+    syncNames();
+    if (entry.cond) nameSel.value = entry.cond;
+    kindSel.addEventListener('change', syncNames);
     row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
     mount.appendChild(row);
     this._ciRefreshCounts();
   },
 
-  _addCiAdvRow(entry = {}) {
+  // A kind of damage the item gives resistance, vulnerability or immunity to.
+  _addCiDmgDefRow(entry = {}) {
+    const mount = this.$('ci-dmgdef-rows');
+    if (!mount) return;
+    const row = document.createElement('div');
+    row.className = 'ci-dyn-row ci-dmgdef-row';
+    row.innerHTML = `
+      <select class="ci-dmgdef-kind" data-combo-select aria-label="What it gives">
+        <option value="res">Resistance to</option>
+        <option value="vul">Vulnerability to</option>
+        <option value="imm">Immunity to</option>
+      </select>
+      <select class="ci-dmgdef-type" data-combo-select aria-label="Which damage">${this.ITEM_DAMAGE_TYPES.map(t => `<option value="${t}">${t.charAt(0).toUpperCase() + t.slice(1)}</option>`).join('')}</select>
+      <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this damage type">✕</button>`;
+    if (entry.kind) row.querySelector('.ci-dmgdef-kind').value = entry.kind;
+    if (entry.type) row.querySelector('.ci-dmgdef-type').value = entry.type;
+    row.querySelector('.ci-dyn-del').addEventListener('click', () => { row.remove(); this._ciRefreshCounts(); });
+    mount.appendChild(row);
+    this._ciRefreshCounts();
+  },
+  ITEM_DAMAGE_TYPES: ['bludgeoning', 'piercing', 'slashing', 'acid', 'cold', 'fire', 'lightning', 'thunder', 'force', 'necrotic', 'poison', 'psychic', 'radiant'],
+
+  // The curse's fields show once the item is cursed.
+  _ciSyncCurse() {
+    const form = this.$('custom-item-form');
+    if (!form?.cursed) return;
+    form.querySelectorAll('.ci-needs-curse').forEach(el => { el.hidden = !form.cursed.checked; });
+    this._ciRefreshCounts();
+  },
+
+  // Advantage or disadvantage on a roll, always or only when something's so.
+  _addCiAdvRow(entry = {}, mode = 'adv') {
     const mount = this.$('ci-adv-rows');
     if (!mount) return;
     const row = document.createElement('div');
     row.className = 'ci-dyn-row';
     row.innerHTML = `
-      <select class="ci-adv-type" data-combo-select aria-label="Advantage on">
+      <select class="ci-adv-mode" data-combo-select aria-label="Advantage or disadvantage">
+        <option value="adv">Advantage on</option>
+        <option value="dis">Disadvantage on</option>
+      </select>
+      <select class="ci-adv-type" data-combo-select aria-label="On what">
         <option value="attack">Attack rolls</option>
         <option value="initiative">Initiative</option>
         <option value="save">Saving throws</option>
@@ -6359,6 +6513,7 @@ window.Sheet = {
       <button type="button" class="ci-dyn-del" title="Remove" aria-label="Remove this advantage">✕</button>
       <input type="text" class="ci-adv-when" maxlength="120" placeholder="Only when… (leave empty for always)" aria-label="Only when (leave empty for always)">`;
     row.classList.add('ci-adv-row');
+    row.querySelector('.ci-adv-mode').value = mode === 'dis' ? 'dis' : 'adv';
     if (entry.when) row.querySelector('.ci-adv-when').value = entry.when;
     const typeSel = row.querySelector('.ci-adv-type');
     const targetSel = row.querySelector('.ci-adv-target');
@@ -6733,6 +6888,8 @@ window.Sheet = {
     this.$('ci-skills-rows').innerHTML = '';
     this.$('ci-adv-rows').innerHTML = '';
     if (this.$('ci-cond-rows')) this.$('ci-cond-rows').innerHTML = '';
+    if (this.$('ci-dmgdef-rows')) this.$('ci-dmgdef-rows').innerHTML = '';
+    this._ciSyncCurse();
     if (this.$('ci-ammo-damage-rows')) this.$('ci-ammo-damage-rows').innerHTML = '';
     this.$('ci-ammo-slay-dice')?._setDice?.('');
     this._drawCiKinds([]);
@@ -6830,12 +6987,21 @@ window.Sheet = {
     form.baseArmorAC.value = item.baseArmorAC || item.ac || '';
     form.description.value = item.description ?? item._rawDescription ?? '';
     form.reqAttune.checked = !!item.reqAttune;
+    if (form.cursed) {
+      form.cursed.checked = !!item.cursed;
+      form.curse.value = item.curse || '';
+      form.curseLock.checked = item.curseLock !== false;
+      this._ciSyncCurse();
+    }
     form.attuneCond.value = (typeof item.reqAttune === 'string') ? item.reqAttune : '';
     form.fx_ac.value = e.ac || '';
     form.fx_initiative.value = e.initiative || '';
     form.fx_spellAtk.value = e.spellAtk || '';
     form.fx_spellDc.value = e.spellDc || '';
     form.fx_weaponBonus.value = e.weaponBonus || '';
+    if (form.fx_speed) form.fx_speed.value = e.speed || '';
+    if (form.fx_hpMax) form.fx_hpMax.value = e.hpMax || '';
+    if (form.fx_checks) form.fx_checks.value = e.checks || '';
     this.ABILITIES.forEach(ab => {
       const b = form.querySelector(`.ci-ab-bonus[data-ab="${ab}"]`);
       const s = form.querySelector(`.ci-ab-set[data-ab="${ab}"]`);
@@ -6848,7 +7014,10 @@ window.Sheet = {
     });
     Object.entries(e.skills || {}).forEach(([k, v]) => this._addCiSkillRow(k, v));
     (e.advantage || []).forEach(a => this._addCiAdvRow(a));
+    (e.disadvantage || []).forEach(a => this._addCiAdvRow(a, 'dis'));
+    (e.conditions || []).forEach(cond => this._addCiCondRow({ kind: 'has', cond }));
     (e.condDefenses || []).forEach(d => this._addCiCondRow(d));
+    (e.dmgDefenses || []).forEach(d => this._addCiDmgDefRow(d));
     this._drawCiKinds(item.tags || []);
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); this._addCiSpellRow(n.name, n.cost); });
     (e.customAbilities || []).forEach(p => this._addCiPowerRow(p.name, p.cost || 0, p.desc || '', p.uses || null));
@@ -6879,6 +7048,10 @@ window.Sheet = {
     effects.spellAtk = num(form.fx_spellAtk);
     effects.spellDc = num(form.fx_spellDc);
     effects.weaponBonus = form.category.value === 'weapon' ? num(form.fx_weaponBonus) : 0;
+    effects.speed = num(form.fx_speed);
+    effects.hpMax = num(form.fx_hpMax);
+    effects.checks = num(form.fx_checks);
+    delete effects.checksAll;
     this.ABILITIES.forEach(ab => {
       effects.abilities[ab] = num(form.querySelector(`.ci-ab-bonus[data-ab="${ab}"]`));
       const s = form.querySelector(`.ci-ab-set[data-ab="${ab}"]`);
@@ -6895,17 +7068,25 @@ window.Sheet = {
       if (key && !isNaN(b) && b !== 0) effects.skills[key] = (effects.skills[key] || 0) + b;
     });
     effects.advantage = [];
+    effects.disadvantage = [];
     this.$('ci-adv-rows').querySelectorAll('.ci-dyn-row').forEach(row => {
       const roll = row.querySelector('.ci-adv-type').value;
       const targetSel = row.querySelector('.ci-adv-target');
       const key = (roll === 'attack' || roll === 'initiative') ? undefined : targetSel.value;
       const when = row.querySelector('.ci-adv-when')?.value.trim();
-      effects.advantage.push({ roll, ...(key && { key }), ...(when && { when }) });
+      (row.querySelector('.ci-adv-mode')?.value === 'dis' ? effects.disadvantage : effects.advantage).push({ roll, ...(key && { key }), ...(when && { when }) });
     });
     effects.condDefenses = [];
+    effects.conditions = [];
     this.$('ci-cond-rows')?.querySelectorAll('.ci-cond-row').forEach(row => {
       const cond = row.querySelector('.ci-cond-name').value, kind = row.querySelector('.ci-cond-kind').value;
+      if (kind === 'has') { if (cond && !effects.conditions.includes(cond)) effects.conditions.push(cond); return; }
       if (cond && kind && !effects.condDefenses.some(d => d.cond === cond && d.kind === kind)) effects.condDefenses.push({ cond, kind });
+    });
+    effects.dmgDefenses = [];
+    this.$('ci-dmgdef-rows')?.querySelectorAll('.ci-dmgdef-row').forEach(row => {
+      const kind = row.querySelector('.ci-dmgdef-kind').value, type = row.querySelector('.ci-dmgdef-type').value;
+      if (kind && type && !effects.dmgDefenses.some(d => d.kind === kind && d.type === type)) effects.dmgDefenses.push({ kind, type });
     });
     effects.spells = [];
     this.$('ci-spell-rows').querySelectorAll('.ci-spell-row').forEach(row => {
@@ -6938,6 +7119,9 @@ window.Sheet = {
       value: form.value.value.trim(),
       qty: form.category.value === 'tattoo' ? 1 : Math.max(1, parseInt(form.qty.value) || 1),
       placement: form.category.value === 'tattoo' ? form.placement.value.trim() : '',
+      cursed: !!form.cursed?.checked,
+      curse: form.cursed?.checked ? form.curse.value.trim() : '',
+      curseLock: form.curseLock ? form.curseLock.checked : true,
       damage: isWeapon ? this._damagePartText(damageParts[0] || {}) : '',
       damageParts,
       magicalDamage: isWeapon && !!form.magicalDamage?.checked,
@@ -6978,6 +7162,7 @@ window.Sheet = {
       const costTxt = p.uses ? ` <em>(${this._itemAbilityUsesText(p.uses)})</em>` : p.cost ? ` <em>(${p.cost} charge${p.cost > 1 ? 's' : ''})</em>` : '';
       descHtml += `<p><strong>${esc(p.name)}.</strong>${costTxt} ${esc(p.desc || '')}</p>`;
     });
+    if (def.cursed) descHtml += `<p class="inv-curse-text"><strong>Curse.</strong> ${esc(def.curse || 'This item is cursed.')}</p>`;
     const armorType = def.category === 'armor' ? (def.armorType || 'LA') : '';
     // "Versatile (1d10)": how the sheet finds the damage in two hands.
     const props = def.category === 'weapon'
@@ -6990,6 +7175,7 @@ window.Sheet = {
       typeCode: def.category === 'weapon' ? 'M' : def.category === 'armor' ? armorType : def.category === 'ammo' ? 'A' : 'G',
       ...(def.category === 'ammo' && def.ammo ? { ammo: JSON.parse(JSON.stringify(def.ammo)) } : {}),
       ...(def.category === 'tattoo' && { tattoo: true, placement: def.placement || '' }),
+      ...(def.cursed && { cursed: true, curse: def.curse || '', curseLock: def.curseLock !== false, ...(base.curseBroken && { curseBroken: true }) }),
       damage: def.category === 'weapon' ? def.damage : '',
       damageParts: def.category === 'weapon' ? (def.damageParts || this._parseDamageText(def.damage)) : [],
       magicalDamage: def.category === 'weapon' && !!def.magicalDamage,
@@ -7195,6 +7381,7 @@ window.Sheet = {
       const meta = [
         kind,
         def.rarity && def.rarity !== 'none' ? title(def.rarity) : '',
+        def.cursed ? 'Cursed' : '',
         this._customEffectSummary(def.effects),
         ...(a ? [...(a.damage || []).filter(p => p.dice || parseInt(p.flat)).map(p => '+' + this._damagePartText(p)), a.slay?.type ? `${a.slay.type} slaying` : ''] : []),
         def.charges ? `${def.charges} charges` : '',
@@ -7308,7 +7495,7 @@ window.Sheet = {
   _cleanEffectsForExport(e) {
     if (!e) return null;
     const out = {};
-    ['ac', 'initiative', 'spellAtk', 'spellDc', 'weaponBonus', 'speed', 'hpMax'].forEach(k => { if (e[k]) out[k] = e[k]; });
+    ['ac', 'initiative', 'spellAtk', 'spellDc', 'weaponBonus', 'speed', 'hpMax', 'checks'].forEach(k => { if (e[k]) out[k] = e[k]; });
     const ab = {}; this.ABILITIES.forEach(a => { if (e.abilities?.[a]) ab[a] = e.abilities[a]; });
     if (Object.keys(ab).length) out.abilities = ab;
     const abSet = {}; this.ABILITIES.forEach(a => { if (e.abilitiesSet?.[a] != null) abSet[a] = e.abilitiesSet[a]; });
@@ -7321,6 +7508,9 @@ window.Sheet = {
     if (e.spells?.length) out.spells = e.spells.map(s => { const n = this._normSpell(s); return n.cost ? { name: n.name, cost: n.cost } : { name: n.name }; });
     if (e.customAbilities?.length) out.customAbilities = e.customAbilities.map(p => { const o = { name: p.name }; if (p.cost) o.cost = p.cost; if (p.desc) o.desc = p.desc; if (p.uses) o.uses = { ...p.uses }; return o; });
     if (e.condDefenses?.length) out.condDefenses = e.condDefenses.map(d => ({ cond: d.cond, kind: d.kind }));
+    if (e.disadvantage?.length) out.disadvantage = e.disadvantage;
+    if (e.conditions?.length) out.conditions = [...e.conditions];
+    if (e.dmgDefenses?.length) out.dmgDefenses = e.dmgDefenses.map(d => ({ kind: d.kind, type: d.type }));
     return Object.keys(out).length ? out : null;
   },
 
@@ -7341,6 +7531,11 @@ window.Sheet = {
     if (def.category === 'armor' && def.baseArmorAC) out.baseArmorAC = def.baseArmorAC;
     if (def.category === 'ammo' && def.ammo) out.ammo = JSON.parse(JSON.stringify(def.ammo));
     if (def.category === 'tattoo' && def.placement) out.placement = def.placement;
+    if (def.cursed) {
+      out.cursed = true;
+      if (def.curse) out.curse = def.curse;
+      if (def.curseLock === false) out.curseLock = false;
+    }
     if (def.tags?.length) out.tags = [...def.tags];
     if (def.description) out.description = def.description;
     if (def.reqAttune) out.reqAttune = def.reqAttune;
@@ -7403,12 +7598,35 @@ window.Sheet = {
     reader.readAsText(file);
   },
 
+  // A cursed item holds you while it's on (attuned, or switched on), until its curse is broken.
+  _curseHolds(item) {
+    return !!item?.cursed && item.curseLock !== false && !item.curseBroken && (item.reqAttune ? !!item.attuned : item.active !== false);
+  },
+  // Trying to part with it asks: keep it, or the curse is broken (remove curse), and then go on.
+  _askCurse(item, what, go) {
+    if (typeof Dice === 'undefined' || !Dice.askOutcome) return;
+    Dice.askOutcome({
+      title: `${this._esc(item.name)} is cursed`,
+      text: `You can't ${what} until the curse is broken, with a remove curse spell or similar magic.${item.curse ? `<br><em>${this._esc(item.curse)}</em>` : ''}`,
+      yes: 'The curse is broken', no: 'Keep it',
+    }, broken => {
+      if (!broken) return;
+      const inv = this.lv('inventory', []);
+      const it = inv.find(i => i.itemId === item.itemId);
+      if (it) { it.curseBroken = true; this.sv('inventory', inv); }
+      go();
+    });
+  },
+
   // Toggle a non-attunement custom item's active state (effects on/off).
   toggleItemActive(itemId) {
     const inv = this.lv('inventory', []);
     const item = inv.find(i => i.itemId === itemId);
     if (!item) return;
+    if (item.active !== false && this._curseHolds(item)) { this._askCurse(item, 'switch it off', () => this.toggleItemActive(itemId)); return; }
     item.active = item.active === false;
+    // Switched on again, a cursed item's curse comes back.
+    if (item.active !== false) delete item.curseBroken;
     this.sv('inventory', inv);
     this.renderInventory();
     this.recalcAll();
@@ -7472,7 +7690,13 @@ window.Sheet = {
     if (e.spellAtk)   out.push(`${sgn(e.spellAtk)} spell atk`);
     if (e.spellDc)    out.push(`${sgn(e.spellDc)} spell DC`);
     if (e.initiative) out.push(`${sgn(e.initiative)} init`);
+    if (e.speed) out.push(`${sgn(e.speed)} ft speed`);
+    if (e.hpMax) out.push(`${sgn(e.hpMax)} HP max`);
+    if (e.checks) out.push(`${sgn(e.checks)} ability checks`);
     (e.advantage || []).forEach(a => out.push(this._advText(a)));
+    (e.disadvantage || []).forEach(a => out.push(this._advText(a).replace(/^Adv/, 'Dis')));
+    (e.conditions || []).forEach(c => out.push(`Gives you: ${c}`));
+    (e.dmgDefenses || []).forEach(d => out.push(`${{ res: 'Resists', vul: 'Vulnerable to', imm: 'Immune to' }[d.kind] || d.kind} ${d.type}`));
     (e.spells || []).forEach(sp => { const n = this._normSpell(sp); out.push(`Casts: ${n.name}${n.cost ? ` (${n.cost}c)` : ''}`); });
     (e.customAbilities || []).forEach(p => out.push(`${p.name}${p.uses ? ` (${this._itemAbilityUsesText(p.uses)})` : p.cost ? ` (${p.cost}c)` : ''}`));
     (e.condDefenses || []).forEach(d => out.push(d.kind === 'imm' ? `Immune: ${d.cond}` : `${d.kind === 'adv' ? 'Adv' : 'Dis'} vs ${d.cond}`));
@@ -7759,6 +7983,7 @@ window.Sheet = {
   removeFromInventory(itemId) {
     const all = this.lv('inventory', []);
     const removed = all.find(i => i.itemId === itemId);
+    if (this._curseHolds(removed)) { this._askCurse(removed, 'get rid of it', () => this.removeFromInventory(itemId)); return; }
     const inv = all.filter(i => i.itemId !== itemId);
     this.sv('inventory', inv);
     // Drop any resource that was auto-created for this custom item.
@@ -8478,6 +8703,7 @@ window.Sheet = {
     const out = [];
     const kind = key => this.ITEM_KINDS.find(k => k.key === key);
     if (item.custom) out.push({ key: 'custom', label: 'Custom', tip: 'An item you made in the builder.' });
+    if (item.cursed) out.push({ key: 'cursed', label: 'Cursed', tip: item.curseBroken ? 'Its curse on you is broken. Attuning to it (or switching it on) again brings the curse back.' : (item.curse || 'This item is cursed.') });
     if (item.tattoo || item.category === 'tattoo') out.push({ key: 'tattoo', label: 'Tattoo', tip: `On your skin${item.placement ? ` (${item.placement})` : ''}: it can't be dropped, sold or put in a bag.` });
     if (item.ammo || String(item.typeCode || '').toUpperCase() === 'A') out.push({ key: 'ammo', label: 'Ammunition', tip: item.ammo ? 'Load it on a weapon in your attacks: each attack uses one.' : 'Fired by a ranged weapon.' });
     const tags = new Set(item.tags || []);
@@ -8506,7 +8732,8 @@ window.Sheet = {
     if (this.ABILITIES.some(ab => e.abilities?.[ab] || e.abilitiesSet?.[ab] != null || e.saves?.[ab])) return true;
     if (e.saves?.all) return true;
     if (Object.values(e.skills || {}).some(Boolean)) return true;
-    if ((e.advantage || []).length) return true;
+    if ((e.advantage || []).length || (e.disadvantage || []).length) return true;
+    if ((e.dmgDefenses || []).length || (e.conditions || []).length) return true;
     if ((e.spells || []).length) return true;
     if ((e.customAbilities || []).length) return true;
     if ((e.condDefenses || []).length) return true;
@@ -11399,7 +11626,7 @@ window.Sheet = {
   _originCalcTips(strip) {
     const prof = this._totalProfBonus();
     // A condition on attack rolls marks each seal's attack, as it marks the nameplate's own.
-    const onAttacks = typeof ConditionRules !== 'undefined' ? ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).attackRolls : null;
+    const onAttacks = typeof ConditionRules !== 'undefined' ? ConditionRules.getStatEffects(this._activeConditions(), this.lv('combat_exhaustion', 0)).attackRolls : null;
     strip.querySelectorAll('.spell-origin-chip').forEach(chip => {
       const o = (this._spellOriginList || []).find(x => x.key === chip.dataset.origin);
       const s = o && this._originStats(o);
@@ -11932,6 +12159,9 @@ window.Sheet = {
       row.addEventListener('click', () => {
         const a = liveAttune[idx];
         const warning = body.querySelector('#rest-attune-warning');
+        // A cursed item's attunement holds until its curse is broken.
+        const cursed = a.attuned ? (this.lv('inventory', []) || []).find(i => i.name === a.name && this._curseHolds(i)) : null;
+        if (cursed) { this._askCurse(cursed, 'end your attunement to it', () => { a.attuned = false; updateAttuneDisplay(); }); return; }
         if (!a.attuned && liveAttune.filter(x => x.attuned).length >= MAX_ATTUNE) {
           if (warning) { warning.textContent = `You can only be attuned to ${MAX_ATTUNE} items at once.`; warning.style.display = ''; setTimeout(() => { warning.style.display = 'none'; }, 2500); }
           return;
@@ -11949,7 +12179,10 @@ window.Sheet = {
     const inv = this.lv('inventory', []);
     this._pendingAttune.forEach(a => {
       const it = inv.find(i => i.name === a.name);
-      if (it) it.attuned = a.attuned;
+      if (!it) return;
+      // Attuned again, a cursed item's curse comes back.
+      if (a.attuned && !it.attuned) delete it.curseBroken;
+      it.attuned = a.attuned;
     });
     this.sv('inventory', inv);
     this._pendingAttune = null;
@@ -12228,7 +12461,7 @@ window.Sheet = {
           const effect = this._situationalEffect(o);
           return `<li><b>${this._esc(effect.charAt(0).toUpperCase() + effect.slice(1))}</b> when ${this._esc(o.when.charAt(0).toLowerCase() + o.when.slice(1))} <span class="calc-tip-sit-from">${this._esc(o.name)}</span></li>`;
         }).join('')}</ul>
-        <div class="calc-tip-sit-hint">Rolling asks whether it applies.</div>
+        <div class="calc-tip-sit-hint">Right-click to roll with it.</div>
       </div>` : '';
     return `<div class="calc-tip-header">
         <div class="calc-tip-title">${b.title || ''}</div>
@@ -12321,8 +12554,8 @@ window.Sheet = {
   applyConditionEffects() {
     // Clear all condition glow classes, tooltips, and event listeners
     this.$('speed-effective')?.remove();
-    document.querySelectorAll('.cond-sit-glow').forEach(el => {
-      el.classList.remove('cond-sit-glow');
+    document.querySelectorAll('.cond-sit-glow, .cond-sit-dis').forEach(el => {
+      el.classList.remove('cond-sit-glow', 'cond-sit-dis');
       el._sitEffect = null;
       if (el.getAttribute('data-has-calc') !== '1') el.removeAttribute('title');
     });
@@ -12349,7 +12582,7 @@ window.Sheet = {
     this._renderConditionStatus();
     this._renderPassives();
 
-    const active = this.lv('conditions', []);
+    const active = this._activeConditions();
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
     const featSpeed = this._speedInfo().bonuses;
     const speedBonus = featSpeed.reduce((sum, s) => sum + s.value, 0);
@@ -12509,32 +12742,47 @@ window.Sheet = {
   /* ---- ITEM-GRANTED ADVANTAGE ---- */
   // Green "advantage" glow on roll targets for each active custom item that grants it.
   _applyItemAdvantageGlows() {
-    const adv = ((this._itemEffectsCache || this._activeItemEffects()).advantage || []).filter(a => !a.when);
-    const glow = (el, name) => { if (el) this._applyCondGlow(el, 'adv', 'Adv: ' + name); };
-    // A feature's advantage on initiative (Ambush Master) glows the same way.
-    this._classFx().initiativeAdvantage.forEach(nm => glow(this.$('initiative'), nm));
-    if (!adv.length) return;
-    adv.forEach(a => {
+    const fx = this._itemEffectsCache || this._activeItemEffects();
+    const place = (a, type) => {
       const nm = a.name || 'Item';
-      if (a.roll === 'attack') {
-        this.qsa('.atk-bonus-btn').forEach(btn => glow(btn, nm));
-        glow(this.$('spellAttackBonus'), nm);
-      } else if (a.roll === 'initiative') {
-        glow(this.$('initiative'), nm);
-      } else if (a.roll === 'save') {
-        if (a.key === 'all') this.ABILITIES.forEach(ab => glow(this.$(`save-${ab}`), nm));
-        else glow(this.$(`save-${a.key}`), nm);
-      } else if (a.roll === 'skill') {
-        glow(this.$(`skill-${a.key}`), nm);
-      } else if (a.roll === 'check') {
+      const glow = el => { if (el) this._applyCondGlow(el, type, `${type === 'adv' ? 'Adv' : 'Dis'}: ${nm}`); };
+      if (a.roll === 'attack') { this.qsa('.atk-bonus-btn').forEach(btn => glow(btn)); glow(this.$('spellAttackBonus')); }
+      else if (a.roll === 'initiative') glow(this.$('initiative'));
+      else if (a.roll === 'save') (a.key === 'all' ? this.ABILITIES : [a.key]).forEach(ab => glow(this.$(`save-${ab}`)));
+      else if (a.roll === 'skill') glow(this.$(`skill-${a.key}`));
+      else if (a.roll === 'check') {
         const abils = a.key === 'all' ? this.ABILITIES : [a.key];
-        this.SKILLS.filter(s => abils.includes(s.ability)).forEach(s => glow(this.$(`skill-${s.key}`), nm));
-        if (abils.includes('dex')) glow(this.$('initiative'), nm);
+        this.SKILLS.filter(s => abils.includes(s.ability)).forEach(s => glow(this.$(`skill-${s.key}`)));
+        // The plain ability check too (its modifier rolls one).
+        abils.forEach(ab => glow(this.$(`${ab}-mod`)));
+        if (abils.includes('dex')) glow(this.$('initiative'));
       }
-    });
+    };
+    // A feature's advantage on initiative (Ambush Master) glows the same way.
+    this._classFx().initiativeAdvantage.forEach(name => place({ roll: 'initiative', name }, 'adv'));
+    (fx.advantage || []).filter(a => !a.when).forEach(a => place(a, 'adv'));
+    // A curse's disadvantage that always applies.
+    (fx.disadvantage || []).filter(a => !a.when).forEach(a => place(a, 'dis'));
   },
 
-  // Does an item's advantage fit this roll?
+  // Conditions an item gives you while it's on (a curse's): [{ cond, name }].
+  _itemConditions() { return (this._itemEffectsCache || this._activeItemEffects()).conditions || []; },
+  // Your conditions: those marked, and those an item gives you, unless you're immune to it.
+  _activeConditions() {
+    const marked = this.lv('conditions', []) || [];
+    const fromItems = this._itemConditions().map(c => c.cond);
+    if (!fromItems.length) return marked;
+    const immune = new Set(this._conditionDefenses().filter(d => d.kind === 'imm').map(d => d.cond));
+    return [...new Set([...marked, ...fromItems.filter(c => !immune.has(c))])];
+  },
+
+  // Names of active items giving disadvantage that always applies on a roll (a curse's).
+  _itemDisadvantageSources(rollType, abilityKey, skillKey) {
+    return ((this._itemEffectsCache || this._activeItemEffects()).disadvantage || [])
+      .filter(a => !a.when && this._advFits(a, rollType, abilityKey, skillKey)).map(a => a.name || 'Item');
+  },
+
+  // Does an item's advantage (or disadvantage) fit this roll?
   _advFits(a, rollType, abilityKey, skillKey) {
     return (a.roll === 'attack' && rollType === 'attack')
       || (a.roll === 'initiative' && rollType === 'initiative')
@@ -12554,15 +12802,15 @@ window.Sheet = {
   },
 
   /* ---- CONDITION-AWARE D20 ROLLING ---- */
-  _getConditionRollMode(rollType, abilityKey, skillKey, extraAdv = []) {
-    const active = this.lv('conditions', []);
+  _getConditionRollMode(rollType, abilityKey, skillKey, extraAdv = [], extraDis = []) {
+    const active = this._activeConditions();
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
 
     const res = ConditionRules.resolveRollMode({
       rollType, abilityKey, activeConditions: active,
       exhaustionLevel,
       extraAdvSources: [...this._itemAdvantageSources(rollType, abilityKey, skillKey), ...extraAdv],
-      extraDisSources: [],
+      extraDisSources: [...this._itemDisadvantageSources(rollType, abilityKey, skillKey), ...extraDis],
     });
     // Feral Senses: not seeing the target gives no disadvantage on the attack.
     const ignore = rollType === 'attack' ? this._classFx().attackIgnores.map(i => i.cond) : [];
@@ -12573,19 +12821,14 @@ window.Sheet = {
     return res;
   },
 
-  // picked: the moment's features that apply (ticked when asked, or an attack's switches). Left out,
-  // a roll one could apply to asks first.
-  // preset: what applies for certain (an attack's switches).
-  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, picked = null, preset = []) {
-    if (!picked) {
-      const offers = this._situationalOffers(rollType, abilityKey, skillKey);
-      if (offers.length) {
-        this._askSituational(label, offers, chosen => this._conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, chosen, preset));
-        return;
-      }
-    }
-    picked = [...preset, ...(picked || [])];
-    const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey, picked.filter(o => o.adv).map(o => o.name));
+  // preset: what applies for certain (an attack's switches). A right-click's choice (Dice.pending) adds
+  // its advantage or disadvantage, and any moment's bonus ticked with it (Natural Explorer's doubling).
+  _conditionRollD20(label, modifier, rollType, abilityKey, callback, skillKey, preset = []) {
+    const asked = Dice.takePending();
+    const picked = [...preset, ...(asked?.extras || [])];
+    const { mode, disSources, advSources, penalty } = this._getConditionRollMode(rollType, abilityKey, skillKey,
+      [...picked.filter(o => o.adv).map(o => o.name), ...(asked?.mode === 'advantage' ? ['your choice'] : [])],
+      asked?.mode === 'disadvantage' ? ['your choice'] : []);
     // Proficiency doubled (Natural Explorer) adds to the modifier, a die (Supernatural Defense) to the
     // roll, and the d20 counts as at least the highest floor that applies (Reliable Talent, Ear for Deceit).
     const adjMod = modifier + picked.reduce((sum, o) => sum + (o.bonus || 0), 0);
@@ -12612,7 +12855,7 @@ window.Sheet = {
     }
 
     // Check if any condition has a rollPrompt (needs DM confirmation)
-    const active = this.lv('conditions', []);
+    const active = this._activeConditions();
     const promptConditions = active
       .filter(c => ConditionRules.CONDITIONS[c]?.rollPrompt)
       .filter(c => {
@@ -12682,7 +12925,7 @@ window.Sheet = {
 
   // A passive score is 10 + the check bonus. Disadvantage on the check takes 5 off (PHB, Passive Checks).
   _renderPassives() {
-    const checks = ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).abilityChecks;
+    const checks = ConditionRules.getStatEffects(this._activeConditions(), this.lv('combat_exhaustion', 0)).abilityChecks;
     const dis = checks?.type === 'disadvantage';
     Object.values(this._passiveBase || {}).forEach(p => {
       const el = this.$(p.id);
@@ -12987,7 +13230,7 @@ window.Sheet = {
     const cfx = this._classFx();
     const bonuses = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...cfx.speed, ...itemSpeed];
     const withBonus = Math.max(0, base + bonuses.reduce((sum, b) => sum + b.value, 0));
-    const cond = ConditionRules.getStatEffects(this.lv('conditions', []), this.lv('combat_exhaustion', 0)).speed || null;
+    const cond = ConditionRules.getStatEffects(this._activeConditions(), this.lv('combat_exhaustion', 0)).speed || null;
     const effective = cond ? (cond.type === 'zero' ? 0 : Math.floor(withBonus / 2)) : withBonus;
     // Climbing and swimming speeds equal to the walking speed (Roving).
     const other = cfx.climbSwim.length ? [{ kind: 'Climb', value: effective }, { kind: 'Swim', value: effective }] : [];
@@ -13091,8 +13334,11 @@ window.Sheet = {
     const customs = this.lv('customConditions', []).filter(c => c.active);
     const exhaustion = this.lv('combat_exhaustion', 0);
     const chip = (name, data, cls = '', label = esc(name)) => `<span class="cond-chip${cls}" data-chip-name="${esc(name)}"><button type="button" class="cond-chip-name">${label}</button><button type="button" class="cond-chip-x" ${data} aria-label="Remove ${esc(name)}">&times;</button></span>`;
+    const all = this._activeConditions();
+    const fromItems = this._itemConditions().filter((c, i, list) => !active.includes(c.cond) && all.includes(c.cond) && list.findIndex(x => x.cond === c.cond) === i);
     host.innerHTML = [
       ...active.map(c => chip(c, `data-remove="${esc(c)}"`)),
+      ...fromItems.map(c => `<span class="cond-chip cond-chip--item" data-chip-name="${esc(c.cond)}" data-from="${esc(c.name)}" title="${esc(`From ${c.name}`)}"><button type="button" class="cond-chip-name">${esc(c.cond)}</button></span>`),
       ...customs.map(c => chip(c.name, `data-remove-custom="${esc(c.name)}"`, ' cond-chip--custom')),
       ...(exhaustion ? [chip(`Exhaustion ${exhaustion}`, 'data-remove-exhaustion="1"', ' cond-chip--exh', `Exhaustion <span class="cond-chip-lv">${exhaustion}</span>`)] : []),
     ].join('') || '<span class="cond-none">None. You\'re good.</span>';
@@ -13101,7 +13347,7 @@ window.Sheet = {
     // list is for screen readers.
     const lines = this.$('conditions-effects');
     if (lines) {
-      const list = this._conditionEffects(active, exhaustion);
+      const list = this._conditionEffects(all, exhaustion);
       lines.innerHTML = list.map(l => `<span class="cond-line is-${l.kind}">${esc(l.text)}</span>`).join(' ');
       lines.hidden = !list.length;
     }
@@ -13171,7 +13417,8 @@ window.Sheet = {
       : `<span class="ct-label">On your sheet</span>${now.length
         ? now.map(l => `<span class="cond-line is-${l.kind}">${esc(l.text)}</span>`).join('')
         : '<span class="ct-none">No numbers change. Play it by the rule below.</span>'}`;
-    const tip = this._showConditionCard(chip, `<strong class="ct-name">${esc(name)}</strong>${onSheet}${rule ? `<p class="ct-rule">${this._highlightConditionText(rule)}</p>` : ''}`);
+    const from = chip.dataset.from ? `<span class="ct-from">From ${esc(chip.dataset.from)}: it lasts while that's on you.</span>` : '';
+    const tip = this._showConditionCard(chip, `<strong class="ct-name">${esc(name)}</strong>${from}${onSheet}${rule ? `<p class="ct-rule">${this._highlightConditionText(rule)}</p>` : ''}`);
     tip.classList.add('is-chip-card', exh ? 'is-exh' : custom ? 'is-custom' : 'is-cond');
     const icon = getComputedStyle(chip).getPropertyValue('--cond-ic').trim();
     if (icon) tip.style.setProperty('--cond-ic', icon);
@@ -13653,11 +13900,18 @@ window.Sheet = {
     const magical = /-magical$/.test(typeKey || '');
     const base = String(typeKey || '').replace(/-magical$/, '');
     const has = (list, k) => this.lv(list, []).includes(k);
-    if (has('immunities', base)) return 'immune';
-    if (has('resistances', base) || (!magical && has('resistances', `${base}-nonmagical`))) return 'resistant';
-    if (has('vulnerabilities', base)) return 'vulnerable';
+    // What items give: Armor of Vulnerability's resistance, and the vulnerabilities of its curse.
+    const fromItems = kind => this._itemDamageDefenses().some(d => d.kind === kind && d.type === base);
+    if (has('immunities', base) || fromItems('imm')) return 'immune';
+    const resist = has('resistances', base) || (!magical && has('resistances', `${base}-nonmagical`)) || fromItems('res');
+    const vulnerable = has('vulnerabilities', base) || fromItems('vul');
+    // Both at once cancel out (halved, then doubled).
+    if (resist && vulnerable) return '';
+    if (resist) return 'resistant';
+    if (vulnerable) return 'vulnerable';
     return '';
   },
+  _itemDamageDefenses() { return (this._itemEffectsCache || this._activeItemEffects()).dmgDefenses || []; },
 
   // Older characters had one checkbox that made every physical resistance nonmagical-only.
   _migrateNonmagicalFlag() {
@@ -13763,6 +14017,17 @@ window.Sheet = {
         container.appendChild(pill);
       });
     });
+    this._itemDamageDefenses().forEach(d => {
+      const dt = this.DAMAGE_TYPES.find(x => x.key === d.type);
+      const c = cats.find(x => x.key === { res: 'resistances', vul: 'vulnerabilities', imm: 'immunities' }[d.kind]);
+      if (!dt || !c) return;
+      const pill = document.createElement('span');
+      pill.className = `resist-summary-pill ${c.cls} is-item`;
+      pill.style.background = dt.color;
+      pill.title = `${c.label}: ${dt.label}, from ${d.name}`;
+      pill.innerHTML = this._giIconHtml(dt, true);
+      container.appendChild(pill);
+    });
   },
 
   // The Resistances button carries a small mark for each damage type that's set (up to four, then
@@ -13776,6 +14041,12 @@ window.Sheet = {
       const dt = this.DAMAGE_TYPES.find(d => d.key === String(typeKey).replace(/-nonmagical$/, ''));
       if (dt) set.push({ dt, cat, words, nonmagical: /-nonmagical$/.test(typeKey), race: this._raceGave(key, typeKey) });
     }));
+    // An item's (a curse's vulnerability, say), while the item is on.
+    this._itemDamageDefenses().forEach(d => {
+      const dt = this.DAMAGE_TYPES.find(x => x.key === d.type);
+      const cat = { imm: 'i', res: 'r', vul: 'v' }[d.kind];
+      if (dt && cat) set.push({ dt, cat, words: cats.find(c => c[1] === cat)[2], item: d.name });
+    });
     let marks = btn.querySelector('.resist-btn-marks');
     // A strip of them under the button, at the end of the death saves' row (the Arcane look shows it
     // there; the button stays as wide as its word). It only shows them: the button opens the editor.
@@ -13872,9 +14143,9 @@ window.Sheet = {
       const rows = set.filter(s => s.cat === cat);
       if (!rows.length) return '';
       return `<div class="resist-tip-group" data-cat="${cat}"><div class="resist-tip-head"><b>${title}</b><span>${does}</span></div>
-        ${rows.map(({ dt, nonmagical, race }) => {
+        ${rows.map(({ dt, nonmagical, race, item }) => {
           const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
-          const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : ''].filter(Boolean).join(' · ');
+          const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : '', item ? `from ${item}` : ''].filter(Boolean).join(' · ');
           return `<div class="resist-tip-row"><span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span><span class="resist-tip-name">${esc(dt.label)}</span>${notes ? `<span class="resist-tip-note">${esc(notes)}</span>` : ''}</div>`;
         }).join('')}</div>`;
     }).join('') + [['imm', 'Condition immunities', 'These can\'t happen to you.'], ['adv', 'Advantage on saves against', 'Roll the saving throw twice, keep the higher.'], ['dis', 'Disadvantage on saves against', 'Roll the saving throw twice, keep the lower.'], ['both', 'Advantage and disadvantage', 'Both at once: they cancel out.']].map(([kind, title, does]) => {

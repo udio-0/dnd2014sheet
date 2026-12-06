@@ -10769,14 +10769,24 @@ button.prof-chip::after { content: attr(data-bonus); order: 2; font-weight: 700;
 .dmg-crit[hidden] { display: none; }
 .dmg-crit small { color: var(--ink-faint); }
 .dmg-crit input { accent-color: var(--gold); }
-/* Before a roll, a feature that applies only at the moment (tracking your favored enemy): a box to tick for each. */
-.sit-opts { display: grid; gap: 8px; margin: 4px 0 14px; text-align: left; }
-.sit-opt { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.sit-opt:has(input:checked) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 12%, transparent); }
-.sit-opt input { flex: none; margin: 3px 0 0; accent-color: var(--gold); }
-.sit-opt-text { display: grid; gap: 2px; }
-.sit-opt-text b { font-weight: 600; color: var(--ink); }
-.sit-opt-text small { font-size: 0.78rem; color: var(--ink-light); }
+/* A right-click on a roll: advantage, normal or disadvantage, when a feature gives one, and a moment's bonus to add. */
+.roll-menu { position: fixed; z-index: 10001; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); padding: 10px; border: 1px solid var(--gold); border-radius: 10px; background: var(--parchment); color: var(--ink); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35); font-size: 0.82rem; }
+.roll-menu-title { margin: 0 2px 8px; font-weight: 700; color: var(--text-accent); }
+.roll-menu-modes { display: flex; gap: 6px; }
+.roll-menu-btn { flex: 1 1 auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.roll-menu-btn:hover, .roll-menu-btn:focus-visible { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); outline: none; }
+.roll-menu-btn.is-adv span { color: #2e8b4f; }
+.roll-menu-btn.is-dis span { color: #c8741a; }
+.roll-menu-when { margin: 8px 2px 0; padding: 5px 8px; border-left: 3px solid rgba(26, 160, 182, 0.9); border-radius: 6px; background: rgba(26, 160, 182, 0.1); font-size: 0.78rem; line-height: 1.35; }
+.roll-menu-when.is-dis { border-left-color: rgba(230, 140, 30, 0.9); background: rgba(230, 140, 30, 0.1); }
+.roll-menu-when span { opacity: 0.75; }
+.roll-menu-extras { display: grid; gap: 6px; margin-top: 8px; }
+.roll-menu-extra { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; line-height: 1.35; cursor: pointer; }
+.roll-menu-extra:has(input:checked) { border-color: rgba(26, 160, 182, 0.9); background: rgba(26, 160, 182, 0.1); }
+.roll-menu-extra input { flex: none; margin: 2px 0 0; accent-color: rgb(26, 160, 182); }
+.roll-menu-extra small { display: block; font-size: 0.74rem; color: var(--ink-light); }
+/* Disadvantage that applies only at a moment (a curse's): a dashed orange outline, apart from any ring. */
+.cond-sit-dis { outline: 2px dashed rgba(230, 140, 30, 0.9); outline-offset: 3px; }
 /* Reactions that lessen a hit (Uncanny Dodge), over the damage window's footer. */
 .dmg-reactions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 10px 18px 2px; }
 .dmg-reactions[hidden] { display: none; }
@@ -11137,6 +11147,15 @@ button.resource-refresh-badge:hover, button.resource-refresh-badge:focus-visible
 .roll-row.is-against .roll-row-label { font-style: italic; }
 .dmg-impact { margin-top: 8px; }
 #ci-ammo-damage-rows:empty { display: none; }
+/* A cursed item: a skull, and its curse in a line of its own. */
+.item-kind-badge[data-kind="cursed"] { --kind-c: #b4475a; --kind-ic: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill-rule%3D%27evenodd%27%20d%3D%27M12%202.5c-4.7%200-8%203.2-8%207.6%200%202.6%201.2%204.6%203.2%205.8v2.6c0%20.8.6%201.5%201.4%201.5h.9v-2h1.6v2h1.8v-2h1.6v2h.9c.8%200%201.4-.7%201.4-1.5v-2.6c2-1.2%203.2-3.2%203.2-5.8%200-4.4-3.3-7.6-8-7.6zM8.8%209.4a1.9%201.9%200%201%201%200%203.8%201.9%201.9%200%200%201%200-3.8zm6.4%200a1.9%201.9%200%201%201%200%203.8%201.9%201.9%200%200%201%200-3.8zM12%2013.6l1.1%202h-2.2z%27%2F%3E%3C%2Fsvg%3E"); }
+.inv-curse-text { color: #a83a4e; }
+[data-theme="dark"] .inv-curse-text { color: #ff8f9f; }
+.ci-needs-curse[hidden] { display: none; }
+.ci-needs-curse .ci-check { margin-top: 12px; }
+/* A condition an item gives you: no ×, since it lasts while the item's on you. */
+.cond-chip--item { padding-right: 9px; border-style: dashed; }
+.condition-tooltip .ct-from { display: block; margin: 4px 0 2px; font-size: 0.74rem; font-style: italic; opacity: 0.85; }
 .inv-tooltip-tag.has-kind { display: inline-flex; align-items: center; gap: 4px; }
 .inv-tooltip-tag.has-kind .item-kind-badge { width: 13px; height: 13px; cursor: inherit; }
 .inv-tooltip-tag.has-kind .item-kind-badge::before { inset: 2px; }

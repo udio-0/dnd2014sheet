@@ -1019,6 +1019,7 @@
           <button type="button" class="ci-tab active" data-tab="basics" role="tab" aria-selected="true">Basics</button>
           <button type="button" class="ci-tab" data-tab="bonuses" role="tab" aria-selected="false">Bonuses<span class="ci-tab-count" hidden></span></button>
           <button type="button" class="ci-tab" data-tab="powers" role="tab" aria-selected="false">Spells &amp; Charges<span class="ci-tab-count" hidden></span></button>
+          <button type="button" class="ci-tab" data-tab="curse" role="tab" aria-selected="false">Curse<span class="ci-tab-count" hidden></span></button>
         </div>
 
         <div class="ci-tab-body">
@@ -1189,12 +1190,15 @@
 
           <!-- ===== BONUSES ===== -->
           <div class="ci-tab-panel" data-panel="bonuses" role="tabpanel">
-            <p class="ci-panel-hint">All optional. They count on the sheet while the item is active, or attuned if it needs attunement.</p>
+            <p class="ci-panel-hint">All optional. They count on the sheet while the item is active, or attuned if it needs attunement. A minus number is a penalty, like a curse's −2.</p>
             <div class="ci-grid">
               <label class="ci-field"><span>Armor Class</span><input type="number" name="fx_ac" placeholder="+0"></label>
               <label class="ci-field"><span>Initiative</span><input type="number" name="fx_initiative" placeholder="+0"></label>
               <label class="ci-field"><span>Spell attack</span><input type="number" name="fx_spellAtk" placeholder="+0"></label>
               <label class="ci-field"><span>Spell save DC</span><input type="number" name="fx_spellDc" placeholder="+0"></label>
+              <label class="ci-field"><span>Speed <span class="ci-hint">feet</span></span><input type="number" name="fx_speed" step="5" placeholder="+0"></label>
+              <label class="ci-field"><span>Hit point maximum</span><input type="number" name="fx_hpMax" placeholder="+0"></label>
+              <label class="ci-field"><span>Every ability check</span><input type="number" name="fx_checks" placeholder="+0"></label>
             </div>
 
             <div class="ci-subtitle">Ability scores <span class="ci-hint">a bonus adds to the score; “set to” makes it that score when that's higher, like a Belt of Giant Strength</span></div>
@@ -1207,13 +1211,17 @@
             <div id="ci-skills-rows" class="ci-rows"></div>
             <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-skill">+ Skill bonus</button>
 
-            <div class="ci-subtitle">Advantage</div>
+            <div class="ci-subtitle">Advantage and disadvantage <span class="ci-hint">always, or only when something's so</span></div>
             <div id="ci-adv-rows" class="ci-rows"></div>
-            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-adv">+ Advantage</button>
+            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-adv">+ Advantage or disadvantage</button>
 
-            <div class="ci-subtitle">Conditions <span class="ci-hint">advantage or disadvantage on saves against one, or immunity to it</span></div>
+            <div class="ci-subtitle">Conditions <span class="ci-hint">one it gives you, advantage or disadvantage on saves against one, or immunity to it</span></div>
             <div id="ci-cond-rows" class="ci-rows"></div>
             <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-cond">+ Condition</button>
+
+            <div class="ci-subtitle">Damage <span class="ci-hint">resistance, vulnerability or immunity to a kind of damage</span></div>
+            <div id="ci-dmgdef-rows" class="ci-rows"></div>
+            <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-dmgdef">+ Damage type</button>
           </div>
 
           <!-- ===== SPELLS & CHARGES ===== -->
@@ -1249,6 +1257,16 @@
             <div class="ci-subtitle">Abilities <span class="ci-hint">anything else it does, like a Ram or an Ignite</span></div>
             <div id="ci-power-rows" class="ci-rows"></div>
             <button type="button" class="btn btn-sm ci-add-btn" id="ci-add-power">+ Ability</button>
+          </div>
+
+          <!-- ===== CURSE ===== -->
+          <div class="ci-tab-panel" data-panel="curse" role="tabpanel">
+            <p class="ci-panel-hint">For an item with a curse, like a Berserker Axe or Armor of Vulnerability. What it does to you goes in Bonuses: a minus number for a penalty, disadvantage, a condition it gives you, a vulnerability.</p>
+            <label class="ci-check"><input type="checkbox" name="cursed"> <span>This item is cursed</span></label>
+            <div class="ci-needs-curse">
+              <label class="ci-field ci-col-full"><span>The curse <span class="ci-hint">shown on the item</span></span><textarea name="curse" rows="3" maxlength="600" placeholder="While cursed, you have vulnerability to piercing and slashing damage."></textarea></label>
+              <label class="ci-check"><input type="checkbox" name="curseLock" checked> <span>You can't take it off, switch it off or end attunement until the curse is broken (a remove curse spell, for one)</span></label>
+            </div>
           </div>
         </div>
 

@@ -426,7 +426,7 @@ window.Combat = {
       if (typeof Sheet !== 'undefined') {
         const wcMode = Sheet._concSaveMode();
         const extraAdv = wcMode === 'advantage' ? ['War Caster'] : [];
-        const active = Sheet.lv('conditions', []);
+        const active = Sheet._activeConditions();
         const exhaustionLevel = Sheet.lv('combat_exhaustion', 0);
         const { mode, penalty } = ConditionRules.resolveRollMode({
           rollType: 'save', abilityKey: 'con', activeConditions: active,
