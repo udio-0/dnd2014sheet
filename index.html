@@ -239,7 +239,7 @@
         <button class="tab" data-tab="chronicle"><span class="ui-icon tab-icon" data-icon="book"></span><span class="tab-label">Chronicle</span></button>
         <button class="tab" data-tab="notes"><span class="ui-icon tab-icon" data-icon="note"></span><span class="tab-label">Notes</span></button>
         <div class="tab-spacer"></div>
-        <button class="tab-undo-btn tab-reset-btn" id="btn-reset-creation" title="Reset character to creation state" hidden>&#9198;</button>
+        <button class="tab-undo-btn tab-reset-btn" id="btn-reset-creation" title="Respec: rebuild from an earlier level" aria-label="Respec" hidden>&#9198;</button>
         <button class="tab-undo-btn" id="btn-undo" title="Undo" disabled>&#8634;</button>
         <button class="tab-undo-btn" id="btn-redo" title="Redo" disabled>&#8635;</button>
       </nav>
@@ -947,25 +947,27 @@
     </div>
   </div>
 
-  <!-- Reset to Creation State Modal -->
+  <!-- Respec: rebuild the character from an earlier level, keeping what was played since -->
   <div id="reset-creation-modal" class="dmg-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="reset-creation-title">
     <div class="dmg-modal reset-creation-dialog">
       <div class="dmg-modal-header">
-        <span class="dmg-modal-title" id="reset-creation-title">&#9198; Reset to Creation State</span>
+        <span class="dmg-modal-title" id="reset-creation-title">&#9198; Respec</span>
         <button class="dmg-modal-close" id="reset-creation-close" title="Close">✕</button>
       </div>
       <div class="dmg-modal-subtitle">
-        Restore this character to exactly how it was the moment you finished the creation wizard.
+        Rebuild this character from an earlier level. Class levels, ability scores, skills, spells, feats
+        and class choices go back to how they were then. Level up again to choose differently.
       </div>
-      <div class="reset-creation-warning">
-        <strong>Everything you've changed since then will be permanently lost</strong> — current HP,
-        spells cast, spell slots, inventory and gold changes, level-ups, conditions, resources, and
-        combat state all revert to their creation values.
-        <span class="reset-creation-undo-note">You can undo the reset once if it was a mistake.</span>
+      <div class="respec-label" id="respec-label">Go back to</div>
+      <div class="respec-points" id="respec-points" role="radiogroup" aria-labelledby="respec-label"></div>
+      <div class="reset-creation-warning respec-kept">
+        <strong>Kept:</strong> items and coins, XP, hit points, conditions, notes, and your name, portrait
+        and story. Spells learned from a scroll or added by hand stay too.
+        <span class="reset-creation-undo-note">Undo takes the respec back.</span>
       </div>
       <div class="dmg-modal-footer">
         <button type="button" class="btn btn-sm" id="reset-creation-cancel">Cancel</button>
-        <button type="button" class="btn btn-sm btn-danger" id="reset-creation-confirm" disabled></button>
+        <button type="button" class="btn btn-sm btn-danger" id="reset-creation-confirm" disabled>Pick a level</button>
       </div>
     </div>
   </div>

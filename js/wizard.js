@@ -1122,8 +1122,8 @@ window.Wizard = {
     // Init combat state
     d.combat = { actionUsed: false, bonusActionUsed: false, reactionUsed: false, movementUsed: 0, freeInteractionUsed: false, concentratingOn: null, conditions: [], exhaustionLevel: 0, equippedMainHand: null, equippedOffHand: null };
 
-    // Save a snapshot of the just-finished character so the sheet can offer a
-    // "Reset to creation state" button. Excludes _meta (recreated by the store)
+    // Save a snapshot of the just-finished character: a respec can go back to the
+    // build as made. Excludes _meta (recreated by the store)
     // and _creationSnapshot itself to avoid nesting a copy inside the copy.
     {
       const snap = { ...d };

@@ -91,15 +91,6 @@ window.Sheet = {
     if (redraw) window.FX?._levelReady?.();
   },
 
-  // XP at the least the character's level needs: a level taken off takes its XP with it.
-  setXPToLevelStart() {
-    const minXP = this.XP_THRESHOLDS[this.totalLevel() - 1] || 0;
-    const xpEl = this.$('charXP');
-    if (xpEl) xpEl.value = minXP;
-    this.sv('charXP', minXP);
-    window.FX?._levelReady?.();
-  },
-
   // Shorthand helpers
   $(id) { return document.getElementById(id); },
   qs(sel) { return document.querySelector(sel); },
@@ -5528,7 +5519,8 @@ window.Sheet = {
     // Cantrips are always prepared; known=prepared classes auto-prepare all spells
     const origin = this._spellOrigin(null, spell);
     const autoPrepare = level === 0 || this._isKnownEqualsPrepared(origin.cls);
-    spells.push({ name: spell.name, level, prepared: autoPrepare, ...(origin.cls && { cls: origin.cls }) });
+    // Marked as added by hand (or learned from a scroll), so a respec keeps it.
+    spells.push({ name: spell.name, level, prepared: autoPrepare, ...(origin.cls && { cls: origin.cls }), byHand: true });
     this.sv('charSpells', spells);
     this.restoreSpells();
   },
@@ -10639,18 +10631,13 @@ window.Sheet = {
     this.$('btn-add-spell-attack')?.addEventListener('click', () => this._openSpellAttackPicker());
   },
 
-  // ---- Reset to Creation State ----
-  // Restores the character to the snapshot captured when the creation wizard finished,
-  // guarded by a modal with a 5-second countdown to prevent accidental resets.
-  _RESET_COUNTDOWN_SECS: 5,
-
+  // ---- Respec ----
+  // Rebuilds the character from an earlier level: the one it was made at, or one confirmed since
+  // (CharStore.respecTo). Items, coins, XP, hit points and the story stay. Undo takes it back.
   _initResetCreation() {
     const btn = this.$('btn-reset-creation');
     if (!btn) return;
-
-    // Show the reset only when a creation snapshot exists (older characters won't have
-    // one). Visibility is recomputed on every sheet open; listeners bind only once.
-    btn.hidden = !(typeof CharStore !== 'undefined' && CharStore.hasCreationSnapshot());
+    this._refreshRespecButton();
     // The button is part of the sheet, which is drawn fresh on every open, so it's wired every time.
     // (Wired only once, it did nothing after going home and opening a character again.)
     btn.addEventListener('click', () => this._openResetCreationModal());
@@ -10661,6 +10648,10 @@ window.Sheet = {
     this.$('reset-creation-close')?.addEventListener('click', () => this._closeResetCreationModal());
     this.$('reset-creation-cancel')?.addEventListener('click', () => this._closeResetCreationModal());
     this.$('reset-creation-confirm')?.addEventListener('click', () => this._confirmResetCreation());
+    this.$('respec-points')?.addEventListener('click', e => {
+      const pick = e.target.closest('.respec-point');
+      if (pick) this._pickRespecPoint(parseInt(pick.dataset.level));
+    });
 
     const modal = this.$('reset-creation-modal');
     modal?.addEventListener('click', (e) => {
@@ -10671,31 +10662,40 @@ window.Sheet = {
     });
   },
 
+  // Shown when there is a level below this one to go back to.
+  _refreshRespecButton() {
+    const btn = this.$('btn-reset-creation');
+    if (btn) btn.hidden = !(typeof CharStore !== 'undefined' && CharStore.restorePoints().length);
+  },
+
   _openResetCreationModal() {
     const modal = this.$('reset-creation-modal');
-    const confirmBtn = this.$('reset-creation-confirm');
-    if (!modal || !confirmBtn) return;
-
+    const list = this.$('respec-points');
+    if (!modal || !list) return;
+    const when = p => {
+      const d = new Date(p.at);
+      if (isNaN(d)) return '';
+      const day = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+      return p.was ? `as it was on ${day}` : `levelled up ${day}`;
+    };
+    list.innerHTML = CharStore.restorePoints().slice().reverse().map(p => `
+      <button type="button" class="respec-point" role="radio" aria-checked="false" data-level="${p.level}">
+        <b>Level ${p.level}</b> <small>${p.made ? 'as you made it' : when(p)}</small>
+      </button>`).join('');
+    this._respecLevel = null;
+    this._pickRespecPoint(null);
     modal.removeAttribute('hidden');
     modal.style.display = 'flex';
+    list.querySelector('.respec-point')?.focus();
+  },
 
-    // Start the confirm button disabled with a live countdown; only after it hits
-    // zero can the player actually trigger the reset.
-    let remaining = this._RESET_COUNTDOWN_SECS;
-    confirmBtn.disabled = true;
-    confirmBtn.textContent = `Reset in ${remaining}s…`;
-    clearInterval(this._resetCreationTimer);
-    this._resetCreationTimer = setInterval(() => {
-      remaining -= 1;
-      if (remaining > 0) {
-        confirmBtn.textContent = `Reset in ${remaining}s…`;
-      } else {
-        clearInterval(this._resetCreationTimer);
-        this._resetCreationTimer = null;
-        confirmBtn.disabled = false;
-        confirmBtn.textContent = 'Reset Character';
-      }
-    }, 1000);
+  _pickRespecPoint(level) {
+    this._respecLevel = level;
+    this.qsa('#respec-points .respec-point').forEach(b => b.setAttribute('aria-checked', String(parseInt(b.dataset.level) === level)));
+    const confirmBtn = this.$('reset-creation-confirm');
+    if (!confirmBtn) return;
+    confirmBtn.disabled = level == null;
+    confirmBtn.textContent = level == null ? 'Pick a level' : `Respec to level ${level}`;
   },
 
   _closeResetCreationModal() {
@@ -10704,16 +10704,30 @@ window.Sheet = {
       modal.style.display = 'none';
       modal.setAttribute('hidden', '');
     }
-    clearInterval(this._resetCreationTimer);
-    this._resetCreationTimer = null;
   },
 
   _confirmResetCreation() {
-    const confirmBtn = this.$('reset-creation-confirm');
-    if (confirmBtn?.disabled) return; // countdown not finished
-    // The visibly refreshed sheet is the confirmation that the reset applied.
-    if (typeof CharStore !== 'undefined') CharStore.resetToCreation();
+    const level = this._respecLevel;
+    if (level == null || typeof CharStore === 'undefined') return;
     this._closeResetCreationModal();
+    if (!CharStore.respecTo(level)) return;
+    // What the sheet works out from the build (spells a subclass, feature or race gives, the level
+    // shown, the Level Up button) belongs to the respec: Undo takes it back with it.
+    CharStore._skipSnapshot = true;
+    try {
+      this.migrateSubclassGrants();
+      this._syncFeatureSpells();
+      this._syncRacialSpells();
+      this.restoreSpells();
+      this.renderResources();
+      if (typeof LevelUp !== 'undefined') LevelUp.init();
+      this.recalcAll();
+    } finally {
+      CharStore._skipSnapshot = false;
+      CharStore._baseline = CharStore._stateJson();
+    }
+    this._refreshRespecButton();
+    window.FX?._levelReady?.();
   },
 
   _spellToAttackData(spell) {

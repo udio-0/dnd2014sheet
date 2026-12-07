@@ -358,8 +358,17 @@ body {
 .tab-reset-btn:hover:not(:disabled) { color: #e74c3c; }
 .tab-reset-btn[hidden] { display: none; }
 
-/* Reset-to-creation confirmation modal */
+/* Respec: the levels to go back to, then what stays */
 .reset-creation-dialog { max-width: 460px; }
+.respec-label { margin: 12px 16px 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-light); }
+.respec-points { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; max-height: 236px; margin: 0 16px; overflow-y: auto; }
+.respec-point { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.respec-point b { font-family: var(--font-title); font-size: 0.92rem; }
+.respec-point small { font-size: 0.68rem; color: var(--ink-light); }
+.respec-point:hover { border-color: var(--gold); }
+.respec-point[aria-checked="true"] { border-color: var(--gold-dark); background: var(--gold); color: #1A1208; }
+.respec-point[aria-checked="true"] small { color: #3a2a10; }
+.reset-creation-warning.respec-kept { border-color: var(--gold-dark); background: color-mix(in srgb, var(--gold) 10%, transparent); }
 .reset-creation-warning {
   margin: 12px 16px 4px;
   padding: 10px 14px;
@@ -5760,13 +5769,6 @@ textarea::placeholder { color: var(--ink-faint); }
 .lu-opt-note { font-size: 0.85rem; font-weight: 600; color: var(--text-accent); }
 .lu-opt-note:not(:empty) { margin: 3px 0 5px; }
 .lu-free-tag { flex: none; font-size: 0.8rem; font-weight: 600; color: var(--gold); }
-.lu-down-hint { font-size: 0.85rem; color: var(--ink-faint); margin-bottom: 0.4rem; }
-.lu-down-spell { display: flex; align-items: center; gap: 0.5rem; padding: 3px 0; cursor: pointer; }
-.lu-down-spell input { accent-color: var(--red); }
-.lu-down-spell-name { font-weight: 600; }
-.lu-down-spell-why { margin-left: auto; font-size: 0.8rem; color: var(--ink-faint); }
-.lu-down-note { font-size: 0.85rem; font-weight: 600; color: var(--text-accent); }
-.lu-down-note:not(:empty) { margin-top: 0.4rem; }
 .lu-opt-toggle { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
 .lu-opt-toggle input[type="checkbox"] { accent-color: var(--red); }
 .lu-opt-badge {
@@ -6186,19 +6188,6 @@ textarea::placeholder { color: var(--ink-faint); }
   border-bottom: 1px solid var(--border);
 }
 .lu-level-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.lu-level-btn {
-  width: 32px; height: 32px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: var(--parchment-dk);
-  color: var(--ink);
-  font-size: 1.1rem; font-weight: 700;
-  cursor: pointer; line-height: 1;
-  transition: border-color 0.15s, background 0.15s;
-  display: flex; align-items: center; justify-content: center;
-}
-.lu-level-btn:hover:not(:disabled) { border-color: var(--gold); background: var(--parchment); }
-.lu-level-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 .lu-level-value {
   font-family: var(--font-title);
   font-size: 1.6rem; font-weight: 700;
@@ -10995,7 +10984,6 @@ button.prof-chip:hover { border-color: var(--gold); }
 .lu-level-track i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--border); }
 .lu-level-track i.is-have { background: var(--gold-dark); border-color: var(--gold-dark); }
 .lu-level-track i.is-new { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 6px var(--gold); }
-.lu-level-track i.is-lost { background: var(--red); border-color: var(--red); }
 .lu-level-track i.is-out { opacity: 0.3; }
 [id^="lu-subclass-section-"]:has(.lu-sc-cards) .lu-subclass-select { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .lu-sc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }

@@ -698,11 +698,12 @@ window.ClassResources = {
   /**
    * Brings data.resources in line with the tables: corrects limits and refresh, adds what's
    * missing, and removes class features the character's levels no longer reach. Used counts
-   * and anything the player added by hand are kept.
+   * and anything the player added by hand are kept. `was` is the character before a respec: the
+   * classes and subclasses it had count as tables too, so what they gave goes when they do.
    */
-  reconcileResources(data) {
+  reconcileResources(data, was = null) {
     if (!data.charClass) return;
-    const classes = this._classesOf(data);
+    const classes = [...this._classesOf(data), ...(was?.charClass ? this._classesOf(was) : [])];
     const target = this.targetResources(data);
     const targetNames = new Set(target.map(r => r.name));
     const tableNames = new Set();
@@ -741,7 +742,7 @@ window.ClassResources = {
       }
     });
     data.resources = resources;
-    const barbarian = classes.find(c => c.className === 'Barbarian');
+    const barbarian = this._classesOf(data).find(c => c.className === 'Barbarian');
     if (barbarian) data.rageDamageBonus = this.getRageDamageBonus(barbarian.level);
   },
 

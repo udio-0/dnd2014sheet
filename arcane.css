@@ -3475,21 +3475,12 @@
     /* The body scrolls between the header and the buttons, with a slim gold scrollbar. */
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .levelup-body { padding: 18px 24px 26px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--gold) 55%, transparent) transparent; }
 
-    /* The level dial: the level reached in a medallion, − and + either side, and the class's levels
-       beneath as gems (held in gold, gained now glowing, given up in red). */
+    /* The level dial: the level reached in a medallion, and the class's levels beneath as gems
+       (held in gold, gained now glowing). */
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-picker { display: grid; justify-items: center; gap: 10px; margin: 0 0 6px; padding: 4px 0 18px; border: none; text-align: center; }
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-picker > .lu-section-title { justify-content: center; width: 100%; margin: 0; }
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-picker > .lu-section-title::after { display: none; }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-row { display: grid; grid-template-columns: auto auto auto; grid-template-areas: "dec val inc" "note note note"; align-items: center; justify-items: center; column-gap: 20px; row-gap: 8px; }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-btn {
-      grid-area: inc; width: 42px; height: 42px; padding: 0; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
-      background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--gold-light); font: 700 1.4rem/1 var(--font-ui); cursor: pointer;
-      transition: transform 0.2s var(--fx-spring), background 0.2s, border-color 0.2s, box-shadow 0.2s;
-    }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal #lu-lvl-dec { grid-area: dec; }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-btn:hover:not(:disabled) { border-color: var(--gold-light); background: color-mix(in srgb, var(--gold) 20%, transparent); box-shadow: 0 0 14px -4px var(--fx-glow); transform: scale(1.06); }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-btn:active:not(:disabled) { transform: scale(0.92); }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-btn:disabled { opacity: 0.3; }
+    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-row { display: grid; grid-template-areas: "val" "note"; justify-items: center; row-gap: 8px; }
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-value {
       grid-area: val; display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%;
       font: 700 2.8rem/1 var(--font-title); font-variant-numeric: lining-nums; color: var(--text-accent);
@@ -3509,7 +3500,6 @@
       border-color: #fff3c4; background: linear-gradient(135deg, #fffbe8, #ffd66e); box-shadow: 0 0 10px 1px rgba(255, 214, 120, 0.8);
       animation: fx-lu-gem 1.6s ease-in-out 3;
     }
-    & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-track i.is-lost { border-color: #ff8a80; background: color-mix(in srgb, #e0564f 55%, transparent); }
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-track i.is-out { opacity: 0.25; }
     & :is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal) .levelup-modal .lu-level-track i[data-now] { scale: 1.35; }
 
@@ -3878,7 +3868,6 @@
       font: 700 0.66rem/1.3 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-light);
       animation: fx-rise 0.35s var(--fx-spring) both;
     }
-    & #levelup-backdrop .levelup-modal:has(.lu-level-track i.is-lost) .lu-hp-line { --hp-c: #e0564f; --hp-t: #ff8a80; }
     & #levelup-backdrop .levelup-modal .lu-hp-line:empty { display: none; }
     & #levelup-backdrop .levelup-modal .lu-hp-line::before {
       content: ''; width: 16px; height: 16px; background: var(--hp-c); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hp-c) 70%, transparent));
@@ -5693,6 +5682,13 @@
     & .spell-popup .sp-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; margin-bottom: 10px; padding: 8px 10px 8px 34px; font: 600 0.8rem/1.4 var(--font-ui); }
     & .spell-popup .sp-status::before { left: 11px; top: 50%; margin-top: -8px; }
     & .spell-popup .sp-undo { justify-self: end; }
+    /* Respec: each level a card; the one picked lit blue, like a spell's level picked. */
+    & .respec-label { text-align: center; font: 700 0.62rem/1.2 var(--font-ui); letter-spacing: 0.14em; color: var(--text-accent); }
+    & .respec-point { border-radius: 12px; border-color: color-mix(in srgb, var(--gold) 45%, transparent); background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 72%), color-mix(in srgb, var(--ink) 4%, transparent); }
+    & .respec-point b { font: 700 0.95rem/1.2 var(--font-title); }
+    & .respec-point[aria-checked="true"] { border-color: #a9cdff; color: var(--ink); background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, #6ea8ff 48%, transparent), transparent 78%), linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white)); box-shadow: 0 0 0 1px #a9cdff, 0 0 16px -4px rgba(110, 170, 255, 0.85); }
+    & .respec-point[aria-checked="true"] small { color: var(--ink-light); }
+    & .reset-creation-warning.respec-kept { border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 9%, transparent); border-radius: 12px; }
     & .spell-popup .sp-choices .sp-way[aria-checked="true"] {
       border-color: #a9cdff; color: var(--ink);
       background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, #6ea8ff 48%, transparent), transparent 78%), linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white));

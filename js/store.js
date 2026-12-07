@@ -130,32 +130,127 @@ window.CharStore = {
     if (redoBtn) redoBtn.disabled = !this._redoStack.length;
   },
 
-  // ---- RESET TO CREATION STATE ----
-  // True if the active character carries a wizard-creation snapshot it can be reset to.
+  // ---- RESPEC ----
+  // A respec puts the build back as it was at an earlier level: class and levels, ability scores,
+  // skills, spells, feats, class choices and the hit point maximum. What was played since stays:
+  // items and coins, XP, hit points and conditions, the story and the portrait, settings. The
+  // points to go back to: the character as made (its creation snapshot), and each level confirmed.
+
+  // What a respec keeps. Everything else is the build. (Keys starting with _ are kept too: the
+  // creation wizard's own records, which never change after it, and these restore points.)
+  RESPEC_KEEPS: new Set([
+    // Who they are
+    'charName', 'charAge', 'charAlignment', 'charEyes', 'charHair', 'charHeight', 'charSkin', 'charWeight',
+    'portraitData', 'backstory', 'personalityTraits', 'ideals', 'bonds', 'flaws', 'allies',
+    // What they carry, and its charges (and resources added by hand, kept by reconcileResources)
+    'inventory', 'customItems', 'cp', 'sp', 'ep', 'gp', 'pp', 'equipmentNotes', 'attacks', 'resources',
+    'armorClass', 'acBeforeArmor',
+    // Where they are in play
+    'charXP', 'hpCurrent', 'hpTemp', 'hitDiceUsed', 'conditions', 'customConditions', 'combat', 'inspiration',
+    'coverLevel', 'stableWakeHours', 'spellLastCast', 'dcTileKey',
+    // What they added themselves, and settings
+    'customFeatures', 'profExtras', 'resistances', 'immunities', 'vulnerabilities', 'condDefenses', 'bpsNonmagicalOnly',
+    'initiativeMisc', 'hpMethod', 'encumbrance', 'coinWeight', 'bagLimits',
+  ]),
+  _keptByRespec(key) {
+    return key.startsWith('_') || this.RESPEC_KEEPS.has(key) || /^(combat_|slotUsed_)/.test(key) || /^d[sf]\d$/.test(key);
+  },
+  // The build alone: what a restore point keeps.
+  _buildOf(data) {
+    return Object.fromEntries(Object.entries(data || {}).filter(([k]) => !this._keptByRespec(k)));
+  },
+  // A character's level: its main class and any others, together.
+  _levelOf(data) {
+    return Math.min(20, (parseInt(data?.charLevel) || 1) + (data?.multiclasses || []).reduce((s, m) => s + (parseInt(m.level) || 1), 0));
+  },
+
+  // True if the active character carries a wizard-creation snapshot.
   hasCreationSnapshot() {
     return !!(this.activeData && this.activeData._creationSnapshot);
   },
 
-  // Restore the character to the exact state it had when the creation wizard finished.
-  // The reset is pushed onto the undo stack so it can be reverted. Returns true on success.
-  resetToCreation() {
-    if (!this.activeId) return false;
-    const snapRaw = this.activeData._creationSnapshot;
-    if (!snapRaw) return false;
-    let snap;
-    try { snap = JSON.parse(snapRaw); } catch { return false; }
+  // The build as it is now, to keep as a restore point once the level-up it starts is confirmed.
+  levelUpStart() {
+    return this.activeData ? { level: this._levelOf(this.activeData), build: JSON.stringify(this._buildOf(this.activeData)) } : null;
+  },
 
-    // Make the reset undoable: commit any pending change, then record the current state.
+  // Saves the build as it is now, as the point to come back to at this level. Points at this level
+  // or above (from a build that was respecced away) give way to it. `start` (from levelUpStart) is
+  // the build the level-up began from: kept too when nothing holds its level yet, so a character
+  // made before points were kept can go back from its first level-up on.
+  saveRestorePoint(level = this._levelOf(this.activeData), start = null) {
+    if (!this.activeId) return;
+    const at = new Date().toISOString();
+    const points = (this.activeData._levelPoints || []).filter(p => p.level < level);
+    let madeAt = null;
+    try { madeAt = this._levelOf(JSON.parse(this.activeData._creationSnapshot)); } catch { /* none */ }
+    if (start?.build && start.level < level && start.level !== madeAt && !points.some(p => p.level === start.level)) {
+      points.push({ level: start.level, at, was: true, build: start.build });
+    }
+    points.push({ level, at, build: JSON.stringify(this._buildOf(this.activeData)) });
+    points.sort((a, b) => a.level - b.level);
+    this.sv('_levelPoints', points);
+  },
+
+  // Where a respec can go, lowest first: { level, made } for the character as made, { level, at }
+  // for a level confirmed, { level, at, was } for the level a level-up started from. Only levels
+  // below the one now.
+  restorePoints() {
+    const d = this.activeData;
+    if (!d) return [];
+    const now = this._levelOf(d);
+    const out = [];
+    if (d._creationSnapshot) {
+      try { out.push({ level: this._levelOf(JSON.parse(d._creationSnapshot)), made: true }); } catch { /* unreadable: not offered */ }
+    }
+    (d._levelPoints || []).forEach(p => { if (!out.some(o => o.level === p.level)) out.push({ level: p.level, at: p.at, ...(p.was ? { was: true } : {}) }); });
+    return out.filter(p => p.level < now).sort((a, b) => a.level - b.level);
+  },
+
+  // Rebuilds the character as it was at that level (see above). Undoable like any change.
+  // Returns true when done.
+  respecTo(level) {
+    if (!this.activeId) return false;
+    const d = this.activeData;
+    const point = this.restorePoints().find(p => p.level === level);
+    if (!point) return false;
+    let build;
+    try { build = JSON.parse(point.made ? d._creationSnapshot : d._levelPoints.find(p => p.level === level).build); } catch { return false; }
+    const next = {};
+    Object.entries(d).forEach(([k, v]) => { if (this._keptByRespec(k)) next[k] = v; });
+    Object.entries(build).forEach(([k, v]) => { if (!this._keptByRespec(k)) next[k] = v; });
+    next.charSpells = this._respecSpells(d.charSpells || [], next.charSpells || []);
+    // Class uses the levels no longer reach go; what items and the player added stays, as do uses spent.
+    next.resources = JSON.parse(JSON.stringify(d.resources || []));
+    if (typeof ClassResources !== 'undefined') ClassResources.reconcileResources(next, d);
+    // The items stay, so what they add to the maximum is what they add now, on the build's.
+    const itemHp = parseInt(d.itemHpBonus) || 0, itemHpThen = parseInt(next.itemHpBonus) || 0;
+    if (next.hpMax != null && itemHp !== itemHpThen) next.hpMax = Math.max(1, (parseInt(next.hpMax) || 0) + itemHp - itemHpThen);
+    next.itemHpBonus = itemHp;
+    // Hit points and hit dice spent come down to what there is now.
+    const max = parseInt(next.hpMax) || 0;
+    if (max && (parseInt(next.hpCurrent) || 0) > max) next.hpCurrent = max;
+    const dice = parseInt(next.hitDiceTotal) || 0;
+    if (dice && (parseInt(next.hitDiceUsed) || 0) > dice) next.hitDiceUsed = dice;
+    // The levels above it are rebuilt from here, so their points go.
+    next._levelPoints = (d._levelPoints || []).filter(p => p.level <= level);
+
+    // Undoable: commit any pending change, then record the state as it was.
     this._flushPendingSnapshot();
     this._undoStack.push(this._baseline ?? this._stateJson());
     if (this._undoStack.length > this._MAX_UNDO) this._undoStack.shift();
     this._redoStack = [];
-
-    // Preserve identity/meta and the snapshot itself across the swap.
-    snap._meta = this.activeData._meta;
-    snap._creationSnapshot = snapRaw;
-    this._applyState(snap);
+    this._applyState(next);
     return true;
+  },
+
+  // The spells after a respec: the build's, with what the inventory gives now in place of what it
+  // gave then, and the spells learned from a scroll or added by hand (marked byHand) kept.
+  _respecSpells(now, then) {
+    const low = s => String(s.name || '').toLowerCase();
+    const kept = then.filter(s => !s.itemSource);
+    const has = s => kept.some(x => low(x) === low(s) && (x.level ?? 0) === (s.level ?? 0));
+    return [...kept, ...now.filter(s => (s.itemSource || s.byHand) && !has(s))];
   },
 
   _refreshSheet() {
@@ -197,6 +292,7 @@ window.CharStore = {
     document.querySelectorAll('.cover-btn').forEach(b => b.classList.toggle('active', b.dataset.cover === cover));
     Sheet._updateResistSummary?.();
     Sheet._renderConcentration?.();
+    Sheet._refreshRespecButton?.();
 
 
     // Restore class/race/background selections

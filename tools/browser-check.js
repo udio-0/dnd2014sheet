@@ -283,8 +283,6 @@ async function mainProfile() {
       await openFixture(b, fixture);
       await b.evaluate('LevelUp.open()');
       await sleep(800);
-      await b.evaluate(`document.getElementById('lu-lvl-inc').click()`);
-      await sleep(800);
       return b.evaluate(`[...document.querySelectorAll('#levelup-body .lu-section-title')].map(e => e.textContent.trim())`);
     };
     const closeLevelUp = async () => { await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300); };
@@ -2589,13 +2587,10 @@ async function mainProfile() {
     const afterCancel = await b.evaluate(`JSON.stringify(CharStore.lv('multiclasses', []))`);
     check('Cancel takes the class added in the window off again', afterCancel === '[]', afterCancel);
 
-    // One level at a time: a level gained by hand leaves no second one, and no class to add on top.
+    // One level at a time: the window gains one level, with no − or + to take more or take it back.
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
-    const oneLevel = await b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._startLevel + '->' + LevelUp._newLevel, document.getElementById('lu-lvl-inc').disabled, document.getElementById('lu-tab-add').disabled, document.getElementById('lu-tab-add').title].join(' | ')`);
-    check('one level at a time: raised by hand, the Wizard gains one level, and no class can be added on top', oneLevel === 'Character level 4→5 | 4->5 | true | true | One level at a time: take back the level in Wizard first', oneLevel);
+    const oneLevel = await b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._startLevel + '->' + LevelUp._newLevel, !!document.querySelector('#lu-lvl-inc, #lu-lvl-dec, .lu-level-btn'), document.querySelector('.lu-level-picker .lu-section-title').textContent.trim(), document.getElementById('lu-level-val').textContent].join(' | ')`);
+    check('one level at a time: the Wizard gains one level, with no − or + to change it', oneLevel === 'Character level 4→5 | 4->5 | false | Wizard Level | 5', oneLevel);
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(600);
     const sentBack = await b.evaluate(`[document.getElementById('lu-need')?.textContent, CharStore.lv('charLevel')].join(' | ')`);
     check('a choice missing is named, and nothing is applied', sentBack === 'Please choose 2 new spellbook spells at level 5. | 4', sentBack);
@@ -2608,9 +2603,9 @@ async function mainProfile() {
     const twoClasses = await luState();
     check('the next level-up can go to a new class instead, and the title counts the level before right', twoClasses === 'Character level 5→6 | Artificer | Artificer | Wizard 5->5', twoClasses);
     await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Wizard"]').click()`); await sleep(400);
-    const onWizard = await b.evaluate(`[LevelUp._getActiveClass(), document.getElementById('lu-lvl-inc').disabled, document.getElementById('lu-level-note').textContent].join(' | ')`);
+    const onWizard = await b.evaluate(`[LevelUp._getActiveClass(), LevelUp._startLevel + '->' + LevelUp._newLevel, document.getElementById('lu-level-note').textContent].join(' | ')`);
     await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
-    check('the tabs switch both ways, and the Wizard says the level went to the Artificer', onWizard === 'Wizard | true | One level at a time: this one goes to Artificer' && (await b.evaluate(`LevelUp._getActiveClass()`)) === 'Artificer', onWizard);
+    check('the tabs switch both ways, and the Wizard says the level went to the Artificer', onWizard === 'Wizard | 5->5 | One level at a time: this one goes to Artificer. Remove Artificer to give it to this class.' && (await b.evaluate(`LevelUp._getActiveClass()`)) === 'Artificer', onWizard);
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
     const done = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('multiclasses', []).map(m => m.className + m.level).join(), Multiclass.getTotalLevel(), CharStore.lv('charXP'), new Set(CharStore.lv('charSpells').map(s => s.name)).size].join(' | ')`);
     check('then it all goes through, a level at a time: Wizard 5, Artificer 1, level 6, its XP, two new spells', done === '5 | Artificer1 | 6 | 14000 | 4', done);
@@ -2619,9 +2614,11 @@ async function mainProfile() {
     {
       const ev = x => b.evaluate(x);
       const picker = () => ev(`(() => {
-        const inc = document.getElementById('lu-lvl-inc'), add = document.getElementById('lu-tab-add');
-        return { lvl: document.getElementById('lu-level-val').textContent, inc: inc.disabled, incTip: inc.title, add: add?.disabled, addTip: add?.title || '',
-          note: document.getElementById('lu-level-note').textContent, title: document.getElementById('levelup-total-level').textContent.replace(/\\s+/g, '') };
+        const add = document.getElementById('lu-tab-add');
+        return { lvl: document.getElementById('lu-level-val').textContent, add: add?.disabled, addTip: add?.title || '',
+          note: document.getElementById('lu-level-note').textContent, title: document.getElementById('levelup-total-level').textContent.replace(/\\s+/g, ''),
+          tab: LevelUp._getActiveClass(), steppers: !!document.querySelector('#lu-lvl-inc, #lu-lvl-dec'),
+          x: [...document.querySelectorAll('#levelup-tabs .lu-tab-remove')].map(e => e.dataset.luRemove).join() };
       })()`);
       const isOpen = () => ev(`document.getElementById('levelup-backdrop').style.display === 'flex'`);
 
@@ -2629,40 +2626,43 @@ async function mainProfile() {
       await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', hpMethod: 'fixed', hpMax: 36, hpCurrent: 36, charXP: 2700 });
       await ev(`document.getElementById('btn-level-up').click()`); await sleep(600);
       let p = await picker();
-      check('the Level Up button puts one level in, and + can add no second', p.lvl === '5' && p.inc && /One level at a time/.test(p.incTip) && p.title === 'Characterlevel4→5', JSON.stringify(p));
+      check('the Level Up button puts one level in, with no − or + beside it', p.lvl === '5' && !p.steppers && p.title === 'Characterlevel4→5' && /^Current: 4$/.test(p.note), JSON.stringify(p));
       check('a class can still be added: it takes that level', p.add === false, JSON.stringify(p));
-      await ev(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
-      p = await picker();
-      check('taking it back, + can gain it again', p.lvl === '4' && !p.inc, JSON.stringify(p));
-      await ev(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
-      await ev(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
-      await ev(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
-      p = await picker();
-      check('a level taken off comes back, then one more, and no further', p.lvl === '5' && p.inc, JSON.stringify(p));
-      check('with a level gained by hand, a class can\'t be added too', p.add === true && /take back the level in Fighter/.test(p.addTip), JSON.stringify(p));
-      await ev(`LevelUp._incLevel(); LevelUp._incLevel()`); await sleep(300);
-      check('stepping it from code is held to one too', (await picker()).lvl === '5');
+      check('the level-up has nothing left to step levels with, or take them back', await ev(`['_incLevel', '_decLevel', '_takeBackLevels', '_renderLevelDownSection'].every(k => typeof LevelUp[k] === 'undefined')`));
       await ev(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
-      // A multiclass: a level gained in one class leaves the other's + off.
-      await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', multiclasses: [{ className: 'Rogue', level: 2 }], hpMethod: 'fixed', hpMax: 50, hpCurrent: 50, charXP: 14000 });
+      // A multiclass: the level goes to the class whose tab is picked; only a class added now has a ×.
+      await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Champion', multiclasses: [{ className: 'Rogue', level: 2 }], str: 14, dex: 14, int: 14, hpMethod: 'fixed', hpMax: 50, hpCurrent: 50, charXP: 14000 });
       await ev(`LevelUp.open()`); await sleep(600);
-      await ev(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
+      p = await picker();
+      check('a multiclass opens with the level in the main class, and no × on a class the character has', p.tab === 'Fighter' && p.lvl === '5' && p.x === '' && p.title === 'Characterlevel6→7', JSON.stringify(p));
       await ev(`document.querySelector('[data-lu-tab="Rogue"]').click()`); await sleep(500);
       p = await picker();
-      check('a multiclass with Fighter gaining the level: Rogue\'s + is off and says where the level went', p.lvl === '2' && p.inc && /this one goes to Fighter/.test(p.note) && /take back the level in Fighter/.test(p.incTip), JSON.stringify(p));
+      const fighterThen = await ev(`LevelUp._statsByClass.Fighter.startLevel + '->' + LevelUp._statsByClass.Fighter.newLevel`);
+      check('picking the Rogue tab moves the level there', p.tab === 'Rogue' && p.lvl === '3' && fighterThen === '4->4' && p.title === 'Characterlevel6→7', `${JSON.stringify(p)} Fighter ${fighterThen}`);
       await ev(`document.querySelector('[data-lu-tab="Fighter"]').click()`); await sleep(500);
-      await ev(`document.getElementById('lu-lvl-dec').click()`); await sleep(300);
+      p = await picker();
+      const rogueThen = await ev(`LevelUp._statsByClass.Rogue.startLevel + '->' + LevelUp._statsByClass.Rogue.newLevel`);
+      check('and picking the Fighter moves it back', p.tab === 'Fighter' && p.lvl === '5' && rogueThen === '2->2', `${JSON.stringify(p)} Rogue ${rogueThen}`);
+      // A class added in the window takes the level, has a ×, and leaves no class to add on top.
+      await ev(`document.getElementById('lu-tab-add').click()`); await sleep(300);
+      await ev(`[...document.querySelectorAll('#mc-picker-backdrop .mc-class-card')].find(c => /Artificer/.test(c.textContent)).click()`); await sleep(500);
+      p = await picker();
+      check('a class added takes the level, and is the only one with a ×', p.tab === 'Artificer' && p.lvl === '1' && p.x === 'Artificer' && p.add === true && /remove Artificer first/.test(p.addTip), JSON.stringify(p));
       await ev(`document.querySelector('[data-lu-tab="Rogue"]').click()`); await sleep(500);
       p = await picker();
-      check('taken back in Fighter, Rogue can gain it', !p.inc && !/goes to/.test(p.note), JSON.stringify(p));
+      check('with the level in a class added now, another tab says where it went', p.tab === 'Rogue' && p.lvl === '2' && /this one goes to Artificer\. Remove Artificer/.test(p.note), JSON.stringify(p));
+      await ev(`document.querySelector('#levelup-tabs .lu-tab-remove[data-lu-remove="Artificer"]').click()`); await sleep(500);
+      p = await picker();
+      const mcLeft = await ev(`CharStore.lv('multiclasses').map(m => m.className).join()`);
+      check('its × takes it off again, and the level goes to the class shown', p.tab === 'Rogue' && p.lvl === '3' && p.x === '' && mcLeft === 'Rogue', `${JSON.stringify(p)} ${mcLeft}`);
       await ev(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
       console.log('\n-- XP that reaches more than one level');
       await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Champion', hpMethod: 'fixed', hpMax: 28, hpCurrent: 28, charXP: 900 });
       await ev(`(() => { const x = document.getElementById('charXP'); x.value = 6500; x.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(2600);
       p = await picker();
-      check('XP for level 5 opens the level-up at 4, and says level 5 follows', await isOpen() && p.lvl === '4' && p.inc && /XP reaches level 5: the next level follows/.test(p.note), JSON.stringify(p));
+      check('XP for level 5 opens the level-up at 4, and says level 5 follows', await isOpen() && p.lvl === '4' && /XP reaches level 5: the next level follows/.test(p.note), JSON.stringify(p));
       await ev(`(() => { LevelUp._pending[4] ??= {}; LevelUp._pending[4].asi = { type: 'asi', deltas: { str: 2 } }; document.getElementById('levelup-confirm').click(); })()`); await sleep(400);
       const between = await ev(`[CharStore.lv('charLevel'), document.getElementById('levelup-backdrop').style.display].join()`);
       await sleep(1200);
@@ -2729,9 +2729,17 @@ async function mainProfile() {
       check('confirmed: the class\'s Magic Missile and Fire Bolt go, the ring\'s Magic Missile stays', !/Magic Missile,/.test(after.replace('Magic Missile[item]', '')) && /Magic Missile\[item\]/.test(after) && /Chromatic Orb/.test(after) && !/Fire Bolt/.test(after) && /Ray of Frost/.test(after), after);
     }
 
-    console.log('\n-- Class options in the level-up, and taking a level back');
+    console.log('\n-- Class options in the level-up, and a respec taking them back');
+    // Goes back to a level with the Respec window, as a player would.
+    const respecTo = async lvl => {
+      await b.evaluate(`document.getElementById('btn-reset-creation').click()`); await sleep(200);
+      const list = await b.evaluate(`[...document.querySelectorAll('#respec-points .respec-point')].map(p => p.textContent.replace(/\\s+/g, ' ').trim()).join(' / ')`);
+      await b.evaluate(`document.querySelector('#respec-points .respec-point[data-level="${lvl}"]').click(); document.getElementById('reset-creation-confirm').click()`); await sleep(900);
+      await dismissPrompts(b);
+      return list;
+    };
     const artFix = { charClass: 'Wizard', charLevel: '6', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, spellcastingAbility: 'int', multiclasses: [{ className: 'Artificer', level: 1 }], lastLeveledClass: 'Artificer', charSpells: [{ name: 'Magic Missile', level: 1, prepared: true }] };
-    await openFixture(b, artFix);
+    await openFixture(b, { ...artFix, _creationSnapshot: JSON.stringify(artFix) });
     await dismissPrompts(b);
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
     const infSec = '[data-choice-key="Artificer:Infusions"]';
@@ -2743,12 +2751,9 @@ async function mainProfile() {
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
     const infDone = await b.evaluate(`[Multiclass.getMulticlasses()[0].level, (CharStore.lv('optionalPicks', {})['Artificer:Infusions'] || []).length, !!document.getElementById('subclass-choice-modal'), document.getElementById('levelup-backdrop').style.display].join()`);
     check('confirmed, they are on the sheet and nothing pops up after', infDone === '2,4,false,none', infDone);
-    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
-    const infGo = await b.evaluate(`(document.getElementById('lu-down-choices')?.textContent.match(/Infusions: /g) || []).length`);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const infList = await respecTo(7);
     const infBack = await b.evaluate(`[Multiclass.getMulticlasses()[0].level, (CharStore.lv('optionalPicks', {})['Artificer:Infusions'] || []).length].join()`);
-    check('taking the level back says the Infusions go, and takes them back', infGo === 4 && infBack === '1,0', infGo + ' ' + infBack);
+    check('a respec to the character as made takes the level and its Infusions back', infList === 'Level 7 as you made it' && infBack === '1,0', infList + ' ' + infBack);
 
     // The leftover pop-up: the same cards in the level-up frame, capped, Confirm waiting for the count.
     await b.evaluate(`(() => { CharStore.sv('multiclasses', [{ className: 'Artificer', level: 2 }]); Sheet._deferredChoices = new Set(); Sheet._promptSubclassChoices(); })()`); await sleep(400);
@@ -2756,36 +2761,41 @@ async function mainProfile() {
     check('a choice left for later asks in the level-up frame, with the same cap', pop === 'Infusions | true | 4 | false', pop);
     await dismissPrompts(b);
 
-    // An ability increase comes off with its level.
+    // An ability increase comes off with its level. Made before restore points were kept: the first
+    // level-up keeps the level it started from.
     await openFixture(b, { charClass: 'Wizard', charLevel: '3', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, spellcastingAbility: 'int', charSpells: [{ name: 'Magic Missile', level: 1, prepared: true }, { name: 'Fire Bolt', level: 0, prepared: true }] });
     await dismissPrompts(b);
+    const noPoint = await b.evaluate(`document.getElementById('btn-reset-creation').hidden`);
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
     await b.evaluate(`(() => { const p = LevelUp._pending[4]; p.asi = { type: 'asi', deltas: { int: 2 } }; p.newCantrips = ['Light']; p.newSpells = ['Sleep', 'Grease']; document.getElementById('levelup-confirm').click(); })()`); await sleep(1500);
-    const asiUp = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('int')].join()`);
-    await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
-    const asiSaid = await b.evaluate(`/Level 4: Intelligence −2/.test(document.getElementById('levelup-body').textContent)`);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    const asiUp = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('int'), document.getElementById('btn-reset-creation').hidden].join()`);
+    const asiList = await respecTo(3);
     const asiDown = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('int'), CharStore.lv('charSpells').map(s => s.name).sort().join('+')].join()`);
-    check('an ability increase, and the spells, come off with their level', asiUp === '4,18' && asiSaid && asiDown === '3,16,Fire Bolt+Magic Missile', asiUp + ' ' + asiSaid + ' ' + asiDown);
+    check('a character with no restore point has no Respec button; its first level-up gives one', noPoint === true && /^4,18,false$/.test(asiUp), noPoint + ' ' + asiUp);
+    check('the level it started from is offered as it was', /^Level 3 as it was on \d+ \w+ \d{4}$/.test(asiList), asiList);
+    check('an ability increase, and the spells, come off with their level', asiDown === '3,16,Fire Bolt+Magic Missile', asiDown);
 
-    // A multiclass dropping below its subclass level loses its subclass, not the main class's.
-    await openFixture(b, { charClass: 'Wizard', charLevel: '4', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, spellcastingAbility: 'int', multiclasses: [{ className: 'Artificer', level: 3 }], mcSubclass_Artificer: 'Alchemist', lastLeveledClass: 'Artificer', optionalPicks: { 'Artificer:Infusions': ['Enhanced Defense', 'Enhanced Weapon', 'Repeating Shot', 'Returning Weapon'] } });
+    // A respec below a multiclass's subclass level takes its subclass, and what it gave, not the main class's.
+    const alcFix = { charClass: 'Wizard', charLevel: '4', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, spellcastingAbility: 'int', multiclasses: [{ className: 'Artificer', level: 2 }], lastLeveledClass: 'Artificer', optionalPicks: { 'Artificer:Infusions': ['Enhanced Defense', 'Enhanced Weapon', 'Repeating Shot', 'Returning Weapon'] } };
+    await openFixture(b, alcFix);
     await dismissPrompts(b);
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
+    await b.evaluate(`(() => { const sel = document.querySelector('#lu-level-section-3 .lu-subclass-select'); sel.value = 'Alchemist'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(400);
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
-    const subs = await b.evaluate(`[CharStore.lv('charSubclass'), CharStore.lv('mcSubclass_Artificer'), Multiclass.getMulticlasses()[0].level].join(' | ')`);
-    check('a multiclass below its subclass level loses its own subclass, and the main class keeps its', subs === 'School of Evocation |  | 2', subs);
+    await dismissPrompts(b);
+    const alcRes = `CharStore.lv('resources', []).filter(r => /Experimental Elixir/.test(r.name)).length`;
+    const subsUp = await b.evaluate(`[CharStore.lv('mcSubclass_Artificer'), Multiclass.getMulticlasses()[0].level, ${alcRes}].join(' | ')`);
+    await respecTo(6);
+    const subs = await b.evaluate(`[CharStore.lv('charSubclass'), CharStore.lv('mcSubclass_Artificer') || '', Multiclass.getMulticlasses()[0].level, ${alcRes}].join(' | ')`);
+    check('a respec below a multiclass\'s subclass level takes its subclass and its uses, and the main class keeps its', /^Alchemist \| 3 \| [1-9]/.test(subsUp) && subs === 'School of Evocation |  | 2 | 0', subsUp + ' / ' + subs);
 
-    // The level the button puts in moves to the class you raise.
+    // The level the button puts in moves to the class whose tab is picked.
     await openFixture(b, { charClass: 'Wizard', charLevel: '4', charSubclass: 'School of Evocation', int: 16, hpMethod: 'fixed', hpMax: 40, hpCurrent: 40, multiclasses: [{ className: 'Artificer', level: 1 }], lastLeveledClass: 'Wizard' });
     await dismissPrompts(b);
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
     await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(300);
     const moved2 = await b.evaluate(`[document.getElementById('levelup-total-level').textContent, LevelUp._statsByClass.Wizard.startLevel + '->' + LevelUp._statsByClass.Wizard.newLevel, LevelUp._startLevel + '->' + LevelUp._newLevel].join(' | ')`);
-    check('raising another class takes the level the button put in: one level, not two', moved2 === 'Character level 5→6 | 4->4 | 1->2', moved2);
+    check('picking another class\'s tab takes the level the button put in: one level, not two', moved2 === 'Character level 5→6 | 4->4 | 1->2', moved2);
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
     // A feature that lists others (an Armorer's Armor Model) shows them, and they aren't listed twice.
@@ -2808,7 +2818,7 @@ async function mainProfile() {
     check('going to a missing choice scrolls the body of the window, not the window', (await winTop()) === topBefore && (await b.evaluate(`document.getElementById('levelup-body').scrollTop > 0`)), topBefore + ' ' + (await winTop()));
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
-    console.log('\n-- Builder tabs that keep their size, a Tools heading, and XP when a level comes off');
+    console.log('\n-- Builder tabs that keep their size, a Tools heading, and XP through a respec');
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', charXP: 9000, hpMethod: 'fixed', hpMax: 44, hpCurrent: 44, toolProficiencies: ["Thieves' Tools", "Tinker's Tools"] });
     await dismissPrompts(b);
     await b.evaluate(`Sheet.openCustomItemModal()`); await sleep(300);
@@ -2825,10 +2835,12 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.skill-order-btn[data-order="alpha"]').click()`); await sleep(100);
     check('the tools have a heading of their own after the skills, in either order, with their names as written', headAlpha === "Tools | true | Thieves' Tools, Tinker's Tools" && headAbility === headAlpha, headAlpha + ' / ' + headAbility);
     await b.evaluate(`document.getElementById('btn-level-up').click()`); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click(); document.getElementById('lu-lvl-dec').click()`); await sleep(400);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
-    const xpDown = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('charXP')].join()`);
-    check('a level taken off sets XP to the least the new level needs', xpDown === '4,2700', xpDown);
+    await b.evaluate(`(() => { (LevelUp._pending[6] ??= {}).asi = { type: 'asi', deltas: { str: 2 } }; document.getElementById('levelup-confirm').click(); })()`); await sleep(1500);
+    await dismissPrompts(b);
+    const xpUp =await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('charXP')].join()`);
+    await respecTo(5);
+    const xpDown = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('charXP'), document.getElementById('charXP').value, document.getElementById('btn-level-up').classList.contains('is-ready')].join()`);
+    check('a respec keeps the XP earned, so the level can be taken again straight away', xpUp === '6,14000' && xpDown === '5,14000,14000,true', xpUp + ' / ' + xpDown);
 
     console.log('\n-- Features apart, the notes filling the window');
     // A multiclass groups its features by class: apart within each group too.
@@ -3223,7 +3235,7 @@ async function mainProfile() {
     })()`);
     check('suggested characteristics roll again once they are all filled', reroll === 'Roll the rest for me | Roll them again | true | 2', reroll);
 
-    console.log('\n-- Undo, redo and reset');
+    console.log('\n-- Undo, redo and respec');
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', int: 16, resistances: ['fire'], resources: [{ name: 'Arcane Recovery', max: 1, used: 0, refresh: 'lr' }] });
     await dismissPrompts(b);
     const undoState = `[!document.getElementById('btn-undo').disabled, !document.getElementById('btn-redo').disabled].join('/')`;
@@ -3239,15 +3251,16 @@ async function mainProfile() {
     await b.evaluate(`document.getElementById('btn-undo').click()`); await sleep(100);
     const inPlace = await b.evaluate(`[CharStore.lv('resources')[0].used, document.querySelector('#resources-list .resource-count b').textContent].join(' | ')`);
     check('a change made in place (a use spent) can be undone, and the list shows it', inPlace === '0 | 1', inPlace);
-    await b.evaluate(`(() => { const snap = JSON.parse(JSON.stringify(CharStore.activeData)); snap.charName = 'Fresh'; delete snap._creationSnapshot; CharStore.activeData._creationSnapshot = JSON.stringify(snap); CharStore.saveCharacter(CharStore.activeId, CharStore.activeData); })()`);
+    // Made at level 4 with less Intelligence: a respec can go back there.
+    await b.evaluate(`(() => { const snap = JSON.parse(JSON.stringify(CharStore.activeData)); Object.assign(snap, { charName: 'Fresh', charLevel: '4', int: 14 }); delete snap._creationSnapshot; CharStore.activeData._creationSnapshot = JSON.stringify(snap); CharStore.saveCharacter(CharStore.activeId, CharStore.activeData); })()`);
     const resetId = await b.evaluate('CharStore.activeId');
     await b.evaluate(`location.hash = '#home'`); await sleep(400);
     await b.evaluate(`location.hash = '#sheet/${resetId}'`); await b.waitFor(`CharStore.activeId === '${resetId}' && !CharStore._loading`, 30000); await sleep(1000);
     await dismissPrompts(b);
-    const resetOpen = await b.evaluate(`(() => { document.getElementById('btn-reset-creation').click(); return !document.getElementById('reset-creation-modal').hidden; })()`);
-    check('the reset button still opens its window after opening the character again', resetOpen);
-    const resetDone = await b.evaluate(`(() => { const c = document.getElementById('reset-creation-confirm'); c.disabled = false; c.click(); const after = CharStore.lv('charName'); document.getElementById('btn-undo').click(); return [after, CharStore.lv('charName')].join(' | '); })()`);
-    check('the reset brings back the character as made, and Undo takes it back', resetDone === 'Fresh | Zed', resetDone);
+    const resetOpen = await b.evaluate(`(() => { const btn = document.getElementById('btn-reset-creation'); const shown = !btn.hidden; btn.click(); return [shown, !document.getElementById('reset-creation-modal').hidden, [...document.querySelectorAll('#respec-points .respec-point')].map(p => p.textContent.replace(/\\s+/g, ' ').trim()).join(' / ')].join(' | '); })()`);
+    check('the Respec button shows, and opens its window, after opening the character again', resetOpen === 'true | true | Level 4 as you made it', resetOpen);
+    const resetDone = await b.evaluate(`(() => { const row = () => [CharStore.lv('charLevel'), CharStore.lv('int'), CharStore.lv('charName')].join(); document.querySelector('#respec-points .respec-point').click(); document.getElementById('reset-creation-confirm').click(); const after = row(); document.getElementById('btn-undo').click(); return after + ' | ' + row(); })()`);
+    check('the respec brings back the build as made, keeps the name, and Undo takes it back', resetDone === '4,14,Zed | 5,16,Zed', resetDone);
 
     console.log('\n-- The dice roller: advantage on one die of any size');
     const diceAdv = await b.evaluate(`(() => {
@@ -4016,7 +4029,6 @@ async function mainProfile() {
     console.log('\n-- The level-up window');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(500);
     const luHead = await b.evaluate(`(() => { const gems = [...document.querySelectorAll('#lu-level-track i')]; return [document.getElementById('levelup-total-level').textContent.replace(/\\s+/g, ' ').trim(), gems.length, gems.filter(g => g.classList.contains('is-have')).length, gems.filter(g => g.classList.contains('is-new')).length, gems.findIndex(g => g.hasAttribute('data-now'))].join(' | '); })()`);
     check('the title says the level it goes to, over a track of the class\'s twenty levels', luHead === 'Character level 2→3 | 20 | 2 | 1 | 2', luHead);
     const scCards = await b.evaluate(`(() => { const cards = [...document.querySelectorAll('.lu-sc-card')], sel = document.querySelector('.lu-subclass-select'); return { n: cards.length, options: sel.options.length - 1, blurbs: cards.filter(c => c.querySelector('.lu-sc-blurb').textContent.trim().length > 10).length, champ: !!cards.find(c => c.dataset.sc === 'Champion' && /PHB/.test(c.textContent)) }; })()`);
@@ -4035,7 +4047,6 @@ async function mainProfile() {
 
     // Hit points: no section in the window, a line of what they become, and a gear for how they grow.
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
     const hpLine = await b.evaluate(`(() => { const t = s => document.querySelector('#lu-hp-line ' + s)?.textContent.trim(); return { section: !!document.querySelector('.lu-hp-shared-section, #lu-hp-section-wrapper, input[name="lu-hp-method"]'), from: +t('.lu-hp-from'), to: +t('.lu-hp-to'), delta: t('.lu-hp-delta'), how: t('.lu-hp-how'), max: +CharStore.lv('hpMax') }; })()`);
     check('the level-up window asks nothing about hit points: a line says what they become', !hpLine.section && hpLine.from === 28 && hpLine.to === 36 && hpLine.delta === '+8' && /^fixed value, 6 \+ 2 a level$/.test(hpLine.how), JSON.stringify(hpLine));
     await b.evaluate(`document.querySelector('#lu-hp-line .lu-hp-set').click()`); await sleep(300);
@@ -4069,22 +4080,17 @@ async function mainProfile() {
     await b.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(100);
     check('and Escape closes the window without changing anything', await b.evaluate(`!document.getElementById('hp-recalc-modal') && +CharStore.lv('hpMax') === 52`));
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
     check('with Manual, the level-up window says the maximum is left to the player', await b.evaluate(`(() => { const l = document.getElementById('lu-hp-line'); return !l.querySelector('.lu-hp-to') && l.querySelector('.lu-hp-from').textContent === '52' && /you change it yourself/.test(l.textContent); })()`));
     await b.evaluate('LevelUp.close()');
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, charRace: 'Tiefling', charSubrace: 'Zariel' });
     check('a Tiefling starts with only the cantrip', (await racial()) === 'Thaumaturgy:0', await racial());
     await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
     await b.evaluate(`LevelUp._pending[3].subclass = 'Champion'; document.getElementById('levelup-confirm').click()`); await sleep(1200);
     await dismissPrompts(b);
     check('reaching level 3 adds that spell', (await racial()) === 'Searing Smite:1,Thaumaturgy:0', await racial());
-    await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
-    check('lowering the level has no racial spell to tick', await b.evaluate(`!document.querySelector('[data-down-spell="Searing Smite"]')`));
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
-    check('and takes it away by itself', (await racial()) === 'Thaumaturgy:0', await racial());
+    const tieflingList = await respecTo(2);
+    check('a respec to level 2 takes that spell away by itself', /^Level 2 as it was on /.test(tieflingList) && (await racial()) === 'Thaumaturgy:0', tieflingList + ' ' + (await racial()));
 
     await openFixture(b, { charClass: 'Cleric', charLevel: '1', spellcastingAbility: 'wis', charRace: 'Halfling', charSubrace: 'Mark of Healing', charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }] });
     check('a spell already known stays yours, and is not added twice', await b.evaluate(`CharStore.lv('charSpells').filter(s => s.name === 'Cure Wounds').length === 1`));
@@ -4095,7 +4101,6 @@ async function mainProfile() {
     const rowOf = name => `[...document.querySelectorAll('#lu-prep-list-3 .wiz-spell-row')].find(r => r.querySelector('.wiz-spell-col-name-text').textContent === ${JSON.stringify(name)})`;
     await openFixture(b, rangerAt(2));
     await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
     check('the list warns before the option is taken', await b.evaluate(`/Free at level 3 if you take the optional Primal Awareness/.test(${rowOf('Speak with Animals')}.innerHTML)`));
     await b.evaluate(`${rowOf('Speak with Animals')}.querySelector('input').click()`); await sleep(100);
     await b.evaluate(`document.querySelector('.lu-opt-feat-check[data-feat="Primal Awareness"]').click()`); await sleep(150);
@@ -4116,14 +4121,12 @@ async function mainProfile() {
     check('its free casts are tracked', (await resources(b))['Primal Awareness']?.max === 1);
     // A level at a time: 4, then 5.
     await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
     await b.evaluate(String.raw`(async () => {
       LevelUp._pending[4].asi = { type: 'asi', deltas: { wis: 2 } };
       document.getElementById('levelup-confirm').click(); await new Promise(r => setTimeout(r, 1200));
     })()`);
     await dismissPrompts(b);
     await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
     const needs = await b.evaluate(`[...document.querySelectorAll('#levelup-body .lu-section-title')].map(e => e.textContent.trim()).join(' | ')`);
     const toFive = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -4135,111 +4138,43 @@ async function mainProfile() {
     check('reaching level 5 completes', String(toFive) === '5', String(toFive) + ' ' + b.dialogs.join(' | ') + ' ' + needs);
     check('Beast Sense arrives at level 5', await hasSpell('Beast Sense'));
 
-    console.log('\n-- Lowering a level');
-    await b.evaluate('LevelUp.open()'); await sleep(800);
-    for (let i = 0; i < 3; i++) { await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500); }
-    const lowering = await b.evaluate(`({ ticked: [...document.querySelectorAll('[data-down-spell]')].filter(c => c.checked).map(c => c.dataset.downSpell), lost: document.getElementById('levelup-body').textContent })`);
-    check('the level-down lists the spells that go', ['Hail of Thorns', 'Absorb Elements'].every(n => lowering.ticked.includes(n)) && !lowering.ticked.includes('Cure Wounds'), JSON.stringify(lowering.ticked));
-    check('it mentions the Primal Awareness spells too', /Speak with Animals \(Primal Awareness\)/.test(lowering.lost) && /Beast Sense \(Primal Awareness\)/.test(lowering.lost));
-    await b.evaluate(`document.querySelector('[data-down-spell="Absorb Elements"]').click()`); await sleep(50);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
+    console.log('\n-- A respec and spells');
+    // Learned from a scroll (added by hand): it stays through a respec.
+    await b.evaluate(`Sheet.addSpellToSheet({ name: 'Fog Cloud', level: 1 })`); await sleep(200);
+    const rangerList = await respecTo(2);
+    check('each level confirmed is offered, and the one the first level-up started from', /^Level 4 levelled up [^/]+ \/ Level 3 levelled up [^/]+ \/ Level 2 as it was on [^/]+$/.test(rangerList), rangerList);
     const after = await b.evaluate(`CharStore.lv('charSpells').map(s => s.name).sort().join()`);
-    check('going back to level 2 takes those spells away, keeping what was unticked', after === 'Absorb Elements,Cure Wounds,Goodberry', after);
-    check('the option goes with its level', await b.evaluate(`!CharStore.lv('optionalFeatures').includes('Primal Awareness')`));
+    check('a respec to level 2 puts the spells back as they were then, keeping one learned by hand', after === 'Cure Wounds,Fog Cloud,Goodberry', after);
+    check('the option goes with its level', await b.evaluate(`!(CharStore.lv('optionalFeatures') || []).includes('Primal Awareness')`));
     check('and its free casts', !(await resources(b))['Primal Awareness']);
+    check('the character is level 2, and the points above it go', await b.evaluate(`Sheet.getLevel() === 2 && !(CharStore.lv('_levelPoints') || []).some(p => p.level > 2) && document.getElementById('btn-reset-creation').hidden`));
 
-    // A swap comes back when its level goes.
-    await openFixture(b, rangerAt(5, { charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Lesser Restoration', level: 2, prepared: true }], spellLog: { Ranger: { 5: { added: ['Lesser Restoration', 'Jump'], removed: [{ name: 'Goodberry', level: 1, prepared: true }] } } } }));
-    await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
-    const swapped = await b.evaluate(`CharStore.lv('charSpells').map(s => s.name).sort().join()`);
-    check('a spell swapped away at that level comes back', swapped === 'Cure Wounds,Goodberry', swapped);
-
-    // Characters levelled before the log existed: the spell can't be cast any more.
-    await openFixture(b, rangerAt(5, { charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Lesser Restoration', level: 2, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] }));
-    await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
-    const legacy = await b.evaluate(`[...document.querySelectorAll('[data-down-spell]')].filter(c => c.checked).map(c => c.dataset.downSpell).join()`);
-    check('with no record, spells too high to cast still go, and hand-added ones stay', legacy === 'Lesser Restoration', legacy);
-    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
-
-    // Another class that can cast it keeps it.
-    await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', spellcastingAbility: 'wis', multiclasses: [{ className: 'Druid', level: 3 }], lastLeveledClass: 'Ranger', charSpells: [{ name: 'Lesser Restoration', level: 2, prepared: true }] });
-    await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500);
-    check('a spell another class can still cast is left alone', await b.evaluate(`!document.querySelector('[data-down-spell="Lesser Restoration"]')`));
-    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
-
-    // Removing a class takes its spells with it.
+    // A class the character has stays: only one added in the window comes off there.
     await openFixture(b, { charClass: 'Fighter', charLevel: '5', multiclasses: [{ className: 'Ranger', level: 3 }], lastLeveledClass: 'Ranger', optionalFeatures: ['Primal Awareness'], charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }] });
     check('a multiclass Ranger gets the free spell too', await hasSpell('Speak with Animals'));
     await b.evaluate(`LevelUp.open()`); await sleep(800);
-    await b.evaluate(`LevelUp._removeMulticlassTab('Ranger')`); await sleep(400);
-    const noRanger = await b.evaluate(`CharStore.lv('charSpells').map(s => s.name).join()`);
-    check('removing the class removes its spells', noRanger === '', noRanger);
+    const keptClass = await b.evaluate(`(() => { const x = document.querySelectorAll('#levelup-tabs .lu-tab-remove').length; LevelUp._removeMulticlassTab('Ranger'); return [x, CharStore.lv('multiclasses').map(m => m.className + m.level).join(), CharStore.lv('charSpells').map(s => s.name).sort().join()].join(' | '); })()`);
+    check('a class the character has has no × in the level-up, and stays with its spells', keptClass === '0 | Ranger3 | Cure Wounds,Speak with Animals', keptClass);
     await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
-    console.log('\n-- Lowering a level and Expertise');
+    console.log('\n-- A respec and Expertise');
     const expertOn = () => b.evaluate(`Sheet.SKILLS.filter(s => CharStore.lv('skillExpert_' + s.key)).map(s => s.key).sort().join()`);
-    const lowerOnce = async () => { await b.evaluate('LevelUp.open()'); await sleep(800); await b.evaluate(`document.getElementById('lu-lvl-dec').click()`); await sleep(500); };
     const skillMod = key => b.evaluate(`document.getElementById('skill-${key}').textContent.trim()`);
     const expertFields = keys => Object.fromEntries(keys.flatMap(k => [['skillProf_' + k, true], ['skillExpert_' + k, true]]));
     const bard = (level, keys, extra = {}) => ({ charClass: 'Bard', charLevel: String(level), charSubclass: 'College of Lore', spellcastingAbility: 'cha', cha: 10, hpMethod: 'fixed', hpMax: 60, hpCurrent: 60, charSpells: [], ...expertFields(keys), ...extra });
 
     await openFixture(b, bard(2, [], { skillProf_arcana: true, skillProf_history: true, skillProf_nature: true, skillExpert_nature: true }));
     await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(800);
     b.dialogs.length = 0;
     await b.evaluate(`LevelUp._pending[3].subclass = 'College of Valor'; LevelUp._pending[3].expertise = ['arcana', 'history']; LevelUp._pending[3].newPreparedSpells = ['Sleep']; document.getElementById('levelup-confirm').click()`); await sleep(1200);
     await dismissPrompts(b);
     check('Bard 3 records its Expertise choices', await b.evaluate(`CharStore.lv('expertiseLog')?.Bard?.[3]?.join() === 'arcana,history'`), b.dialogs.join(' | '));
     const doubled = await skillMod('arcana');
-    await lowerOnce();
-    const shown = await b.evaluate(`[...document.querySelectorAll('[data-down-expert]')].filter(c => c.checked).map(c => c.dataset.downExpert).sort().join()`);
-    check('the level-down lists only the skills that level gave', shown === 'arcana,history', shown);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
-    check('lowering the level keeps your other Expertise', (await expertOn()) === 'nature', await expertOn());
+    await respecTo(2);
+    check('a respec takes back the Expertise that level gave, and keeps the rest', (await expertOn()) === 'nature', await expertOn());
     check('the skills stay proficient', await b.evaluate(`CharStore.lv('skillProf_arcana') === true && document.querySelector('.skill-state-toggle[data-skill="arcana"]').dataset.state === '1'`));
     check('the bonus on the sheet drops straight away', (await skillMod('arcana')) === '+3' && doubled === '+5', doubled + ' -> ' + (await skillMod('arcana')));
     check('the kept Expertise still shows', await b.evaluate(`document.querySelector('.skill-state-toggle[data-skill="nature"]').dataset.state === '2'`));
-
-    // A skill can be kept by unticking it.
-    await openFixture(b, bard(10, ['arcana', 'history', 'nature', 'stealth'], { expertiseLog: { Bard: { 3: ['arcana', 'history'], 10: ['nature', 'stealth'] } } }));
-    await lowerOnce();
-    await b.evaluate(`document.querySelector('[data-down-expert="stealth"]').click()`); await sleep(50);
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
-    check('an unticked skill keeps its Expertise', (await expertOn()) === 'arcana,history,stealth', await expertOn());
-
-    // Levelled before the record existed: the player says which, and feats stay out of it.
-    await openFixture(b, bard(10, ['arcana', 'history', 'nature', 'stealth', 'religion'], { feats: [{ name: 'Skill Expert', choices: {}, granted: { expertise: ['religion'] } }] }));
-    await lowerOnce();
-    const offered = await b.evaluate(`[...document.querySelectorAll('[data-down-expert-pick]')].map(c => c.dataset.downExpertPick).sort().join()`);
-    check('with no record, it offers the skills to give up, without feat ones', offered === 'arcana,history,nature,stealth', offered);
-    b.dialogs.length = 0;
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(400);
-    // Asked in the window, above its buttons (no browser alert).
-    const askedFor = await b.evaluate(`document.getElementById('lu-need')?.textContent || ''`);
-    check('it asks for the choice first, in the window', /choose 2 skills/.test(askedFor) && !b.dialogs.length && (await expertOn()).includes('stealth'), askedFor + ' | ' + b.dialogs.join(' | '));
-    await b.evaluate(`['nature', 'stealth', 'arcana'].forEach(k => document.querySelector('[data-down-expert-pick="' + k + '"]').click())`); await sleep(50);
-    check('it stops at the number owed', await b.evaluate(`document.querySelectorAll('[data-down-expert-pick]:checked').length === 2`));
-    b.dialogs.length = 0;
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
-    check('only the chosen skills lose it', (await expertOn()) === 'arcana,history,religion' && b.dialogs.length === 0, await expertOn());
-
-    // A level with no Expertise leaves it all alone.
-    await openFixture(b, bard(5, ['arcana', 'history']));
-    await lowerOnce();
-    check('a level with no Expertise has no such section', await b.evaluate(`!document.getElementById('lu-down-expertise')`));
-    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1200);
-    check('and changes none', (await expertOn()) === 'arcana,history', await expertOn());
-
-    // Removing a class only takes what it recorded.
-    await openFixture(b, { charClass: 'Fighter', charLevel: '5', multiclasses: [{ className: 'Bard', level: 3 }], lastLeveledClass: 'Bard', charSpells: [], ...expertFields(['arcana', 'history', 'nature']), expertiseLog: { Bard: { 3: ['arcana', 'history'] } } });
-    await b.evaluate('LevelUp.open()'); await sleep(800);
-    await b.evaluate(`LevelUp._removeMulticlassTab('Bard')`); await sleep(400);
-    check('removing a class takes its Expertise only', (await expertOn()) === 'nature', await expertOn());
-    await b.evaluate(`document.getElementById('levelup-cancel').click()`); await sleep(300);
 
     console.log('\n-- Multiclass level up keeps the other class intact');
     await openFixture(b, {
@@ -4247,8 +4182,6 @@ async function mainProfile() {
       multiclasses: [{ className: 'Barbarian', level: 1 }], lastLeveledClass: 'Barbarian',
     });
     await b.evaluate('LevelUp.open()');
-    await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`);
     await sleep(800);
     b.dialogs.length = 0;
     await b.evaluate(`document.getElementById('levelup-confirm').click()`);
@@ -4312,8 +4245,6 @@ async function mainProfile() {
     console.log('\n-- Choosing a casting subclass in the level-up modal');
     await openFixture(b, { charClass: 'Fighter', charLevel: '2', int: 14 });
     await b.evaluate('LevelUp.open()');
-    await sleep(800);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`);
     await sleep(800);
     await b.evaluate(`(() => { const s = document.getElementById('lu-subclass-select-3'); s.value = 'Eldritch Knight'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await sleep(800);
@@ -4394,7 +4325,6 @@ async function mainProfile() {
     await tick('Compelled Duel'); await sleep(100); await tick('Compelled Duel'); await sleep(100);
     await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(200);
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
     await b.evaluate(`document.querySelector('.lu-sc-card[data-sc="Oath of the Crown"]').click()`); await sleep(200);
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
     await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove()`);
@@ -5557,7 +5487,6 @@ async function wizardEveryClass() {
     console.log('\n-- Level 1 caster made without a subclass');
     await openFixture(b, { charClass: 'Cleric', charLevel: '1', charSubclass: '', wis: 16 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(500);
     check('level 2 offers the missed subclass', await b.evaluate("!!document.getElementById('lu-subclass-select-2')"));
     await b.evaluate("document.getElementById('levelup-cancel').click()"); await sleep(200);
 
@@ -5624,7 +5553,6 @@ async function wizardEveryClass() {
     console.log('\n-- Eldritch Knight schools');
     await openFixture(b, { charClass: 'Fighter', charLevel: '3', charSubclass: 'Eldritch Knight', int: 14, charSpells: [] });
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
     const school = await b.evaluate(String.raw`(() => {
       const shield = DndData.spells.find(s => s.name === 'Shield');
       const sleep = DndData.spells.find(s => s.name === 'Sleep');
@@ -5636,7 +5564,6 @@ async function wizardEveryClass() {
     console.log('\n-- Swapping within the schools');
     await openFixture(b, { charClass: 'Fighter', charLevel: '4', charSubclass: 'Eldritch Knight', int: 14, charSpells: [{ name: 'Shield', level: 1, prepared: true }, { name: 'Sleep', level: 1, prepared: true }] });
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
     const swap = await b.evaluate(String.raw`(() => {
       const s = n => DndData.spells.find(x => x.name === n);
       return { inSchool: LevelUp._swapSchoolAllowed('Fighter', 5, 'Shield', s('Thunderwave')), leave: LevelUp._swapSchoolAllowed('Fighter', 5, 'Shield', s('Charm Person')), free: LevelUp._swapSchoolAllowed('Fighter', 5, 'Sleep', s('Charm Person')) };
@@ -5807,7 +5734,6 @@ async function wizardEveryClass() {
 
     await openFixture(b, { charClass: 'Fighter', charLevel: '7', str: 14, feats: ['Alert'] });
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
     const asi = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       const sec = document.getElementById('lu-asi-section-8');
@@ -6062,7 +5988,6 @@ async function wizardEveryClass() {
     // Fighting styles at level up.
     await openFixture(b, { charClass: 'Paladin', charLevel: '1', str: 16, cha: 14, hpMax: 12, hpCurrent: 12 });
     await b.evaluate('LevelUp.open()'); await sleep(500);
-    await b.evaluate("document.getElementById('lu-lvl-inc').click()"); await sleep(600);
     const paladinStyle = await b.evaluate(`({ section: !!document.getElementById('lu-base-fs-section-2'), styles: [...document.querySelectorAll('#lu-base-fs-grid-2 input')].map(i => i.value) })`);
     check('a Paladin chooses a Fighting Style at level 2', paladinStyle.section && paladinStyle.styles.includes('Defense') && !paladinStyle.styles.includes('Archery'), JSON.stringify(paladinStyle));
     await b.evaluate("document.getElementById('levelup-cancel').click()");
@@ -6648,24 +6573,25 @@ async function wizardEveryClass() {
     check('an item adds to the hit point maximum, once, without healing', itemBonuses.hpOff[0] == 40 && itemBonuses.hpOn[0] == 50 && itemBonuses.hpOn[1] == 25 && itemBonuses.hpOn[2] == 50 && itemBonuses.hpAgain[0] == 50 && /Amulet/.test(itemBonuses.tip), JSON.stringify(itemBonuses));
     check('taking it off lowers the maximum and caps current hit points', itemBonuses.hpOffAgain[0] == 40 && itemBonuses.hpOffAgain[1] == 40, JSON.stringify(itemBonuses.hpOffAgain));
 
-    // Dropping a level recalculates hit points and keeps what items and Tough add.
-    await openFixture(b, { charClass: 'Fighter', charSubclass: 'Champion', charLevel: '5', con: 10, speed: 30, hpMax: 34, hpCurrent: 34, hitDice: JSON.stringify([{ die: 10, total: 5, used: 0 }]), inventory: [
-      { name: 'Amulet', qty: 1, category: 'gear', active: true, effects: { hpMax: 10 } },
-    ] });
+    // A respec keeps what an item gained since adds to hit points, and has Tough's for that level.
+    await openFixture(b, { charClass: 'Fighter', charSubclass: 'Champion', charLevel: '4', con: 10, speed: 30, hpMethod: 'fixed', hpMax: 28, hpCurrent: 28 });
     const dropped = await b.evaluate(String.raw`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
-      Sheet.recalcAll(); await wait(30);
       Sheet.addFeat('Tough'); await wait(60);
-      const before = CharStore.lv('hpMax');
       LevelUp.open(); await wait(400);
-      document.getElementById('lu-lvl-dec').click(); await wait(500);
-      const preview = document.querySelector('#lu-hp-line .lu-hp-to')?.textContent;
-      document.getElementById('levelup-confirm').click(); await wait(600);
-      return { before, preview, after: CharStore.lv('hpMax'), level: CharStore.lv('charLevel'), tough: CharStore.lv('featHpBonus'), item: CharStore.lv('itemHpBonus') };
+      document.getElementById('levelup-confirm').click(); await wait(900);
+      const up = CharStore.lv('hpMax');
+      const inv = CharStore.lv('inventory') || [];
+      inv.push({ name: 'Amulet', qty: 1, category: 'gear', active: true, effects: { hpMax: 10 } });
+      CharStore.sv('inventory', inv); Sheet.recalcAll(); await wait(60);
+      const withItem = CharStore.lv('hpMax');
+      CharStore.sv('hpCurrent', withItem);
+      Sheet._openResetCreationModal(); Sheet._pickRespecPoint(4); Sheet._confirmResetCreation(); await wait(600);
+      return { up, withItem, after: CharStore.lv('hpMax'), cur: CharStore.lv('hpCurrent'), shown: document.getElementById('hpMax').value, level: CharStore.lv('charLevel'), tough: CharStore.lv('featHpBonus'), item: CharStore.lv('itemHpBonus') };
     })()`);
     await dismissPrompts(b);
-    // 10 at level 1 + 6 x 3 levels = 28, + 10 from the item, + 8 from Tough at level 4.
-    check('dropping a level keeps item and Tough hit points', dropped.level == 4 && dropped.after == 46 && /46/.test(dropped.preview || '') && dropped.tough == 8 && dropped.item == 10, JSON.stringify(dropped));
+    // 10 at level 1 + 6 x 3 levels = 28, + 8 from Tough at level 4, + 10 from the item gained since.
+    check('a respec keeps the hit points an item adds, and Tough\'s at that level', dropped.up == 44 && dropped.withItem == 54 && dropped.level == 4 && dropped.after == 46 && dropped.cur == 46 && dropped.shown == 46 && dropped.tough == 8 && dropped.item == 10, JSON.stringify(dropped));
 
     // A repeatable feat, and the wizard's step.
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', int: 16, hpMax: 30, hpCurrent: 30 });
@@ -6756,7 +6682,6 @@ async function wizardEveryClass() {
       Sheet.addFeat('Tough'); await wait(40);
       out.toughBefore = CharStore.lv('hpMax');
       LevelUp.open(); await wait(400);
-      document.getElementById('lu-lvl-inc').click(); await wait(500);
       const sec = document.getElementById('lu-asi-section-8');
       out.hasSection = !!sec;
       if (!sec) return out;
