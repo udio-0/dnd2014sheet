@@ -326,6 +326,8 @@ window.CharStore = {
     // The sheet redraws what depends on these. Outside the page (tests) there is no sheet.
     if (typeof Sheet !== 'undefined') {
       if (key === 'hpCurrent' || key === 'hpMax' || key === 'hpTemp') Sheet._refreshHpBar?.();
+      // A new maximum while exhaustion halves it: the Max field shows the half.
+      if (key === 'hpMax') Sheet._syncHpMaxShown?.();
       if (key === 'portraitData' || key === 'charName') Sheet._renderHeroPortrait?.();
     }
   },

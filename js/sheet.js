@@ -1831,7 +1831,7 @@ window.Sheet = {
     this.sv('itemHpBonus', target);
     const max = Math.max(1, (parseInt(this.lv('hpMax', 0)) || 0) + delta);
     this.sv('hpMax', max);
-    if (hpEl) hpEl.value = max;
+    if (hpEl) hpEl.value = this.hpMaxNow();
     if ((parseInt(this.lv('hpCurrent', 0)) || 0) > max) {
       this.sv('hpCurrent', max);
       const curEl = this.$('hpCurrent');
@@ -2089,7 +2089,7 @@ window.Sheet = {
           if (el.min !== '' && n < Number(el.min)) el.value = el.min;
           if (el.max !== '' && n > Number(el.max)) el.value = el.max;
           if (key === 'hpCurrent') {
-            const max = parseInt(this.lv('hpMax', 0)) || 0;
+            const max = this.hpMaxNow();
             if (max > 0 && Number(el.value) > max) el.value = max;
           }
         }
@@ -8200,9 +8200,14 @@ window.Sheet = {
     input.addEventListener('blur', () => setTimeout(() => dropdown.style.display = 'none', 200));
   },
 
+  // Realistic Capacity (on unless switched off): bags hold only what they can carry. Off, they hold
+  // anything; what a bag takes (a quiver, arrows) still applies, and it all still counts as carried.
+  _bagLimitsOn() { return this.lv('bagLimits', true) !== false; },
+
   // Returns the max weight a container can hold, or null if unlimited.
   // Checks structured containerCapacity.weight first, then parses the string capacity field.
   _containerMaxWeight(container) {
+    if (!this._bagLimitsOn()) return null;
     if (container.containerCapacity?.weight?.[0] != null) return container.containerCapacity.weight[0];
     if (container.capacityStr) {
       const m = String(container.capacityStr).match(/([\d.]+)\s*lb/i);
@@ -8245,7 +8250,7 @@ window.Sheet = {
   // 5etools stores this as containerCapacity.item: [{"arrow|phb": 20}] where the value is the count.
   _containerMaxItemCount(container, item) {
     const restrictions = container.containerCapacity?.item;
-    if (!restrictions) return null;
+    if (!restrictions || !this._bagLimitsOn()) return null;
     const names = this._containerNamesFor(item);
     for (const r of restrictions) {
       if (typeof r !== 'object' || r === null) continue;
@@ -8789,7 +8794,7 @@ window.Sheet = {
           ${isTattoo ? '' : `<div class="qty-wrap">
             <div class="qty-controls">
               <button class="qty-btn qty-minus" tabindex="-1">−</button>
-              <input type="number" value="${item.qty}" min="1" max="999" data-item="${item.name}">
+              <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${this._fmtCount(item.qty)}" data-item="${this._esc(item.name)}" aria-label="How many" title="${(item.qty || 1).toLocaleString('en-US')}">
               <button class="qty-btn qty-plus" tabindex="-1">+</button>
             </div>
             ${totalWStr ? `<div class="inv-card-total-weight">${totalWStr}</div>` : ''}
@@ -8797,19 +8802,28 @@ window.Sheet = {
         </div>`;
       if (isTattoo) card.classList.add('inv-card-tattoo');
 
+      // The box shows the count short (1.5k); typing in it shows all of it.
       const input = card.querySelector('input');
-      const applyQty = (qty) => {
-        qty = Math.min(999, Math.max(1, qty));
-        input.value = qty;
-        const tw = card.querySelector('.inv-card-total-weight');
-        if (tw && item.weight) { const t = item.weight * qty; tw.textContent = `${Number.isInteger(t) ? t : t.toFixed(2)} lb.`; }
-        const splitBtn = card.querySelector('.inv-split-btn');
-        if (splitBtn) splitBtn.hidden = qty <= 1;
-        this._saveInvQty(item.itemId, qty);
+      let count = Math.max(1, parseInt(item.qty) || 1);
+      const showCount = () => {
+        input.value = document.activeElement === input ? String(count) : this._fmtCount(count);
+        input.title = count.toLocaleString('en-US');
       };
-      input?.addEventListener('change', e => applyQty(parseInt(e.target.value) || 1));
-      card.querySelector('.qty-minus')?.addEventListener('click', () => applyQty((parseInt(input.value) || 1) - 1));
-      card.querySelector('.qty-plus')?.addEventListener('click',  () => applyQty((parseInt(input.value) || 1) + 1));
+      const applyQty = (qty) => {
+        count = Math.min(this.MAX_STACK, Math.max(1, qty));
+        showCount();
+        const tw = card.querySelector('.inv-card-total-weight');
+        if (tw && item.weight) { const t = item.weight * count; tw.textContent = `${Number.isInteger(t) ? t : t.toFixed(2)} lb.`; }
+        const splitBtn = card.querySelector('.inv-split-btn');
+        if (splitBtn) splitBtn.hidden = count <= 1;
+        this._saveInvQty(item.itemId, count);
+      };
+      input?.addEventListener('focus', () => { input.value = String(count); setTimeout(() => input.select(), 0); });
+      input?.addEventListener('blur', showCount);
+      input?.addEventListener('change', e => { const n = this._parseCount(e.target.value); if (n === null) showCount(); else applyQty(n); });
+      input?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+      card.querySelector('.qty-minus')?.addEventListener('click', () => applyQty(count - 1));
+      card.querySelector('.qty-plus')?.addEventListener('click',  () => applyQty(count + 1));
       card.querySelector('.inv-del-btn').addEventListener('click', () => this.removeFromInventory(item.itemId));
       card.querySelector('.inv-split-btn')?.addEventListener('click', e => { e.stopPropagation(); this._showSplitPopup(item); });
       card.querySelector('.inv-merge-btn').addEventListener('click', e => { e.stopPropagation(); this._mergeInvItem(item); });
@@ -9324,6 +9338,13 @@ window.Sheet = {
 
   restoreInventory() { this._registerVariantItems(); this.renderInventory(); },
 
+  // Equipment codes from the rules data that once went into inventories as names, by their squashed
+  // lower-case form: what they become.
+  _EQUIP_CODE_NAMES: {
+    focusspellcastingholy: 'Amulet', focusspellcastingarcane: 'Crystal', focusspellcastingdruidic: 'Sprig of Mistletoe', focusspellcasting: 'Crystal',
+    weaponsimplemelee: 'Any simple melee weapon', weaponmartialmelee: 'Any martial melee weapon',
+  },
+
   // The character's magic items made on a base (Last Stand Chain Mail) are made again when it opens, so
   // the sheet knows them by name like any other item.
   _registerVariantItems() {
@@ -9370,6 +9391,19 @@ window.Sheet = {
         });
       }
       this.sv(key, 0);
+      migrated = true;
+    });
+    // Starting equipment once saved under its code ("FocusSpellcastingHoly"): the item it stands for
+    // (a focus is the first of its kind, to swap if you carry another), or what to swap in.
+    if (allItems.length) inv.forEach(item => {
+      const to = this._EQUIP_CODE_NAMES[String(item.name || '').replace(/\s+/g, '').toLowerCase()];
+      if (!to) return;
+      const found = allItems.find(i => i.name === to && (i.source === 'PHB' || !i.rarity || i.rarity === 'none'));
+      Object.assign(item, { name: to }, found && {
+        type: found._type || item.type, typeCode: (found.type || '').split('|')[0], weight: found.weight || 0,
+        value: found._valueStr || '', category: found._category || item.category || 'gear',
+        description: typeof entriesToHtml === 'function' ? entriesToHtml(found.entries) : item.description,
+      });
       migrated = true;
     });
     inv.forEach(item => {
@@ -9437,6 +9471,8 @@ window.Sheet = {
 
     const containers = inv.filter(i => i.isContainer);
     const loose = inv.filter(i => i.category === 'gear' && !i.isContainer && !i.containerId);
+    const bagBtn = this.$('bag-limits-btn');
+    if (bagBtn) bagBtn.hidden = !containers.length;
 
     // ---- Containers ----
     containers.forEach(container => {
@@ -9447,7 +9483,9 @@ window.Sheet = {
       // Weight display
       const currentWeight = this._containerLoad(inv, cKey);
       const maxWeight = this._containerMaxWeight(container);
-      const weightStr = maxWeight != null ? `${this._lbText(currentWeight)}/${maxWeight} lb.` : null;
+      // With Realistic Capacity off, just what's in it.
+      const weightStr = maxWeight != null ? `${this._lbText(currentWeight)}/${maxWeight} lb.`
+        : !this._bagLimitsOn() && currentWeight > 0 ? this._lbText(currentWeight) : null;
       // Over its limit (coins counted again once Coin Weight is on): the load shows it.
       const over = maxWeight != null && currentWeight > maxWeight + 1e-9;
 
@@ -9569,6 +9607,18 @@ window.Sheet = {
     };
     _syncBtn('coin-weight-btn', 'coinWeight');
     _syncBtn('carry-rule-btn', 'encumbrance');
+    // Realistic Capacity is on until switched off.
+    const bagBtn = this.$('bag-limits-btn');
+    if (bagBtn && !bagBtn._wired) {
+      bagBtn._wired = true;
+      const show = () => { const on = this._bagLimitsOn(); bagBtn.classList.toggle('carry-toggle-on', on); bagBtn.setAttribute('aria-pressed', String(on)); };
+      show();
+      bagBtn.addEventListener('click', () => {
+        this.sv('bagLimits', !this._bagLimitsOn());
+        show();
+        this.renderInventory();
+      });
+    }
   },
 
   _WEIGHTLESS_CONTAINERS: /^(bags? of holding|portable holes?|heward'?s? handy haversacks?)$/i,
@@ -10132,6 +10182,24 @@ window.Sheet = {
 
   // Up to this many uses a resource shows pips; more, and it's a number with − and +.
   RES_PIP_LIMIT: 12,
+
+  // The most of one item a stack holds.
+  MAX_STACK: 999999999,
+  // A count as it fits a small box: 999, then 1k, 1.5k, 12k, 999k, 1M, 2.5M. Rounded down, so it
+  // never claims more than there is.
+  _fmtCount(n) {
+    n = Math.max(0, Math.floor(Number(n) || 0));
+    if (n < 1000) return String(n);
+    const [div, unit] = n < 1e6 ? [1e3, 'k'] : [1e6, 'M'];
+    const v = n / div;
+    return `${v < 10 ? Math.floor(v * 10) / 10 : Math.floor(v)}${unit}`;
+  },
+  // A typed count: 1500, 1,500, 1.5k or 2M. Anything else is null.
+  _parseCount(text) {
+    const m = String(text ?? '').trim().replace(/[,\s_]/g, '').match(/^(\d+(?:\.\d+)?)([km]?)$/i);
+    if (!m) return null;
+    return Math.round(parseFloat(m[1]) * { '': 1, k: 1e3, m: 1e6 }[m[2].toLowerCase()]);
+  },
 
   // What's left after typing in a pool: a number is what's left, −5 spends 5 and +5 gets 5 back.
   // Anything else is null. The answer stays between 0 and the maximum.
@@ -11850,7 +11918,7 @@ window.Sheet = {
     // Durable: the die counts as at least twice the Constitution modifier (minimum 2).
     const durable = typeof FeatRules !== 'undefined' && FeatRules.sheetEffects(this.lv('feats', [])).hitDieFloor;
     const healing = Math.max(1, (durable ? Math.max(roll, Math.max(2, 2 * conMod)) : roll) + conMod);
-    const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
+    const maxHP = this.hpMaxNow();
     const currentHP = parseInt(this.lv('hpCurrent', 0)) || 0;
     const newHP = Math.min(maxHP, currentHP + healing);
     this.sv('hpCurrent', newHP);
@@ -12493,7 +12561,7 @@ window.Sheet = {
     const dice = this.getHitDice();
     const conScore = parseInt(this.$('con')?.value) || 10;
     const conMod = Math.floor((conScore - 10) / 2);
-    const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
+    const maxHP = this.hpMaxNow();
     let currentHP = parseInt(this.lv('hpCurrent', 0)) || 0;
 
     const resources = this.lv('resources', []) || [];
@@ -12609,7 +12677,7 @@ window.Sheet = {
     const resources = this.lv('resources', []) || [];
     const lrResources = resources.filter(r => (r.refresh === 'lr' || r.refresh === 'sr') && r.used > 0);
 
-    const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
+    const maxHP = this._hpMaxAfterLongRest();
     const exhaustion = this.lv('combat_exhaustion', 0);
 
     const attunedNote = this._attuneSectionHtml();
@@ -12864,7 +12932,7 @@ window.Sheet = {
   },
 
   _doLongRest(body) {
-    const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
+    const maxHP = this._hpMaxAfterLongRest();
     this.sv('hpCurrent', maxHP);
     const hpInput = this.$('hpCurrent');
     if (hpInput) hpInput.value = maxHP;
@@ -13175,6 +13243,7 @@ window.Sheet = {
 
   /* ---- CONDITION EFFECTS: glow on affected roll buttons ---- */
   applyConditionEffects() {
+    this._syncHpMaxShown();
     // Clear all condition glow classes, tooltips, and event listeners
     this.$('speed-effective')?.remove();
     document.querySelectorAll('.cond-sit-glow, .cond-sit-dis').forEach(el => {
@@ -13287,13 +13356,10 @@ window.Sheet = {
       if (initEl) this._applyCondGlow(initEl, 'dis', label);
     }
 
-    // Exhaustion Lv 4+ (2014): hit point maximum is halved.
+    // Exhaustion Lv 4+ (2014): hit point maximum is halved (applied in _syncHpMaxShown).
     if (fx.hpMaxHalved) {
       const hpMaxEl = this.$('hpMax');
-      if (hpMaxEl) {
-        const eff = Math.floor((parseInt(hpMaxEl.value) || 0) / 2);
-        this._applyCondGlow(hpMaxEl, 'pen', `Exhaustion: hit point maximum halved → ${eff}`);
-      }
+      if (hpMaxEl) this._applyCondGlow(hpMaxEl, 'pen', `Exhaustion: hit point maximum halved, ${parseInt(this.lv('hpMax', 0)) || 0} → ${this.hpMaxNow()}`);
     }
   },
 
@@ -13862,11 +13928,47 @@ window.Sheet = {
 
   // The bar under the hit points. Temporary hit points lie over it as a shield that starts where
   // the hit points end (or ends at the bar's end when there isn't room), with their number beside.
+  // Exhaustion of level 4 or more halves the hit point maximum (2014 rules).
+  _hpHalved() { return (parseInt(this.lv('combat_exhaustion', 0)) || 0) >= 4; },
+  // The hit point maximum right now: the stored one, or half of it (rounded down) while halved.
+  // The stored one stays as it was, so it comes back when the exhaustion goes.
+  hpMaxNow() {
+    const base = parseInt(this.lv('hpMax', 0)) || 0;
+    return this._hpHalved() && base > 0 ? Math.max(1, Math.floor(base / 2)) : base;
+  },
+  // What a Long Rest fills hit points to: the maximum once it has taken a level of exhaustion away.
+  _hpMaxAfterLongRest() {
+    const base = parseInt(this.lv('hpMax', 0)) || 0;
+    return (parseInt(this.lv('combat_exhaustion', 0)) || 0) - 1 >= 4 && base > 0 ? Math.max(1, Math.floor(base / 2)) : base;
+  },
+  // While halved, Max shows the halved maximum and can't be changed (Manage HP still changes the
+  // real one), and hit points above it are lost.
+  _syncHpMaxShown() {
+    const el = this.$('hpMax');
+    if (!el) return;
+    const halved = this._hpHalved();
+    const was = el.dataset.halved === '1';
+    if (halved) el.value = this.hpMaxNow();
+    else if (was) el.value = parseInt(this.lv('hpMax', 0)) || 0;
+    el.dataset.halved = halved ? '1' : '';
+    el.readOnly = halved;
+    el.closest('.spin-wrap')?.querySelectorAll('.spin-btn').forEach(b => { b.disabled = halved; });
+    if (halved) {
+      const max = this.hpMaxNow();
+      if ((parseInt(this.lv('hpCurrent', 0)) || 0) > max) {
+        this.sv('hpCurrent', max);
+        const cur = this.$('hpCurrent');
+        if (cur) cur.value = max;
+      }
+    }
+    if (halved !== was) this._refreshHpBar();
+  },
+
   _refreshHpBar() {
     const fill = this.$('hp-bar-fill');
     if (!fill) return;
     const cur = parseInt(this.lv('hpCurrent', 0)) || 0;
-    const max = parseInt(this.lv('hpMax', 0)) || 0;
+    const max = this.hpMaxNow();
     const temp = parseInt(this.lv('hpTemp', 0)) || 0;
     const share = max > 0 ? Math.min(1, cur / max) : 0;
     // A loss drops the bar and its ghost drains after it; a gain shows its ghost first and the
@@ -14939,7 +15041,7 @@ window.Sheet = {
     }
 
     let curHP = parseInt(this.lv('hpCurrent', 0)) || 0;
-    const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
+    const maxHP = this.hpMaxNow();
     curHP = Math.max(0, curHP - finalAmount);
     this.sv('hpCurrent', curHP);
     const hpEl = this.$('hpCurrent');
@@ -14985,7 +15087,7 @@ window.Sheet = {
 
   _applyHeal(amount) {
     if (this._refuseIfDead('Healing')) return;
-    const maxHP = parseInt(this.lv('hpMax', 0)) || 0;
+    const maxHP = this.hpMaxNow();
     let curHP = parseInt(this.lv('hpCurrent', 0)) || 0;
     const newHP = Math.min(maxHP, curHP + amount);
     this.sv('hpCurrent', newHP);

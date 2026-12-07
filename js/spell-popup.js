@@ -124,6 +124,10 @@ const SpellPopup = {
       return parts.join('');
     }
     const scroll = this._scrollItem();
+    // Just cast: the result and Undo, and the ways to cast step aside behind "Cast again", so a
+    // second tap can't spend another slot or scroll by mistake.
+    const done = !!this._status && !this._again;
+    this._previewLevel = null;
     if (this._scrollId) {
       const { dc, attack } = scrollCastStats(spell.level);
       parts.push(`<p class="sp-note">Reading a scroll uses it up. It has its own save DC of ${dc} and attack bonus of +${attack}.</p>`);
@@ -136,39 +140,58 @@ const SpellPopup = {
           <label class="sp-override"><input type="checkbox" class="sp-scroll-override" ${this._scrollOverride ? 'checked' : ''}> Ignore this rule (my DM allows it)</label>
         </div>`);
       }
-      parts.push(scroll
-        ? `<div class="sp-ways"><button type="button" class="sp-way" data-cast="scroll" ${offList && !this._scrollOverride ? 'disabled' : ''}>Read the scroll<small>${scroll.qty || 1} left</small></button></div>`
-        : '<p class="sp-note">You have no more of these scrolls.</p>');
+      if (!done) {
+        parts.push(scroll
+          ? `<div class="sp-ways"><button type="button" class="sp-way" data-cast="scroll" ${offList && !this._scrollOverride ? 'disabled' : ''}>Read the scroll<small>${scroll.qty || 1} left</small></button></div>`
+          : '<p class="sp-note">You have no more of these scrolls.</p>');
+      }
     } else if (!spell.level) {
       parts.push('<p class="sp-note">Cantrips don\'t use a spell slot.</p>');
-      parts.push('<div class="sp-ways"><button type="button" class="sp-way" data-cast="free">Cast</button></div>');
-    } else if (this._mustPrepare(spell, saved)) {
-      parts.push(`<p class="sp-note">You need to prepare this spell before you can cast it.</p>
-        <div class="sp-ways"><button type="button" class="sp-way" data-prepare>Prepare it</button></div>`);
+      if (!done) parts.push('<div class="sp-ways"><button type="button" class="sp-way" data-cast="free">Cast</button></div>');
     } else {
-      const free = this._freeSource(saved);
-      const ways = [];
-      if (free) {
-        const res = free.resource;
-        const left = res ? Math.max(0, res.max - (res.used || 0)) : null;
-        const count = left === null ? '' : `<small>${left} ${free.charges ? `charge${left === 1 ? '' : 's'} ` : ''}left</small>`;
-        ways.push(`<button type="button" class="sp-way" data-cast="free" ${left !== null && left < free.cost ? 'disabled' : ''}>Without a slot${count}</button>`);
-        parts.push(`<p class="sp-note">${esc(free.note)}</p>`);
+      // A spell with a level: pick how (a slot level, no slot, a ritual), which spends nothing and
+      // shows what it rolls at that level; then the one Cast button spends it.
+      const options = [];
+      if (this._mustPrepare(spell, saved)) {
+        parts.push(`<p class="sp-note">You need to prepare this spell before you can cast it.</p>
+          <div class="sp-ways"><button type="button" class="sp-way" data-prepare>Prepare it</button></div>`);
+      } else {
+        const free = this._freeSource(saved);
+        if (free) {
+          const res = free.resource;
+          const left = res ? Math.max(0, res.max - (res.used || 0)) : null;
+          const count = left === null ? '' : `${left} ${free.charges ? `charge${left === 1 ? '' : 's'} ` : ''}left`;
+          options.push({ key: 'free', label: 'Without a slot', sub: count, disabled: left !== null && left < free.cost, castLevel: free.castLevel || spell.level, go: 'Cast without a slot' });
+          parts.push(`<p class="sp-note">${esc(free.note)}</p>`);
+        }
+        if (!free || free.slots) {
+          for (let lvl = spell.level; lvl <= 9; lvl++) {
+            if (!CharStore.lv(`slotMax_${lvl}`, 0)) continue;
+            const left = Sheet._slotsLeft(lvl);
+            // The slots at that level as crystals, the ones left lit.
+            const pips = Array.from({ length: Math.min(9, CharStore.lv(`slotMax_${lvl}`, 0)) }, (_, i) => `<i${i < left ? ' class="on"' : ''}></i>`).join('');
+            options.push({ key: String(lvl), label: `${this.ORDINALS[lvl]} level`, sub: `${left} left`, pips: `<span class="sp-way-pips" aria-hidden="true">${pips}</span>`, disabled: !left, castLevel: lvl, go: `Cast at ${this.ORDINALS[lvl]} level` });
+          }
+        }
+        if (!options.length && !this._canRitual(spell, saved)) parts.push(`<p class="sp-note">You have no spell slots of ${this.ORDINALS[spell.level]} level or higher.</p>`);
       }
-      if (!free || free.slots) {
-        for (let lvl = spell.level; lvl <= 9; lvl++) {
-          if (!CharStore.lv(`slotMax_${lvl}`, 0)) continue;
-          const left = Sheet._slotsLeft(lvl);
-          // The slots at that level as crystals, the ones left lit.
-          const pips = Array.from({ length: Math.min(9, CharStore.lv(`slotMax_${lvl}`, 0)) }, (_, i) => `<i${i < left ? ' class="on"' : ''}></i>`).join('');
-          ways.push(`<button type="button" class="sp-way" data-cast="${lvl}" ${left ? '' : 'disabled'}>${this.ORDINALS[lvl]} level<small>${left} left</small><span class="sp-way-pips" aria-hidden="true">${pips}</span></button>`);
+      if (this._canRitual(spell, saved)) {
+        options.push({ key: 'ritual', label: 'As a ritual', sub: 'No slot, takes 10 minutes longer', wide: true, castLevel: spell.level, go: 'Cast as a ritual' });
+      }
+      if (options.length && !done) {
+        const choice = this._pickChoice(options, spell);
+        parts.push(`<div class="sp-way-label">Cast using</div><div class="sp-ways sp-choices" role="radiogroup" aria-label="Cast using">${options.map(o =>
+          `<button type="button" class="sp-way${o.wide ? ' sp-way-wide' : ''}" role="radio" aria-checked="${o.key === choice}" data-pick="${o.key}" ${o.disabled ? 'disabled' : ''}>${o.label}${o.sub ? `<small>${o.sub}</small>` : ''}${o.pips || ''}</button>`).join('')}</div>`);
+        const chosen = options.find(o => o.key === choice);
+        if (chosen) {
+          this._previewLevel = chosen.castLevel;
+          const preview = this._previewText(spell, chosen.castLevel, saved);
+          if (preview) parts.push(`<p class="sp-preview">${preview}</p>`);
+          parts.push(`<div class="sp-ways"><button type="button" class="sp-way sp-way-wide sp-cast-go" data-cast="${chosen.key}">${chosen.go}</button></div>`);
+        } else if (!this._mustPrepare(spell, saved)) {
+          parts.push('<p class="sp-note">You have no slots left that can cast it.</p>');
         }
       }
-      if (ways.length) parts.push(`<div class="sp-way-label">Cast using</div><div class="sp-ways">${ways.join('')}</div>`);
-      else parts.push(`<p class="sp-note">You have no spell slots of ${this.ORDINALS[spell.level]} level or higher.</p>`);
-    }
-    if (spell.level && this._canRitual(spell, saved)) {
-      parts.push('<div class="sp-ways"><button type="button" class="sp-way sp-way-wide" data-cast="ritual">As a ritual<small>No slot, takes 10 minutes longer</small></button></div>');
     }
     if (this._problem) parts.push(`<p class="sp-note sp-problem" role="alert">${esc(this._problem)}</p>`);
     if (this._status) {
@@ -183,7 +206,35 @@ const SpellPopup = {
         parts.push(`<div class="sp-roll-buttons">${rolled.buttons.map((b, i) => (b.hidden?.() ? '' : `<button type="button" class="btn btn-sm sp-roll-more" data-roll="${i}">${esc(b.label)}</button>`)).join('')}</div>`);
       }
     }
+    if (done) parts.push('<div class="sp-ways sp-again-row"><button type="button" class="sp-way sp-way-wide sp-again">Cast again</button></div>');
     return parts.join('');
+  },
+
+  // The way picked to cast: the one chosen, if it can still be used; else no slot (a feat's or an
+  // item's free casting), else the level it was last cast at, else the lowest slot left, else a ritual.
+  _pickChoice(options, spell) {
+    const ok = key => options.some(o => o.key === key && !o.disabled);
+    if (this._choice != null && ok(this._choice)) return this._choice;
+    const last = String((CharStore.lv('spellLastCast', {}) || {})[spell.name.toLowerCase()] || '');
+    const slots = options.filter(o => /^\d$/.test(o.key)).map(o => o.key);
+    this._choice = ['free', last, ...slots, 'ritual'].find(ok) || null;
+    return this._choice;
+  },
+
+  // What the spell rolls when cast at that level, in a line: "4d6 fire damage", "3 darts, 1d4 + 1
+  // force damage each", "2d8 + 3 hit points back". Empty when it rolls nothing then.
+  _previewText(spell, castLevel, saved) {
+    if (typeof CastRolls === 'undefined') return '';
+    const plan = CastRolls.plan(spell, castLevel);
+    if (!plan.dice?.length || plan.type === 'weapon') return '';
+    const flat = plan.addMod ? CastRolls.spellStats(saved, spell).mod : 0;
+    const dice = plan.dice.join(' + ') + (flat ? ` ${flat > 0 ? '+' : '−'} ${Math.abs(flat)}` : '');
+    const type = plan.damageType ? ` ${this._esc(plan.damageType)}` : '';
+    const what = plan.type === 'multi' ? `${plan.hits} ${this._esc(String(plan.noun || 'hit').toLowerCase())}${plan.hits === 1 ? '' : 's'}, ${dice}${type} damage each`
+      : plan.type === 'heal' ? `${dice} ${plan.temp ? 'temporary hit points' : 'hit points back'}`
+      : plan.type === 'pool' ? `${dice} hit points of creatures`
+      : `${dice}${type} damage`;
+    return `<span class="sp-preview-level">${this.ORDINALS[castLevel]} level</span> ${what}`;
   },
 
   _scrollItem() {
@@ -218,7 +269,7 @@ const SpellPopup = {
     overlay.querySelector('.spell-popup')?.classList.toggle('is-single', !cast.querySelector('.roll-row'));
     cast.querySelector('.sp-rolls')?.scrollIntoView({ block: 'nearest' });
     // The roll buttons follow the level it was cast at.
-    const dice = Sheet._spellDice(spell, this._castLevel);
+    const dice = Sheet._spellDice(spell, this._castLevel ?? this._previewLevel);
     overlay.querySelectorAll('.spell-detail-dice-btn').forEach((btn, i) => {
       if (!dice[i]) return;
       btn.dataset.dice = dice[i];
@@ -342,6 +393,7 @@ const SpellPopup = {
       undo = () => Sheet._regainSlot(level);
     }
     this._status = text + conc.text;
+    this._again = false;
     this._castLevel = castLevel;
     const forgetLevel = spell.level ? Sheet._rememberCastLevel(spell, castLevel) : () => {};
     this._undo = () => { undo(); conc.undo(); forgetLevel(); this._castLevel = null; this._rolled = null; };
@@ -410,6 +462,9 @@ const SpellPopup = {
     this._pending = null;
     this._problem = '';
     this._weapon = null;
+    this._choice = null;
+    this._again = false;
+    this._previewLevel = null;
     const overlay = document.createElement('div');
     overlay.className = 'choice-overlay spell-popup-overlay';
     overlay.innerHTML = `
@@ -427,8 +482,24 @@ const SpellPopup = {
 
     overlay.addEventListener('click', e => {
       if (e.target === overlay || e.target.closest('.sp-close')) { this.close(); return; }
+      // Picking a way spends nothing: it shows what it rolls, and Cast spends it.
+      const pick = e.target.closest('[data-pick]');
+      if (pick && !pick.disabled) {
+        this._choice = pick.dataset.pick;
+        this._drawCast();
+        overlay.querySelector(`[data-pick="${pick.dataset.pick}"]`)?.focus();
+        return;
+      }
       const way = e.target.closest('[data-cast]');
       if (way && !way.disabled) { this._cast(way.dataset.cast); return; }
+      if (e.target.closest('.sp-again')) {
+        this._again = true;
+        this._castLevel = null;
+        this._rolled = null;
+        this._drawCast();
+        overlay.querySelector('.sp-cast-go, [data-cast]')?.focus();
+        return;
+      }
       if (e.target.closest('.sp-conc-yes') || e.target.closest('.sp-conc-no')) {
         const how = this._pending;
         this._pending = null;
@@ -457,6 +528,7 @@ const SpellPopup = {
         this._undo?.();
         this._undo = null;
         this._status = '';
+        this._again = false;
         this._drawCast();
         return;
       }

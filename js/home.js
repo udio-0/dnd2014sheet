@@ -159,7 +159,9 @@ window.Home = {
       const portrait = data.portraitData
         ? `<img src="${esc(data.portraitData)}" alt="">`
         : `<span class="char-card-initial">${esc(name.trim()[0] || '?')}</span>`;
-      const hpMax = parseInt(data.hpMax) || 0;
+      // Four levels of exhaustion halve the maximum, as on the sheet.
+      const hpBase = parseInt(data.hpMax) || 0;
+      const hpMax = (parseInt(data.combat_exhaustion) || 0) >= 4 && hpBase > 0 ? Math.max(1, Math.floor(hpBase / 2)) : hpBase;
       const stats = [
         hpMax ? `<span class="char-card-stat"><b>HP</b> ${parseInt(data.hpCurrent) || 0}/${hpMax}</span>` : '',
         parseInt(data.armorClass) ? `<span class="char-card-stat"><b>AC</b> ${parseInt(data.armorClass)}</span>` : '',

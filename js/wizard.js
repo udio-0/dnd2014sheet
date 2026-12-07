@@ -3,6 +3,28 @@
    ============================================= */
 'use strict';
 
+// What a class's or background's "any ..." starting equipment stands for, as it reads in a list.
+const EQUIP_TYPE_LABELS = {
+  weaponSimple: 'any simple weapon', weaponMartial: 'any martial weapon',
+  weaponSimpleMelee: 'any simple melee weapon', weaponMartialMelee: 'any martial melee weapon',
+  armorLight: 'any light armor', armorMedium: 'any medium armor',
+  toolArtisan: 'any artisan tool', setGaming: 'any gaming set', instrumentMusical: 'any musical instrument',
+  focusSpellcastingHoly: 'a holy symbol', focusSpellcastingArcane: 'an arcane focus',
+  focusSpellcastingDruidic: 'a druidic focus', focusSpellcasting: 'a spellcasting focus',
+};
+// A spellcasting focus is one of these items, picked in the equipment step (the first, unless changed).
+const FOCUS_ITEMS = {
+  focusSpellcastingHoly: { label: 'holy symbol', items: ['Amulet', 'Emblem', 'Reliquary'] },
+  focusSpellcastingArcane: { label: 'arcane focus', items: ['Crystal', 'Orb', 'Rod', 'Staff', 'Wand'] },
+  focusSpellcastingDruidic: { label: 'druidic focus', items: ['Sprig of Mistletoe', 'Totem', 'Wooden Staff', 'Yew Wand'] },
+};
+FOCUS_ITEMS.focusSpellcasting = { label: 'spellcasting focus', items: ['Crystal', 'Orb', 'Rod', 'Staff', 'Wand', 'Amulet', 'Emblem', 'Reliquary'] };
+// An "any ..." item as an inventory name: a focus is the one picked; anything else says what to swap in.
+const equipTypeItemName = (type, picks = {}) => FOCUS_ITEMS[type]
+  ? (picks[type] || FOCUS_ITEMS[type].items[0])
+  : (EQUIP_TYPE_LABELS[type] ? EQUIP_TYPE_LABELS[type][0].toUpperCase() + EQUIP_TYPE_LABELS[type].slice(1)
+    : type.replace(/([A-Z])/g, ' $1').trim().replace(/^./, c => c.toUpperCase()));
+
 // Canonical skill definitions — used for key normalization throughout the wizard
 const _SKILL_DEFS = [
   {key:'acrobatics',    l:'acrobatics'},    {key:'animalHandling', l:'animal handling'},
@@ -725,8 +747,6 @@ window.Wizard = {
     // Helper: convert a raw equipment item entry to { name, qty }
     const capFirst = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
     const parseItemName = s => capFirst(stripTags(s.replace(/\|[^,)|]+/g, '').trim()));
-    const EQUIP_TYPE_NAMES = { weaponMartial: 'Any martial weapon', weaponSimple: 'Any simple weapon', toolArtisan: 'Any artisan tool', setGaming: 'Any gaming set', instrumentMusical: 'Any musical instrument' };
-
     // Expand a single raw item entry into one or more { name, qty, category } objects
     // Packs get expanded into their contents
     const expandItem = (it, getPackContents) => {
@@ -744,7 +764,7 @@ window.Wizard = {
         if ((it.equipmentType === 'toolArtisan' || it.equipmentType === 'instrumentMusical') && toolChoices.length) {
           baseName = toolChoices[0];
         } else {
-          baseName = EQUIP_TYPE_NAMES[it.equipmentType] || capFirst(it.equipmentType);
+          baseName = equipTypeItemName(it.equipmentType, d._equipFocus);
         }
         qty = it.quantity || 1;
       } else if (it.special) {
@@ -1599,7 +1619,7 @@ window.Wizard = {
         return (it.quantity ? `${it.quantity}× ` : '') + name;
       }
       if (it.equipmentType) {
-        const typeNames = { weaponMartial: 'any martial weapon', weaponSimple: 'any simple weapon', toolArtisan: 'any artisan tool', instrumentMusical: 'Musical Instrument (same as above)', setGaming: 'Gaming Set (same as above)' };
+        const typeNames = { ...EQUIP_TYPE_LABELS, instrumentMusical: 'Musical Instrument (same as above)', setGaming: 'Gaming Set (same as above)' };
         // Resolve tool placeholder to the chosen background tool
         const _chosenTool = (d._bgToolChoices || []).find(t => ARTISAN_TOOL_NAMES.includes(t)) || d._bgEquipArtisanTool;
         if (it.equipmentType === 'toolArtisan' && _chosenTool) {
@@ -2929,7 +2949,7 @@ window.Wizard = {
         return gp + ' GP';
       }
       if (it.equipmentType) {
-        const typeNames = { weaponMartial: 'any martial weapon', weaponSimple: 'any simple weapon', armorLight: 'any light armor', armorMedium: 'any medium armor', toolArtisan: 'any artisan tool', instrumentMusical: 'any musical instrument', setGaming: 'any gaming set' };
+        const typeNames = EQUIP_TYPE_LABELS;
         // Resolve tool/instrument to specific choice if available
         if (it.equipmentType === 'instrumentMusical' && d._equipInstrumentChoice) {
           return (it.quantity ? `${it.quantity}× ` : '') + d._equipInstrumentChoice;
@@ -3029,12 +3049,32 @@ window.Wizard = {
         </div>`;
     }
 
+    // A spellcasting focus in the equipment (always given, or in an option): which one. Shown while
+    // it's part of what you get; the first is picked until you change it.
+    const focusTypesIn = arr => (Array.isArray(arr) ? arr : []).filter(it => FOCUS_ITEMS[it?.equipmentType]).map(it => it.equipmentType);
+    const focusNeeded = () => new Set((equip?.defaultData || []).flatMap((row, i) => row._ ? focusTypesIn(row._) : focusTypesIn(row[d[`_equipChoice_${i}`]])));
+    const allFocusTypes = [...new Set((equip?.defaultData || []).flatMap(row => Object.values(row).flatMap(focusTypesIn)))];
+    d._equipFocus = d._equipFocus || {};
+    const needed = focusNeeded();
+    const focusPickerHtml = allFocusTypes.map(type => {
+      const f = FOCUS_ITEMS[type];
+      const options = f.items.map(n => {
+        const w = (DndData.allItems || []).find(i => i.name === n)?.weight;
+        return `<option value="${n}" ${(d._equipFocus[type] || f.items[0]) === n ? 'selected' : ''}>${n}${w ? ` (${w} lb.)` : ''}</option>`;
+      }).join('');
+      return `<div class="lu-section wiz-equip-focus" data-focus="${type}" style="margin-bottom:12px;${needed.has(type) ? '' : 'display:none'}">
+          <div class="lu-section-title">Choose Your ${f.label.replace(/\b\w/g, c => c.toUpperCase())}</div>
+          <select class="wiz-select wiz-equip-focus-select" data-focus="${type}" aria-label="Your ${f.label}">${options}</select>
+        </div>`;
+    }).join('');
+
     container.innerHTML = `
       <div class="wiz-section">
         <h2 class="wiz-title">Starting Equipment</h2>
         <p class="wiz-desc">Choose your class equipment and add any additional items. You can always adjust your inventory later.</p>
         ${choicesHtml}
         ${instrumentPickerHtml}
+        ${focusPickerHtml}
         <div class="wiz-equip-search">
           <input type="text" id="wiz-item-search" class="wiz-search" placeholder="Search items to add..." autocomplete="off">
           <div id="wiz-item-results" class="autocomplete-dropdown" style="display:none"></div>
@@ -3074,6 +3114,9 @@ window.Wizard = {
             const gpInput = document.getElementById('wiz-gp');
             if (gpInput) gpInput.value = d.gp;
             updateGpSummary();
+            // A focus picker shows while a chosen option gives one.
+            const nowNeeded = focusNeeded();
+            container.querySelectorAll('.wiz-equip-focus').forEach(sec => { sec.style.display = nowNeeded.has(sec.dataset.focus) ? '' : 'none'; });
             // Toggle instrument picker visibility based on whether the selected option contains an instrument
             if (i === instrChoiceRow) {
               const instrSection = document.getElementById('wiz-equip-instrument-section');
@@ -3086,6 +3129,10 @@ window.Wizard = {
         });
       });
     }
+
+    container.querySelectorAll('.wiz-equip-focus-select').forEach(sel => {
+      sel.addEventListener('change', () => { d._equipFocus[sel.dataset.focus] = sel.value; });
+    });
 
     // Bind instrument picker for equipment
     const equipInstrSel = document.getElementById('wiz-equip-instrument');
@@ -3685,13 +3732,12 @@ window.Wizard = {
           <div class="wiz-review-card">
             ${(() => {
               const capFirst = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
-              const ETYPE = { weaponMartial: 'Any martial weapon', weaponSimple: 'Any simple weapon', toolArtisan: 'Any artisan tool', setGaming: 'Any gaming set', instrumentMusical: 'Any musical instrument' };
               const cleanIt = it => {
                 if (!it) return '';
                 if (it.value != null) return '';
                 let name, qty;
                 if (typeof it === 'string') { name = capFirst(stripTags(it.replace(/\|[^,)|]+/g, '').trim())); qty = 1; }
-                else if (it.equipmentType) { name = ETYPE[it.equipmentType] || capFirst(it.equipmentType); qty = it.quantity || 1; }
+                else if (it.equipmentType) { name = equipTypeItemName(it.equipmentType, d._equipFocus); qty = it.quantity || 1; }
                 else if (it.special) { name = capFirst(it.special); qty = it.quantity || 1; }
                 else if (it.displayName || it.item) {
                   const rawName = it.displayName

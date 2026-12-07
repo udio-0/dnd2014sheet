@@ -1936,6 +1936,8 @@
     }
     & .inv-section h3::before { content: ''; flex: none; width: 6px; height: 6px; rotate: 45deg; background: var(--gold); box-shadow: 0 0 6px var(--fx-glow); }
     & .inv-section h3::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 55%, transparent), transparent); }
+    & .inv-gear-title::after { order: 1; }
+    & .inv-gear-title .bag-limits-btn { order: 2; padding: 4px 10px; font-size: 0.54rem; text-transform: uppercase; }
 
     /* ---------- Search boxes: a lens, and a gold ring when in use ---------- */
     & :is(.item-search-input, #charopt-search) {
@@ -2030,7 +2032,7 @@
     }
     & .inv-card:hover :is(.qty-controls, .inv-pints-row) { border-color: color-mix(in srgb, var(--gold) 70%, transparent); box-shadow: 0 0 12px -6px var(--fx-glow); }
     & .inv-card-qty .qty-controls input {
-      width: 34px; height: 28px; padding: 0; border: none; border-radius: 0; background: transparent; box-shadow: none;
+      width: 42px; height: 28px; padding: 0; border: none; border-radius: 0; background: transparent; box-shadow: none;
       font: 700 1rem/28px var(--font-title); color: var(--ink); text-align: center; -moz-appearance: textfield;
     }
     & .inv-card-qty .qty-controls input::-webkit-inner-spin-button, & .inv-card-qty .qty-controls input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -5676,6 +5678,22 @@
     & .spell-popup .sp-status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; margin-bottom: 10px; padding: 8px 10px 8px 34px; font: 600 0.8rem/1.4 var(--font-ui); }
     & .spell-popup .sp-status::before { left: 11px; top: 50%; margin-top: -8px; }
     & .spell-popup .sp-undo { justify-self: end; }
+    & .spell-popup .sp-choices .sp-way[aria-checked="true"] {
+      border-color: #a9cdff; color: var(--ink);
+      background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, #6ea8ff 48%, transparent), transparent 78%), linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, #fff), var(--white));
+      box-shadow: 0 0 0 1px #a9cdff, 0 0 16px -4px rgba(110, 170, 255, 0.85);
+    }
+    & .spell-popup .sp-preview { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: -2px 0 10px; font: 600 0.84rem/1.4 var(--font-ui); color: var(--ink); }
+    & .spell-popup .sp-preview-level { margin: 0; padding: 2px 9px; border-radius: 999px; font: 700 0.58rem/1.5 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: #a9cdff; background: color-mix(in srgb, #6ea8ff 16%, transparent); border: 1px solid color-mix(in srgb, #6ea8ff 40%, transparent); }
+    &[data-theme="light"] .spell-popup .sp-preview-level { color: #2f5fc4; }
+    & .spell-popup .sp-way.sp-cast-go {
+      min-height: 42px; flex-direction: row; justify-content: center; font: 700 0.98rem var(--font-title); color: #1A1208; letter-spacing: 0.02em;
+      border-color: var(--gold-light); background: linear-gradient(180deg, var(--gold-light), var(--gold) 55%, var(--gold-dark));
+      box-shadow: 0 0 14px -4px var(--fx-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    & .spell-popup .sp-way.sp-cast-go:hover:not(:disabled) { color: #1A1208; border-color: #fff1c9; background: linear-gradient(180deg, #fff1c9, var(--gold-light) 50%, var(--gold)); box-shadow: 0 0 20px -2px var(--fx-glow); }
+    & .spell-popup .sp-way.sp-again { min-height: 36px; flex-direction: row; justify-content: center; font: 700 0.62rem var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-accent); background: transparent; border-color: color-mix(in srgb, var(--gold) 50%, transparent); box-shadow: none; }
+    & .spell-popup .sp-way.sp-again:hover { color: var(--text-accent); background: color-mix(in srgb, var(--gold) 12%, transparent); border-color: var(--gold); box-shadow: none; }
     & .spell-popup .sp-note { font: 500 0.78rem/1.45 var(--font-ui); color: var(--ink-light); }
     & :is(.spell-popup, .roll-result) .sp-rolls {
       display: grid; gap: 0; margin-bottom: 10px; border-radius: 12px; overflow: hidden;

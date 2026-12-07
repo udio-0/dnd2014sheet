@@ -135,7 +135,7 @@ window.Combat = {
     const conMod = Math.floor((conScore - 10) / 2);
     const roll = Dice.roll(hd.die);
     const healing = Math.max(1, roll + conMod);
-    const maxHP = parseInt(CharStore.lv('hpMax', 0)) || 0;
+    const maxHP = typeof Sheet !== 'undefined' && Sheet.hpMaxNow ? Sheet.hpMaxNow() : (parseInt(CharStore.lv('hpMax', 0)) || 0);
     const currentHP = parseInt(CharStore.lv('hpCurrent', 0)) || 0;
     const newHP = Math.min(maxHP, currentHP + healing);
     CharStore.sv('hpCurrent', newHP);
@@ -587,7 +587,7 @@ window.Combat = {
     const dice = this.getHitDice();
     const conScore = parseInt(document.getElementById('con')?.value) || 10;
     const conMod = Math.floor((conScore - 10) / 2);
-    const maxHP = parseInt(CharStore.lv('hpMax', 0)) || 0;
+    const maxHP = typeof Sheet !== 'undefined' && Sheet.hpMaxNow ? Sheet.hpMaxNow() : (parseInt(CharStore.lv('hpMax', 0)) || 0);
     let currentHP = parseInt(CharStore.lv('hpCurrent', 0)) || 0;
 
     // Resources that refresh on short rest
@@ -706,7 +706,7 @@ window.Combat = {
     const resources = CharStore.lv('resources', []) || [];
     const lrResources = resources.filter(r => (r.refresh === 'lr' || r.refresh === 'sr') && r.used > 0);
 
-    const maxHP = parseInt(CharStore.lv('hpMax', 0)) || 0;
+    const maxHP = typeof Sheet !== 'undefined' && Sheet._hpMaxAfterLongRest ? Sheet._hpMaxAfterLongRest() : (parseInt(CharStore.lv('hpMax', 0)) || 0);
     const exhaustion = CharStore.lv('combat_exhaustion', 0);
 
     // Attunement section — items requiring attunement
@@ -951,7 +951,7 @@ window.Combat = {
   /* ---- EXECUTE LONG REST ---- */
   _doLongRest(body) {
     // Restore HP to max
-    const maxHP = parseInt(CharStore.lv('hpMax', 0)) || 0;
+    const maxHP = typeof Sheet !== 'undefined' && Sheet._hpMaxAfterLongRest ? Sheet._hpMaxAfterLongRest() : (parseInt(CharStore.lv('hpMax', 0)) || 0);
     CharStore.sv('hpCurrent', maxHP);
     const hpInput = document.getElementById('hpCurrent');
     if (hpInput) hpInput.value = maxHP;

@@ -359,26 +359,26 @@ async function mainProfile() {
 
     await popSpell('Fire Bolt'); await sleep(30);
     check('a cantrip can always be cast', await b.evaluate(`!!document.querySelector('.spell-popup [data-cast="free"]')`));
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     let rr = await rollRows();
     check('a spell attack rolls to hit and damage', /^Spell attack: 17$/.test(rr[0]) && /^Damage \(fire\): 12$/.test(rr[1]) && rr.length === 2, JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
     await fixDie(0.99);
     await popSpell('Fire Bolt'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     rr = await rollRows();
     check('a natural 20 doubles the damage dice', /Spell attack: 26/.test(rr[0]) && /Damage \(fire\): 40/.test(rr[1]) && await b.evaluate(`/Critical hit/.test(document.querySelector('.spell-popup .roll-row').textContent)`), JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
     await fixDie(0);
     await popSpell('Fire Bolt'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     rr = await rollRows();
     check('a natural 1 misses and rolls no damage', rr.length === 1 && await b.evaluate(`/always misses/.test(document.querySelector('.spell-popup .roll-row').textContent)`), JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
     await fixDie(0.5);
 
     await popSpell('Burning Hands'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="2"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="2"]')?.click(); p.querySelector('[data-cast="2"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     rr = await rollRows();
     check('a save spell names the save and DC', /^Dexterity save: DC 14$/.test(rr[0]), JSON.stringify(rr));
     check('and its damage follows the slot used', /^Damage \(fire\): 16$/.test(rr[1]), JSON.stringify(rr));
@@ -388,13 +388,13 @@ async function mainProfile() {
     await b.evaluate(`SpellPopup.close()`);
 
     await popSpell('Cure Wounds'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     rr = await rollRows();
     check('healing adds the spellcasting modifier', /^Hit points regained: 8$/.test(rr[0]), JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
 
     await popSpell('Moonbeam'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="2"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="2"]')?.click(); p.querySelector('[data-cast="2"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     check('damage that comes later waits', (await rollRows()).length === 0 && await b.evaluate(`/Roll 2d10/.test(document.querySelector('.sp-roll-more').textContent)`));
     await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(30);
     rr = await rollRows();
@@ -405,32 +405,32 @@ async function mainProfile() {
     check('Moonbeam started concentration', await b.evaluate(`CharStore.lv('combat_concSpell') === 'Moonbeam' && CharStore.lv('combat_concentrating') === true`));
     await popSpell('Bless'); await sleep(30);
     const slotBefore = await slotsAt(1);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     check('casting another warns first', await b.evaluate(`/already concentrating on Moonbeam/.test(document.querySelector('.sp-warn').textContent)`));
     check('and has spent nothing yet', (await slotsAt(1)) === slotBefore && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Moonbeam'`));
     await b.evaluate(`document.querySelector('.sp-conc-no').click()`); await sleep(30);
     check('keeping it changes nothing', (await slotsAt(1)) === slotBefore && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Moonbeam' && !document.querySelector('.sp-warn')`));
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(30);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(30);
     await b.evaluate(`document.querySelector('.sp-conc-yes').click()`); await sleep(40);
     check('going ahead swaps the spell and spends the slot', (await slotsAt(1)) === slotBefore - 1 && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Bless'`));
     await b.evaluate(`document.querySelector('.spell-popup .sp-undo').click()`); await sleep(30);
     check('and Undo brings the old spell back', (await slotsAt(1)) === slotBefore && await b.evaluate(`CharStore.lv('combat_concSpell') === 'Moonbeam'`));
     await b.evaluate(`SpellPopup.close()`);
     await popSpell('Fire Bolt'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(30);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(30);
     check('a spell without concentration does not warn', await b.evaluate(`!document.querySelector('.sp-warn') && CharStore.lv('combat_concSpell') === 'Moonbeam'`));
     await b.evaluate(`SpellPopup.close()`);
 
     console.log('\n-- Spells that use a weapon');
     await popSpell('Booming Blade'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     let picks = await b.evaluate(`[...document.querySelectorAll('.weapon-pick .sp-list-name')].map(n => n.textContent)`);
     check('with several weapons, it asks which, and offers two hands for a versatile one', picks.join() === 'Longsword,Longsword (two hands),Dagger', JSON.stringify(picks));
     check('and leaves out what cannot make the attack', !picks.includes('Longbow'));
     check('saying nothing is equipped', await b.evaluate(`/nothing equipped/.test(document.querySelector('.weapon-pick').textContent)`));
     await b.evaluate(`document.querySelector('.weapon-pick-cancel').click()`); await sleep(20);
     check('cancelling casts nothing', (await rollRows()).length === 0 && !(await b.evaluate(`!!document.querySelector('.weapon-pick')`)));
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     await b.evaluate(`document.querySelector('.weapon-pick [data-weapon="0"]').click()`); await sleep(50);
     rr = await rollRows();
     check('it rolls the weapon and adds the on-hit dice', /^Longsword attack: 12$/.test(rr[0]) && /^Longsword damage \(slashing\): 6$/.test(rr[1]) && /^Booming Blade \(thunder\): 5$/.test(rr[2]) && /^Total on a hit: 11$/.test(rr[3]), JSON.stringify(rr));
@@ -438,31 +438,31 @@ async function mainProfile() {
     await b.evaluate(`SpellPopup.close()`);
     await b.evaluate(`(() => { document.querySelector('[data-tab="main"]').click(); const inv = CharStore.lv('inventory'); inv.find(i => i.name === 'Dagger').equipped = true; CharStore.sv('inventory', inv); Sheet.renderInventory(); })()`); await sleep(40);
     await popSpell('Booming Blade'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     rr = await rollRows();
     check('with one equipped, it uses it without asking', /^Dagger attack/.test(rr[0]) && !(await b.evaluate(`!!document.querySelector('.weapon-pick')`)), JSON.stringify(rr));
     check('and a finesse weapon uses the better ability', /^Dagger attack: 16$/.test(rr[0]), JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
     await popSpell('Searing Smite'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     await b.evaluate(`document.querySelector('.sp-conc-yes').click()`); await sleep(40);
     check('a smite is cast, not attacked with: it waits on the next hit in the attack table', (await rollRows()).length === 0 && await b.evaluate(`/Your next hit adds 1d6 fire.*attack table/.test(document.querySelector('.spell-popup .sp-cast').textContent) && Sheet._activeRider()?.name === 'Searing Smite'`));
     await b.evaluate(`SpellPopup.close()`);
     await popSpell('Scorching Ray'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="3"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="3"]')?.click(); p.querySelector('[data-cast="3"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     await b.evaluate(`document.querySelector('.sp-conc-yes')?.click()`); await sleep(50);
     rr = await rollRows();
     check('each ray rolls on its own, with one more for the higher slot', rr.filter(r => /^Ray \d attack/.test(r)).length === 4 && rr.filter(r => /^Ray \d damage/.test(r)).length === 4, JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
     await popSpell('Magic Missile'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     rr = await rollRows();
     check('darts need no attack roll', rr.filter(r => /^Dart/.test(r)).length === 3 && !rr.some(r => /attack/.test(r)) && /^Total if all hit one target: 12$/.test(rr[3]), JSON.stringify(rr));
     await b.evaluate(`SpellPopup.close()`);
 
     await openFixture(b, { charClass: 'Wizard', charLevel: '1', spellcastingAbility: 'int', int: 16, charSpells: [{ name: 'Booming Blade', level: 0 }] });
     await popSpell('Booming Blade'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     check('with no weapon, it says so and casts nothing', await b.evaluate(`/no weapon/.test(document.querySelector('.sp-problem')?.textContent || '') && !document.querySelector('.sp-status')`));
     await b.evaluate(`SpellPopup.close()`);
 
@@ -476,13 +476,13 @@ async function mainProfile() {
     check('before casting, no spell is on the attacks', (await riderRows()) === 'Longsword::2–9 | Dagger::4–7', await riderRows());
     await popSpell("Hunter's Mark"); await sleep(30);
     const addHidden = await b.evaluate(`document.querySelector('.spell-popup .sp-add-attack').hidden`);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     check("Hunter's Mark is cast, not attacked with: no rolls, and it says the attack table carries it", (await rollRows()).length === 0 && addHidden && await b.evaluate(`/Every hit adds 1d6 while you concentrate.*attack table.*another creature/.test(document.querySelector('.spell-popup .sp-cast').textContent)`) && await riderButtons() === 'Go to your attacks', await riderButtons());
     check('every weapon attack in the table gets it, switched on, in its damage', (await riderRows()) === "Longsword:hunter's mark*:3–15 | Dagger:hunter's mark*:5–13", await riderRows());
     await b.evaluate(`document.querySelector('.sp-roll-more').click()`); await sleep(60);
     check('the button goes to the attacks', await b.evaluate(`!document.querySelector('.spell-popup')`));
     await popSpell('Searing Smite'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="1"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="1"]')?.click(); p.querySelector('[data-cast="1"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     await b.evaluate(`document.querySelector('.sp-conc-yes')?.click()`); await sleep(40);
     await b.evaluate(`SpellPopup.close()`);
     check('a smite goes on the melee weapon attacks, and casting it ends the mark with its concentration', (await riderRows()).startsWith("Longsword:searing smite*:3–15"), await riderRows());
@@ -729,7 +729,7 @@ async function mainProfile() {
     check('a condition says to roll with disadvantage', /disadvantage/i.test(tt) && /Poisoned/.test(tt), tt);
     await b.evaluate(`CharStore.sv('conditions', [])`);
     await popSpell('Fire Bolt'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="free"]').click()`); await sleep(40);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(40);
     rr = await rollRows();
     check('casting lists the dice to roll', /^Spell attack: d20 \+ 6$/.test(rr[0]) && /^Damage \(fire\): 2d10$/.test(rr[1]), JSON.stringify(rr));
     check('and how a critical hit works', await b.evaluate(`/natural 20, roll the damage dice twice/.test(document.querySelector('.spell-popup .sp-cast').textContent)`));
@@ -772,11 +772,11 @@ async function mainProfile() {
     check('a spell with neither shows a dash', (await cell('Cure Wounds', 'atk-bonus-btn')) === '—', await cell('Cure Wounds', 'atk-bonus-btn'));
     check('an attack spell still shows its bonus', (await cell('Fire Bolt', 'atk-bonus-btn')) === '+7', await cell('Fire Bolt', 'atk-bonus-btn'));
     await popSpell('Burning Hands'); await sleep(30);
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="3"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="3"]')?.click(); p.querySelector('[data-cast="3"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     check('casting at a higher level moves the damage button with it', (await cell('Burning Hands', 'atk-dice-btn')) === '5d6', await cell('Burning Hands', 'atk-dice-btn'));
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(30);
     check('Undo moves it back', (await cell('Burning Hands', 'atk-dice-btn')) === '3d6', await cell('Burning Hands', 'atk-dice-btn'));
-    await b.evaluate(`document.querySelector('.spell-popup [data-cast="3"]').click()`); await sleep(50);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="3"]')?.click(); p.querySelector('[data-cast="3"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(50);
     await b.evaluate(`SpellPopup.close()`);
     await b.evaluate(`Sheet._doLongRest(null)`); await sleep(40);
     check('a long rest resets it', (await cell('Burning Hands', 'atk-dice-btn')) === '3d6', await cell('Burning Hands', 'atk-dice-btn'));
@@ -1684,7 +1684,7 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('#attacks-body .atk-bonus-btn').click()`); await sleep(100);
     check('with nothing rolled yet, casting sits under the spell, one column with no empty side', await b.evaluate(`(() => { const p = document.querySelector('.spell-popup'), d = p.querySelector('.sp-details').getBoundingClientRect(), c = p.querySelector('.sp-cast').getBoundingClientRect(); return p.classList.contains('is-single') && c.top >= d.bottom - 1 && Math.abs(c.left - d.left) < 2; })()`));
     check('with rolls, they sit beside the spell, not under it', await b.evaluate(`(() => { SpellPopup._rolled = { rows: [{ label: 'Spell attack', total: 12, detail: '' }], buttons: [], note: '' }; SpellPopup._drawCast(); const p = document.querySelector('.spell-popup'), d = p.querySelector('.sp-details').getBoundingClientRect(), c = p.querySelector('.sp-cast').getBoundingClientRect(); const ok = !p.classList.contains('is-single') && c.left >= d.right && c.top < d.top + 20; SpellPopup._rolled = null; SpellPopup._drawCast(); return ok; })()`));
-    check('each slot level shows its slots as crystals, the ones left lit', await b.evaluate(`(() => { const w = document.querySelector('.spell-popup .sp-way[data-cast="1"]'); return w.querySelectorAll('.sp-way-pips i').length === CharStore.lv('slotMax_1') && w.querySelectorAll('.sp-way-pips i.on').length === Sheet._slotsLeft(1); })()`));
+    check('each slot level shows its slots as crystals, the ones left lit', await b.evaluate(`(() => { const w = document.querySelector('.spell-popup .sp-way[data-pick="1"]'); return w.querySelectorAll('.sp-way-pips i').length === CharStore.lv('slotMax_1') && w.querySelectorAll('.sp-way-pips i.on').length === Sheet._slotsLeft(1); })()`));
     await b.evaluate(`document.querySelector('.spell-popup .sp-close').click()`);
 
     console.log('\n-- Notes: folders and links');
@@ -1757,9 +1757,9 @@ async function mainProfile() {
     check('the Druid can still prepare it after that', await b.evaluate(`!CharStore.lv('charSpells').some(s => s.name === 'Cure Wounds') && !${card('Cure Wounds')}.querySelector('input').checked`));
 
     console.log('\n-- The spell pop-up');
-    const ways = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .sp-way')].map(w => w.textContent.trim().replace(/\\s+/g, ' ') + (w.disabled ? ' (off)' : '')).join(' | ')`);
+    const ways = () => b.evaluate(`[...document.querySelectorAll('.spell-popup .sp-way:not(.sp-cast-go):not(.sp-again)')].map(w => w.textContent.trim().replace(/\\s+/g, ' ') + (w.disabled ? ' (off)' : '')).join(' | ')`);
     const pips = () => b.evaluate(`[...document.querySelectorAll('.slot-row')].map(r => r.querySelector('.slot-name').textContent + ' ' + r.querySelector('.slot-count').textContent).join(', ')`);
-    const way = n => `document.querySelector('.spell-popup [data-cast="${n}"]').click()`;
+    const way = n => `(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="${n}"]')?.click(); p.querySelector('[data-cast="${n}"]').click(); })(document.querySelector('.spell-popup'))`;
     await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', spellcastingAbility: 'wis', wis: 14, charSpells: [{ name: 'Cure Wounds', level: 1, prepared: true }, { name: 'Hail of Thorns', level: 1, prepared: true }, { name: 'Lesser Restoration', level: 2, prepared: true }, { name: 'Speak with Animals', level: 1, prepared: true }, { name: 'Guidance', level: 0, prepared: true }] });
     check('the Character page shows the slots left', (await pips()) === '1st level 4/4, 2nd level 2/2', await pips());
     await b.evaluate(`${card('Cure Wounds')}.querySelector('.spell-card-name').click()`); await sleep(80);
@@ -1767,13 +1767,23 @@ async function mainProfile() {
     check('At Higher Levels is shown once', await b.evaluate(`(document.querySelector('.sp-details').textContent.match(/At Higher Levels/g) || []).length === 1`));
     let w = await ways();
     check('a spell offers each slot level it can use', w === '1st level4 left | 2nd level2 left', w);
+    const chooser = () => b.evaluate(`(() => { const p = document.querySelector('.spell-popup'); return [[...p.querySelectorAll('[data-pick]')].map(x => x.dataset.pick + (x.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' '), p.querySelector('.sp-cast-go')?.textContent || '-', p.querySelector('.sp-preview')?.textContent || '-'].join(' | '); })()`);
+    check('the lowest level with a slot is picked, with what it rolls and one Cast button', (await chooser()) === '1* 2 | Cast at 1st level | 1st level 1d8 + 2 hit points back', await chooser());
+    await b.evaluate(`document.querySelector('.spell-popup [data-pick="2"]').click(); document.querySelector('.spell-popup [data-pick="1"]').click(); document.querySelector('.spell-popup [data-pick="2"]').click();`); await sleep(40);
+    check('picking levels to compare them spends nothing, and shows each one\'s dice', (await pips()) === '1st level 4/4, 2nd level 2/2' && (await chooser()) === '1 2* | Cast at 2nd level | 2nd level 2d8 + 2 hit points back', (await pips()) + ' ' + await chooser());
+    await b.evaluate(`document.querySelector('.spell-popup .sp-cast-go').click(); document.querySelector('.spell-popup .sp-cast-go')?.click();`); await sleep(50);
+    check('Cast spends one slot, and a second tap finds no Cast button, only Cast again', (await pips()) === '1st level 4/4, 2nd level 1/2' && await b.evaluate(`!document.querySelector('.spell-popup [data-pick], .spell-popup .sp-cast-go') && !!document.querySelector('.spell-popup .sp-again')`), await pips());
+    await b.evaluate(`document.querySelector('.spell-popup .sp-again').click()`); await sleep(30);
+    check('Cast again brings the choice back, still on the level picked, with Undo kept', (await chooser()).startsWith('1 2* | Cast at 2nd level') && await b.evaluate(`!!document.querySelector('.spell-popup .sp-undo')`), await chooser());
+    await b.evaluate(`document.querySelector('.spell-popup .sp-undo').click()`); await sleep(30);
+    check('and Undo there gives the slot back', (await pips()) === '1st level 4/4, 2nd level 2/2', await pips());
     await b.evaluate(way(2)); await sleep(50);
     check('casting spends a slot of the level chosen', (await pips()) === '1st level 4/4, 2nd level 1/2', await pips());
     check('the spell tab agrees', await b.evaluate(`document.querySelectorAll('#spell-slots-bar .slot-pip:not(.is-full)[data-lvl="2"]').length === 1`));
     check('the pop-up says what happened', await b.evaluate(`/2nd-level slot\\. 1 left/.test(document.querySelector('.sp-status').textContent)`));
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(50);
     check('Undo gives the slot back', (await pips()) === '1st level 4/4, 2nd level 2/2' && await b.evaluate(`!document.querySelector('.sp-status')`), await pips());
-    await b.evaluate(`${way(2)}; ${way(2)};`); await sleep(50);
+    await b.evaluate(`${way(2)}; ${way(2)}; document.querySelector('.spell-popup .sp-again').click();`); await sleep(50);
     check('a level with no slots left is off', /2nd level\s*0 left \(off\)/.test(await ways()), await ways());
     await b.evaluate(`document.querySelector('.spell-popup .sp-add-attack').click()`); await sleep(100);
     check('Add to Attacks adds the spell once', await b.evaluate(`CharStore.lv('attacks').filter(a => a.name === 'Cure Wounds' && a.isSpell).length === 1 && document.querySelector('.sp-add-attack').disabled`));
@@ -1842,7 +1852,9 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.spell-detail-dice-btn').click()`); await sleep(100);
     check('and the roll uses them', await b.evaluate(`document.querySelector('.spell-detail-dice-btn').dataset.dice === '10d6'`));
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(50);
-    check('Undo puts them back', (await rolls()) === '8d6', await rolls());
+    check('Undo keeps 5th level picked, so its dice stay', (await rolls()) === '10d6', await rolls());
+    await b.evaluate(`document.querySelector('.spell-popup [data-pick="3"]').click()`); await sleep(30);
+    check('and picking 3rd level again, before casting, shows its own', (await rolls()) === '8d6', await rolls());
     await b.evaluate(`SpellPopup.close()`);
     await openSpell('Fire Bolt'); await sleep(50);
     check('a cantrip offers one roll, for the character level', (await rolls()) === '3d10', await rolls());
@@ -1864,8 +1876,9 @@ async function mainProfile() {
     check('a racial spell offers no slots, only its use', (await ways()) === 'Without a slot1 left', await ways());
     check('it says how often, and at what level', /as a 2nd-level spell once per long rest/.test(await b.evaluate(`document.querySelector('.sp-cast').textContent`)));
     await b.evaluate(way('free')); await sleep(80);
-    check('casting uses it up', (await uses())['Tiefling: Searing Smite'] === '0/1 lr' && /0 left \(off\)/.test(await ways()), await ways());
     check('its dice are for that level', (await rolls()) === '2d6', await rolls());
+    await b.evaluate(`document.querySelector('.spell-popup .sp-again').click()`); await sleep(30);
+    check('casting uses it up', (await uses())['Tiefling: Searing Smite'] === '0/1 lr' && /0 left \(off\)/.test(await ways()), await ways());
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(80);
     check('Undo returns the use', (await uses())['Tiefling: Searing Smite'] === '1/1 lr');
     await b.evaluate(way('free')); await sleep(50);
@@ -1892,6 +1905,7 @@ async function mainProfile() {
     await openSpell('Fireball'); await sleep(50);
     check('an item spell shows its charges', (await ways()) === 'Without a slot3 charges left', await ways());
     await b.evaluate(way('free')); await sleep(80);
+    await b.evaluate(`document.querySelector('.spell-popup .sp-again').click()`); await sleep(30);
     check('casting spends them', (await uses())['Staff Charges'] === '1/5 dawn' && /1 charges left \(off\)|1 charge left \(off\)/.test(await ways()), await ways());
     await b.evaluate(`document.querySelector('.sp-undo').click()`); await sleep(50);
     check('Undo returns them', (await uses())['Staff Charges'] === '3/5 dawn');
@@ -1940,7 +1954,8 @@ async function mainProfile() {
     await openSpell('Gust of Wind'); await sleep(50);
     w = await ways();
     check('so its pop-up offers both', /^Without a slot1 left \| 2nd level/.test(w), w);
-    await b.evaluate(`document.querySelector('[data-cast="2"]').click()`); await sleep(60);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="2"]')?.click(); p.querySelector('[data-cast="2"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(60);
+    await b.evaluate(`document.querySelector('.spell-popup .sp-again').click()`); await sleep(30);
     check('and a slot leaves the free use', (await b.evaluate(`CharStore.lv('resources').find(r => r.name.endsWith('Gust of Wind')).used || 0`)) === 0 && /^Without a slot1 left/.test(await ways()), await ways());
     await b.evaluate(`SpellPopup.close()`);
     raceUses = await usesOf('Tiefling', 'Zariel');
@@ -1973,7 +1988,7 @@ async function mainProfile() {
     check('spells usable once per rest appear', (await racial()) === 'Detect Magic:1,Disguise Self:1', await racial());
     await openSpell('Disguise Self'); await sleep(50);
     check('and can be cast from their own use', (await ways()) === 'Without a slot1 left', await ways());
-    await b.evaluate(`document.querySelector('[data-cast="free"]').click()`); await sleep(60);
+    await b.evaluate(`(p => { p.querySelector('.sp-again')?.click(); p.querySelector('[data-pick="free"]')?.click(); p.querySelector('[data-cast="free"]').click(); })(document.querySelector('.spell-popup'))`); await sleep(60);
     await b.evaluate(`SpellPopup.close()`);
     await openSpell('Detect Magic'); await sleep(50);
     check('casting one leaves the other', (await ways()) === 'Without a slot1 left', await ways());
@@ -4501,6 +4516,75 @@ async function mainProfile() {
     await b.evaluate(`document.getElementById('btn-res-edit').click()`); await sleep(100);
     check('while the list is edited, a tap opens the resource and spends nothing; Done gives the number back', poolEditing === 'true,0,0' && await b.evaluate(`!${poolRow}.querySelector('.res-pool-input').readOnly`), poolEditing);
 
+    console.log('\n-- Exhaustion 4 halves the hit point maximum');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '5', con: 14, hpMax: 41, hpCurrent: 35 });
+    const hpNow = () => b.evaluate(`(() => { const m = document.getElementById('hpMax'); return [CharStore.lv('hpCurrent'), CharStore.lv('hpMax'), m.value, m.readOnly ? 'ro' : 'rw', CharStore.lv('combat_exhaustion')].join(' '); })()`);
+    const exhaust = n => b.evaluate(`CharStore.sv('combat_exhaustion', ${n}); Sheet.recalcAll(); Sheet.applyConditionEffects()`);
+    await exhaust(3); await sleep(60);
+    check('exhaustion 3 leaves it alone', (await hpNow()) === '35 41 41 rw 3', await hpNow());
+    await exhaust(4); await sleep(60);
+    check('at 4 the Max field shows half, locked, and hit points come down to it; the real maximum is kept', (await hpNow()) === '20 41 20 ro 4', await hpNow());
+    await b.evaluate(`Sheet._applyHeal(10)`); await sleep(60);
+    check('healing stops at the halved maximum', (await hpNow()) === '20 41 20 ro 4', await hpNow());
+    await b.evaluate(`(() => { const e = document.getElementById('hpMax'); e.value = 50; Sheet.sv('hpMax', 50); })()`); await sleep(60);
+    const raised = await hpNow();
+    await b.evaluate(`(() => { const e = document.getElementById('hpMax'); e.value = 41; Sheet.sv('hpMax', 41); })()`); await sleep(60);
+    check('a level gained meanwhile raises the real maximum, and Max still shows half', raised === '20 50 25 ro 4' && (await hpNow()) === '20 41 20 ro 4', raised + ' / ' + await hpNow());
+    await exhaust(5); await b.evaluate(`Sheet._doLongRest()`); await sleep(300);
+    check('a long rest from 5 down to 4 still fills only half', (await hpNow()) === '20 41 20 ro 4', await hpNow());
+    await b.evaluate(`Sheet._doLongRest()`); await sleep(300);
+    check('and the rest that takes it to 3 gives the whole maximum back', (await hpNow()) === '41 41 41 rw 3', await hpNow());
+
+    console.log('\n-- Counts past 999, and old placeholder items');
+    const fmt = await b.evaluate(`[0, 999, 1000, 1500, 9999, 10000, 999999, 1000000, 12345678].map(n => Sheet._fmtCount(n)).join(' ')`);
+    check('a count shows k from 1000 and M from 1,000,000, never rounding up', fmt === '0 999 1k 1.5k 9.9k 10k 999k 1M 12M', fmt);
+    const parsed = await b.evaluate(`['1500', '1.5k', '2M', '1,234,567', ' 12 ', 'abc', ''].map(t => String(Sheet._parseCount(t))).join(' ')`);
+    check('typing reads k, M and commas, and refuses words', parsed === '1500 1500 2000000 1234567 12 null null', parsed);
+    await openFixture(b, { charClass: 'Fighter', charLevel: '1', inventory: [{ itemId: 'ph1', name: 'FocusSpellcastingHoly', qty: 1, weight: 0, category: 'gear' }, { itemId: 'ph2', name: 'WeaponSimpleMelee', qty: 1, weight: 0, category: 'gear' }, { itemId: 'tq1', name: 'Torch', qty: 10, weight: 1, category: 'gear' }] });
+    const fixedNames = await b.evaluate(`CharStore.lv('inventory').map(i => i.name + ':' + (i.weight || 0)).join()`);
+    check('an item saved as a code name (FocusSpellcastingHoly) opens as a real item, and is saved so', fixedNames === 'Amulet:1,Any simple melee weapon:0,Torch:1' && await b.evaluate(`[...document.querySelectorAll('.inv-card-name')].every(n => !/[a-z][A-Z]/.test(n.textContent))`), fixedNames);
+    const torchQty = `[...document.querySelectorAll('.inv-card')].find(c => /Torch/.test(c.querySelector('.inv-card-name')?.textContent)).querySelector('.qty-controls input')`;
+    const qtyRead = () => b.evaluate(`(() => { const i = ${torchQty}; return [i.value, i.title, CharStore.lv('inventory').find(x => x.name === 'Torch').qty].join(' | '); })()`);
+    const qtyBox = await b.evaluate(`(() => { const i = ${torchQty}; i.scrollIntoView({ block: 'center' }); const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await sleep(150);
+    const typeQty = async text => {
+      for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: qtyBox.x, y: qtyBox.y, button: 'left', clickCount: 1 });
+      await sleep(80);
+      await b.send('Input.insertText', { text });
+      await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+      await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+      await sleep(80);
+    };
+    await typeQty('1.5k');
+    check('typing 1.5k and Enter keeps 1500, shown short, the whole number on hover', (await qtyRead()) === '1.5k | 1,500 | 1500', await qtyRead());
+    await typeQty('12345678');
+    check('a big stack shows in M, with no cap at 999', (await qtyRead()) === '12M | 12,345,678 | 12345678', await qtyRead());
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: qtyBox.x, y: qtyBox.y, button: 'left', clickCount: 1 });
+    await sleep(80);
+    check('clicking it shows all of it, to change', await b.evaluate(`${torchQty}.value`) === '12345678', await b.evaluate(`${torchQty}.value`));
+    await b.evaluate(`document.activeElement.blur(); ${torchQty}.closest('.inv-card').querySelector('.qty-minus').click()`); await sleep(60);
+    check('− still takes one away', (await qtyRead()) === '12M | 12,345,677 | 12345677', await qtyRead());
+    check('the box stays inside its card', await b.evaluate(`(() => { const i = ${torchQty}, c = i.closest('.inv-card').getBoundingClientRect(), r = i.closest('.qty-controls').getBoundingClientRect(); return r.right <= c.right + 0.5 && i.scrollWidth <= i.clientWidth + 1; })()`));
+
+    console.log('\n-- Realistic Capacity');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', str: 16, inventory: [{ itemId: 'anv', name: 'Anvil', qty: 1, weight: 40, category: 'gear' }] });
+    check('with no bags there is no Realistic Capacity button', await b.evaluate(`document.getElementById('bag-limits-btn').hidden`));
+    await b.evaluate(`Sheet.addItemToInventory({ ...DndData.allItems.find(i => i.name === 'Backpack') })`); await sleep(150);
+    const bag = await b.evaluate(`CharStore.lv('inventory').find(i => i.isContainer)?.containerKey || ''`);
+    const bagRead = () => b.evaluate(`(() => { const btn = document.getElementById('bag-limits-btn'), n = document.querySelector('.inv-container-count'); return [btn.hidden ? 'hidden' : 'shown', btn.getAttribute('aria-pressed'), CharStore.lv('inventory').find(i => i.itemId === 'anv').containerId ? 'in bag' : 'loose', n.textContent.replace(/\\s+/g, ' ').trim(), n.classList.contains('is-over') ? 'over' : 'ok'].join(' | '); })()`);
+    const weightBefore = await b.evaluate(`Sheet.getTotalWeight()`);
+    await b.evaluate(`Sheet._moveToContainer('anv', ${JSON.stringify(bag)})`); await sleep(100);
+    let bagNow = await bagRead();
+    check('a bag shows the button, on; a 40 lb. anvil will not go in a 30 lb. backpack', !!bag && /^shown \| true \| loose \| 0 items · .*\/30 lb\. \| ok$/.test(bagNow), bagNow);
+    await b.evaluate(`document.getElementById('bag-limits-btn').click()`); await sleep(100);
+    await b.evaluate(`Sheet._moveToContainer('anv', ${JSON.stringify(bag)})`); await sleep(100);
+    bagNow = await bagRead();
+    check('turned off, it goes in, the bag shows only its load', /^shown \| false \| in bag \| 1 item · 40 lb\.? \| ok$/.test(bagNow) && !/\/30/.test(bagNow), bagNow);
+    check('and the anvil still counts toward what you carry', await b.evaluate(`Sheet.getTotalWeight()`) === weightBefore, String(await b.evaluate(`Sheet.getTotalWeight()`)) + ' vs ' + weightBefore);
+    await b.evaluate(`document.getElementById('bag-limits-btn').click()`); await sleep(100);
+    bagNow = await bagRead();
+    check('turned on again, the bag shows it is over its limit', /^shown \| true \| in bag \| 1 item · 40.*\/30 lb\. \| over$/.test(bagNow) && await b.evaluate(`CharStore.lv('bagLimits') === true`), bagNow);
+
     console.log('\n-- An upright iPad');
     await openFixture(b, {
       charClass: 'Bard', charLevel: '5', cha: 16,
@@ -4651,6 +4735,9 @@ async function driveWizard(spec) {
   }
   (ci?.startingEquipment?.defaultData || []).forEach((r, i) => { const keys = Object.keys(r).filter(k => k !== '_'); if (!r._ && keys.length) d()['_equipChoice_' + i] = keys[0]; });
   d()._equipInstrument = d()._equipInstrument || 'Lute';
+  // A holy symbol, arcane or druidic focus: its picker, used through the control when the spec names one.
+  const focusPickers = [...document.querySelectorAll('.wiz-equip-focus-select')].map(x => x.dataset.focus + ':' + [...x.options].map(o => o.value).join('/'));
+  if (spec.focus) { const sel = document.querySelector('.wiz-equip-focus-select'); if (sel) { sel.value = spec.focus; sel.dispatchEvent(new Event('change', { bubbles: true })); } }
   if (!(await next('equipment'))) return { blocked };
   if (Wizard.steps[Wizard.currentStep] === 'spells') {
     // Tick boxes through the real controls, a few from each list.
@@ -4671,6 +4758,7 @@ async function driveWizard(spec) {
     resources: (CharStore.lv('resources', []) || []).map(r => r.name + ':' + r.max),
     resist: (CharStore.lv('resistances', []) || []).join(),
     spells: names, dup: names.filter((n, i) => names.indexOf(n) !== i), hp: CharStore.lv('hpMax'), prompt,
+    inv: (CharStore.lv('inventory', []) || []).map(i => i.name), focusPickers,
     bg: document.getElementById('full-background-text')?.textContent.length || 0,
   };
 }
@@ -4687,11 +4775,11 @@ async function wizardEveryClass() {
     const specs = [
       { race: 'Human', lineage: 'Standard', bg: 'Acolyte', cls: 'Barbarian', scores: '16,15,14,13,11,9' },
       { race: 'Dwarf', lineage: 'Hill', bg: 'Soldier', cls: 'Bard', scores: '15,14,15,12,11,8' },
-      { race: 'Elf', lineage: 'High', bg: 'Sage', cls: 'Cleric', subclass: 'Life Domain', scores: '15,16,13,13,10,8', res: [] },
-      { race: 'Halfling', lineage: 'Lightfoot', bg: 'Criminal', cls: 'Druid', scores: '15,16,13,12,10,9' },
+      { race: 'Elf', lineage: 'High', bg: 'Sage', cls: 'Cleric', subclass: 'Life Domain', scores: '15,16,13,13,10,8', res: [], focusItem: 'Amulet' },
+      { race: 'Halfling', lineage: 'Lightfoot', bg: 'Criminal', cls: 'Druid', scores: '15,16,13,12,10,9', focusItem: 'Sprig of Mistletoe' },
       { race: 'Half-Orc', lineage: 'Standard', bg: 'Soldier', cls: 'Fighter', scores: '17,14,14,12,10,8', res: ['Second Wind:1', 'Relentless Endurance:1'] },
       { race: 'Tiefling', lineage: 'Zariel', bg: 'Noble', cls: 'Monk', scores: '16,14,13,12,10,10' },
-      { race: 'Dragonborn', lineage: 'Standard', bg: 'Noble', cls: 'Paladin', scores: '17,14,13,12,10,9', res: ['Divine Sense:1', 'Lay on Hands:5', 'Breath Weapon:1'], ancestry: 'Silver', resist: 'cold' },
+      { race: 'Dragonborn', lineage: 'Standard', bg: 'Noble', cls: 'Paladin', scores: '17,14,13,12,10,9', res: ['Divine Sense:1', 'Lay on Hands:5', 'Breath Weapon:1'], ancestry: 'Silver', resist: 'cold', focus: 'Emblem', focusItem: 'Emblem' },
       { race: 'Half-Elf', lineage: 'Standard', bg: 'Folk Hero', cls: 'Ranger', abilityPicks: ['str', 'con'], scores: '16,14,14,12,10,10' },
       { race: 'Gnome', lineage: 'Rock', bg: 'Guild Artisan', cls: 'Rogue', scores: '15,14,14,14,10,8' },
       { race: 'Human', lineage: 'Variant', bg: 'Hermit', cls: 'Sorcerer', subclass: 'Divine Soul', abilityPicks: ['str', 'dex'], scores: '16,15,13,12,10,8' },
@@ -4710,6 +4798,8 @@ async function wizardEveryClass() {
       if (spec.subclass) check('  has its subclass from the wizard', r.subclass === spec.subclass, String(r.subclass));
       (spec.res || []).forEach(x => check('  has ' + x, r.resources.includes(x), r.resources.join()));
       if (spec.resist) check('  the ancestry chosen in the wizard gives its resistance', r.resist === spec.resist, r.resist);
+      check('  every starting item has a real name, not a code like FocusSpellcastingHoly', r.inv.every(n => !/^[A-Za-z]*[a-z][A-Z][A-Za-z]*$/.test(n)), r.inv.join());
+      if (spec.focusItem) check('  the spellcasting focus is a real item: ' + spec.focusItem + (spec.focus ? ', picked in the equipment step' : ', the first of its kind'), r.inv.includes(spec.focusItem) && r.focusPickers.length === 1, r.focusPickers.join() + ' | ' + r.inv.join());
       check('  no script errors', b.errors.length === 0, b.errors.splice(0).slice(0, 2).join(' | ').slice(0, 400));
       await dismissPrompts(b);
     }

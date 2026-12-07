@@ -3295,6 +3295,14 @@ textarea::placeholder { color: var(--ink-faint); }
 .sp-way:disabled { opacity: 0.45; cursor: not-allowed; }
 .sp-way small { font-size: 0.75rem; font-weight: 400; }
 .sp-status { margin: 0 0 4px; padding: 6px 10px; border-left: 3px solid var(--gold); font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+/* Choosing how to cast spends nothing: the way picked is lit, what it rolls is under it, and one button casts. */
+.sp-choices .sp-way[aria-checked="true"] { background: var(--gold); color: #1A1208; box-shadow: inset 0 0 0 2px var(--gold-dark); }
+.sp-preview { margin: -2px 0 8px; font-size: 0.9rem; color: var(--ink); }
+.sp-preview-level { margin-right: 5px; font-weight: 700; color: var(--text-accent); }
+.sp-way.sp-way-wide { width: 100%; }
+.sp-cast-go { flex-direction: row; justify-content: center; padding: 9px 12px; border-color: var(--red); background: var(--red); color: #fff; font-size: 1rem; }
+.sp-cast-go:hover:not(:disabled) { filter: brightness(1.1); background: var(--red); color: #fff; }
+.sp-again { flex-direction: row; justify-content: center; }
 .sp-undo { margin-left: 6px; padding: 0; border: none; background: none; color: var(--red-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .spell-popup .sp-add-attack:disabled { opacity: 0.55; cursor: default; }
 .sp-search { flex: none; width: 100%; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--white); color: var(--ink); }
@@ -3936,6 +3944,9 @@ textarea::placeholder { color: var(--ink-faint); }
   padding: 12px 16px;
 }
 
+/* Gear's heading carries the Realistic Capacity switch at its end. */
+.inv-gear-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inv-gear-title .bag-limits-btn { flex: none; text-transform: none; }
 .inv-section h3 {
   font-family: var(--font-title);
   font-size: 0.82rem;
@@ -4032,8 +4043,9 @@ textarea::placeholder { color: var(--ink-faint); }
   position: relative;
 }
 
-.inv-card-info { flex: 1; padding-right: 6px; }
-.inv-card-name { font-weight: 600; color: var(--ink); }
+/* A long name wraps, even one long word, so the count beside it stays inside the card. */
+.inv-card-info { flex: 1; min-width: 0; padding-right: 6px; }
+.inv-card-name { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .inv-card-detail { font-size: 0.7rem; color: var(--ink-faint); }
 .inv-card-qty {
   font-size: 0.78rem; flex-shrink: 0;
@@ -4110,7 +4122,7 @@ textarea::placeholder { color: var(--ink-faint); }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 .magic-item-stats { font-size: 0.72rem; color: var(--ink-faint); margin: 0 0 4px; }
 .inv-card-qty input {
-  width: 32px;
+  width: 36px;
   text-align: center;
   border: 1px solid var(--border);
   border-radius: var(--radius);
