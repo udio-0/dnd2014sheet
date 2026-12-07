@@ -141,9 +141,11 @@ window.ConditionRules = {
       }
     });
 
-    // Advantage + Disadvantage cancel each other (2024 rules)
+    // Advantage and disadvantage cancel each other, however many of each (PHB p. 173). An automatic
+    // failure is not cancelled.
+    const autoFail = disSources.some(s => s.endsWith('(auto-fail)'));
     let mode;
-    if (advSources.length > 0 && disSources.length > 0) {
+    if (advSources.length > 0 && disSources.length > 0 && !autoFail) {
       mode = undefined; // they cancel
     } else if (disSources.length > 0) {
       mode = 'disadvantage';

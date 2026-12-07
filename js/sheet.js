@@ -13142,7 +13142,7 @@ window.Sheet = {
     const totalTxt = b.totalFormatted != null ? b.totalFormatted : (b.signedTotal === false ? String(b.total) : fmt(b.total || 0));
     const subtitle = b.subtitle ? `<div class="calc-tip-subtitle">${b.subtitle}</div>` : '';
     const footer = b.footer ? `<div class="calc-tip-footer">${b.footer}</div>` : '';
-    const condWords = { fail: 'Auto-Fail', dis: 'Disadvantage', pen: 'Penalty', adv: 'Advantage' };
+    const condWords = { fail: 'Auto-Fail', dis: 'Disadvantage', pen: 'Penalty', adv: 'Advantage', even: 'Cancel out' };
     const condBlock = condEffect ? `<div class="calc-tip-cond type-${condEffect.type}">
         <span class="calc-tip-cond-kw">${condEffect.word || condWords[condEffect.type] || 'Effect'}</span>${condEffect.text || ''}
       </div>` : '';
@@ -13251,13 +13251,14 @@ window.Sheet = {
       el._sitEffect = null;
       if (el.getAttribute('data-has-calc') !== '1') el.removeAttribute('title');
     });
-    document.querySelectorAll('.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow').forEach(el => {
-      el.classList.remove('cond-fail-glow', 'cond-dis-glow', 'cond-pen-glow', 'cond-adv-glow');
+    document.querySelectorAll('.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow, .cond-even-glow').forEach(el => {
+      el.classList.remove('cond-fail-glow', 'cond-dis-glow', 'cond-pen-glow', 'cond-adv-glow', 'cond-even-glow');
       el.removeAttribute('data-cond-tip');
       el.removeAttribute('data-cond-tag');
       el.removeAttribute('data-cond-kind');
       el.removeAttribute('title');
       el._condEffect = null;
+      el._condAdvDis = null;
       // Remove old hover listeners by replacing with clone
       if (el._condEnter) {
         el.removeEventListener('mouseenter', el._condEnter);
@@ -13375,7 +13376,7 @@ window.Sheet = {
     }
     if (coverLvl === '2' || coverLvl === '5') {
       const dexSaveEl = this.$('save-dex');
-      if (dexSaveEl && !dexSaveEl.classList.contains('cond-fail-glow') && !dexSaveEl.classList.contains('cond-dis-glow')) {
+      if (dexSaveEl && !dexSaveEl.matches('.cond-fail-glow, .cond-dis-glow, .cond-even-glow')) {
         this._applyCondGlow(dexSaveEl, 'adv', `${coverLvl === '5' ? 'Three-quarters' : 'Half'} cover adds +${coverLvl} to Dexterity saving throws.`, { tag: `COVER +${coverLvl}`, word: 'Bonus' });
       }
     }
@@ -13384,11 +13385,24 @@ window.Sheet = {
   // opts.tag and opts.word name an effect that isn't advantage or disadvantage, like cover's bonus:
   // the tag on the number, and the word that heads its explanation.
   _applyCondGlow(el, type, tipText, opts = {}) {
-    // type: 'fail' (red), 'dis' (orange), 'pen' (yellow), 'adv' (green)
-    const glowClasses = { fail: 'cond-fail-glow', dis: 'cond-dis-glow', pen: 'cond-pen-glow', adv: 'cond-adv-glow' };
+    // type: 'fail' (red), 'dis' (orange), 'pen' (yellow), 'adv' (green), 'even' (slate: both, cancelled)
+    // Advantage and disadvantage on one roll cancel out, however many of each (PHB p. 173): a number
+    // given both says so, rather than whichever came last. An automatic failure stands.
+    if ((type === 'adv' || type === 'dis') && !opts.tag) {
+      const both = el._condAdvDis ||= { adv: [], dis: [] };
+      both[type].push(tipText);
+      if (el.classList.contains('cond-fail-glow')) return;
+      if (both.adv.length && both.dis.length) {
+        el.classList.remove('cond-adv-glow', 'cond-dis-glow');
+        type = 'even';
+        tipText = `${[...both.adv, ...both.dis].join('; ')}. One cancels the other, so you roll normally.`;
+      }
+    }
+    if (type === 'fail') el.classList.remove('cond-adv-glow', 'cond-dis-glow', 'cond-even-glow');
+    const glowClasses = { fail: 'cond-fail-glow', dis: 'cond-dis-glow', pen: 'cond-pen-glow', adv: 'cond-adv-glow', even: 'cond-even-glow' };
     el.classList.add(glowClasses[type] || 'cond-dis-glow');
     el.dataset.condTip = tipText;
-    const tag = opts.tag || { fail: 'FAIL', dis: 'DIS', adv: 'ADV' }[type];
+    const tag = opts.tag || { fail: 'FAIL', dis: 'DIS', adv: 'ADV', even: 'EVEN' }[type];
     if (tag && el.tagName !== 'INPUT') el.dataset.condTag = tag;
     if (opts.tag) el.dataset.condKind = 'named';
     el._condEffect = { type, text: tipText, word: opts.word };
@@ -13400,8 +13414,8 @@ window.Sheet = {
       const tip = document.createElement('div');
       tip.className = 'condition-tooltip';
       tip.id = 'condition-tooltip-active';
-      const kwMap = { fail: 'cond-kw-bad', dis: 'cond-kw-bad', pen: 'cond-kw-mech', adv: 'cond-kw-good' };
-      const wordMap = { fail: 'Auto-Fail', dis: 'Disadvantage', pen: 'Penalty', adv: 'Advantage' };
+      const kwMap = { fail: 'cond-kw-bad', dis: 'cond-kw-bad', pen: 'cond-kw-mech', adv: 'cond-kw-good', even: 'cond-kw-mech' };
+      const wordMap = { fail: 'Auto-Fail', dis: 'Disadvantage', pen: 'Penalty', adv: 'Advantage', even: 'Cancel out' };
       const kwClass = kwMap[type] || 'cond-kw-bad';
       const modeWord = opts.word || wordMap[type] || 'Disadvantage';
       tip.innerHTML = `<span class="${kwClass}">${modeWord}</span> — ${tipText}`;
@@ -13537,7 +13551,8 @@ window.Sheet = {
     if (Dice.manual) {
       const why = mode === 'disadvantage' ? disSources : mode === 'advantage' ? advSources : [];
       Dice.showManual(label, `d20${Dice._signedText(adjMod)}${dice.map(o => ` + ${o.dice}`).join('')}`, {
-        mode: mode && mode !== 'normal' ? `${Dice.modeText(mode)}${why.length ? ` (${why.join(', ')})` : ''}` : '',
+        mode: mode && mode !== 'normal' ? `${Dice.modeText(mode)}${why.length ? ` (${why.join(', ')})` : ''}`
+          : advSources.length && disSources.length ? `Normal: advantage (${advSources.join(', ')}) and disadvantage (${disSources.join(', ')}) cancel` : '',
         note: [penalty > 0 ? `Includes −${penalty} from exhaustion.` : '', floor ? `${floor.name}: a d20 roll of ${floor.n - 1} or lower counts as ${floor.n}.` : ''].filter(Boolean).join(' '),
       });
       return;
@@ -13569,7 +13584,8 @@ window.Sheet = {
     // No prompt needed — roll directly
     const result = finish(Dice.rollD20(adjMod, mode));
     const modeLabel = mode === 'disadvantage' ? ` (Disadv: ${disSources.join(', ')})` :
-                      mode === 'advantage' ? ` (Adv: ${advSources.join(', ')})` : '';
+                      mode === 'advantage' ? ` (Adv: ${advSources.join(', ')})` :
+                      advSources.length && disSources.length ? ` (Adv: ${advSources.join(', ')} and Disadv: ${disSources.join(', ')} cancel)` : '';
     const penaltyLabel = penalty > 0 ? ` [−${penalty} Exhaustion]` : '';
     Dice.showResult(label + modeLabel + penaltyLabel, result);
     if (callback) callback(result);
@@ -13612,19 +13628,24 @@ window.Sheet = {
     });
   },
 
-  // A passive score is 10 + the check bonus. Disadvantage on the check takes 5 off (PHB, Passive Checks).
+  // A passive score is 10 + the check bonus. Advantage on the check adds 5 and disadvantage takes 5
+  // off (PHB, Passive Checks); with both they cancel, as on the roll.
   _renderPassives() {
-    const checks = ConditionRules.getStatEffects(this._activeConditions(), this.lv('combat_exhaustion', 0)).abilityChecks;
-    const dis = checks?.type === 'disadvantage';
-    Object.values(this._passiveBase || {}).forEach(p => {
+    Object.entries(this._passiveBase || {}).forEach(([skill, p]) => {
       const el = this.$(p.id);
       if (!el) return;
+      const ability = this.SKILLS.find(s => s.key === skill)?.ability;
+      const { mode, advSources, disSources } = this._getConditionRollMode('check', ability, skill);
+      const shift = mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0;
       const parts = [...p.parts];
-      const value = p.value - (dis ? 5 : 0);
-      if (dis) parts.push({ label: 'Disadvantage', value: -5, note: checks.sources.join(', ') });
+      const value = p.value + shift;
+      if (shift > 0) parts.push({ label: 'Advantage', value: 5, note: advSources.join(', ') });
+      if (shift < 0) parts.push({ label: 'Disadvantage', value: -5, note: disSources.join(', ') });
+      if (!mode && advSources.length && disSources.length) parts.push({ label: 'Advantage and disadvantage', value: 0, note: `${[...advSources, ...disSources].join(', ')}: they cancel` });
       el.textContent = value;
       this._setCalcTip(el, { title: `Passive ${p.name}`, subtitle: `10 + ${p.name} check bonus`, parts, total: value, totalFormatted: String(value), signedTotal: false });
-      if (dis) this._applyCondGlow(el, 'dis', `Disadv: ${checks.sources.join(', ')} (−5 to passive scores)`);
+      if (advSources.length) this._applyCondGlow(el, 'adv', `Adv: ${advSources.join(', ')} (+5 to the passive score)`);
+      if (disSources.length) this._applyCondGlow(el, 'dis', `Disadv: ${disSources.join(', ')} (−5 to the passive score)`);
     });
   },
 

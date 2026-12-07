@@ -3739,6 +3739,7 @@ textarea::placeholder { color: var(--ink-faint); }
 .calc-tip-cond.type-pen  { background: rgba(218, 165, 32, 0.14); }
 .calc-tip-cond.type-adv  { background: rgba(70, 160, 80, 0.14); }
 .calc-tip-cond.type-sit  { background: rgba(26, 160, 182, 0.14); }
+.calc-tip-cond.type-even { background: rgba(95, 122, 153, 0.14); }
 .calc-tip-sit { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; }
 .calc-tip-sit b { font-weight: 700; }
 .calc-tip-sit-from { opacity: 0.75; font-size: 0.92em; }
@@ -3756,11 +3757,13 @@ textarea::placeholder { color: var(--ink-faint); }
 .calc-tip-cond.type-pen  .calc-tip-cond-kw { color: #8a6a12; }
 .calc-tip-cond.type-adv  .calc-tip-cond-kw { color: #2d6a2d; }
 .calc-tip-cond.type-sit  .calc-tip-cond-kw { color: #11707e; }
+.calc-tip-cond.type-even .calc-tip-cond-kw { color: #46607e; }
 [data-theme="dark"] .calc-tip-cond.type-fail .calc-tip-cond-kw { color: #ff8a8a; }
 [data-theme="dark"] .calc-tip-cond.type-dis  .calc-tip-cond-kw { color: #ffb26b; }
 [data-theme="dark"] .calc-tip-cond.type-pen  .calc-tip-cond-kw { color: #ffd75e; }
 [data-theme="dark"] .calc-tip-cond.type-adv  .calc-tip-cond-kw { color: #7ed67e; }
 [data-theme="dark"] .calc-tip-cond.type-sit  .calc-tip-cond-kw { color: #7fdfea; }
+[data-theme="dark"] .calc-tip-cond.type-even .calc-tip-cond-kw { color: #a9c2e0; }
 
 /* ---- Theme Tooltip (title + description hover tip) ---- */
 .theme-tip {
@@ -8294,6 +8297,8 @@ textarea::placeholder { color: var(--ink-faint); }
 .condition-tooltip .cond-line.is-adv::before { content: '\25B2  '; }
 .condition-tooltip .cond-line.is-pen { color: #ffd75e; }
 .condition-tooltip .cond-line.is-pen::before { content: '\25C6  '; }
+.condition-tooltip .cond-line.is-even { color: #a9c2e0; }
+.condition-tooltip .cond-line.is-even::before { content: '\25C7  '; }
 .condition-tooltip .ct-none { display: block; font-style: italic; opacity: 0.8; }
 .condition-tooltip .ct-rule { margin: 7px 0 0; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
 
@@ -8399,6 +8404,9 @@ textarea::placeholder { color: var(--ink-faint); }
   0%, 100% { box-shadow: 0 0 3px 2px rgba(20,100,20,0.3); }
   50%      { box-shadow: 0 0 8px 2px rgba(30,160,30,0.55); }
 }
+/* Slate ring — advantage and disadvantage both, which cancel: the roll is a normal one. Steady, no pulse. */
+.cond-even-glow { box-shadow: 0 0 0 2px rgba(95, 122, 153, 0.85); cursor: pointer; }
+.cond-even-glow.cond-sit-glow { box-shadow: 0 0 0 2px rgba(95, 122, 153, 0.9), 0 0 0 4px rgba(26, 160, 182, 0.95); }
 /* Teal outline — advantage (or a bonus) that applies only at a moment: rolling asks. Beside green, both show. */
 .cond-sit-glow { box-shadow: 0 0 0 2px rgba(26, 160, 182, 0.95), 0 0 8px 1px rgba(40, 190, 210, 0.45); cursor: pointer; }
 :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow).cond-sit-glow { animation: none; }
@@ -8415,7 +8423,9 @@ textarea::placeholder { color: var(--ink-faint); }
 .badge.cond-fail-glow,
 .badge.cond-dis-glow,
 .badge.cond-pen-glow,
-.badge.cond-adv-glow {
+.badge.cond-adv-glow,
+.stat-val.cond-even-glow,
+.badge.cond-even-glow {
   border-radius: 4px;
 }
 
@@ -10392,6 +10402,7 @@ button.ab-token { cursor: pointer; }
   }
   .cond-fail-glow[data-cond-tag]::after { background: #c62828; }
   .cond-adv-glow[data-cond-tag]::after { background: #2e8b4f; }
+  .cond-even-glow[data-cond-tag]::after { background: #5f7a99; }
 
   /* Concentration fits the strip. */
   .play-status .conc-hint { display: none; }

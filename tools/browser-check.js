@@ -4535,6 +4535,26 @@ async function mainProfile() {
     await b.evaluate(`Sheet._doLongRest()`); await sleep(300);
     check('and the rest that takes it to 3 gives the whole maximum back', (await hpNow()) === '41 41 41 rw 3', await hpNow());
 
+    console.log('\n-- Advantage and disadvantage cancel');
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', wis: 14, dex: 14,
+      inventory: [{ name: 'Ring of Keen Eyes', category: 'gear', qty: 1, itemId: 'ke1', custom: true, active: true, effects: { advantage: [{ roll: 'skill', key: 'perception' }, { roll: 'save', key: 'dex' }] } }] });
+    const advMarks = () => b.evaluate(`(() => { const t = id => { const e = document.getElementById(id); return [e.textContent.trim(), [...e.classList].filter(c => /^cond-.*-glow$/.test(c)).join('+') || '-', e.dataset.condTag || '-'].join(' '); }; return [t('skill-perception'), t('skill-stealth'), t('save-dex'), t('passivePerception'), t('passiveInsight')].join(' | '); })()`);
+    const rollToast = args => b.evaluate(`(() => { document.querySelectorAll('.roll-toast').forEach(t => t.remove()); Sheet._conditionRollD20(${args}); const t = document.querySelector('.roll-toast'); const out = t ? t.textContent.replace(/\\s+/g, ' ') : '-'; document.querySelectorAll('.roll-toast').forEach(t => t.remove()); return out; })()`);
+    let seen = await advMarks();
+    check('an item\'s advantage marks its skill and save, and adds 5 to the passive', seen === '+2 cond-adv-glow ADV | +2 - - | +2 cond-adv-glow ADV | 17 cond-adv-glow ADV | 12 - -', seen);
+    await exhaust(1); await sleep(60);
+    seen = await advMarks();
+    check('with exhaustion, the skill and its passive are marked as cancelled, a normal 12; the rest have disadvantage', seen === '+2 cond-even-glow EVEN | +2 cond-dis-glow DIS | +2 cond-adv-glow ADV | 12 cond-even-glow EVEN | 7 cond-dis-glow DIS', seen);
+    check('hovering says why', /Ring of Keen Eyes.*Exhaustion.*roll normally/.test(await b.evaluate(`document.getElementById('skill-perception').dataset.condTip`)));
+    const evenRoll = await rollToast(`'Perception Check', 2, 'check', 'wis', undefined, 'perception'`);
+    check('the roll is a normal one, and says they cancel', /Adv: Ring of Keen Eyes and Disadv: Exhaustion cancel/.test(evenRoll) && !/\(Adv\)|\(Disadv\)/.test(evenRoll.replace(/Adv: |Disadv: /g, '')) && (await b.evaluate(`Sheet._getConditionRollMode('check', 'wis', 'perception').mode`)) === undefined, evenRoll);
+    await exhaust(3); await sleep(60);
+    check('at 3 the save cancels too', (await advMarks()).split(' | ')[2] === '+2 cond-even-glow EVEN', await advMarks());
+    await b.evaluate(`CharStore.sv('conditions', ['Paralyzed']); Sheet.recalcAll(); Sheet.applyConditionEffects()`); await sleep(60);
+    check('an automatic failure is not cancelled by advantage', (await advMarks()).split(' | ')[2] === '+2 cond-fail-glow FAIL' && (await b.evaluate(`Sheet._getConditionRollMode('save', 'dex').mode`)) === 'disadvantage', await advMarks());
+    await b.evaluate(`CharStore.sv('conditions', []); Sheet.recalcAll()`); await exhaust(0); await sleep(60);
+    check('and all of it clears with them', (await advMarks()) === '+2 cond-adv-glow ADV | +2 - - | +2 cond-adv-glow ADV | 17 cond-adv-glow ADV | 12 - -', await advMarks());
+
     console.log('\n-- Counts past 999, and old placeholder items');
     const fmt = await b.evaluate(`[0, 999, 1000, 1500, 9999, 10000, 999999, 1000000, 12345678].map(n => Sheet._fmtCount(n)).join(' ')`);
     check('a count shows k from 1000 and M from 1,000,000, never rounding up', fmt === '0 999 1k 1.5k 9.9k 10k 999k 1M 12M', fmt);

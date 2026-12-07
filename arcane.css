@@ -2581,6 +2581,8 @@
     & .cond-line.is-adv::before { content: '▲'; }
     & .cond-line.is-pen { --ce: #e8c14e; }
     & .cond-line.is-pen::before { content: '◆'; }
+    & .cond-line.is-even { --ce: #8fb0d8; }
+    & .cond-line.is-even::before { content: '◇'; }
     /* The tooltip: an Arcane card. */
     & .condition-tooltip {
       padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
@@ -2670,6 +2672,7 @@
     & .calc-tip-cond.type-pen { --ce: #e8c14e; }
     & .calc-tip-cond.type-adv { --ce: #3fc477; }
     & .calc-tip-cond.type-sit { --ce: #3fcfe0; }
+    & .calc-tip-cond.type-even { --ce: #8fb0d8; }
     & .calc-tip-cond .calc-tip-cond-kw { font: 700 0.62rem/1 var(--font-ui); letter-spacing: 0.12em; color: color-mix(in srgb, var(--ce) 80%, var(--ink)); }
     & .calc-tip-footer { padding: 8px 14px 10px; border-top: 1px dashed color-mix(in srgb, var(--gold) 35%, transparent); background: none; color: var(--ink-light); font: 500 0.7rem/1.4 var(--font-ui); }
 
@@ -2772,7 +2775,8 @@
     & .cond-fail-glow { --ce: #ff5a4f; }
     & .cond-pen-glow { --ce: #e8c14e; }
     & .cond-adv-glow { --ce: #3fc477; }
-    & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) {
+    & .cond-even-glow { --ce: #8fb0d8; }
+    & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow, .cond-even-glow) {
       box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 85%, transparent), 0 0 14px -2px color-mix(in srgb, var(--ce) 70%, transparent);
     }
     /* Advantage that applies only at a moment: a teal ring, outside another ring when there is one. */
@@ -2834,7 +2838,7 @@
     & .curse-ask .feat-opts-btn.curse-ask-break:hover { transform: translateY(-1px); filter: brightness(1.12); }
     & .curse-ask .feat-opts-btn.curse-ask-break:hover .curse-ask-break-ic { animation: fx-spin 1.2s linear infinite; }
     & .cond-sit-glow { --cs: #3fcfe0; box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 70%, transparent); }
-    & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow).cond-sit-glow { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 90%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 60%, transparent); }
+    & :is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow, .cond-even-glow).cond-sit-glow { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ce) 90%, transparent), 0 0 0 3.5px color-mix(in srgb, var(--cs) 90%, transparent), 0 0 14px -2px color-mix(in srgb, var(--cs) 60%, transparent); }
     & :is(#speed, #hpMax):is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { border-radius: 8px; }
     & [data-cond-tag]::after {
       top: -9px; right: -11px; padding: 1px 6px 1px 5px; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 999px;
@@ -2846,6 +2850,7 @@
     & .cond-dis-glow[data-cond-tag]::after { content: '▼ ' attr(data-cond-tag); }
     & .cond-fail-glow[data-cond-tag]::after { content: '✕ ' attr(data-cond-tag); }
     & .cond-adv-glow[data-cond-tag]::after { content: '▲ ' attr(data-cond-tag); }
+    & .cond-even-glow[data-cond-tag]::after { content: '◇ ' attr(data-cond-tag); }
     & [data-cond-kind="named"][data-cond-tag]::after { content: attr(data-cond-tag); }
     /* Armor class: the shield glows, rather than a ring around its number. */
     & #armorClass:is(.cond-fail-glow, .cond-dis-glow, .cond-pen-glow, .cond-adv-glow) { box-shadow: none; }
@@ -2859,9 +2864,19 @@
     /* Skills: when every check is affected, one line says so above the list, and each value keeps its ring. */
     & #skill-list [data-cond-tag]::after { display: none; }
     & #skill-list .cond-dis-glow { color: #f6c37a; }
+    & #skill-list .cond-even-glow { color: #c3d4ea; }
+    &[data-theme="light"] #skill-list .cond-dis-glow { color: #a3560b; }
+    &[data-theme="light"] #skill-list:has(.cond-dis-glow)::before { color: #8a4708; }
+    &[data-theme="light"] #skill-list .cond-even-glow { color: #3e5f8a; }
+    &[data-theme="light"] #skill-list:has(.cond-even-glow):not(:has(.cond-dis-glow))::before { color: #3e5f8a; }
     & #skill-list:has(.cond-dis-glow)::before {
-      content: "\25BC  Disadvantage on every ability check"; display: block; margin: 0 0 8px; padding: 4px 10px; border-radius: 8px;
+      content: "\25BC  Disadvantage on ability checks"; display: block; margin: 0 0 8px; padding: 4px 10px; border-radius: 8px;
       border-left: 2px solid rgba(240, 160, 64, 0.75); background: rgba(240, 160, 64, 0.1); color: #f6c37a; font: 700 0.72rem/1.35 var(--font-ui);
+    }
+    & #skill-list:has(.cond-dis-glow):has(.cond-even-glow)::before { content: "\25BC  Disadvantage on ability checks; \25C7  where advantage cancels it, a normal roll"; }
+    & #skill-list:has(.cond-even-glow):not(:has(.cond-dis-glow))::before {
+      content: "\25C7  Advantage and disadvantage cancel: a normal roll"; display: block; margin: 0 0 8px; padding: 4px 10px; border-radius: 8px;
+      border-left: 2px solid rgba(143, 176, 216, 0.75); background: rgba(143, 176, 216, 0.1); color: #c3d4ea; font: 700 0.72rem/1.35 var(--font-ui);
     }
     /* Speed changed: the new speed is a pill, and the old one is struck through. */
     & .combat-grid > .speed-tile:has(.speed-effective-display) { grid-template-columns: 24px minmax(0, 1fr) auto auto; }
