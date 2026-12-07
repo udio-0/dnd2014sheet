@@ -13,6 +13,7 @@
   </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="arcane.css">
+  <link rel="stylesheet" href="hotbar.css">
 </head>
 <body>
 
@@ -238,6 +239,8 @@
         <button class="tab" data-tab="features"><span class="ui-icon tab-icon" data-icon="star"></span><span class="tab-label">Features</span></button>
         <button class="tab" data-tab="chronicle"><span class="ui-icon tab-icon" data-icon="book"></span><span class="tab-label">Chronicle</span></button>
         <button class="tab" data-tab="notes"><span class="ui-icon tab-icon" data-icon="note"></span><span class="tab-label">Notes</span></button>
+        <!-- Not a page: it opens the combat hotbar, a window over whichever tab is showing. -->
+        <button type="button" class="tab tab-hotbar" id="btn-hotbar" aria-pressed="false" aria-controls="hotbar" title="Hotbar: every action, bonus action and reaction you can take, in a window over the sheet"><span class="ui-icon tab-icon" data-icon="swords"></span><span class="tab-label">Hotbar</span></button>
         <div class="tab-spacer"></div>
         <button class="tab-undo-btn tab-reset-btn" id="btn-reset-creation" title="Respec: rebuild from an earlier level" aria-label="Respec" hidden>&#9198;</button>
         <button class="tab-undo-btn" id="btn-undo" title="Undo" disabled>&#8634;</button>
@@ -1456,6 +1459,7 @@
   <script src="js/multiclass.js"></script>
   <script src="js/content-packs.js"></script>
   <script src="js/class-features.js"></script>
+  <script src="js/hotbar.js"></script>
   <script src="js/content/artificer-alchemist.js"></script>
   <script src="js/content/artificer-armorer.js"></script>
   <script src="js/content/artificer-artillerist.js"></script>

@@ -378,6 +378,8 @@ window.CharStore = {
 
     // Mark as dirty for file sync (skip during sheet initialization)
     if (!this._loading && typeof FileSync !== 'undefined') FileSync.markDirty(id);
+    // The combat hotbar shows what's left (uses, slots, conditions), so it redraws.
+    if (id === this.activeId && typeof Hotbar !== 'undefined') Hotbar.changed();
   },
 
   deleteCharacter(id) {

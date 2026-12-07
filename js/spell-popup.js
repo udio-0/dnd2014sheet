@@ -396,7 +396,9 @@ const SpellPopup = {
     this._again = false;
     this._castLevel = castLevel;
     const forgetLevel = spell.level ? Sheet._rememberCastLevel(spell, castLevel) : () => {};
-    this._undo = () => { undo(); conc.undo(); forgetLevel(); this._castLevel = null; this._rolled = null; };
+    // The combat hotbar counts the action, bonus action or reaction the cast took.
+    const untakeTurn = typeof Hotbar !== 'undefined' ? Hotbar.spellCast(spell) : null;
+    this._undo = () => { undo(); conc.undo(); forgetLevel(); untakeTurn?.(); this._castLevel = null; this._rolled = null; };
     this._rolled = null;
     this._drawCast();
     CastRolls.castRolls(spell, spell.level ? castLevel : null, saved, weapon, rolled => {

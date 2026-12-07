@@ -480,7 +480,7 @@ window.Sheet = {
     document.getElementById('subclass-choice-modal')?.remove();
     this._deferredChoices = null;
     this.migrateSubclassGrants();
-
+    if (typeof Hotbar !== 'undefined') Hotbar.attach();
   },
 
   onDataReady() {
@@ -501,6 +501,8 @@ window.Sheet = {
     this.applyBackgroundSelection(this.lv('charBackground', ''));
     // All init writes are done — clear the loading flag so user edits mark dirty normally
     CharStore.finishLoading();
+    // The attacks, spells and features are there now.
+    if (typeof Hotbar !== 'undefined') Hotbar.changed();
   },
 
   teardown() {
@@ -515,6 +517,7 @@ window.Sheet = {
     });
     this.attackId = 0;
     if (typeof NotesManager !== 'undefined') NotesManager.teardown();
+    if (typeof Hotbar !== 'undefined') Hotbar.detach();
   },
 
   // Each open wires up the sheet's controls. Starting from an untouched copy of the page means
@@ -551,9 +554,10 @@ window.Sheet = {
   initTabs() {
     const sheetView = this.$('view-sheet');
     if (!sheetView) return;
-    sheetView.querySelectorAll('.tab').forEach(tab => {
+    // The Hotbar button is in the row but isn't a page (it has no data-tab): js/hotbar.js wires it.
+    sheetView.querySelectorAll('.tab[data-tab]').forEach(tab => {
       tab.addEventListener('click', () => {
-        sheetView.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        sheetView.querySelectorAll('.tab[data-tab]').forEach(t => t.classList.remove('active'));
         sheetView.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
         tab.classList.add('active');
         const panel = this.$(`tab-${tab.dataset.tab}`);
@@ -1505,6 +1509,8 @@ window.Sheet = {
         initEl.addEventListener('click', () => {
           const mod = parseInt(initEl.textContent) || 0;
           this._conditionRollD20('Initiative', mod, 'initiative', 'dex');
+          // A fight starts: the combat hotbar goes back to turn 1.
+          if (typeof Hotbar !== 'undefined') Hotbar.initiativeRolled();
         });
       }
       const initParts = [{ label: 'Dexterity modifier', value: mods.dex }];

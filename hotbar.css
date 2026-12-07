@@ -1,0 +1,275 @@
+/* =============================================
+   COMBAT HOTBAR (js/hotbar.js)
+   A dark game-style panel over the sheet, in every theme and both looks. The kinds of action keep
+   the colours the spell list already uses: action green, bonus action orange, reaction gold.
+   ============================================= */
+
+.hotbar {
+  --hb-action: #3fbf78;
+  --hb-bonus: #f0893a;
+  --hb-reaction: #e2c044;
+  --hb-free: #9fb0c8;
+  --hb-ink: #efe6d2;
+  --hb-faint: color-mix(in srgb, var(--hb-ink) 62%, transparent);
+  --hb-line: color-mix(in srgb, var(--gold) 34%, transparent);
+  --hb-panel: color-mix(in srgb, var(--body-bg) 86%, #000);
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 1190;
+  display: flex; flex-direction: column;
+  width: min(1120px, calc(100vw - 24px)); max-height: min(74vh, 660px);
+  color: var(--hb-ink); font-family: var(--font-ui); font-size: 0.82rem; line-height: 1.35;
+  background:
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hb-panel) 92%, #fff 8%), var(--hb-panel));
+  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
+  border-radius: 14px;
+  box-shadow: 0 18px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: hb-in 0.22s ease-out both;
+  overflow: hidden;
+}
+.hotbar[hidden] { display: none; }
+.hotbar.is-dragging { user-select: none; opacity: 0.94; }
+@keyframes hb-in { from { opacity: 0; translate: 0 14px; } }
+
+/* ---- Title bar: drag it to move the window ---- */
+.hb-titlebar {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 12px; cursor: grab; touch-action: none;
+  border-bottom: 1px solid var(--hb-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent);
+}
+.hotbar.is-dragging .hb-titlebar { cursor: grabbing; }
+.hotbar.is-docked .hb-titlebar { cursor: default; }
+.hb-grip { color: var(--hb-faint); font-size: 0.9rem; }
+.hotbar.is-docked .hb-grip { display: none; }
+.hb-title { font-family: var(--font-title); font-weight: 700; letter-spacing: 0.08em; color: var(--gold-light); font-size: 0.95rem; }
+.hb-turn-no { color: var(--hb-faint); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; }
+.hb-spacer { flex: 1; }
+.hb-newturn, .hb-btn {
+  padding: 4px 12px; border-radius: 999px; cursor: pointer; font: 700 0.75rem/1.3 var(--font-ui); letter-spacing: 0.02em;
+  color: var(--hb-ink); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--hb-line);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.hb-newturn { color: var(--gold-light); border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
+.hb-newturn:hover, .hb-btn:hover { background: color-mix(in srgb, var(--gold) 22%, transparent); border-color: var(--gold); }
+.hb-newturn:active, .hb-btn:active { transform: scale(0.96); }
+.hb-btn.is-primary { color: #1c140a; background: linear-gradient(180deg, var(--gold-light), var(--gold)); border-color: var(--gold); }
+.hb-btn.is-primary:hover { filter: brightness(1.08); }
+.hb-btn.is-quiet { background: transparent; color: var(--hb-faint); }
+.hb-icon-btn {
+  width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 7px; cursor: pointer;
+  color: var(--hb-faint); background: transparent; border: 1px solid transparent; font: 700 0.85rem/1 var(--font-ui);
+}
+.hb-icon-btn:hover { color: var(--hb-ink); border-color: var(--hb-line); background: rgba(255, 255, 255, 0.06); }
+.hotbar :is(button, [tabindex]):focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
+
+/* ---- The marks for each kind of action ---- */
+.hb-mark { display: inline-block; flex: none; width: 12px; height: 12px; vertical-align: -1px; }
+.hb-mark.is-action { border-radius: 50%; background: var(--hb-action); box-shadow: 0 0 8px color-mix(in srgb, var(--hb-action) 70%, transparent); }
+.hb-mark.is-bonus { background: var(--hb-bonus); clip-path: polygon(50% 4%, 98% 94%, 2% 94%); filter: drop-shadow(0 0 4px var(--hb-bonus)); }
+.hb-mark.is-reaction { background: var(--hb-reaction); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); filter: drop-shadow(0 0 4px var(--hb-reaction)); }
+.hb-mark.is-free { border-radius: 50%; border: 2px solid var(--hb-free); box-sizing: border-box; }
+.hb-mark.is-used { opacity: 0.22; filter: grayscale(1); box-shadow: none; }
+
+/* ---- The turn: actions, movement, attacks, slots ---- */
+.hb-econ {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px;
+  border-bottom: 1px solid var(--hb-line); background: rgba(0, 0, 0, 0.16);
+}
+.hb-tokens { display: flex; gap: 6px; }
+.hb-token {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 8px; border-radius: 999px; cursor: pointer;
+  color: var(--hb-ink); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--hb-line); font: 700 0.75rem/1.2 var(--font-ui);
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.hb-token:hover { border-color: var(--gold); background: rgba(255, 255, 255, 0.09); }
+.hb-token.is-spent { color: var(--hb-faint); }
+.hb-token.is-spent .hb-token-label { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.35); }
+.hb-marks { display: inline-flex; gap: 3px; }
+.hb-marks .hb-mark { width: 13px; height: 13px; }
+.hb-move { display: inline-flex; align-items: center; gap: 6px; }
+.hb-move-label { font-weight: 700; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hb-faint); }
+.hb-move-bar { position: relative; width: 120px; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5); overflow: hidden; }
+.hb-move-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, #4aa7d8, #7fd0f2); box-shadow: 0 0 8px rgba(127, 208, 242, 0.55); transition: width 0.25s ease; }
+.hb-move-num { font-size: 0.75rem; color: var(--hb-faint); min-width: 64px; }
+.hb-move-num b { color: var(--hb-ink); font-size: 0.85rem; }
+.hb-move-btn {
+  width: 30px; height: 22px; padding: 0; border-radius: 6px; cursor: pointer; font: 700 0.7rem/1 var(--font-ui);
+  color: var(--hb-ink); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--hb-line);
+}
+.hb-move-btn:hover:not(:disabled) { border-color: var(--gold); }
+.hb-move-btn:disabled { opacity: 0.35; cursor: default; }
+.hb-attacks {
+  padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 0.75rem;
+  color: #c9f5da; background: color-mix(in srgb, var(--hb-action) 22%, transparent); border: 1px solid color-mix(in srgb, var(--hb-action) 60%, transparent);
+}
+/* Before attacking: how many attacks the Attack action makes. A first-turn one glows. */
+.hb-attacks.is-hint { color: var(--hb-ink); background: rgba(255, 255, 255, 0.05); border-color: var(--hb-line); font-weight: 600; }
+.hb-attacks.is-hint.is-first { color: #c9f5da; border-color: color-mix(in srgb, var(--hb-action) 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, var(--hb-action) 40%, transparent); }
+.hb-slots { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.hb-slot { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; color: var(--hb-faint); }
+.hb-slot b { margin-right: 1px; color: #b9c6ff; }
+.hb-slot i { width: 7px; height: 9px; background: rgba(140, 160, 255, 0.18); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.hb-slot i.is-full { background: linear-gradient(180deg, #c6d0ff, #6f7fe8); filter: drop-shadow(0 0 3px rgba(130, 150, 255, 0.8)); }
+.hb-slot.is-empty b { color: var(--hb-faint); }
+
+/* ---- Body: what's going on, the filters, the tiles and the pane ---- */
+.hb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.hotbar.is-collapsed .hb-body { display: none; }
+.hb-alerts:empty { display: none; }
+.hb-alerts { padding: 6px 12px 0; }
+.hb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.hb-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; font-weight: 700; font-size: 0.72rem; cursor: help;
+  color: #d9ecff; background: rgba(90, 160, 240, 0.16); border: 1px solid rgba(90, 160, 240, 0.5);
+}
+.hb-chip.is-rage { color: #ffd9cc; background: rgba(224, 86, 79, 0.2); border-color: rgba(224, 86, 79, 0.65); }
+.hb-chip.is-conc { color: #eadcff; background: rgba(155, 107, 214, 0.18); border-color: rgba(155, 107, 214, 0.6); padding-right: 10px; }
+.hb-chip-x { width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; cursor: pointer; color: inherit; background: rgba(255, 255, 255, 0.1); font-size: 0.6rem; }
+.hb-chip-x:hover { background: rgba(255, 255, 255, 0.25); }
+.hb-alert { margin: 0 0 4px; padding: 4px 10px; border-left: 3px solid var(--hb-reaction); border-radius: 4px; background: rgba(226, 192, 68, 0.1); font-size: 0.76rem; }
+.hb-alert.is-good { border-left-color: var(--hb-action); background: rgba(63, 191, 120, 0.12); color: #d6f7e4; }
+.hb-alert.is-bad { border-left-color: #e0564f; background: rgba(224, 86, 79, 0.14); color: #ffd8d3; }
+
+.hb-filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px 2px; }
+.hb-filter {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
+  color: var(--hb-faint); background: transparent; border: 1px solid var(--hb-line); font: 600 0.72rem/1.3 var(--font-ui);
+}
+.hb-filter:hover { color: var(--hb-ink); border-color: var(--gold); }
+.hb-filter.is-on { color: #1c140a; background: var(--gold-light); border-color: var(--gold-light); }
+.hb-filter-n { font-size: 0.65rem; opacity: 0.7; }
+
+.hb-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.hb-groups { min-height: 0; overflow-y: auto; padding: 4px 12px 12px; scrollbar-width: thin; scrollbar-color: var(--hb-line) transparent; }
+.hb-group { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px dashed color-mix(in srgb, var(--gold) 18%, transparent); }
+.hb-group:last-child { border-bottom: none; }
+.hb-group-head {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 4px 0 0; cursor: help;
+  font: 700 0.7rem/1.2 var(--font-title); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-light);
+}
+.hb-group-head .hb-mark { width: 16px; height: 16px; }
+.hb-group[data-group="action"] .hb-group-head { color: color-mix(in srgb, var(--hb-action) 60%, var(--hb-ink)); }
+.hb-group[data-group="bonus"] .hb-group-head { color: color-mix(in srgb, var(--hb-bonus) 60%, var(--hb-ink)); }
+.hb-group[data-group="reaction"] .hb-group-head { color: color-mix(in srgb, var(--hb-reaction) 60%, var(--hb-ink)); }
+.hb-group[data-group="free"] .hb-group-head { color: color-mix(in srgb, var(--hb-free) 70%, var(--hb-ink)); }
+.hb-tiles { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
+.hb-none { margin: 6px 0; color: var(--hb-faint); font-size: 0.76rem; font-style: italic; }
+
+/* ---- A tile: its icon, its name, a strip in the colour of what it costs ---- */
+.hb-tile {
+  --hb-ic: var(--gold-light);
+  --hb-cost: var(--hb-free);
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  width: 74px; height: 78px; padding: 9px 4px 5px; border-radius: 10px; cursor: pointer; overflow: hidden;
+  color: var(--hb-ink); font: 600 0.66rem/1.15 var(--font-ui);
+  background:
+    radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--hb-ic) 20%, transparent), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.25));
+  border: 1px solid color-mix(in srgb, var(--hb-ic) 28%, var(--hb-line));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.14s ease, border-color 0.14s, box-shadow 0.18s, opacity 0.18s, filter 0.18s;
+}
+.hb-tile::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--hb-cost); opacity: 0.9; }
+.hb-tile[data-cost="action"], .hb-tile[data-cost="attack"] { --hb-cost: var(--hb-action); }
+.hb-tile[data-cost="bonus"] { --hb-cost: var(--hb-bonus); }
+.hb-tile[data-cost="reaction"] { --hb-cost: var(--hb-reaction); }
+.hb-tile:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.6), 0 0 14px -4px color-mix(in srgb, var(--hb-ic) 80%, transparent); }
+.hb-tile:active { transform: translateY(0) scale(0.96); }
+.hb-tile.is-selected { border-color: var(--gold-light); box-shadow: 0 0 0 1px var(--gold-light), 0 0 16px -4px var(--gold); }
+.hb-tile-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; color: var(--hb-ic); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hb-ic) 55%, transparent)); }
+.hb-tile-icon svg { width: 28px; height: 28px; }
+.hb-tile-mask { width: 28px; height: 28px; background: var(--hb-ic); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.hb-tile-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; text-align: center; word-break: break-word; }
+.hb-tile-corner {
+  position: absolute; top: 5px; right: 4px; min-width: 15px; padding: 1px 3px; border-radius: 5px;
+  font: 800 0.6rem/1.2 var(--font-ui); color: var(--gold-light); background: rgba(0, 0, 0, 0.45); border: 1px solid var(--hb-line);
+}
+.hb-tile.is-spell .hb-tile-corner { color: #d6dcff; border-color: rgba(140, 160, 255, 0.5); }
+.hb-tile-badge {
+  position: absolute; top: 5px; left: 4px; padding: 1px 4px; border-radius: 5px;
+  font: 800 0.6rem/1.2 var(--font-ui); color: #fff; background: color-mix(in srgb, var(--hb-cost) 55%, #000); border: 1px solid color-mix(in srgb, var(--hb-cost) 70%, transparent);
+}
+.hb-tile-conc { position: absolute; top: 24px; right: 5px; font: 800 0.55rem/1 var(--font-ui); color: #cdb6ff; }
+
+/* Used this turn, none left, or a rule in the way: still there, to read why. */
+.hb-tile.is-spent { opacity: 0.45; filter: saturate(0.4); }
+.hb-tile.is-spent:hover { opacity: 0.8; }
+.hb-tile.is-empty { opacity: 0.4; filter: grayscale(1); }
+.hb-tile.is-empty .hb-tile-badge { background: #7a2620; border-color: #e0564f; }
+.hb-tile.is-blocked { border-color: rgba(224, 86, 79, 0.65); }
+.hb-tile.is-blocked::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(224, 86, 79, 0.16) 0 6px, transparent 6px 12px);
+}
+.hb-tile.is-active { border-color: var(--hb-ic); animation: hb-glow 1.8s ease-in-out infinite; }
+@keyframes hb-glow { 50% { box-shadow: 0 0 18px -2px color-mix(in srgb, var(--hb-ic) 85%, transparent), inset 0 0 12px -4px var(--hb-ic); } }
+
+/* ---- The pane: what a tile costs and does, and what using it did ---- */
+.hb-info {
+  min-height: 0; overflow-y: auto; padding: 10px 14px 14px; border-left: 1px solid var(--hb-line);
+  background: rgba(0, 0, 0, 0.18); scrollbar-width: thin; scrollbar-color: var(--hb-line) transparent;
+}
+.hb-info p { margin: 0 0 7px; }
+.hb-info-head { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 8px; }
+.hb-info-head .hb-mark { width: 16px; height: 16px; margin-top: 3px; }
+.hb-info-name { font: 700 1rem/1.2 var(--font-title); color: var(--gold-light); letter-spacing: 0.02em; }
+.hb-info-cost { margin-top: 2px; font-size: 0.72rem; color: var(--hb-faint); }
+.hb-info-why { padding: 5px 9px; border-radius: 6px; background: rgba(226, 192, 68, 0.12); border-left: 3px solid var(--hb-reaction); font-size: 0.76rem; }
+.hb-info-why.is-bad { background: rgba(224, 86, 79, 0.14); border-left-color: #e0564f; color: #ffd8d3; }
+.hb-info-body { font-size: 0.8rem; }
+.hb-stats { display: flex; flex-wrap: wrap; gap: 5px; }
+.hb-stats span { padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--hb-line); font-size: 0.74rem; color: var(--hb-faint); }
+.hb-stats b { color: var(--hb-ink); }
+.hb-rule { padding: 4px 9px; border-radius: 6px; background: rgba(90, 160, 240, 0.1); border-left: 3px solid rgba(90, 160, 240, 0.7); font-size: 0.75rem; }
+.hb-text { font-family: var(--font-body); font-size: 0.86rem; line-height: 1.4; color: color-mix(in srgb, var(--hb-ink) 88%, transparent); }
+.hb-rules summary { cursor: pointer; color: var(--gold-light); font-size: 0.74rem; font-weight: 700; margin: 2px 0 6px; }
+/* What clicking a tile did, and what to do next, sits above the rules text so it's seen first. */
+.hb-info-go, .hb-result-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.hb-result-acts:not(:empty) { margin-top: 6px; }
+.hb-result, .hb-info-go { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--hb-line); }
+.hb-result-note { padding: 5px 9px; border-radius: 6px; background: rgba(63, 191, 120, 0.12); border-left: 3px solid var(--hb-action); font-size: 0.78rem; }
+.hb-result-note.is-warn { background: rgba(226, 192, 68, 0.12); border-left-color: var(--hb-reaction); }
+.hb-howto-box p .hb-mark { margin-right: 6px; }
+.hb-first { padding: 4px 9px; border-radius: 6px; background: rgba(63, 191, 120, 0.1); border-left: 3px solid var(--hb-action); font-size: 0.78rem; }
+.hb-text-faint { color: var(--hb-faint); font-size: 0.76rem; }
+.hb-howto-box .hb-info-name { margin-bottom: 8px; }
+.hb-howto-tip { color: var(--hb-faint); font-size: 0.76rem; }
+
+/* ---- The button in the tab row ---- */
+.tab-hotbar[aria-pressed="true"] { color: var(--gold-light); }
+.tab-hotbar[aria-pressed="true"] .tab-icon { filter: drop-shadow(0 0 6px var(--gold)); }
+.tab-hotbar[aria-pressed="true"]::after {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; vertical-align: 2px;
+  background: var(--hb-action, #3fbf78); box-shadow: 0 0 6px #3fbf78;
+}
+
+/* ---- Narrow windows ---- */
+@media (max-width: 980px) {
+  .hb-main { grid-template-columns: minmax(0, 1fr) 240px; }
+  .hb-group { grid-template-columns: 1fr; gap: 6px; }
+  .hb-group-head { flex-direction: row; align-items: center; margin: 0; }
+  .hb-group-head .hb-mark { width: 12px; height: 12px; }
+}
+/* A phone: docked along the bottom, above the tabs, with the pane under the tiles. */
+.hotbar.is-docked {
+  left: 0; right: 0; bottom: 0; top: auto; transform: none; width: auto; max-height: 64vh;
+  border-radius: 14px 14px 0 0; border-bottom: none; animation-name: hb-up;
+}
+@keyframes hb-up { from { translate: 0 30px; opacity: 0; } }
+.hotbar.is-docked .hb-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+.hotbar.is-docked .hb-info { max-height: 34vh; border-left: none; border-top: 1px solid var(--hb-line); }
+.hotbar.is-docked .hb-tile { width: 66px; height: 72px; }
+.hotbar.is-docked .hb-econ { gap: 6px 10px; padding: 6px 8px; }
+.hotbar.is-docked .hb-token-label { display: none; }
+.hotbar.is-docked .hb-move-bar { width: 70px; }
+.hotbar.is-docked .hb-slots { margin-left: 0; }
+.hotbar.is-docked .hb-titlebar { padding: 5px 8px; }
+.hotbar.is-docked .hb-turn-no { display: none; }
+.hotbar.is-docked .hb-newturn { padding: 4px 9px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hotbar, .hb-tile, .hb-move-fill { animation: none !important; transition: none !important; }
+}
+@media print {
+  .hotbar { display: none !important; }
+}
+body.pdf-printing .hotbar { display: none !important; }
