@@ -457,7 +457,7 @@ window.LevelUp = {
           const had = spells.find(s => s.name.toLowerCase() === sp.name.toLowerCase() && !s.itemSource);
           if (!had) { spells.push({ ...sp, cls: className }); return; }
           const free = had.racial || had.featSource || had.featureSource || (had.subclass && had.alwaysPrepared);
-          if (sp.alwaysPrepared && !free && (!had.cls || had.cls === className)) Object.assign(had, sp, { cls: className });
+          if (sp.alwaysPrepared && !free && (!had.cls || String(had.cls).toLowerCase() === className.toLowerCase())) Object.assign(had, sp, { cls: className });
         });
         Sheet.sv('charSpells', spells);
       }

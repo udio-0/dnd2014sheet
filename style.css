@@ -3512,7 +3512,9 @@ textarea::placeholder { color: var(--ink-faint); }
 
 /* Racial spell */
 .spell-racial { border-left: 3px solid var(--gold); }
-.spell-card input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
+.spell-card input[type="checkbox"]:disabled { cursor: default; }
+/* Always prepared (an oath's, a race's, a feat's): lit like any prepared spell, just not clearable. */
+.spell-card input[type="checkbox"]:disabled:not(:checked) { opacity: 0.5; }
 .spell-card-name-clickable { cursor: default; }
 .spell-card-name-clickable:hover { color: var(--text-accent); text-decoration: underline; }
 

@@ -4398,6 +4398,21 @@ async function mainProfile() {
     s = await spellsOf();
     check('a saved Paladin of the Crown gets its oath spells back as oath spells', s['Compelled Duel'] === 'PAPSC' && s['Zone of Truth'] === 'PAPSC' && s['Warding Bond'] === 'PAPSC' && s.Bless === 'P' && (await b.evaluate('Sheet._preparedCount()')) === 1, JSON.stringify(s));
 
+    // Oath spells saved unticked (their box could be cleared before): ticked again, and locked.
+    await openFixture(b, {
+      charClass: 'Paladin', charLevel: '7', charSubclass: 'Oath of the Crown', str: 16, cha: 16, spellcastingAbility: 'cha', feats: [{ name: 'Defense' }],
+      charSpells: [{ name: 'Command', level: 1, prepared: true, alwaysPrepared: true, subclass: true, cls: 'Paladin' }, { name: 'Compelled Duel', level: 1, prepared: true, alwaysPrepared: true, subclass: true, cls: 'Paladin' },
+        { name: 'Warding Bond', level: 2, prepared: false, alwaysPrepared: true, subclass: true, cls: 'Paladin' }, { name: 'Zone of Truth', level: 2, prepared: false, alwaysPrepared: true, subclass: true }, { name: 'Aid', level: 2, prepared: true }],
+    });
+    await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove(); document.querySelector('.tab[data-tab="spells"]').click()`); await sleep(500);
+    s = await spellsOf();
+    const oathCards = () => b.evaluate(`[...document.querySelectorAll('#tab-spells .spell-card')].filter(c => ['Warding Bond', 'Zone of Truth', 'Aid'].includes(c.dataset.spellName)).map(c => { const i = c.querySelector('input'); return c.dataset.spellName + ':' + (i.checked ? 'on' : 'off') + (i.disabled ? '/locked' : '') + (c.dataset.removable ? '/rm' : '') + '/' + getComputedStyle(i).opacity; }).join(', ')`);
+    check('oath spells saved unticked are prepared again when the sheet opens', s['Warding Bond'] === 'PAPSC' && s['Zone of Truth'] === 'PAPSC' && (await b.evaluate('Sheet._preparedCount()')) === 1, JSON.stringify(s));
+    check('an oath spell\'s gem is lit and locked, and it can\'t be removed; your own spell can', (await oathCards()) === 'Warding Bond:on/locked/1, Zone of Truth:on/locked/1, Aid:on/rm/1', await oathCards());
+    await b.evaluate(`[...document.querySelectorAll('#tab-spells .spell-card')].find(c => c.dataset.spellName === 'Warding Bond').querySelector('input').click()`); await sleep(100);
+    s = await spellsOf();
+    check('and a tap on it leaves it prepared', s['Warding Bond'] === 'PAPSC' && (await oathCards()).startsWith('Warding Bond:on/locked'), JSON.stringify(s));
+
     // Nothing to prepare before Spellcasting, at 2nd level.
     await openFixture(b, { charClass: 'Paladin', charLevel: '1', cha: 16 });
     check('a 1st-level Paladin prepares no spells', (await b.evaluate(`CharStore.lv('spellPreparedMax')`)) === 0);

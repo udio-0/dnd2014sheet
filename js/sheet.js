@@ -5533,6 +5533,12 @@ window.Sheet = {
     this.restoreSpells();
   },
 
+  // The subclass a spell came with: the one of the class it's logged under, else the main class's.
+  _spellSubclassName(saved) {
+    const c = this._characterClasses().find(c => saved?.cls && c.className.toLowerCase() === String(saved.cls).toLowerCase());
+    return (c?.subclassName || this.lv('charSubclass', '') || 'Subclass').trim();
+  },
+
   renderSpellCard(spell, level, savedEntry = null) {
     const container = this.$(`spell-cards-${level}`);
     if (!container) return;
@@ -5540,7 +5546,9 @@ window.Sheet = {
     // No entry: a card from a full-list preparer's list, so your own copy or none (never an item's).
     const saved = savedEntry || same.find(s => !s.itemSource);
     const isRacial = saved?.racial || !!saved?.featSource || !!saved?.itemSource || !!saved?.featureSource;
-    const isPrepared = isRacial || saved?.prepared;
+    // A subclass's own spells (oath, domain, circle) are always prepared: ticked, and they can't be unticked.
+    const isOath = !isRacial && !!(saved?.subclass && saved?.alwaysPrepared);
+    const isPrepared = isRacial || isOath || saved?.prepared;
     const isConc = this._isConcentration(spell);
     const isRitual = this._isRitual(spell);
     const actionType = this._getActionType(spell);
@@ -5557,7 +5565,7 @@ window.Sheet = {
     card.tabIndex = 0;
     card.dataset.spellName = spell.name;
     // Anything you added can be removed. What a race, feat or item gave stays with its source.
-    card.dataset.removable = saved && !isRacial ? '1' : '';
+    card.dataset.removable = saved && !isRacial && !isOath ? '1' : '';
     card.dataset.actionType = actionType;
     card.dataset.isConcentration = isConc ? '1' : '';
     card.dataset.isRitual = isRitual ? '1' : '';
@@ -5589,7 +5597,7 @@ window.Sheet = {
       }
     }
     if (saved?.subclass && saved?.alwaysPrepared) {
-      const subclassName = this.lv('charSubclass', '') || 'Subclass';
+      const subclassName = this._spellSubclassName(saved).replace(/"/g, '&quot;');
       badges += `<span class="spell-badge spell-badge-subclass" title="${subclassName} — always prepared">✦</span>`;
     }
     if (saved?.featSource) {
@@ -5624,7 +5632,7 @@ window.Sheet = {
     const tooltipText = tooltipParts.join(' | ');
 
     card.innerHTML = `
-      <input type="checkbox" title="Prepared" ${isPrepared ? 'checked' : ''} ${isRacial ? 'disabled' : ''}>
+      <input type="checkbox" title="${isOath ? `Always prepared: ${this._spellSubclassName(saved).replace(/"/g, '&quot;')}` : 'Prepared'}" ${isPrepared ? 'checked' : ''} ${isRacial || isOath ? 'disabled' : ''}>
       <span class="spell-card-name spell-card-name-clickable" title="${tooltipText}">${spell.name}<span class="spell-card-school">${spell._schoolName || ''}</span></span>
       <span class="spell-card-badges">${badges}</span>
       <span class="spell-card-meta"><span class="spell-cast-time ${actionClass}" title="${spell._castTime || ''}">${{ action: 'Action', bonus: 'Bonus', reaction: 'Reaction' }[actionType] || this._shortCastTime(spell)}</span></span>
@@ -5656,7 +5664,7 @@ window.Sheet = {
       });
     });
 
-    if (!isRacial) {
+    if (!isRacial && !isOath) {
       card.querySelector('input[type="checkbox"]').addEventListener('change', function () {
         // Block preparing if at max (cantrips are exempt from the limit)
         if (this.checked && spell.level > 0) {
@@ -5766,7 +5774,8 @@ window.Sheet = {
     if (card.dataset.removable !== '1') {
       const same = (this.lv('charSpells', []) || []).filter(s => s.name === card.dataset.spellName);
       const saved = card.dataset.origin === 'item' ? same.find(s => s.itemSource) : (same.find(s => !s.itemSource) || same[0]);
-      const source = saved?.featureSource || saved?.featSource || saved?.itemSource || 'your race';
+      const source = saved?.featureSource || saved?.featSource || saved?.itemSource
+        || (saved?.subclass && saved?.alwaysPrepared ? this._spellSubclassName(saved) : 'your race');
       this._updateSpellEditBar(`${card.dataset.spellName} comes from ${source}, so it stays while you have that.`);
       return;
     }
@@ -11430,6 +11439,11 @@ window.Sheet = {
     this._characterClasses(className, parseInt(this.lv('charLevel', '1')) || 1).forEach(c => {
       if (c.subclassName) LevelUp._applySubclassGrants(c.subclassName, c.className, c.level);
     });
+    // Always prepared means prepared: an oath spell (or a feat's, or a race's) saved unticked is ticked
+    // again. Its tick box can't be cleared any more, but sheets saved before that could have one.
+    const spells = this.lv('charSpells', []) || [];
+    const unticked = spells.filter(s => s.alwaysPrepared && !s.prepared);
+    if (unticked.length) { unticked.forEach(s => { s.prepared = true; }); this.sv('charSpells', spells); }
     // A subclass that casts gives a class without its own casting a spellcasting ability.
     const caster = typeof getClassInfoFor === 'function' ? getClassInfoFor(className, subclass) : null;
     if (caster?.spellcastingAbility && !this.lv('spellcastingAbility', '')) {
