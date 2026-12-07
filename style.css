@@ -1978,6 +1978,25 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   background: transparent;
 }
 .resource-pip.used { background: var(--red); border-color: var(--red); }
+/* More uses than pips fit (Lay on Hands): − what's left + , and a line under the row for how much is left.
+   The number is 16px, so a phone doesn't zoom in on it. */
+.resource-row.is-pool { position: relative; }
+.resource-row.is-pool::after {
+  content: ''; position: absolute; left: 0; bottom: -1px; height: 2px; pointer-events: none;
+  width: calc(var(--res-left, 1) * 100%); background: var(--gold); transition: width 0.3s;
+}
+.resource-pool { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.res-pool-btn {
+  width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 50%;
+  background: transparent; color: var(--ink); font: 700 0.95rem/1 var(--font-ui); cursor: pointer; touch-action: manipulation;
+}
+.res-pool-btn:hover:not([aria-disabled]) { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); }
+.res-pool-btn[aria-disabled] { opacity: 0.35; cursor: default; }
+.res-pool-input {
+  width: 3em; padding: 2px 4px; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--white); color: var(--ink); font: 700 1rem var(--font-title); text-align: center;
+}
+.res-pool-max { font-size: 0.65rem; color: var(--ink-faint); font-family: var(--font-title); white-space: nowrap; }
 .resource-count {
   font-size: 0.65rem;
   color: var(--ink-faint);

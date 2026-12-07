@@ -448,13 +448,16 @@ window.LevelUp = {
     for (const [grantLevel, grants] of grantSets.flatMap(set => Object.entries(set))) {
       if (parseInt(grantLevel) > level) continue;
 
-      // Add granted spells
+      // Add granted spells. One the player already had from this class (prepared, or ticked once
+      // and unticked, before the subclass gave it) becomes the subclass's: always prepared, and not
+      // counted against the spells they prepare. What a race, feat or item gives stays its own.
       if (grants.spells?.length) {
         const spells = Sheet.lv('charSpells', []) || [];
         grants.spells.forEach(sp => {
-          if (!spells.some(s => s.name === sp.name && s.level === sp.level)) {
-            spells.push({ ...sp, cls: className });
-          }
+          const had = spells.find(s => s.name.toLowerCase() === sp.name.toLowerCase() && !s.itemSource);
+          if (!had) { spells.push({ ...sp, cls: className }); return; }
+          const free = had.racial || had.featSource || had.featureSource || (had.subclass && had.alwaysPrepared);
+          if (sp.alwaysPrepared && !free && (!had.cls || had.cls === className)) Object.assign(had, sp, { cls: className });
         });
         Sheet.sv('charSpells', spells);
       }

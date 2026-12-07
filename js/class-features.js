@@ -37,6 +37,14 @@ window.ClassFeatures = {
     { name: 'Ambush Master', cls: 'Rogue', sub: 'Scout', level: 13, initiativeAdvantage: true },
     // Not seeing the target doesn't give disadvantage on the attack (Blinded's does, otherwise).
     { name: 'Feral Senses', cls: 'Ranger', level: 18, attackIgnores: ['Blinded'] },
+    // ---- Paladin ----
+    { name: 'Divine Health', cls: 'Paladin', level: 3, defenses: [['Disease', 'imm']] },
+    // Your Charisma modifier (at least +1) on every save, while you're conscious.
+    { name: 'Aura of Protection', cls: 'Paladin', level: 6, saveBonus: { ability: 'cha', min: 1 } },
+    { name: 'Aura of Courage', cls: 'Paladin', level: 10, defenses: [['Frightened', 'imm']] },
+    // Every hit with a melee weapon: rolled beside the weapon's damage, as radiant.
+    { name: 'Improved Divine Smite', cls: 'Paladin', level: 11, meleeDamage: { dice: '1d8', type: 'radiant' } },
+    { name: 'Unyielding Spirit', cls: 'Paladin', sub: 'Oath of the Crown', level: 15, defenses: [['Paralyzed', 'adv'], ['Stunned', 'adv']] },
   ],
 
   // What applies only at the moment: tracking your favored enemy, moving no more than half your speed.
@@ -189,9 +197,14 @@ window.ClassFeatures = {
   effects(ctx) {
     const x = this._ctx(ctx);
     const choices = x.lv('subclassChoices', {}) || {};
-    const fx = { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [] };
+    const fx = { initiative: [], initiativeAdvantage: [], saves: {}, saveBonus: [], skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [], meleeDamage: [] };
     const rules = this.active(x);
     rules.forEach(r => {
+      if (r.saveBonus && !fx.saveBonus.some(b => b.label === r.name)) {
+        const { ability, min } = r.saveBonus;
+        fx.saveBonus.push({ label: r.name, value: Math.max(min ?? -Infinity, x.mod(ability)), note: `${this.ABILITY_NAMES[ability]} modifier${min ? `, at least +${min}` : ''}, while you're conscious` });
+      }
+      if (r.meleeDamage && !fx.meleeDamage.some(m => m.name === r.name)) fx.meleeDamage.push({ name: r.name, ...r.meleeDamage });
       if (r.initiative) fx.initiative.push({ label: r.name, value: x.mod(r.initiative), note: `${this.ABILITY_NAMES[r.initiative]} modifier (${r.sub || r.cls})` });
       if (r.initiativeAdvantage) fx.initiativeAdvantage.push(r.name);
       (r.saves || []).forEach(ab => { fx.saves[ab] ??= r.name; });

@@ -4369,6 +4369,123 @@ async function mainProfile() {
     const foreign = await b.evaluate(`Object.keys(localStorage).filter(k => !k.startsWith('dnd14_') && !k.startsWith('dnd2014_'))`);
     check('only dnd14_ keys in localStorage', foreign.length === 0, foreign.join());
 
+    console.log('\n-- The Paladin and the Oath of the Crown');
+    const spellsOf = () => b.evaluate(`Object.fromEntries((CharStore.lv('charSpells', []) || []).map(s => [s.name, [s.prepared ? 'P' : '-', s.alwaysPrepared ? 'AP' : '', s.subclass ? 'SC' : ''].join('')]))`);
+    const tick = name => b.evaluate(`(() => { const c = [...document.querySelectorAll('#tab-spells .spell-card')].find(x => x.dataset.spellName === ${JSON.stringify(name)}); const i = c.querySelector('input'); i.click(); return i.checked; })()`);
+
+    // A spell ticked and unticked at 2nd level, then given by the oath at 3rd.
+    await openFixture(b, { charClass: 'Paladin', charLevel: '2', str: 16, cha: 16, spellcastingAbility: 'cha', hpMethod: 'fixed', hpMax: 20, hpCurrent: 20, feats: [{ name: 'Defense' }], charSpells: [{ name: 'Bless', level: 1, prepared: true }] });
+    await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove(); document.querySelector('.tab[data-tab="spells"]').click()`); await sleep(500);
+    await tick('Compelled Duel'); await sleep(100); await tick('Compelled Duel'); await sleep(100);
+    await b.evaluate(`document.querySelector('.tab[data-tab="main"]').click()`); await sleep(200);
+    await b.evaluate('LevelUp.open()'); await sleep(500);
+    await b.evaluate(`document.getElementById('lu-lvl-inc').click()`); await sleep(400);
+    await b.evaluate(`document.querySelector('.lu-sc-card[data-sc="Oath of the Crown"]').click()`); await sleep(200);
+    await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
+    await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove()`);
+    let s = await spellsOf();
+    check('an oath spell you had on your list becomes the oath\'s: always prepared', s['Compelled Duel'] === 'PAPSC' && s.Command === 'PAPSC' && s.Bless === 'P', JSON.stringify(s));
+    await b.evaluate(`document.querySelector('.tab[data-tab="spells"]').click()`); await sleep(500);
+    const prep = await b.evaluate(`(() => { const c = [...document.querySelectorAll('#tab-spells .spell-card')].filter(x => ['Command', 'Compelled Duel'].includes(x.dataset.spellName)); return { count: Sheet._preparedCount(), shown: document.getElementById('spellPreparedCount').textContent, max: CharStore.lv('spellPreparedMax'), ticked: c.map(x => x.querySelector('input').checked), badges: c.filter(x => x.querySelector('.spell-badge-subclass')).length }; })()`);
+    check('oath spells show prepared, with the oath\'s mark, and don\'t count against the 4 you prepare', prep.count === 1 && prep.shown === '1' && prep.max === 4 && prep.ticked.every(Boolean) && prep.badges === 2, JSON.stringify(prep));
+
+    // A character saved with the fault is put right when it opens.
+    await openFixture(b, {
+      charClass: 'Paladin', charLevel: '5', charSubclass: 'Oath of the Crown', str: 16, cha: 16, spellcastingAbility: 'cha', feats: [{ name: 'Defense' }],
+      charSpells: [{ name: 'Command', level: 1, prepared: true, alwaysPrepared: true, subclass: true, cls: 'Paladin' }, { name: 'Compelled Duel', level: 1, prepared: false }, { name: 'Zone of Truth', level: 2, prepared: true }, { name: 'Bless', level: 1, prepared: true }],
+    });
+    await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove()`);
+    s = await spellsOf();
+    check('a saved Paladin of the Crown gets its oath spells back as oath spells', s['Compelled Duel'] === 'PAPSC' && s['Zone of Truth'] === 'PAPSC' && s['Warding Bond'] === 'PAPSC' && s.Bless === 'P' && (await b.evaluate('Sheet._preparedCount()')) === 1, JSON.stringify(s));
+
+    // Nothing to prepare before Spellcasting, at 2nd level.
+    await openFixture(b, { charClass: 'Paladin', charLevel: '1', cha: 16 });
+    check('a 1st-level Paladin prepares no spells', (await b.evaluate(`CharStore.lv('spellPreparedMax')`)) === 0);
+
+    // The class's features, by level.
+    const sheet = async fixture => {
+      await openFixture(b, { charClass: 'Paladin', str: 16, cha: 16, con: 14, wis: 12, saveProf_wis: true, saveProf_cha: true, spellcastingAbility: 'cha', ...fixture });
+      await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove()`);
+      return b.evaluate(`(() => {
+        const defs = Sheet._conditionDefenses().map(d => d.cond + ':' + d.kind);
+        const saves = ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(a => document.getElementById('save-' + a).textContent).join(' ');
+        return { defs, saves, conc: Sheet._concentrationMod() };
+      })()`);
+    };
+    let p = await sheet({ charLevel: '5', charSubclass: 'Oath of the Crown' });
+    check('Divine Health: immune to disease, from 3rd level', p.defs.includes('Disease:imm') && !p.defs.includes('Frightened:imm'), JSON.stringify(p.defs));
+    check('before 6th level no aura on saves', p.saves === '+3 +2 +2 +1 +4 +6' && p.conc === 2, JSON.stringify(p));
+    p = await sheet({ charLevel: '6', charSubclass: 'Oath of the Crown' });
+    check('Aura of Protection adds Charisma to every save, concentration too', p.saves === '+6 +5 +5 +4 +7 +9' && p.conc === 5, JSON.stringify(p));
+    p = await sheet({ charLevel: '6', charSubclass: 'Oath of the Crown', cha: 8 });
+    check('Aura of Protection is at least +1', p.saves === '+4 +3 +3 +2 +5 +3', JSON.stringify(p));
+    p = await sheet({ charLevel: '10', charSubclass: 'Oath of the Crown' });
+    check('Aura of Courage: can\'t be frightened, from 10th level', p.defs.includes('Frightened:imm'), JSON.stringify(p.defs));
+    p = await sheet({ charLevel: '15', charSubclass: 'Oath of the Crown' });
+    check('Unyielding Spirit: advantage against being paralyzed or stunned', p.defs.includes('Paralyzed:adv') && p.defs.includes('Stunned:adv'), JSON.stringify(p.defs));
+    p = await sheet({ charLevel: '15', charSubclass: 'Oath of Devotion' });
+    check('only the Crown has Unyielding Spirit', !p.defs.includes('Paralyzed:adv'), JSON.stringify(p.defs));
+
+    // Improved Divine Smite on a melee weapon, not a bow.
+    const dmg = async level => {
+      await openFixture(b, { charClass: 'Paladin', charLevel: String(level), str: 16, dex: 14, cha: 16 });
+      await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove()`);
+      return b.evaluate(`(() => {
+        const find = n => DndData.allItems.find(i => i.name === n);
+        ['Longsword', 'Longbow'].forEach(n => Sheet.addItemToInventory({ ...find(n) }));
+        Sheet.addAttackRow({ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' });
+        Sheet.addAttackRow({ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' });
+        const rows = [...document.querySelectorAll('#attacks-body tr')];
+        const text = n => { const tr = rows.find(r => r.querySelector('.atk-name')?.value === n); return [tr?.querySelector('.atk-dice-btn')?.textContent, (tr?.querySelector('.atk-dice-btn')?._calcBreakdown?.parts || []).map(p => p.label + ' ' + p.formatted + ' ' + (p.note || '')).join('; ')].join(' | ').replace(/\\s+/g, ' '); };
+        return { sword: text('Longsword'), bow: text('Longbow') };
+      })()`);
+    };
+    let d = await dmg(10);
+    check('no Improved Divine Smite before 11th level', !/radiant/i.test(d.sword), JSON.stringify(d));
+    d = await dmg(11);
+    check('Improved Divine Smite: 1d8 radiant on a melee weapon, not on a bow', /Improved Divine Smite 1d8.*Radiant/i.test(d.sword) && d.sword.startsWith('5–19') && !/radiant/i.test(d.bow), JSON.stringify(d));
+
+    console.log('\n-- A pool of uses (Lay on Hands)');
+    await openFixture(b, { charClass: 'Paladin', charLevel: '5', cha: 16,
+      resources: [{ name: 'Lay on Hands', max: 25, used: 7, refresh: 'lr' }, { name: 'Ki', max: 12, used: 0, refresh: 'sr' }, { name: 'Charges', max: 13, used: 0, refresh: 'dawn' }] });
+    await b.evaluate(`document.getElementById('subclass-choice-modal')?.remove()`);
+    const poolRow = `[...document.querySelectorAll('#resources-list .resource-row')].find(r => r.querySelector('.resource-name').textContent === 'Lay on Hands')`;
+    const poolKinds = await b.evaluate(`[...document.querySelectorAll('#resources-list .resource-row')].map(r => r.querySelector('.resource-name').textContent + ':' + (r.querySelector('.res-pool-input') ? 'pool' : r.querySelectorAll('.resource-pip').length + ' pips')).join(', ')`);
+    check('up to 12 uses keep their pips; more are a number with − and +', poolKinds.startsWith('Lay on Hands:pool, Ki:12 pips, Charges:pool, '), poolKinds);
+    const poolRead = `(() => { const r = ${poolRow}; const i = r.querySelector('.res-pool-input'); return [i.value, CharStore.lv('resources')[0].used, r.style.getPropertyValue('--res-left'), r.classList.contains('is-spent') ? 'spent' : '-', r.querySelector('.res-pool-minus').hasAttribute('aria-disabled') ? 'm-off' : 'm-on', r.querySelector('.res-pool-plus').hasAttribute('aria-disabled') ? 'p-off' : 'p-on'].join(' '); })()`;
+    const poolType = async v => { await b.evaluate(`(() => { const i = ${poolRow}.querySelector('.res-pool-input'); i.focus(); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('change', { bubbles: true })); })()`); return b.evaluate(poolRead); };
+    const poolKey = async (k, typed) => { await b.evaluate(`(() => { const i = ${poolRow}.querySelector('.res-pool-input'); i.focus(); ${typed ? `i.value = '${typed}';` : ''} i.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true, cancelable: true })); })()`); return b.evaluate(poolRead); };
+    check('the number is what is left, and the bar under the name shows how much', (await b.evaluate(poolRead)) === '18 7 0.72 - m-on p-on', await b.evaluate(poolRead));
+    await b.evaluate(`${poolRow}.querySelector('.res-pool-minus').click()`);
+    const poolMinus = await b.evaluate(poolRead);
+    await b.evaluate(`${poolRow}.querySelector('.res-pool-plus').click()`);
+    check('− spends one and + gets it back, saved as you go', poolMinus === '17 8 0.68 - m-on p-on' && (await b.evaluate(poolRead)) === '18 7 0.72 - m-on p-on', poolMinus);
+    const typedPool = [await poolType('-7'), await poolType('+5'), await poolType('− 3'), await poolType('20')];
+    check('typing −7 spends 7, +5 gets 5 back, a plain number is what is left', typedPool.map(s => s.split(' ')[0]).join() === '11,16,13,20', typedPool.join(' / '));
+    const edges = [await poolType('30'), await poolType('abc'), await poolType('0'), await poolType('-4'), await poolType('+100')];
+    check('it stays between 0 and the most, and what is not a number is put back', edges.join(' / ') === '25 0 1 - m-on p-off / 25 0 1 - m-on p-off / 0 25 0 spent m-off p-on / 0 25 0 spent m-off p-on / 25 0 1 - m-on p-off', edges.join(' / '));
+    await poolType('12');
+    const keyed = [await poolKey('ArrowUp'), await poolKey('ArrowDown'), await poolKey('ArrowDown'), await poolKey('Escape', '3'), await poolKey('Enter', '-2')];
+    check('arrow keys step it, Escape drops what was typed, Enter keeps it', keyed.map(s => s.split(' ')[0]).join() === '13,12,11,11,9', keyed.join(' / '));
+    const poolBox = await b.evaluate(`(() => { const r = ${poolRow}; r.scrollIntoView({ block: 'center' }); const m = r.querySelector('.res-pool-minus').getBoundingClientRect(); const i = r.querySelector('.res-pool-input').getBoundingClientRect(); return { mx: m.x + m.width / 2, my: m.y + m.height / 2, ix: i.x + i.width / 2, iy: i.y + i.height / 2 }; })()`);
+    await sleep(200);
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: poolBox.mx, y: poolBox.my, button: 'left', clickCount: 1 });
+    await sleep(100);
+    const tapped = await b.evaluate(poolRead);
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: poolBox.ix, y: poolBox.iy, button: 'left', clickCount: 1 });
+    await sleep(100);
+    await b.send('Input.insertText', { text: '-5' });
+    await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await sleep(100);
+    check('a real click on −, then clicking the number and typing −5 and Enter', tapped.startsWith('8 17') && (await b.evaluate(poolRead)).startsWith('3 22'), tapped + ' / ' + await b.evaluate(poolRead));
+    await b.evaluate(`Sheet._doLongRest()`); await sleep(300);
+    check('a Long Rest fills it again', (await b.evaluate(poolRead)) === '25 0 1 - m-on p-off', await b.evaluate(poolRead));
+    await b.evaluate(`document.getElementById('btn-res-edit').click()`); await sleep(100);
+    const poolEditing = await b.evaluate(`(() => { const r = ${poolRow}; const i = r.querySelector('.res-pool-input'); const ro = i.readOnly && i.tabIndex === -1; r.querySelector('.res-pool-minus').click(); return [ro, Sheet._resEditIdx, CharStore.lv('resources')[0].used].join(); })()`);
+    await b.evaluate(`document.getElementById('btn-res-edit').click()`); await sleep(100);
+    check('while the list is edited, a tap opens the resource and spends nothing; Done gives the number back', poolEditing === 'true,0,0' && await b.evaluate(`!${poolRow}.querySelector('.res-pool-input').readOnly`), poolEditing);
+
     console.log('\n-- An upright iPad');
     await openFixture(b, {
       charClass: 'Bard', charLevel: '5', cha: 16,

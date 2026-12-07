@@ -124,7 +124,8 @@ window.Sheet = {
       ? this.getEffectiveMod('con')
       : Math.floor(((parseInt(this.$('con')?.value) || 10) - 10) / 2);
     return conMod + (this.lv('saveProf_con', false) ? this._totalProfBonus() : 0)
-      + (fx.saves.con || 0) + (fx.saves.all || 0) + fx.concentration;
+      + (fx.saves.con || 0) + (fx.saves.all || 0) + fx.concentration
+      + this._classFx().saveBonus.reduce((sum, b) => sum + b.value, 0);
   },
 
   // Every class on this character, primary first: [{ className, level, subclassName }]
@@ -620,7 +621,7 @@ window.Sheet = {
   // fault there never stops the sheet: it adds nothing instead.
   _classFx() {
     try { if (typeof ClassFeatures !== 'undefined') return ClassFeatures.effects(); } catch (e) { console.error('Class features:', e); }
-    return { initiative: [], initiativeAdvantage: [], saves: {}, skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [] };
+    return { initiative: [], initiativeAdvantage: [], saves: {}, saveBonus: [], skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [], meleeDamage: [] };
   },
 
   // A bonus a feature gives every check with one ability (Otherworldly Glamour, to Charisma), as tip lines.
@@ -1552,6 +1553,8 @@ window.Sheet = {
       const saveItemSrcs = [...(itemFx.sources['save_' + s.key] || []), ...(itemFx.sources['save_all'] || [])];
       const saveItemBonus = (itemFx.saves[s.key] || 0) + (itemFx.saves.all || 0);
       total += saveItemBonus;
+      // A feature's bonus to every save (Aura of Protection).
+      total += cfx.saveBonus.reduce((sum, b) => sum + b.value, 0);
       const el = this.$(`save-${s.key}`);
       if (el) {
         el.textContent = this.fmtMod(total);
@@ -1561,6 +1564,7 @@ window.Sheet = {
           parts.push({ label: `${coverLvl === '5' ? 'Three-quarters' : 'Half'} cover`, value: coverBonus, note: 'bonus to Dex saves' });
         }
         saveItemSrcs.forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
+        cfx.saveBonus.forEach(b => parts.push({ label: b.label, value: b.value, note: b.note }));
         this._setCalcTip(el, {
           title: `${s.label} Save`,
           parts,
@@ -2405,6 +2409,8 @@ window.Sheet = {
           if (sneakDice) out.push({ label: 'Sneak Attack', dice: sneakDice, kind: 'main', note: 'Once a turn' });
           // A class feature's dice: of the weapon's type in the main roll, or of their own type beside it.
           switched.filter(f => f.dice).forEach(f => out.push({ label: f.feat, dice: f.dice, kind: f.type ? 'extra' : 'main', type: f.type || '', note: f.once }));
+          // Damage a feature adds to every melee weapon hit, with no switch (Improved Divine Smite).
+          if (this._weaponFacts(name)?.melee) this._classFx().meleeDamage.forEach(m => out.push({ label: m.name, dice: m.dice, type: m.type, kind: 'extra', note: 'Every hit with a melee weapon' }));
         }
       }
       if (!isSpell) this._extraDamageParts(name).forEach(p => out.push({ label: this._damageTypeLabel(p.type) || 'More damage', dice: p.dice || '', flat: parseInt(p.flat) || 0, type: p.type, kind: 'extra', note: 'The weapon\'s extra damage' }));
@@ -5458,7 +5464,8 @@ window.Sheet = {
     }
     // Half-casters
     else if (className === 'paladin') {
-      max = Math.max(1, Math.floor(level / 2) + (mods.cha || 0));
+      // A Paladin's Spellcasting comes at 2nd level: until then, nothing to prepare.
+      max = level < 2 ? 0 : Math.max(1, Math.floor(level / 2) + (mods.cha || 0));
     } else if (className === 'artificer') {
       max = Math.max(1, Math.ceil(level / 2) + (mods.int || 0));
     }
@@ -9875,6 +9882,11 @@ window.Sheet = {
     if (!on && this._resEditIdx != null) this._showResourceForm(false);
     this.$('resources-list')?.querySelectorAll(':scope > .resource-row').forEach(row => {
       if (on) { row.tabIndex = 0; row.setAttribute('role', 'button'); } else { row.removeAttribute('tabindex'); row.removeAttribute('role'); }
+      // A pool's number and buttons stand aside while editing: a tap opens the resource instead.
+      row.querySelectorAll('.res-pool-input, .res-pool-btn').forEach(el => {
+        if (on) el.tabIndex = -1; else el.removeAttribute('tabindex');
+        if (el.matches('input')) el.readOnly = on;
+      });
     });
   },
 
@@ -10109,6 +10121,67 @@ window.Sheet = {
     return baseText + '<p style="margin:8px 0 2px;font-weight:700;border-top:1px solid var(--border);padding-top:6px">Chosen Metamagic:</p>' + lines.join('');
   },
 
+  // Up to this many uses a resource shows pips; more, and it's a number with − and +.
+  RES_PIP_LIMIT: 12,
+
+  // What's left after typing in a pool: a number is what's left, −5 spends 5 and +5 gets 5 back.
+  // Anything else is null. The answer stays between 0 and the maximum.
+  _poolValue(text, left, max) {
+    const m = String(text ?? '').trim().replace(/[−–—]/g, '-').match(/^([+-])?\s*(\d+)$/);
+    if (!m) return null;
+    const n = parseInt(m[2], 10);
+    const next = m[1] === '-' ? left - n : m[1] === '+' ? left + n : n;
+    return Math.max(0, Math.min(max, next));
+  },
+
+  // A pool's − and + and its number. A change is saved and drawn in place, so focus stays where it is.
+  _wireResourcePool(row, idx) {
+    const input = row.querySelector('.res-pool-input');
+    const minus = row.querySelector('.res-pool-minus');
+    const plus = row.querySelector('.res-pool-plus');
+    const current = () => this.lv('resources', [])[idx];
+    const leftOf = r => Math.max(0, r.max - r.used);
+    const show = r => {
+      const left = leftOf(r);
+      input.value = left;
+      row.style.setProperty('--res-left', left / r.max);
+      row.classList.toggle('is-spent', left === 0);
+      minus.toggleAttribute('aria-disabled', left === 0);
+      plus.toggleAttribute('aria-disabled', left === r.max);
+    };
+    const setLeft = next => {
+      const list = this.lv('resources', []);
+      const r = list[idx];
+      if (!r) return;
+      const left = Math.max(0, Math.min(r.max, next));
+      if (left !== leftOf(r)) {
+        r.used = r.max - left;
+        this.sv('resources', list);
+      }
+      show(r);
+    };
+    // While the list is being edited, a click opens the resource instead (see _setResourceEditing).
+    if (this._resEditing) { input.readOnly = true; [input, minus, plus].forEach(el => { el.tabIndex = -1; }); }
+    minus.addEventListener('click', () => { const r = current(); if (r) setLeft(leftOf(r) - 1); });
+    plus.addEventListener('click', () => { const r = current(); if (r) setLeft(leftOf(r) + 1); });
+    // Typing replaces the number, so it's all selected when you get there.
+    input.addEventListener('focus', () => setTimeout(() => input.setSelectionRange(0, input.value.length), 0));
+    const commit = () => {
+      const r = current();
+      if (!r) return;
+      const next = this._poolValue(input.value, leftOf(r), r.max);
+      if (next === null) show(r); else setLeft(next);
+    };
+    input.addEventListener('change', commit);
+    input.addEventListener('keydown', e => {
+      const r = current();
+      if (!r) return;
+      if (e.key === 'Enter') { e.preventDefault(); commit(); input.blur(); }
+      else if (e.key === 'Escape') { e.preventDefault(); show(r); input.blur(); }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setLeft(leftOf(r) + (e.key === 'ArrowUp' ? 1 : -1)); input.select(); }
+    });
+  },
+
   renderResources() {
     const list = this.$('resources-list');
     if (!list) return;
@@ -10131,16 +10204,28 @@ window.Sheet = {
       // The count is what's left to use, the way the filled pips read. As with spell slots, what's
       // left sits on the right and what's spent empties from the left.
       const left = Math.max(0, res.max - res.used);
-      const pipsHtml = Array.from({ length: Math.min(res.max, 20) }, (_, i) =>
+      // More uses than fit as pips (Lay on Hands' pool, a staff's charges): a number to change instead.
+      const pool = res.max > this.RES_PIP_LIMIT;
+      const pipsHtml = pool ? '' : Array.from({ length: res.max }, (_, i) =>
         `<span class="resource-pip${i < res.used ? ' used' : ''}" data-pip="${i}" title="${i < res.used ? 'Get one use back' : 'Spend one use'}"></span>`
       ).join('');
       const shownName = res.label || res.name;
+      const nameAttr = String(shownName).replace(/"/g, '&quot;');
+      const restsNote = res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : '';
       row.classList.toggle('is-spent', left === 0);
+      row.classList.toggle('is-pool', pool);
+      if (pool) row.style.setProperty('--res-left', left / res.max);
       row.innerHTML = `
-        <button type="button" class="res-drag" title="Drag to reorder, or onto the button below to remove" aria-label="Move ${String(shownName).replace(/"/g, '&quot;')}: drag, or use the up and down arrow keys. Delete removes it.">⠿</button>
+        <button type="button" class="res-drag" title="Drag to reorder, or onto the button below to remove" aria-label="Move ${nameAttr}: drag, or use the up and down arrow keys. Delete removes it.">⠿</button>
         <span class="resource-name">${String(shownName).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</span>
-        <div class="resource-pips">${pipsHtml}</div>
-        <span class="resource-count" title="${left} of ${res.max} left"><b>${left}</b>/${res.max}${res.restsLeft ? ` · back in ${res.restsLeft} Long Rest${res.restsLeft > 1 ? 's' : ''}` : ''}</span>
+        ${pool ? `<div class="resource-pool">
+          <button type="button" class="res-pool-btn res-pool-minus" aria-label="Spend one ${nameAttr}" title="Spend one"${left === 0 ? ' aria-disabled="true"' : ''}>−</button>
+          <input type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" class="res-pool-input" value="${left}" aria-label="${nameAttr} left, of ${res.max}" title="What's left. Type a number, or −5 to spend 5, +5 to get 5 back">
+          <span class="res-pool-max">/${res.max}${restsNote}</span>
+          <button type="button" class="res-pool-btn res-pool-plus" aria-label="Get one ${nameAttr} back" title="Get one back"${left === res.max ? ' aria-disabled="true"' : ''}>+</button>
+        </div>`
+        : `<div class="resource-pips">${pipsHtml}</div>
+        <span class="resource-count" title="${left} of ${res.max} left"><b>${left}</b>/${res.max}${restsNote}</span>`}
         ${res.refresh === 'manual'
           ? `<button type="button" class="resource-refresh-badge manual resource-manual-refresh" title="Refresh: get every use back" aria-label="Refresh ${String(res.name).replace(/"/g, '&quot;')}">${LABELS.manual}</button>`
           : `<span class="resource-refresh-badge ${res.refresh}" title="Comes back on a ${res.refresh === 'lr' ? 'Long Rest' : res.refresh === 'sr' ? 'Short Rest' : 'new dawn'}">${LABELS[res.refresh] || res.refresh}</span>`}`;
@@ -10167,6 +10252,7 @@ window.Sheet = {
           this.renderResources();
         });
       });
+      if (pool) this._wireResourcePool(row, idx);
       const manualBtn = row.querySelector('.resource-manual-refresh');
       if (manualBtn) {
         manualBtn.addEventListener('click', () => {
