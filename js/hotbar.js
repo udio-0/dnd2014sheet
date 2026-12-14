@@ -28,6 +28,8 @@ window.Hotbar = {
   // A pool of uses shared by several slots (ki, superiority dice) sits in the resources, in its colour.
   POOL_COLORS: { 'ki points': '#7fd0f2', rage: '#e0564f', 'superiority dice': '#e0b860', 'sorcery points': '#d46bd6', 'bardic inspiration': '#f0a3d0', 'channel divinity': '#f5d76e', 'lay on hands': '#f5d76e', 'wild shape': '#8bd45a' },
   COST_WORDS: { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction', free: 'No action', attack: 'One attack of the Attack action' },
+  // The cards that aren't a slot's: a new fight, how a turn works, Haste.
+  CARDS: ['fight', 'howto', 'haste'],
 
   // Line icons in the app's style (24 × 24, drawn with the text colour).
   ICONS: {
@@ -67,6 +69,9 @@ window.Hotbar = {
     grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
     boot: '<path d="M8 3h5v8l5.2 1.9A2.6 2.6 0 0 1 20 15.4V18H5v-5.5L8 11z"/><path d="M5 21h15M13 14.5h2"/>',
     swords: '<path d="M4 4l12 12M4 4h4M4 4v4M13 19l6-6M17 17l3 3"/><path d="M20 4L8 16M20 4h-4M20 4v4M5 13l6 6M7 17l-3 3"/>',
+    haste: '<circle cx="14.5" cy="12" r="7"/><path d="M14.5 8.2V12l2.6 1.6M2 8.5h4M3 12h3M2 15.5h4"/>',
+    popout: '<path d="M14 4h6v6M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    popin: '<path d="M20 4l-8 8M12 6.5V12h5.5"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   },
 
   isOpen: false,
@@ -114,7 +119,11 @@ window.Hotbar = {
     this._el.hidden = !(this.isOpen && this._onSheet());
   },
 
-  toggle() { if (this.isOpen) this.close(); else this.open(); },
+  // In a window of its own, the tab brings that window forward.
+  toggle() {
+    if (this.isPopped()) { this._popup.focus(); return; }
+    if (this.isOpen) this.close(); else this.open();
+  },
 
   open() {
     this.isOpen = true;
@@ -133,6 +142,8 @@ window.Hotbar = {
   close() {
     this.isOpen = false;
     this._setPrefs({ open: false });
+    // Its own window closes with it.
+    if (this.isPopped()) this._putBack(true);
     if (this._el) this._el.hidden = true;
     this._markButton();
     document.getElementById('btn-hotbar')?.focus();
@@ -160,15 +171,19 @@ window.Hotbar = {
   },
 
   // `ambush`: a first-turn extra attack (Dread Ambusher) is '' (not taken), 'ready' (the Attack
-  // action has it, as its last attack) or 'used'.
+  // action has it, as its last attack) or 'used'. `haste`: Haste's extra action is used, and
+  // `hasteAttack` that it made a weapon attack. What lasts from turn to turn is in `lasting`: a
+  // rage, Haste, and the lethargy after it (the last turn it covers).
   _freshTurn(turn = 1, keep = {}) {
     return { turn, actions: 1, actionsUsed: 0, bonus: false, reaction: false, attacksLeft: null, attackWeapons: [],
-      moved: 0, dashes: 0, castBonus: false, castLeveled: false, flags: [], once: [], lasting: keep, ambush: '' };
+      moved: 0, dashes: 0, castBonus: false, castLeveled: false, flags: [], once: [], lasting: keep, ambush: '',
+      haste: false, hasteAttack: false };
   },
   // Nothing done yet on the first turn of a fight.
   _isFresh(t) {
     return t.turn === 1 && !t.actionsUsed && !t.bonus && !t.reaction && !t.moved && !t.dashes && t.attacksLeft == null
-      && !(t.flags || []).length && !(t.once || []).length && !t.lasting?.rage && t.actions === 1;
+      && !(t.flags || []).length && !(t.once || []).length && !t.lasting?.rage && !t.lasting?.haste && !t.lasting?.lethargy
+      && !t.haste && t.actions === 1;
   },
 
   _turn() {
@@ -183,10 +198,13 @@ window.Hotbar = {
     try { sessionStorage.setItem(this.TURN_PREFIX + CharStore.activeId, JSON.stringify(this._t)); } catch { /* kept for this visit only */ }
   },
 
-  // A new turn: the action, bonus action, reaction and movement come back. A rage lasts.
+  // A new turn: the action, bonus action, reaction and movement come back. A rage lasts, and Haste;
+  // the lethargy after Haste lasts until after the turn it covers.
   newTurn() {
     const t = this._turn();
-    this._t = { ...this._freshTurn(t.turn + 1, t.lasting || {}), _id: t._id };
+    const keep = { ...(t.lasting || {}) };
+    if (keep.lethargy && t.turn + 1 > keep.lethargy) delete keep.lethargy;
+    this._t = { ...this._freshTurn(t.turn + 1, keep), _id: t._id };
     this._saveTurn();
     this._result = null;
     // Last turn's card goes with it.
@@ -205,9 +223,12 @@ window.Hotbar = {
       this._result = { key: 'fight', note, undo: res?.undo || null };
     } else {
       const before = JSON.stringify(t);
+      // Haste is over too (the sheet's AC goes back).
+      const hadHaste = !!t.lasting?.haste;
       this._t = { ...this._freshTurn(1, {}), _id: t._id };
       this._saveTurn();
-      this._result = { key: 'fight', note, undo: () => { this._t = JSON.parse(before); this._saveTurn(); } };
+      if (hadHaste) this._hasteSheet();
+      this._result = { key: 'fight', note, undo: () => { this._t = JSON.parse(before); this._saveTurn(); if (hadHaste) this._hasteSheet(); } };
     }
     this._selected = 'fight';
     this._preview = null;
@@ -218,6 +239,62 @@ window.Hotbar = {
   initiativeRolled() {
     if (!CharStore.activeId) return;
     this.newFight('You rolled initiative, so a new fight starts: this is turn 1.');
+  },
+
+  // ---------- Haste ----------
+
+  // Haste on you (your own spell or an ally's): +2 AC, advantage on Dexterity saves, double speed,
+  // and one more action each turn that can only Attack (one weapon attack), Dash, Disengage, Hide or
+  // Use an Object. When it ends, a wave of lethargy: no moving or actions until after your next turn.
+  // The sheet asks `hasted()` for its AC and Dexterity save.
+  HASTE_BASICS: ['dash', 'disengage', 'hide', 'object'],
+  HASTE_COLOR: '#5fd3e0',
+
+  hasted() {
+    if (!CharStore.activeId) return false;
+    try { return !!this._turn().lasting?.haste; } catch { return false; }
+  },
+  // Haste's action is still there this turn.
+  _hasteLeft(t = this._turn()) { return !!t.lasting?.haste && !t.haste && !this._lethargic(t); },
+  _lethargic(t = this._turn()) { return !!t.lasting?.lethargy && t.turn <= t.lasting.lethargy; },
+
+  // Haste starts (it's cast on you) or ends (lethargy follows). Undo puts it back.
+  _setHaste(on) {
+    const t = this._turn();
+    const before = JSON.stringify(t);
+    const lasting = { ...(t.lasting || {}) };
+    if (on) { lasting.haste = true; delete lasting.lethargy; }
+    else { delete lasting.haste; lasting.lethargy = t.turn + 1; }
+    t.lasting = lasting;
+    this._saveTurn();
+    this._hasteSheet();
+    this._selected = 'haste';
+    this._preview = null;
+    this._result = { key: 'haste',
+      note: on ? 'You\'re hasted: the sheet adds the +2 AC and the advantage on Dexterity saves, your speed is doubled, and the Haste mark is your extra action each turn.'
+        : 'Haste ended. A wave of lethargy: you can\'t move or take actions until after your next turn.',
+      undo: () => { this._t = JSON.parse(before); this._saveTurn(); this._hasteSheet(); } };
+    this.render();
+  },
+
+  // The sheet's AC and its Dexterity save follow Haste.
+  _hasteSheet() {
+    try { Sheet.recalcAll(); } catch (err) { console.error('Hotbar: Haste on the sheet', err); }
+  },
+
+  _hasteInfoHtml(res, pinned) {
+    const t = this._turn();
+    const on = !!t.lasting?.haste;
+    return `${this._cardHead({ icon: this._icon('haste'), color: this.HASTE_COLOR, name: 'Haste', cost: on ? 'You\'re hasted' : this._lethargic(t) ? 'Lethargic: Haste wore off' : 'Not hasted', pinned })}
+      <div class="hb-info-scroll">
+        ${res?.note ? `<p class="hb-result-note">${this._esc(res.note)}</p>` : ''}
+        ${res?.undo ? '<div class="hb-info-go"><button type="button" class="hb-btn is-quiet" data-hb-act="-1">Undo</button></div>' : ''}
+        <div class="hb-info-body">
+          <p>While Haste lasts (the caster's concentration, up to a minute): <b>+2 AC</b>, <b>advantage on Dexterity saves</b>, and <b>double speed</b>.</p>
+          <p><span class="hb-mark is-haste"></span> And <b>one more action</b> on each of your turns, which can only Attack (one weapon attack), Dash, Disengage, Hide or Use an Object. The hotbar uses it for those when it can, keeping your own action for anything; with Extra Attack, your own Attack action goes first, as it makes more attacks.</p>
+          <p class="hb-text-faint">When Haste ends you can't move or take actions (reactions included) until after your next turn. Press the Haste button again when it ends.</p>
+        </div>
+      </div>`;
   },
 
   // ---------- The window ----------
@@ -239,6 +316,7 @@ window.Hotbar = {
         <span class="hb-head-hp"></span>
         <div class="hb-status hb-alerts" aria-live="polite"></div>
         <div class="hb-win">
+          <button type="button" class="hb-icon-btn hb-pop"></button>
           <button type="button" class="hb-icon-btn hb-howto" title="How a turn works" aria-label="How a turn works">?</button>
           <button type="button" class="hb-icon-btn hb-min" title="Make it smaller" aria-label="Make the hotbar smaller">–</button>
           <button type="button" class="hb-icon-btn hb-x" title="Close" aria-label="Close the hotbar">✕</button>
@@ -253,6 +331,7 @@ window.Hotbar = {
       <div class="hb-turn">
         <button type="button" class="hb-newturn" title="Start your next turn: your action, bonus action, reaction and movement come back">${this._icon('ready')}<span>New <br>turn</span></button>
         <button type="button" class="hb-btn hb-newfight" title="Start a new fight: back to turn 1, the first turn of the fight, with everything fresh. Rolling initiative on the sheet does this too.">New fight</button>
+        <button type="button" class="hb-btn hb-hastebtn" aria-pressed="false">${this._icon('haste')}<span>Haste</span></button>
       </div>
       <aside class="hb-info" aria-live="polite" hidden></aside>`;
     document.body.appendChild(el);
@@ -285,17 +364,19 @@ window.Hotbar = {
       const filter = e.target.closest('[data-filter]');
       if (filter) { this._filter = filter.dataset.filter; this._setPrefs({ filter: this._filter }); this.render(); return; }
       if (e.target.closest('.hb-newfight')) { this.newFight(); return; }
+      if (e.target.closest('.hb-hastebtn')) { this._setHaste(!this.hasted()); return; }
       if (e.target.closest('.hb-newturn')) { this.newTurn(); return; }
       if (e.target.closest('[data-hb-init]')) { document.getElementById('initiative')?.click(); return; }
       if (e.target.closest('[data-hb-close]')) { this._select(null); return; }
       if (e.target.closest('.hb-howto')) { this._select(this._selected === 'howto' ? null : 'howto'); return; }
+      if (e.target.closest('.hb-pop')) { if (this.isPopped()) this._putBack(true); else this.popOut(); return; }
       if (e.target.closest('.hb-min')) {
         const collapsed = !el.classList.contains('is-collapsed');
         el.classList.toggle('is-collapsed', collapsed);
         this._setPrefs({ collapsed });
         // A slot's card goes with the slots.
         this._preview = null;
-        if (collapsed && this._selected && !['fight', 'howto'].includes(this._selected)) this._selected = null;
+        if (collapsed && this._selected && !this.CARDS.includes(this._selected)) this._selected = null;
         this._place();
         this.render();
         return;
@@ -334,8 +415,8 @@ window.Hotbar = {
     el.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || e.target.closest('input')) return;
       e.stopPropagation();
-      // Escape puts a card away first, then the hotbar.
-      if (this._selected) this._select(null); else this.close();
+      // Escape puts a card away first, then the hotbar (not a window of its own: that has its ✕).
+      if (this._selected) this._select(null); else if (!this.isPopped()) this.close();
     });
     this._wireDrag(el);
   },
@@ -361,14 +442,16 @@ window.Hotbar = {
   _wireDrag(el) {
     const bar = el.querySelector('.hb-head');
     let start = null;
+    // In its own window it stays along the bottom.
+    const fixed = () => el.classList.contains('is-docked') || el.classList.contains('is-popped');
     bar.addEventListener('dblclick', e => {
-      if (e.target.closest('button') || el.classList.contains('is-docked')) return;
+      if (e.target.closest('button') || fixed()) return;
       this._setPrefs({ left: null, top: null });
       this._place();
       this._renderInfo();
     });
     bar.addEventListener('pointerdown', e => {
-      if (e.target.closest('button') || el.classList.contains('is-docked') || e.button !== 0) return;
+      if (e.target.closest('button') || fixed() || e.button !== 0) return;
       const r = el.getBoundingClientRect();
       start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
       bar.setPointerCapture(e.pointerId);
@@ -406,13 +489,15 @@ window.Hotbar = {
 
   // A phone docks it along the bottom, above the tabs (which sit there on a phone). Otherwise it
   // goes where it was left, or bottom centre.
+  // In a window of its own, it sits along that window's bottom.
   _place() {
     const el = this._el;
     if (!el || el.hidden) return;
-    const docked = window.matchMedia('(max-width: 700px)').matches;
+    const docked = this._win().matchMedia('(max-width: 700px)').matches;
     el.classList.toggle('is-docked', docked);
     const p = this._prefs();
-    if (docked) {
+    if (this.isPopped()) el.style.cssText = '';
+    else if (docked) {
       el.style.cssText = '';
       const tabs = document.getElementById('sheet-tabs');
       if (tabs && getComputedStyle(tabs).position === 'fixed') el.style.bottom = `${tabs.offsetHeight}px`;
@@ -422,6 +507,130 @@ window.Hotbar = {
     if (!el.querySelector('.hb-info').hidden) this._placeInfo(this._preview || this._selected);
   },
 
+  // ---------- A window of its own ----------
+
+  // Popped out, the bar itself moves into a window of its own, for a second screen. The sheet's
+  // window still rolls the dice and asks its questions (a spell's slot, which weapon to take up):
+  // the bar's window shows each roll, and says when the sheet is asking something. Closing that
+  // window puts the bar back. A reload of the sheet doesn't open it again: a browser opens a
+  // window only on a click.
+  ASKING: '.choice-overlay, .levelup-backdrop, .rest-modal-backdrop, .dmg-modal-backdrop, .feat-opts-overlay, .condition-roll-popup-backdrop, .mc-picker-backdrop',
+  _popup: null,
+
+  isPopped() { return !!this._popup && !this._popup.closed; },
+  // The window and page the bar is in now.
+  _win() { return this._el?.ownerDocument?.defaultView || window; },
+  _doc() { return this._el?.ownerDocument || document; },
+
+  popOut() {
+    const el = this._el;
+    if (!el) return;
+    if (this.isPopped()) { this._popup.focus(); return; }
+    let pop = null;
+    try {
+      pop = window.open('', 'dnd14-hotbar', `popup,width=${Math.min(1280, screen.availWidth || 1280)},height=${Math.min(760, screen.availHeight || 760)}`);
+      if (pop) this._writePopup(pop);
+    } catch (err) {
+      console.error('Hotbar: its own window', err);
+      try { pop?.close(); } catch { /* never opened */ }
+      pop = null;
+    }
+    if (!pop) { Sheet._toastMsg?.('The browser didn\'t open the hotbar\'s window. Allow pop-ups for this page, then try again.', true); return; }
+    this._popup = pop;
+    this._syncRoot();
+    el.classList.add('is-popped');
+    el.style.cssText = '';
+    pop.document.body.appendChild(el);
+    // That window's size, and the bar's in it.
+    pop.addEventListener('resize', () => { this._place(); this.changed(); });
+    if (pop.ResizeObserver) {
+      this._popRO = new pop.ResizeObserver(() => { if (!el.querySelector('.hb-info').hidden) this._placeInfo(this._preview || this._selected); });
+      this._popRO.observe(el);
+    }
+    // Closing it (or reloading it) puts the bar back in the sheet's window.
+    pop.addEventListener('pagehide', () => this._putBack(true));
+    pop.document.querySelector('.hb-popout-ask button').addEventListener('click', () => window.focus());
+    // The look follows the sheet's (theme, Arcane or Classic, text size), and so do the rolls.
+    this._rootObs = new MutationObserver(() => this._syncRoot());
+    this._rootObs.observe(document.documentElement, { attributes: true });
+    this._toastObs = new MutationObserver(list => {
+      if (list.some(m => [...m.addedNodes, ...m.removedNodes].some(n => n.classList?.contains('roll-toast')))) this._mirrorToast();
+    });
+    this._toastObs.observe(document.body, { childList: true });
+    this._popTimer = setInterval(() => { if (!this.isPopped()) this._putBack(); else this._checkAsking(); }, 400);
+    if (!this._unloadWired) {
+      this._unloadWired = true;
+      window.addEventListener('pagehide', () => { try { this._popup?.close(); } catch { /* already gone */ } });
+    }
+    this._markButton();
+    this._syncVisibility();
+    this._place();
+    this.render();
+    pop.focus();
+  },
+
+  // A page that uses the sheet's style sheets, with a note for when no sheet is open, and one for
+  // when the sheet's window is asking something.
+  _writePopup(pop) {
+    const doc = pop.document;
+    const sheets = [...document.querySelectorAll('link[rel="stylesheet"], style')].map(n => n.outerHTML).join('');
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><base href="${this._esc(location.href.split('#')[0])}"><title>Hotbar</title>${sheets}</head>
+      <body class="hb-popout">
+        <p class="hb-popout-empty">Open a character's sheet in the sheet's window, and its hotbar shows here.</p>
+        <div class="hb-popout-ask" role="alert" hidden><span>The sheet's window is asking you something. Answer it there.</span><button type="button" class="hb-btn is-primary">Go to the sheet</button></div>
+      </body></html>`);
+    doc.close();
+  },
+
+  // Back in the sheet's window, where it was. `closeWin`: close the bar's window too.
+  _putBack(closeWin = false) {
+    const pop = this._popup;
+    if (!pop) return;
+    this._popup = null;
+    clearInterval(this._popTimer);
+    [this._rootObs, this._toastObs, this._popRO].forEach(o => o?.disconnect());
+    this._rootObs = this._toastObs = this._popRO = null;
+    const el = this._el;
+    if (el) {
+      el.classList.remove('is-popped');
+      document.body.appendChild(el);
+    }
+    if (closeWin) { try { pop.close(); } catch { /* already gone */ } }
+    this._markButton();
+    if (el && this.isOpen) { this._syncVisibility(); this._place(); this.render(); }
+  },
+
+  _syncRoot() {
+    const to = this._popup?.document?.documentElement;
+    if (!to) return;
+    const from = document.documentElement;
+    [...to.attributes].forEach(a => { if (!from.hasAttribute(a.name)) to.removeAttribute(a.name); });
+    [...from.attributes].forEach(a => { if (to.getAttribute(a.name) !== a.value) to.setAttribute(a.name, a.value); });
+  },
+
+  // The roll the sheet's window shows, shown in the bar's window too.
+  _mirrorToast() {
+    const doc = this._popup?.document;
+    if (!doc) return;
+    doc.querySelectorAll('body > .roll-toast').forEach(t => t.remove());
+    const src = [...document.querySelectorAll('body > .roll-toast')].pop();
+    if (!src) return;
+    const copy = doc.importNode(src, true);
+    copy.classList.remove('show');
+    // A roll to make by hand goes away on a click, in both windows.
+    copy.addEventListener('click', () => { if (src.classList.contains('is-manual')) src.remove(); copy.remove(); });
+    doc.body.appendChild(copy);
+    setTimeout(() => copy.classList.add('show'), 20);
+  },
+
+  _checkAsking() {
+    const note = this._popup?.document?.querySelector('.hb-popout-ask');
+    if (!note) return;
+    const asking = [...document.querySelectorAll(this.ASKING)].some(n => !n.hidden && n.getClientRects().length > 0);
+    if (note.hidden === asking) note.hidden = !asking;
+  },
+
   // ---------- Drawing ----------
 
   render() {
@@ -429,7 +638,7 @@ window.Hotbar = {
     const el = this._el;
     const groupsEl = el.querySelector('.hb-groups');
     const scroll = { left: groupsEl.scrollLeft, top: groupsEl.scrollTop };
-    const focusKey = document.activeElement?.closest?.('.hb-tile')?.dataset.key;
+    const focusKey = this._doc().activeElement?.closest?.('.hb-tile')?.dataset.key;
     let tiles = [];
     try { tiles = this._buildTiles(); } catch (err) { console.error('Hotbar: could not list the tiles', err); }
     this._tiles = tiles;
@@ -452,10 +661,29 @@ window.Hotbar = {
     groupsEl.scrollTop = scroll.top;
     if (focusKey) groupsEl.querySelector(`.hb-tile[data-key="${CSS.escape(focusKey)}"]`)?.focus();
     // The round button calls for the next turn once the action (and any bonus action there is) is used.
-    const actionDone = t.actionsUsed >= t.actions && !(t.attacksLeft > 0);
+    const actionDone = t.actionsUsed >= t.actions && !(t.attacksLeft > 0) && !this._hasteLeft(t);
     el.querySelector('.hb-newturn').classList.toggle('is-done', actionDone && (t.bonus || !tiles.some(x => x.cost === 'bonus')));
     el.querySelector('.hb-howto').classList.toggle('is-on', this._selected === 'howto');
-    if (this._selected && !['fight', 'howto'].includes(this._selected) && !tiles.some(x => x.key === this._selected)) this._selected = null;
+    const popped = this.isPopped();
+    const popBtn = el.querySelector('.hb-pop');
+    if (popBtn.dataset.popped !== String(popped)) {
+      popBtn.dataset.popped = String(popped);
+      popBtn.innerHTML = this._icon(popped ? 'popin' : 'popout');
+      popBtn.title = popped ? 'Put the hotbar back in the sheet\'s window' : 'Open the hotbar in a window of its own, for a second screen';
+      popBtn.setAttribute('aria-label', popBtn.title);
+    }
+    if (popped) {
+      const name = String(CharStore.lv('charName', '') || '').trim();
+      this._popup.document.title = name ? `${name} · Hotbar` : 'Hotbar';
+    }
+    const hasteBtn = el.querySelector('.hb-hastebtn');
+    const hasted = !!t.lasting?.haste;
+    hasteBtn.classList.toggle('is-on', hasted);
+    hasteBtn.classList.toggle('is-lethargic', this._lethargic(t));
+    hasteBtn.setAttribute('aria-pressed', hasted ? 'true' : 'false');
+    hasteBtn.title = hasted ? 'You\'re hasted. Click when Haste ends: lethargy follows (Undo puts it back).'
+      : 'Haste cast on you? Click to mark it: one more action each turn, double speed, +2 AC and advantage on Dexterity saves.';
+    if (this._selected && !this.CARDS.includes(this._selected) && !tiles.some(x => x.key === this._selected)) this._selected = null;
     this._renderInfo();
   },
 
@@ -539,6 +767,7 @@ window.Hotbar = {
         ${token('action', 'Action', t.actions, t.actionsUsed, 'Your action. Click to mark it used, or to get it back.')}
         ${token('bonus', 'Bonus', 1, t.bonus ? 1 : 0, 'Your bonus action. Click to mark it used, or to get it back.')}
         ${token('reaction', 'Reaction', 1, t.reaction ? 1 : 0, 'Your reaction: it comes back at the start of your turn. Click to mark it used, or to get it back.')}
+        ${t.lasting?.haste ? token('haste', 'Haste', 1, t.haste ? 1 : 0, 'Haste\'s extra action: one weapon attack, Dash, Disengage, Hide or Use an Object. Click to mark it used, or to get it back.') : ''}
       </div>
       <span class="hb-sep" aria-hidden="true"></span>
       <div class="hb-move" title="Movement: you can split it up, before and after your action. Dash adds your speed again.">
@@ -575,10 +804,11 @@ window.Hotbar = {
     // Each chip has a card (pointing at it shows it); some can be ended with their ✕.
     const list = [];
     (t.flags || []).forEach(f => { if (flagWords[f]) list.push({ id: f, label: flagWords[f][0], text: flagWords[f][1], end: f }); });
+    if (t.lasting?.haste) list.push({ id: 'haste', label: 'Hasted', cls: 'is-haste', end: 'haste', text: '+2 AC and advantage on Dexterity saves (the sheet adds both), double speed, and one more action each turn: one weapon attack, Dash, Disengage, Hide or Use an Object. When it ends, lethargy: you can\'t move or take actions until after your next turn.' });
     if (t.lasting?.rage) list.push({ id: 'rage', label: 'Raging', cls: 'is-rage', end: 'rage', text: 'Advantage on Strength checks and saves, extra melee damage, resistance to bludgeoning, piercing and slashing damage. You can\'t cast or concentrate on spells. It ends after a minute, or early if your turn ends without you attacking or taking damage.' });
     const conc = CharStore.lv('combat_concentrating', false) && CharStore.lv('combat_concSpell', '');
     if (conc) list.push({ id: 'conc', label: `Concentrating: ${conc}`, cls: 'is-conc', text: 'Casting another concentration spell ends it. Taking damage asks for a Constitution save.' });
-    L.notes.forEach((n, i) => list.push({ id: `note${i}`, label: n.label, text: n.text, cls: n.bad ? 'is-bad' : n.good ? 'is-good' : 'is-note' }));
+    L.notes.forEach((n, i) => list.push({ id: `note${i}`, label: n.label, text: n.text, end: n.end, cls: n.bad ? 'is-bad' : n.good ? 'is-good' : 'is-note' }));
     this._chips = list.map(c => ({ ...c, key: `chip:${c.id}` }));
     return this._chips.map(c => `<span class="hb-chip ${c.cls || ''}${c.end ? ' has-x' : ''}" data-key="${this._esc(c.key)}" tabindex="0" aria-label="${this._esc(`${c.label}. ${c.text}`)}">${this._esc(c.label)}${c.end ? `<button type="button" class="hb-chip-x" data-flag-x="${c.end}" aria-label="End ${this._esc(c.label)}">✕</button>` : ''}</span>`).join('');
   },
@@ -607,10 +837,12 @@ window.Hotbar = {
   // empty slots are left over after the last section.
   _layout(groups) {
     const box = this._el.querySelector('.hb-groups');
-    const cs = getComputedStyle(this._el);
+    const win = this._win();
+    const cs = win.getComputedStyle(this._el);
     const slot = parseFloat(cs.getPropertyValue('--hb-slot')) || 64;
     const gap = parseFloat(cs.getPropertyValue('--hb-gap')) || 4;
-    const pad = parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+    const bs = win.getComputedStyle(box);
+    const pad = parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight);
     const room = box.clientWidth - pad;
     // Between two sections: the row's gap and the divider's padding.
     const between = 20;
@@ -620,7 +852,8 @@ window.Hotbar = {
     }, 0);
     let rows = 2;
     while (rows < 4 && width(rows) > room) rows++;
-    const spare = Math.floor((room - width(rows) - 10 + gap) / (slot + gap));
+    // The filler section is one more section: the same space before it.
+    const spare = Math.floor((room - width(rows) - between + gap) / (slot + gap));
     return { rows, spare: room > 0 ? Math.max(0, spare) : 0 };
   },
 
@@ -663,16 +896,20 @@ window.Hotbar = {
     if (block) { out.blocked = true; out.why = block; }
     if (L.noActions && x.cost !== 'free') { out.blocked = true; out.why = L.noActionsWhy; }
     if (!out.why) {
-      const spent = this._costSpent(x.cost, t);
+      const spent = this._costSpent(x.cost, t, x);
       if (spent) { out.spent = true; out.why = spent; }
       else if (x.onceUsed?.()) { out.spent = true; out.why = 'Used this turn.'; }
     }
     return out;
   },
 
-  _costSpent(cost, t) {
-    if (cost === 'action' && t.actionsUsed >= t.actions) return 'You\'ve used your action this turn.';
-    if (cost === 'attack' && !(t.attacksLeft > 0) && t.actionsUsed >= t.actions) return 'You\'ve used your action this turn, and have no attacks left.';
+  // `x`: the tile; Haste's action can still pay for some of them.
+  _costSpent(cost, t, x = null) {
+    const haste = this._hasteLeft(t);
+    const can = haste && !!x?.haste;
+    const notHaste = haste && !can ? ' Haste\'s action can only make one weapon attack, Dash, Disengage, Hide or Use an Object.' : '';
+    if (cost === 'action' && t.actionsUsed >= t.actions && !can) return `You've used your action this turn.${notHaste}`;
+    if (cost === 'attack' && !(t.attacksLeft > 0) && t.actionsUsed >= t.actions && !can) return `You've used your action this turn, and have no attacks left.${notHaste}`;
     if (cost === 'bonus' && t.bonus) return 'You\'ve used your bonus action this turn.';
     if (cost === 'reaction' && t.reaction) return 'You\'ve used your reaction. It comes back at the start of your turn.';
     return '';
@@ -708,6 +945,7 @@ window.Hotbar = {
     if (!key) return '';
     if (key === 'fight') return this._fightInfoHtml(this._result?.key === 'fight' ? this._result : null, pinned);
     if (key === 'howto') return this._howtoHtml(pinned);
+    if (key === 'haste') return this._hasteInfoHtml(this._result?.key === 'haste' ? this._result : null, pinned);
     if (key.startsWith('chip:')) {
       const c = (this._chips || []).find(x => x.key === key);
       if (!c) return '';
@@ -738,22 +976,23 @@ window.Hotbar = {
     const el = this._el;
     const pane = el.querySelector('.hb-info');
     const box = el.getBoundingClientRect();
+    const win = this._win();
     if (el.classList.contains('is-docked')) {
       pane.classList.remove('is-below');
       pane.style.left = '';
-      pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(window.innerHeight * 0.45, box.top - 16)))}px`;
+      pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(win.innerHeight * (this.isPopped() ? 0.9 : 0.45), box.top - 16)))}px`;
       return;
     }
-    const sel = key === 'fight' ? '.hb-newfight' : key === 'howto' ? '.hb-howto' : `[data-key="${CSS.escape(key)}"]`;
+    const sel = key === 'fight' ? '.hb-newfight' : key === 'howto' ? '.hb-howto' : key === 'haste' ? '.hb-hastebtn' : `[data-key="${CSS.escape(key)}"]`;
     const a = el.querySelector(sel)?.getBoundingClientRect();
     const above = box.top - 24;
-    const below = window.innerHeight - box.bottom - 24;
+    const below = win.innerHeight - box.bottom - 24;
     const flip = above < 260 && below > above;
     pane.classList.toggle('is-below', flip);
-    pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(window.innerHeight * 0.7, flip ? below : above)))}px`;
+    pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(win.innerHeight * (this.isPopped() ? 0.9 : 0.7), flip ? below : above)))}px`;
     const w = pane.offsetWidth;
     const cx = a && a.width ? a.left + a.width / 2 : box.left + box.width / 2;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
+    const left = Math.max(8, Math.min(win.innerWidth - w - 8, cx - w / 2));
     pane.style.left = `${Math.round(left - box.left)}px`;
   },
 
@@ -813,7 +1052,7 @@ window.Hotbar = {
     let note = outcome.note || '';
     let warn = !!outcome.warn;
     if (!outcome.noSpend) {
-      const spent = this._spend(x.cost);
+      const spent = this._spend(x.cost, x);
       if (spent.warn) { warn = true; note = spent.text + (note ? ` ${note}` : ''); }
       else if (spent.text) note = spent.text + (note ? ` ${note}` : '');
     }
@@ -830,7 +1069,7 @@ window.Hotbar = {
   _runAct(i) {
     const res = this._result;
     if (!res) return;
-    if (i === -1) { res.undo?.(); this._result = null; if (this._selected === 'fight') this._selected = null; this.render(); return; }
+    if (i === -1) { res.undo?.(); this._result = null; if (['fight', 'haste'].includes(this._selected)) this._selected = null; this.render(); return; }
     const b = res.buttons?.[i];
     if (!b) return;
     const more = b.run?.();
@@ -840,11 +1079,22 @@ window.Hotbar = {
   },
 
   // Spends a tile's cost from the turn. Says what it used; warns, but doesn't stop, when there's
-  // none left (a feature can give more, like Haste, and the table may do it differently).
-  _spend(cost) {
+  // none left (the table may do it differently). `x`: the tile, when Haste's action could pay for
+  // it: Dash, Disengage, Hide and Use an Object take it first, keeping your own action for
+  // anything; a weapon attack takes it once your Attack action is used up, or first when that
+  // action would make just the one attack too.
+  _spend(cost, x = null) {
     const t = this._turn();
+    const haste = !!x?.haste && this._hasteLeft(t);
+    const ownLeft = t.actionsUsed < t.actions;
+    const byHaste = what => {
+      t.haste = true;
+      if (cost === 'attack') t.hasteAttack = true;
+      return { text: `That used Haste's action${what}.${ownLeft ? ' Your own action is still there.' : ''}` };
+    };
     if (cost === 'action') {
-      if (t.actionsUsed < t.actions) { t.actionsUsed++; return { text: '' }; }
+      if (haste) return byHaste('');
+      if (ownLeft) { t.actionsUsed++; return { text: '' }; }
       return { warn: true, text: 'Your action was already used this turn.' };
     }
     if (cost === 'attack') {
@@ -852,8 +1102,9 @@ window.Hotbar = {
         t.attacksLeft--;
         if (!t.attacksLeft && t.ambush === 'ready') t.ambush = 'used';
         const next = t.attacksLeft === 1 && t.ambush === 'ready' ? ` The next one is your ${this._ambush()?.name || 'first-turn'} attack.` : '';
-        return { text: t.attacksLeft ? `${this._plural(t.attacksLeft, 'attack')} left in this Attack action.${next}` : 'That was the last attack of your Attack action.' };
+        return { text: t.attacksLeft ? `${this._plural(t.attacksLeft, 'attack')} left in this Attack action.${next}` : `That was the last attack of your Attack action.${this._hasteLeft(t) ? ' Haste\'s action can make one more.' : ''}` };
       }
+      if (haste && (!ownLeft || this._attackCount().n === 1)) return byHaste(': one weapon attack');
       if (t.actionsUsed < t.actions) {
         t.actionsUsed++;
         const per = this._attacksPerAction();
@@ -887,6 +1138,7 @@ window.Hotbar = {
     }
     if (kind === 'bonus') t.bonus = !t.bonus;
     if (kind === 'reaction') t.reaction = !t.reaction;
+    if (kind === 'haste') { t.haste = !t.haste; if (!t.haste) t.hasteAttack = false; }
     this._saveTurn();
     this.render();
   },
@@ -907,7 +1159,9 @@ window.Hotbar = {
   _hasFlag(flag) { return (this._turn().flags || []).includes(flag); },
   _clearFlag(flag) {
     const t = this._turn();
-    if (flag === 'rage') t.lasting = { ...(t.lasting || {}), rage: false };
+    if (flag === 'haste') { this._setHaste(false); return; }
+    if (flag === 'lethargy') { t.lasting = { ...(t.lasting || {}) }; delete t.lasting.lethargy; }
+    else if (flag === 'rage') t.lasting = { ...(t.lasting || {}), rage: false };
     else this._setFlag(flag, false);
     this._saveTurn();
     this.render();
@@ -927,10 +1181,13 @@ window.Hotbar = {
     try { return this._speedFrom(true); } catch { return this._speed(); }
   },
 
+  // Haste doubles it; the lethargy after Haste makes it 0.
   _speedFrom(standing) {
     const s = Sheet._speedInfo();
-    const extra = this._turn().turn === 1 ? this._firstTurnFeatures().reduce((sum, f) => sum + (f.speed || 0), 0) : 0;
-    const full = Math.max(0, s.base + s.bonuses.reduce((sum, b) => sum + b.value, 0) + extra);
+    const t = this._turn();
+    if (this._lethargic(t)) return 0;
+    const extra = t.turn === 1 ? this._firstTurnFeatures().reduce((sum, f) => sum + (f.speed || 0), 0) : 0;
+    const full = Math.max(0, s.base + s.bonuses.reduce((sum, b) => sum + b.value, 0) + extra) * (t.lasting?.haste ? 2 : 1);
     let conds = Sheet._activeConditions() || [];
     if (standing) conds = conds.filter(c => c !== 'Prone');
     const cond = ConditionRules.getStatEffects(conds, CharStore.lv('combat_exhaustion', 0)).speed;
@@ -950,6 +1207,11 @@ window.Hotbar = {
       out.noActions = true;
       out.noActionsWhy = `${down[0]}: you can't take actions or reactions.`;
       note(down.join(', '), `You can't take actions or reactions.${down.some(c => c !== 'Incapacitated') ? ' You can\'t move either.' : ''}`, { bad: true });
+    }
+    // After Haste: no moving or actions until after the next turn. A reaction is an action too.
+    if (this._lethargic()) {
+      if (!out.noActions) { out.noActions = true; out.noActionsWhy = 'Haste wore off: you can\'t move or take actions until after your next turn.'; }
+      note('Lethargic', 'Haste wore off: a wave of lethargy. You can\'t move or take actions (or reactions) until after your next turn.', { bad: true, end: 'lethargy' });
     }
     const hp = parseInt(CharStore.lv('hpCurrent', 1));
     if (!down.includes('Unconscious') && hp === 0 && parseInt(CharStore.lv('hpMax', 0)) > 0) {
@@ -1119,7 +1381,7 @@ window.Hotbar = {
       const f = this._rowFacts(tr);
       const key = `atk:${i}:${f.name}`;
       tiles.push({
-        key, kind: 'attack', group: 'action', cost: 'attack', name: f.name, mask: f.mask, color: f.color, icon: f.ranged ? 'bolt' : 'sword',
+        key, kind: 'attack', group: 'action', cost: 'attack', haste: true, name: f.name, mask: f.mask, color: f.color, icon: f.ranged ? 'bolt' : 'sword',
         corner: f.toHit && f.toHit !== '—' ? f.toHit : '', verb: 'Attack',
         costNote: this._attackCount().n > 1 ? `${this._attackCount().n} attacks per Attack action${this._attackCount().amb ? ' this turn' : ''}` : '',
         info: () => `<p class="hb-stats"><span><b>${this._esc(f.toHit)}</b> to hit</span><span><b>${this._esc(f.dmg || '—')}</b> ${this._esc(f.type.toLowerCase())}</span>${f.range ? `<span>${this._esc(f.range)}</span>` : f.melee ? '<span>Melee, 5 ft.</span>' : ''}</p>
@@ -1145,7 +1407,7 @@ window.Hotbar = {
         tiles.push({
           key: `off:${i}:${f.name}`, kind: 'attack', group: 'bonus', cost: 'bonus', name: `Off-hand: ${f.name}`, short: `Off-hand ${f.name}`, mask: f.mask, color: f.color, icon: 'sword',
           corner: f.toHit, verb: 'Attack',
-          blocked: () => (this._turn().attacksLeft == null ? 'This comes after you take the Attack action with a light melee weapon this turn.' : ''),
+          blocked: () => (this._turn().attacksLeft == null && !this._turn().hasteAttack ? 'This comes after you take the Attack action with a light melee weapon this turn.' : ''),
           info: () => `<p>Two-weapon fighting: after you take the Attack action with a light melee weapon in one hand, your bonus action can attack with the light melee weapon in the other.</p>
             <p>${Sheet._hasFightingStyle?.('Two-Weapon Fighting') ? 'Your Two-Weapon Fighting style keeps your ability modifier on its damage.' : 'Its damage leaves out your ability modifier, unless that\'s negative.'}</p>`,
           use: () => {
@@ -1169,7 +1431,7 @@ window.Hotbar = {
     const die = monk ? (monk >= 17 ? '1d10' : monk >= 11 ? '1d8' : monk >= 5 ? '1d6' : '1d4') : '';
     const dmg = die ? `${die}${mod ? (mod > 0 ? `+${mod}` : mod) : ''}` : String(Math.max(1, 1 + mod));
     return {
-      key: 'unarmed', kind: 'attack', group: 'action', cost: 'attack', name: 'Unarmed Strike', icon: 'fist', corner: Sheet.fmtMod(toHit), verb: 'Attack',
+      key: 'unarmed', kind: 'attack', group: 'action', cost: 'attack', haste: true, name: 'Unarmed Strike', icon: 'fist', corner: Sheet.fmtMod(toHit), verb: 'Attack',
       info: () => `<p class="hb-stats"><span><b>${Sheet.fmtMod(toHit)}</b> to hit</span><span><b>${dmg}</b> bludgeoning</span><span>Melee, 5 ft.</span></p>
         <p>A punch, kick or headbutt. You're proficient with it. ${monk ? 'Martial Arts: it uses your martial arts die, and Dexterity if that\'s better.' : `It deals 1 + your Strength modifier.`}</p>`,
       use: () => {
@@ -1276,6 +1538,8 @@ window.Hotbar = {
     this._saveTurn();
     this._selected = `spell:${spell.name}`;
     this._result = { key: this._selected, note: this._esc(spent.text || `Cast ${spell.name}. That used your ${type === 'bonus' ? 'bonus action' : type}.`), warn: !!spent.warn };
+    // Haste on yourself: the hotbar counts its extra action from now on.
+    if (spell.name === 'Haste' && !this.hasted()) this._result.buttons = [{ label: 'On yourself? Mark Hasted', primary: true, run: () => { this._setHaste(true); return null; } }];
     this.render();
     return () => { this._t = JSON.parse(before); this._saveTurn(); this._result = null; this.render(); };
   },
@@ -1643,6 +1907,7 @@ window.Hotbar = {
       if (b.id === 'readied' && !this._hasFlag('ready')) return;
       const tile = {
         key: `basic:${b.id}`, kind: 'basic', group: b.group, cost: b.cost || b.group, name: b.name, icon: b.icon, once: b.once || '',
+        haste: this.HASTE_BASICS.includes(b.id),
         verb: b.id === 'opportunity' ? 'Choose a weapon' : 'Use it',
         onceUsed: () => !!b.once && (this._turn().once || []).includes(b.once),
         active: () => ['dodge', 'disengage', 'help', 'ready'].includes(b.id) && this._hasFlag(b.id),

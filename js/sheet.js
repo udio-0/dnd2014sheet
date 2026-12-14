@@ -1849,7 +1849,9 @@ window.Sheet = {
     // Dual Wielder: +1 AC while holding a separate melee weapon in each hand.
     const held = this._heldWeapons();
     const dual = this._hasFeat('Dual Wielder') && held.length === 2 && held.every(i => { const w = this._weaponProfile(i.name); return w && !w.ranged; }) ? 1 : 0;
-    const bonus = (fx.ac || 0) + cover + dual;
+    // Haste, marked on the hotbar: +2 while it lasts.
+    const haste = typeof Hotbar !== 'undefined' && Hotbar.hasted?.() ? 2 : 0;
+    const bonus = (fx.ac || 0) + cover + dual + haste;
     // When armor/shield is equipped, its computed value is the base and its
     // breakdown seeds the tooltip; otherwise the manual field value is the base.
     const armorBd = this._acArmorBreakdown;
@@ -1862,7 +1864,7 @@ window.Sheet = {
     if (document.activeElement !== acEl) {
       if (bonus) acEl.value = base + bonus;
       else if (armorBd || hasBase) acEl.value = base;   // restore base if a bonus was just removed
-      // else leave the empty field untouched (placeholder)
+      else acEl.value = '';   // nothing entered: back to the placeholder, with no bonus's number left behind
     }
     if (bonus || armorBd) {
       const parts = armorBd
@@ -1871,9 +1873,10 @@ window.Sheet = {
       (fx.sources['ac'] || []).forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
       if (cover) parts.push({ label: cover === 5 ? 'Three-quarters cover' : 'Half cover', value: cover, note: 'until you leave cover' });
       if (dual) parts.push({ label: 'Dual Wielder', value: 1, note: 'a melee weapon in each hand' });
+      if (haste) parts.push({ label: 'Haste', value: 2, note: 'while the spell lasts' });
       this._setCalcTip(acEl, {
         title: 'Armor Class',
-        subtitle: armorBd ? armorBd.subtitle : (cover && !fx.ac ? 'base AC + cover' : 'base AC + active item bonuses'),
+        subtitle: armorBd ? armorBd.subtitle : fx.ac ? 'base AC + active item bonuses' : cover ? 'base AC + cover' : haste ? 'base AC + Haste' : 'base AC + active item bonuses',
         parts,
         total: base + bonus,
         totalFormatted: String(base + bonus),
@@ -13291,6 +13294,7 @@ window.Sheet = {
 
     // Advantage granted by active custom items (independent of conditions), and what applies only sometimes.
     this._applyItemAdvantageGlows();
+    if (this._hasteAdv('save', 'dex').length) this._applyCondGlow(this.$('save-dex'), 'adv', 'Adv: Haste');
     this._applySituationalGlows();
     this._renderConditionStatus();
     this._renderPassives();
@@ -13525,6 +13529,11 @@ window.Sheet = {
   },
 
   /* ---- CONDITION-AWARE D20 ROLLING ---- */
+  // Haste, marked on the hotbar: advantage on Dexterity saves.
+  _hasteAdv(rollType, abilityKey) {
+    return rollType === 'save' && abilityKey === 'dex' && typeof Hotbar !== 'undefined' && Hotbar.hasted?.() ? ['Haste'] : [];
+  },
+
   _getConditionRollMode(rollType, abilityKey, skillKey, extraAdv = [], extraDis = []) {
     const active = this._activeConditions();
     const exhaustionLevel = this.lv('combat_exhaustion', 0);
@@ -13532,7 +13541,7 @@ window.Sheet = {
     const res = ConditionRules.resolveRollMode({
       rollType, abilityKey, activeConditions: active,
       exhaustionLevel,
-      extraAdvSources: [...this._itemAdvantageSources(rollType, abilityKey, skillKey), ...extraAdv],
+      extraAdvSources: [...this._itemAdvantageSources(rollType, abilityKey, skillKey), ...this._hasteAdv(rollType, abilityKey), ...extraAdv],
       extraDisSources: [...this._itemDisadvantageSources(rollType, abilityKey, skillKey), ...extraDis],
     });
     // Feral Senses: not seeing the target gives no disadvantage on the attack.
