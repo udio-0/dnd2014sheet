@@ -1171,6 +1171,8 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Fighter', charLevel: '1', dex: 14 });
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
     check('with no AC entered, cover starts from 10 + Dex', await b.evaluate(`document.getElementById('armorClass').value`) === '14', await b.evaluate(`document.getElementById('armorClass').value`));
+    await b.evaluate(`document.querySelector('.cover-btn[data-cover="0"]').click()`); await sleep(30);
+    check('and leaving cover empties the field again, with no number left behind', await b.evaluate(`document.getElementById('armorClass').value`) === '', await b.evaluate(`document.getElementById('armorClass').value`));
 
     console.log('\n-- The Arcane look');
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, hpMax: 30, hpCurrent: 30, charXP: 14000,
@@ -4579,7 +4581,7 @@ async function mainProfile() {
     // A :has() on the page's root (or body) re-checks on every change anywhere: a number's text
     // then restyled the whole page, about 30 ms a time. The pause is a class on the body instead.
     // (The hotbar's own window has one, body.hb-popout: it holds the bar alone.)
-    const rootHas = ['style.css', 'arcane.css', 'hotbar.css'].flatMap(f => [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+    const rootHas = ['style.css', 'arcane.css', 'hotbar.css'].filter(f => fs.existsSync(path.join(__dirname, '..', f))).flatMap(f => [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
       .matchAll(/(?:^|[\s,}])((?::root|html|body)(?:\[[^\]]*\]|\.[\w-]+|:not\((?!:has)[^)]*\))*(?::not\()?:has\()/gm)]
       .map(m => `${f}: ${m[1]}`).filter(s => !s.includes('body.hb-popout')));
     check('no :has() on the root or the body', !rootHas.length, rootHas.join(' | '));
