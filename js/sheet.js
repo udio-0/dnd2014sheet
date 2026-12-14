@@ -1856,7 +1856,7 @@ window.Sheet = {
     if (document.activeElement !== acEl) {
       if (bonus) acEl.value = base + bonus;
       else if (armorBd || hasBase) acEl.value = base;   // restore base if a bonus was just removed
-      // else leave the empty field untouched (placeholder)
+      else acEl.value = '';   // nothing entered: back to the placeholder, with no bonus's number left behind
     }
     if (bonus || armorBd) {
       const parts = armorBd

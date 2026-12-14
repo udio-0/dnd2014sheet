@@ -1171,6 +1171,8 @@ async function mainProfile() {
     await openFixture(b, { charClass: 'Fighter', charLevel: '1', dex: 14 });
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
     check('with no AC entered, cover starts from 10 + Dex', await b.evaluate(`document.getElementById('armorClass').value`) === '14', await b.evaluate(`document.getElementById('armorClass').value`));
+    await b.evaluate(`document.querySelector('.cover-btn[data-cover="0"]').click()`); await sleep(30);
+    check('and leaving cover empties the field again, with no number left behind', await b.evaluate(`document.getElementById('armorClass').value`) === '', await b.evaluate(`document.getElementById('armorClass').value`));
 
     console.log('\n-- The Arcane look');
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, hpMax: 30, hpCurrent: 30, charXP: 14000,
