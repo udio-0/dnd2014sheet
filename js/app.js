@@ -437,6 +437,24 @@ document.addEventListener('change', e => {
     window.fitAutoFit = fitAll;
   }
 
+  // While a window is open over the sheet (shown with display:flex), the body says so, and the
+  // sheet's animations wait (style.css, body.has-open-window). Only the windows themselves are
+  // watched: a CSS :has() asking the same made every change on the page restyle all of it.
+  function initWindowPause() {
+    const WINDOWS = '#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop';
+    const isOpen = el => el.matches(WINDOWS) && /flex/.test(el.getAttribute('style') || '');
+    const sync = () => {
+      const open = [...document.body.children].some(isOpen);
+      if (document.body.classList.contains('has-open-window') !== open) document.body.classList.toggle('has-open-window', open);
+    };
+    const shown = new MutationObserver(sync);
+    const watch = el => { if (el.nodeType === 1 && el.matches(WINDOWS)) shown.observe(el, { attributes: true, attributeFilter: ['style'] }); };
+    new MutationObserver(muts => { muts.forEach(m => m.addedNodes.forEach(watch)); sync(); })
+      .observe(document.body, { childList: true });
+    [...document.body.children].forEach(watch);
+    sync();
+  }
+
   function buildThemePanel() {
     const lightEl = document.getElementById('light-swatches');
     const darkEl  = document.getElementById('dark-swatches');
@@ -757,6 +775,7 @@ document.addEventListener('change', e => {
   document.addEventListener('DOMContentLoaded', async () => {
     initTheme();
     initAutoFit();
+    initWindowPause();
     Dice.initLogPanel();
     Dice.initModeToggle();
     CharStore.initUndo();
