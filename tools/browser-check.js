@@ -4575,6 +4575,35 @@ async function mainProfile() {
     await sleep(200);
     check('a desktop keeps two spells across', (await b.evaluate(`getComputedStyle(document.querySelector('.spell-cards')).gridTemplateColumns.split(' ').length`)) === 2);
 
+    console.log('\n-- A window over the sheet pauses its animations, cheaply');
+    // A :has() on the page's root (or body) re-checks on every change anywhere: a number's text
+    // then restyled the whole page, about 30 ms a time. The pause is a class on the body instead.
+    // (The hotbar's own window has one, body.hb-popout: it holds the bar alone.)
+    const rootHas = ['style.css', 'arcane.css', 'hotbar.css'].filter(f => fs.existsSync(path.join(__dirname, '..', f))).flatMap(f => [...fs.readFileSync(path.join(__dirname, '..', f), 'utf8')
+      .matchAll(/(?:^|[\s,}])((?::root|html|body)(?:\[[^\]]*\]|\.[\w-]+|:not\((?!:has)[^)]*\))*(?::not\()?:has\()/gm)]
+      .map(m => `${f}: ${m[1]}`).filter(s => !s.includes('body.hb-popout')));
+    check('no :has() on the root or the body', !rootHas.length, rootHas.join(' | '));
+    const pause = await b.evaluate(`(async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const st = document.createElement('style');
+      st.textContent = '@keyframes probe-spin { to { opacity: .5; } } #probe-anim { animation: probe-spin 1s infinite; }';
+      document.head.appendChild(st);
+      const probe = document.createElement('div'); probe.id = 'probe-anim';
+      document.getElementById('view-sheet').appendChild(probe);
+      const now = () => getComputedStyle(probe).animationPlayState + (document.body.classList.contains('has-open-window') ? '+marked' : '');
+      const out = { before: now() };
+      const rest = document.getElementById('rest-modal-backdrop');
+      rest.style.display = 'flex'; await wait(30); out.shown = now();
+      rest.style.display = 'none'; await wait(30); out.hidden = now();
+      const made = document.createElement('div'); made.id = 'hp-recalc-modal'; made.style.display = 'flex';
+      document.body.appendChild(made); await wait(30); out.added = now();
+      made.remove(); await wait(30); out.removed = now();
+      probe.remove(); st.remove();
+      return out;
+    })()`);
+    check('a window shown or added pauses the sheet, and closing it lets it go on',
+      pause.before === 'running' && pause.shown === 'paused+marked' && pause.hidden === 'running' && pause.added === 'paused+marked' && pause.removed === 'running', JSON.stringify(pause));
+
     console.log('\n-- Screens open without errors');
     await b.evaluate(`location.hash = '#home'`);
     await sleep(500);

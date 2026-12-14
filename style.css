@@ -77,10 +77,12 @@ body {
 .loading-overlay.hidden .loading-dragon { animation: none; }
 
 /* While a window is open over the sheet, the sheet's own animations wait. The window then scrolls
-   smoothly, and a blurred backdrop needn't be drawn again on every frame. */
-:root:has(:is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *,
-:root:has(:is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::before,
-:root:has(:is(#levelup-backdrop, #hp-recalc-modal, #subclass-choice-modal, .dmg-modal-backdrop, .rest-modal-backdrop)[style*="flex"]) #view-sheet *::after {
+   smoothly, and a blurred backdrop needn't be drawn again on every frame.
+   app.js (initWindowPause) marks the body while one is open. A :has() here asking for the windows
+   made every change on the page, down to a number's text, restyle the whole page. */
+body.has-open-window #view-sheet *,
+body.has-open-window #view-sheet *::before,
+body.has-open-window #view-sheet *::after {
   animation-play-state: paused !important;
 }
 
