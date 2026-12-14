@@ -6714,8 +6714,607 @@ async function wizardEveryClass() {
   }
 }
 
+// The combat hotbar: its slots for each class, the turn, a fight's first turn, its look at each
+// size, Haste, and its own window.
+async function hotbarProfile() {
+  const b = await launch(9346);
+  try {
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false });
+    console.log('\n-- Hotbar');
+    check('data finishes loading', await b.load());
+    console.log("\n-- Hotbar: a fighter and a wizard");
+    {
+    const sword = { itemId: 'w1', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1, equipped: true };
+    const bow = { itemId: 'w3', name: 'Longbow', category: 'weapon', damage: '1d8 piercing', qty: 1 };
+    check('fighter sheet opens', await openFixture(b, {
+      charClass: 'Fighter', charLevel: '5', charSubclass: 'Champion', str: 16, dex: 14,
+      inventory: [sword, bow, { itemId: 'p1', name: 'Potion of Healing', category: 'gear', typeCode: 'P', qty: 2 }],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }, { name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }],
+    }));
+    await b.evaluate(`document.getElementById('btn-hotbar').click()`); await sleep(400);
+    const state = () => b.evaluate(`(() => {
+      const el = document.getElementById('hotbar');
+      const tiles = [...el.querySelectorAll('.hb-tile')].map(t => ({ key: t.dataset.key, group: t.closest('.hb-group').dataset.group, cls: t.className.replace('hb-tile ', ''), corner: t.querySelector('.hb-tile-corner')?.textContent || '', badge: t.querySelector('.hb-tile-badge')?.textContent || '' }));
+      return { shown: !el.hidden && el.offsetHeight > 0, tiles, econ: el.querySelector('.hb-econ').textContent.replace(/\\s+/g, ' ').trim(), info: el.querySelector('.hb-info').textContent.replace(/\\s+/g, ' ').trim().slice(0, 300), pressed: document.getElementById('btn-hotbar').getAttribute('aria-pressed'), tab: document.querySelector('.tab.active')?.dataset.tab };
+    })()`);
+    let s = await state();
+    check('the hotbar opens over the sheet, and the page stays on its tab', s.shown && s.pressed === 'true' && s.tab === 'main', JSON.stringify({ shown: s.shown, pressed: s.pressed, tab: s.tab }));
+    // Attack with the longsword: the Attack action, two attacks with Extra Attack.
+    await b.evaluate(`document.querySelector('.hb-tile[data-key^="atk:0"]').click()`); await sleep(300);
+    s = await state();
+    check('attacking takes the Attack action, with one attack left', /1 attack left/.test(s.econ), s.econ);
+    check('a roll toast shows', await b.evaluate(`!!document.querySelector('.roll-toast')`));
+    await b.evaluate(`document.querySelector('.hb-result [data-hb-act="0"]')?.click()`); await sleep(300);
+    check('damage rolls from the pane', await b.evaluate(`/Damage/.test(document.querySelector('.roll-toast .roll-toast-label')?.textContent || '') || !!document.querySelector('.dmg-breakdown, .choice-overlay')`));
+    await b.evaluate(`document.querySelector('.hb-tile[data-key^="atk:1"]').click()`); await sleep(300);
+    s = await state();
+    check('second attack uses the last one', !/attack left/.test(s.econ) && s.tiles.find(t => t.key.startsWith('atk:0')).cls.includes('is-spent'), s.econ);
+    const surge = s.tiles.find(t => t.key === 'feat:Action Surge');
+    check('Action Surge is a free tile with its uses', !!surge && surge.group === 'free', JSON.stringify(surge));
+    await b.evaluate(`document.querySelector('.hb-tile[data-key="feat:Action Surge"]').click()`); await sleep(300);
+    s = await state();
+    check('Action Surge gives back an action', !s.tiles.find(t => t.key.startsWith('atk:0')).cls.includes('is-spent'), s.econ);
+    const sw = s.tiles.find(t => t.key === 'feat:Second Wind');
+    check('Second Wind is a bonus action', sw?.group === 'bonus', JSON.stringify(sw));
+    await b.evaluate(`document.querySelector('.hb-newturn').click()`); await sleep(200);
+    s = await state();
+    check('New turn brings it all back', /Turn 2/.test(await b.evaluate(`document.querySelector('.hb-turn-no').textContent`)) && !s.tiles.some(t => t.cls.includes('is-spent')), s.econ);
+
+    // Wizard
+    check('wizard sheet opens', await openFixture(b, {
+      charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 16, dex: 14, slotMax_1: 4, slotMax_2: 3, slotMax_3: 2,
+      charSpells: [{ name: 'Fire Bolt', level: 0 }, { name: 'Magic Missile', level: 1, prepared: true }, { name: 'Shield', level: 1, prepared: true }, { name: 'Misty Step', level: 2, prepared: true }, { name: 'Fireball', level: 3, prepared: true }, { name: 'Detect Magic', level: 1, prepared: true }],
+    }));
+    await sleep(500);
+    s = await state();
+    check('the hotbar opens again with the next sheet', s.shown, JSON.stringify(s.shown));
+    const g = k => s.tiles.find(t => t.key === 'spell:' + k)?.group;
+    check('spells sit by what they take', g('Fire Bolt') === 'action' && g('Shield') === 'reaction' && g('Misty Step') === 'bonus' && g('Detect Magic') === 'action', [g('Fire Bolt'), g('Shield'), g('Misty Step'), g('Detect Magic')].join());
+    // Cast Misty Step with a slot, through the spell window.
+    await b.evaluate(`document.querySelector('.hb-tile[data-key="spell:Misty Step"]').click()`); await sleep(400);
+    check('the spell window opens', await b.evaluate(`!!document.querySelector('.spell-popup')`));
+    await b.evaluate(`(p => { const c = p.querySelector('[data-cast="2"]') || p.querySelector('[data-pick="2"]'); c?.click(); p.querySelector('[data-cast="2"]')?.click(); })(document.querySelector('.spell-popup'))`); await sleep(400);
+    const castText = await b.evaluate(`document.querySelector('.spell-popup .sp-status')?.textContent || document.querySelector('.spell-popup .sp-cast')?.textContent.slice(0, 200)`);
+    await b.evaluate(`SpellPopup.close()`); await sleep(300);
+    s = await state();
+    const mm = s.tiles.find(t => t.key === 'spell:Magic Missile');
+    check('after a bonus-action spell, a levelled action spell is marked', mm?.cls.includes('is-blocked'), JSON.stringify(mm));
+    check('bonus action shows used', /Bonus/.test(s.econ) && s.tiles.find(t => t.key === 'spell:Misty Step')?.cls.includes('is-spent'), s.econ);
+    await b.evaluate(`document.querySelector('.hb-tile[data-key="spell:Magic Missile"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(150);
+    s = await state();
+    // A phone.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(500);
+    const phone = await b.evaluate(`(() => { const r = document.getElementById('hotbar').getBoundingClientRect(); const t = document.getElementById('sheet-tabs').getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom, tabsTop: t.top, docked: document.getElementById('hotbar').classList.contains('is-docked'), w: innerWidth }; })()`);
+    check('on a phone it docks above the tabs', phone.docked && phone.left === 0 && Math.abs(phone.bottom - phone.tabsTop) < 3, JSON.stringify(phone));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    }
+    console.log("\n-- Hotbar: rogue, monk, paladin, barbarian, battle master, cleric; conditions");
+    {
+    const dagger = n => ({ itemId: 'd' + n, name: 'Dagger', category: 'weapon', damage: '1d4 piercing', qty: 1, equipped: true });
+    const short = { itemId: 's1', name: 'Shortsword', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true };
+    const state = () => b.evaluate(`(() => {
+      const el = document.getElementById('hotbar');
+      const tiles = [...el.querySelectorAll('.hb-tile')].map(t => ({ key: t.dataset.key, group: t.closest('.hb-group').dataset.group, cls: t.className.replace('hb-tile ', ''), badge: t.querySelector('.hb-tile-badge')?.textContent || '' }));
+      return { shown: !el.hidden && el.offsetHeight > 0, tiles, econ: el.querySelector('.hb-econ').textContent.replace(/\\s+/g, ' ').trim(), alerts: el.querySelector('.hb-alerts').textContent.replace(/\\s+/g, ' ').trim(), info: el.querySelector('.hb-info').textContent.replace(/\\s+/g, ' ').trim().slice(0, 260) };
+    })()`);
+    const list = s => s.tiles.filter(t => !t.key.startsWith('basic:')).map(t => `${t.group}:${t.key}${t.badge ? '{' + t.badge + '}' : ''}`).join('  ');
+    const open = async fx => { check(`${fx.charClass} ${fx.charLevel} opens`, await openFixture(b, fx)); await sleep(500); if (!(await b.evaluate(`!!document.getElementById('hotbar') && !document.getElementById('hotbar').hidden`))) { await b.evaluate(`document.getElementById('btn-hotbar').click()`); await sleep(300); } return state(); };
+    const click = async key => { await b.evaluate(`document.querySelector('.hb-tile[data-key="${key}"]').click()`); await sleep(300); };
+    const closeOverlays = () => b.evaluate(`document.querySelectorAll('.choice-overlay').forEach(o => o.remove())`);
+
+    // Rogue with a light weapon in each hand.
+    let s = await open({ charClass: 'Rogue', charLevel: '5', charSubclass: 'Thief', dex: 16, inventory: [short, dagger(1)],
+      attacks: [{ name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }, { name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }] });
+    const off = s.tiles.find(t => t.key.startsWith('off:'));
+    check('two light weapons give an off-hand bonus-action attack', off?.group === 'bonus', JSON.stringify(off));
+    check('off-hand waits for the Attack action', off?.cls.includes('is-blocked'));
+    check('Cunning Action, Sneak Attack and Uncanny Dodge are there', ['feat:Cunning Action', 'feat:Sneak Attack', 'feat:Uncanny Dodge'].every(k => s.tiles.some(t => t.key === k)), list(s));
+    await click('atk:0:Shortsword');
+    s = await state();
+    check('after attacking, the off-hand attack is open', !s.tiles.find(t => t.key.startsWith('off:')).cls.includes('is-blocked'));
+    await click('feat:Cunning Action');
+    s = await state();
+    check('Cunning Action asks which', /Which one/.test(s.info) && /Dash/.test(s.info), s.info);
+    await b.evaluate(`[...document.querySelectorAll('.hb-result [data-hb-act]')].find(x => x.textContent === 'Dash').click()`); await sleep(200);
+    s = await state();
+    check('Dash doubles the movement', /60 \/ 60 ft/.test(s.econ), s.econ);
+    await b.evaluate(`document.querySelector('[data-move="5"]').click(); document.querySelector('[data-move="5"]').click();`); await sleep(150);
+    s = await state();
+    check('moving counts down', /50 \/ 60 ft/.test(s.econ), s.econ);
+    await click(s.tiles.find(t => t.key.startsWith('off:')).key);
+    s = await state();
+    check('off-hand attack uses the bonus action, which Cunning Action already took (warns)', /already used/.test(s.info), s.info);
+    await closeOverlays();
+
+    // Monk: ki options and the martial arts strike.
+    s = await open({ charClass: 'Monk', charLevel: '5', charSubclass: 'Way of the Open Hand', dex: 16, wis: 14, resources: [{ name: 'Ki Points', max: 5, used: 0, refresh: 'sr' }] });
+    const fob = s.tiles.find(t => t.key === 'feat:Flurry of Blows');
+    check('Flurry of Blows is a bonus action using ki', fob?.group === 'bonus' && fob.badge === '5/5', JSON.stringify(fob));
+    check('Stunning Strike is on a hit', s.tiles.find(t => t.key === 'feat:Stunning Strike')?.group === 'free');
+    await click('feat:Patient Defense');
+    s = await state();
+    check('Patient Defense spends ki and dodges', /Dodging/.test(s.alerts) && s.tiles.find(t => t.key === 'feat:Flurry of Blows').badge === '4/5', s.alerts);
+    await b.evaluate(`document.querySelector('.hb-result [data-hb-act="-1"]').click()`); await sleep(200);
+    s = await state();
+    check('Undo gives the ki and the bonus action back', !/Dodging/.test(s.alerts) && s.tiles.find(t => t.key === 'feat:Flurry of Blows').badge === '5/5' && !s.tiles.find(t => t.key === 'feat:Flurry of Blows').cls.includes('is-spent'), s.alerts + ' ' + JSON.stringify(s.tiles.find(t => t.key === 'feat:Flurry of Blows')));
+
+    // Paladin: Lay on Hands and Divine Smite.
+    s = await open({ charClass: 'Paladin', charLevel: '5', charSubclass: 'Oath of Devotion', str: 16, cha: 16, slotMax_1: 4, slotMax_2: 2, hpCurrent: 20,
+      spellcastingAbility: 'cha', charSpells: [{ name: 'Bless', level: 1, prepared: true }, { name: 'Searing Smite', level: 1, prepared: true }],
+      inventory: [{ itemId: 'w1', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1, equipped: true }],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] });
+    check('Lay on Hands, Divine Smite, Sacred Weapon and a smite spell', ['feat:Lay on Hands', 'feat:Divine Smite', 'feat:Sacred Weapon', 'spell:Searing Smite'].every(k => s.tiles.some(t => t.key === k)), list(s));
+    check('Sacred Weapon uses Channel Divinity', /Channel Divinity/.test(await b.evaluate(`document.querySelector('.hb-tile[data-key="feat:Sacred Weapon"]')?.title || ''`)) || !!s.tiles.find(t => t.key === 'feat:Sacred Weapon')?.badge, JSON.stringify(s.tiles.find(t => t.key === 'feat:Sacred Weapon')));
+    await click('feat:Lay on Hands');
+    await b.evaluate(`[...document.querySelectorAll('.hb-result [data-hb-act]')].find(x => /^5 points/.test(x.textContent)).click()`); await sleep(200);
+    await b.evaluate(`[...document.querySelectorAll('.hb-result [data-hb-act]')].find(x => /Heal myself/.test(x.textContent)).click()`); await sleep(300);
+    const loh = await b.evaluate(`({ pool: CharStore.lv('resources').find(r => r.name === 'Lay on Hands'), hp: CharStore.lv('hpCurrent') })`);
+    check('Lay on Hands spends 5 and heals 5', loh.pool && loh.pool.used === 5 && parseInt(loh.hp) === 25, JSON.stringify(loh));
+    await b.evaluate(`document.querySelector('.hb-result [data-hb-act="-1"]').click()`); await sleep(300);
+    const loh2 = await b.evaluate(`({ pool: CharStore.lv('resources').find(r => r.name === 'Lay on Hands'), hp: CharStore.lv('hpCurrent') })`);
+    check('Undo puts the pool and hit points back', loh2.pool.used === 0 && parseInt(loh2.hp) === 20, JSON.stringify(loh2));
+    await click('feat:Divine Smite');
+    check('Divine Smite opens the smite window', await b.evaluate(`!!document.querySelector('.choice-overlay')`));
+    await closeOverlays();
+
+    // Barbarian raging: spells are out (none here), and Reckless Attack.
+    s = await open({ charClass: 'Barbarian', charLevel: '3', charSubclass: 'Path of the Berserker', str: 16, con: 14 });
+    await click('feat:Rage');
+    s = await state();
+    check('Rage shows as raging, and lasts past a new turn', /Raging/.test(s.alerts), s.alerts);
+    await b.evaluate(`document.querySelector('.hb-newturn').click()`); await sleep(200);
+    s = await state();
+    check('still raging next turn', /Raging/.test(s.alerts) && s.tiles.find(t => t.key === 'feat:Rage').cls.includes('is-active'));
+    check('Frenzy (Berserker) is listed from its rules text', s.tiles.some(t => t.key === 'feat:Frenzy'), list(s));
+
+    // Battle Master: maneuvers.
+    s = await open({ charClass: 'Fighter', charLevel: '3', charSubclass: 'Battle Master', str: 16,
+      optionalPicks: { 'Fighter:Battle Master:maneuvers': ['Riposte', 'Trip Attack', 'Feinting Attack'] } });
+    const mv = k => s.tiles.find(t => t.key === 'feat:' + k);
+    check('maneuvers sort by when they happen', mv('Riposte')?.group === 'reaction' && mv('Trip Attack')?.group === 'free' && mv('Feinting Attack')?.group === 'bonus', [mv('Riposte')?.group, mv('Trip Attack')?.group, mv('Feinting Attack')?.group].join());
+
+    // Cleric (Light): Warding Flare reaction, Turn Undead.
+    s = await open({ charClass: 'Cleric', charLevel: '2', charSubclass: 'Light Domain', wis: 16, spellcastingAbility: 'wis', slotMax_1: 3,
+      charSpells: [{ name: 'Sacred Flame', level: 0 }, { name: 'Healing Word', level: 1, prepared: true }, { name: 'Cure Wounds', level: 1, prepared: true }] });
+    check('Warding Flare is a reaction, Turn Undead an action, Healing Word a bonus action', s.tiles.find(t => t.key === 'feat:Warding Flare')?.group === 'reaction' && s.tiles.find(t => t.key === 'feat:Channel Divinity: Turn Undead')?.group === 'action' && s.tiles.find(t => t.key === 'spell:Healing Word')?.group === 'bonus', list(s));
+
+    // Conditions.
+    await b.evaluate(`CharStore.sv('conditions', ['Prone']); Sheet._renderConditions(); Sheet.applyConditionEffects();`); await sleep(300);
+    s = await state();
+    check('Prone: a note, and a Stand Up tile', /Prone/.test(s.alerts) && s.tiles.some(t => t.key === 'basic:stand'), s.alerts);
+    await click('basic:stand');
+    s = await state();
+    const conds = await b.evaluate(`CharStore.lv('conditions')`);
+    check('Stand Up uses half the movement and takes Prone off', /15 \/ 30 ft/.test(s.econ) && !conds.includes('Prone'), s.econ + ' ' + JSON.stringify(conds));
+    await b.evaluate(`CharStore.sv('conditions', ['Stunned', 'Incapacitated']); Sheet._renderConditions(); Sheet.applyConditionEffects();`); await sleep(300);
+    s = await state();
+    // The status chip carries the words (its card shows them); the chip shows the condition's name.
+    const stunChip = await b.evaluate(`[...document.querySelectorAll('.hb-chip.is-bad')].map(c => c.getAttribute('aria-label')).join(' | ')`);
+    check('Stunned: no actions, every tile with a cost is marked', /can't take actions/.test(stunChip) && /Stunned/.test(s.alerts) && s.tiles.filter(t => t.group !== 'free').every(t => t.cls.includes('is-blocked')), s.alerts);
+    await b.evaluate(`CharStore.sv('conditions', []); Sheet._renderConditions(); Sheet.applyConditionEffects();`); await sleep(200);
+    // Collapse, close and come back.
+    await b.evaluate(`document.querySelector('.hb-min').click()`); await sleep(200);
+    check('collapsed shows only the turn', await b.evaluate(`getComputedStyle(document.querySelector('.hb-body')).display === 'none' && document.querySelector('.hb-econ').offsetHeight > 0`));
+    await b.evaluate(`document.querySelector('.hb-min').click(); document.querySelector('.hb-x').click()`); await sleep(200);
+    check('closed', await b.evaluate(`document.getElementById('hotbar').hidden && document.getElementById('btn-hotbar').getAttribute('aria-pressed') === 'false'`));
+    await b.evaluate(`location.hash = '#home'`); await sleep(400);
+    check('nothing on the home page', await b.evaluate(`document.getElementById('hotbar').hidden`));
+    }
+    console.log("\n-- Hotbar: a rogue's attack, Cunning Action and off hand; names at 1000px");
+    {
+    const sword = { itemId: 'w1', name: 'Shortsword', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true, properties: ['F', 'L'] };
+    const dag = { itemId: 'w2', name: 'Dagger', category: 'weapon', damage: '1d4 piercing', qty: 1, equipped: true, properties: ['F', 'L', 'T'] };
+    check('rogue opens', await openFixture(b, { charClass: 'Rogue', charLevel: '5', dex: 16, inventory: [sword, dag],
+      attacks: [{ name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }, { name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }] }));
+    await b.evaluate(`if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(400);
+    await b.evaluate(`document.querySelector('.hb-tile[data-key^="atk:0"]').click()`); await sleep(400);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`);
+    await b.evaluate(`document.querySelector('.hb-tile[data-key="feat:Cunning Action"]').click()`); await sleep(300);
+    await b.evaluate(`document.querySelector('.hb-tile[data-key^="off:0"]').click()`); await sleep(300);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`);
+    const why = await b.evaluate(`document.querySelectorAll('.hb-info .hb-info-why').length`);
+    check('the warning says it once', why === 0, String(why));
+    {
+      await b.evaluate(`document.querySelector('.hb-tile[data-key="feat:Cunning Action"]') && Hotbar.newTurn()`); await sleep(200);
+      await b.evaluate(`document.querySelector('.hb-tile[data-key="feat:Cunning Action"]').click()`); await sleep(300);
+      const why = await b.evaluate(`document.querySelectorAll('.hb-info .hb-info-why').length`);
+      check('just used: no "you\'ve used your bonus action" line over the choices', why === 0, String(why));
+      await b.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(700);
+      const fit = await b.evaluate(`[...document.querySelectorAll('.hb-tile-name')].filter(n => n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1).map(n => n.textContent)`);
+      check('at 1000px every slot name fits', fit.length === 0, JSON.stringify(fit));
+    }
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    }
+    console.log("\n-- Hotbar: a fight's first turn, New fight, Horde Breaker, Fast Hands");
+    {
+    const bow = { itemId: 'w1', name: 'Longbow', category: 'weapon', damage: '1d8 piercing', qty: 1, equipped: true };
+    const sword = { itemId: 'w2', name: 'Shortsword', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true, properties: ['F', 'L'] };
+    const atks = [{ name: 'Longbow', ability: 'dex', prof: true, damageDice: '1d8', damageType: 'Piercing' }, { name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }];
+    const state = () => b.evaluate(`(() => {
+      const el = document.getElementById('hotbar');
+      const tiles = [...el.querySelectorAll('.hb-tile')].map(t => ({ key: t.dataset.key, group: t.closest('.hb-group').dataset.group, cls: t.className.replace('hb-tile ', '') }));
+      const txt = s => (el.querySelector(s)?.textContent || '').replace(/\\s+/g, ' ').trim();
+      return { tiles, turn: txt('.hb-turn-no'), econ: txt('.hb-econ'), alerts: txt('.hb-alerts'), info: txt('.hb-info'), dmgBtn: [...el.querySelectorAll('.hb-result [data-hb-act]')].map(x => x.textContent.trim()) };
+    })()`);
+    const click = async key => { await b.evaluate(`document.querySelector('.hb-tile[data-key="${key}"]').click()`); await sleep(300); await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`); };
+    const tile = (s, k) => s.tiles.find(t => t.key === k);
+
+    check('Gloom Stalker 5 opens', await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Gloom Stalker', dex: 16, wis: 14, inventory: [bow, sword], attacks: atks }));
+    await b.evaluate(`sessionStorage.clear(); if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(400);
+    let s = await state();
+    check('turn 1 is the first turn', /Turn 1 · first/.test(s.turn), s.turn);
+    check('a first-turn line for Dread Ambusher', /First turn: Dread Ambusher/.test(s.alerts), s.alerts);
+    check('the turn bar says the Attack action makes 3 attacks', /Attack action: 3 attacks/.test(s.econ), s.econ);
+    check('speed is 10 ft. more on the first turn', /40 \/ 40 ft/.test(s.econ), s.econ);
+    check('Dread Ambusher is a lit tile', tile(s, 'feat:Dread Ambusher')?.cls.includes('is-active'), JSON.stringify(tile(s, 'feat:Dread Ambusher')));
+    await click('atk:0:Longbow');
+    s = await state();
+    check('first attack: 2 left, and it says why', /2 attacks left/.test(s.econ) && /3 attacks \(2 with Extra Attack, and 1 more from Dread Ambusher/.test(s.info), s.econ + ' | ' + s.info.slice(0, 220));
+    check('its damage button is the plain one', s.dmgBtn[0] === 'Roll damage', JSON.stringify(s.dmgBtn));
+    await click('atk:1:Shortsword');
+    s = await state();
+    check('second attack: 1 left, the next is the Dread Ambusher one', /1 attack left/.test(s.econ) && /next one is your Dread Ambusher attack/.test(s.info), s.econ + ' | ' + s.info.slice(0, 200));
+    await click('atk:0:Longbow');
+    s = await state();
+    check('third attack is the Dread Ambusher one, with + 1d8', /extra attack of your first turn/.test(s.info) && s.dmgBtn[0] === 'Roll damage + 1d8', JSON.stringify(s.dmgBtn) + ' ' + s.info.slice(0, 200));
+    const dmg = await b.evaluate(`(() => {
+      let got = null; const o = Dice.showResult; Dice.showResult = function (t, r) { got = r?.expr || ''; return o.apply(this, arguments); };
+      document.querySelector('.hb-result [data-hb-act="0"]').click();
+      Dice.showResult = o;
+      const tr = [...document.querySelectorAll('#attacks-body tr')].find(r => r.querySelector('.atk-name')?.value === 'Longbow');
+      return { got, feats: tr?.dataset.feats || '' };
+    })()`);
+    check('the damage roll has Dread Ambusher\'s 1d8, and the row\'s switch goes back off', /^1d8\+1d8\+\d/.test(dmg.got || '') && !/cf-dread/.test(dmg.feats), JSON.stringify(dmg));
+    await b.evaluate(`document.querySelectorAll('.dmg-breakdown, .roll-toast').forEach(x => x.remove()); document.querySelector('.dmg-modal-backdrop:not([hidden]) .dmg-modal-close')?.click()`);
+    s = await state();
+    check('no attacks left after the third', !/attacks? left/.test(s.econ) && tile(s, 'atk:0:Longbow').cls.includes('is-spent'), s.econ);
+    // Turn 2: no more Dread Ambusher.
+    await b.evaluate(`document.querySelector('.hb-newturn:not(.hb-newfight)').click()`); await sleep(300);
+    s = await state();
+    check('turn 2: two attacks, 30 ft., no first-turn line, the tile dims', /Turn 2/.test(s.turn) && /Attack action: 2 attacks/.test(s.econ) && /30 \/ 30 ft/.test(s.econ) && !/First turn/.test(s.alerts) && tile(s, 'feat:Dread Ambusher')?.cls.includes('is-empty'), `${s.turn} | ${s.econ} | ${s.alerts}`);
+    // New fight, then Undo.
+    await b.evaluate(`document.querySelector('.hb-newfight').click()`); await sleep(300);
+    s = await state();
+    check('New fight: turn 1 again, and the pane offers initiative', /Turn 1 · first/.test(s.turn) && /A new fight/.test(s.info) && /Roll initiative/.test(s.info) && /Dread Ambusher/.test(s.info), s.turn + ' | ' + s.info.slice(0, 200));
+    await b.evaluate(`document.querySelector('.hb-info [data-hb-act="-1"]').click()`); await sleep(300);
+    s = await state();
+    check('Undo puts turn 2 back', /Turn 2/.test(s.turn), s.turn);
+    // Rolling initiative on the sheet starts a fight.
+    await b.evaluate(`document.getElementById('initiative').click()`); await sleep(400);
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`);
+    s = await state();
+    check('rolling initiative on the sheet starts a new fight', /Turn 1 · first/.test(s.turn) && /You rolled initiative/.test(s.info), s.turn + ' | ' + s.info.slice(0, 160));
+    // Roll initiative from the pane: still a fresh turn 1, and the Undo stays.
+    await b.evaluate(`document.querySelector('[data-hb-init]').click()`); await sleep(400);
+    s = await state();
+    check('initiative from the pane keeps the Undo', /Turn 1 · first/.test(s.turn) && /Undo/.test(s.info), s.info.slice(0, 200));
+    await b.evaluate(`document.querySelector('.hb-info [data-hb-act="-1"]').click()`); await sleep(300);
+    s = await state();
+    check('and that Undo goes back to turn 2', /Turn 2/.test(s.turn), s.turn);
+
+    // Hunter with Horde Breaker: one more attack, once a turn, after a weapon attack.
+    check('Hunter 5 opens', await openFixture(b, { charClass: 'Ranger', charLevel: '5', charSubclass: 'Hunter', dex: 16, inventory: [bow, sword], attacks: atks, subclassChoices: { 'Ranger:Hunter:hunters-prey': 'Horde Breaker' } }));
+    await sleep(500);
+    s = await state();
+    check('Horde Breaker is a free tile, waiting for an attack', tile(s, 'feat:Horde Breaker')?.group === 'free' && tile(s, 'feat:Horde Breaker').cls.includes('is-blocked'), JSON.stringify(tile(s, 'feat:Horde Breaker')) + ' ' + s.tiles.map(t => t.key).join(','));
+    check('no first-turn line for a Hunter', !/First turn/.test(s.alerts), s.alerts);
+    await click('atk:0:Longbow'); await click('atk:0:Longbow');
+    await click('feat:Horde Breaker');
+    s = await state();
+    check('Horde Breaker gives one more attack', /1 attack left/.test(s.econ), s.econ);
+    await click('atk:0:Longbow');
+    s = await state();
+    check('Horde Breaker is used for the turn', tile(s, 'feat:Horde Breaker')?.cls.includes('is-spent'), JSON.stringify(tile(s, 'feat:Horde Breaker')));
+
+    // Thief: Fast Hands takes a bonus action.
+    check('Thief 3 opens', await openFixture(b, { charClass: 'Rogue', charLevel: '3', charSubclass: 'Thief', dex: 16, inventory: [sword], attacks: [atks[1]] }));
+    await sleep(500);
+    s = await state();
+    check('Fast Hands is a bonus action', tile(s, 'feat:Fast Hands')?.group === 'bonus', JSON.stringify(tile(s, 'feat:Fast Hands')));
+
+    // A phone: the title bar's buttons fit.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(500);
+    const fit = await b.evaluate(`(() => { const bar = document.querySelector('.hb-head'); return { sw: bar.scrollWidth, cw: bar.clientWidth, x: document.querySelector('.hb-x').getBoundingClientRect().right }; })()`);
+    check('on a phone the title bar fits', fit.sw <= fit.cw + 1 && fit.x <= 390, JSON.stringify(fit));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    }
+    console.log("\n-- Hotbar: its look (the round button, a status card, Classic, dragged, collapsed, a phone)");
+    {
+    const sword = { itemId: 'w1', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1, equipped: true };
+    const fighter = {
+      charClass: 'Fighter', charLevel: '5', charSubclass: 'Battle Master', str: 16, dex: 14, hpCurrent: 8,
+      inventory: [sword], attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }],
+    };
+    check('battle master opens', await openFixture(b, fighter));
+    await b.evaluate(`document.querySelectorAll('.levelup-backdrop').forEach(m => m.remove()); localStorage.setItem('dnd14_hotbar', JSON.stringify({ seenHowto: true })); sessionStorage.clear(); if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(600);
+    // Use the action and the bonus action: the round button calls for the next turn.
+    await b.evaluate(`document.querySelector('.hb-tile[data-key="basic:dodge"]').click()`); await sleep(200);
+    await b.evaluate(`document.querySelector('[data-econ="bonus"]').click()`); await sleep(200);
+    await b.evaluate(`document.querySelector('[data-hb-close]')?.click()`); await sleep(200);
+    const done = await b.evaluate(`document.querySelector('.hb-newturn').classList.contains('is-done')`);
+    check('the round button glows once the action and bonus action are used', done);
+    // Point at the Dodging chip: its card.
+    await b.evaluate(`document.querySelector('.hb-chip[data-key]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(250);
+    await b.evaluate(`document.getElementById('hotbar').dispatchEvent(new MouseEvent('mouseleave'))`); await sleep(400);
+    check('leaving the bar hides the card', await b.evaluate(`document.querySelector('.hb-info').hidden`));
+
+    // Classic look.
+    await b.evaluate(`document.documentElement.dataset.skin = 'classic'`); await sleep(300);
+    await b.evaluate(`document.querySelector('.hb-tile[data-key^="feat:"]')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(250);
+    await b.evaluate(`document.documentElement.dataset.skin = 'arcane'`); await sleep(300);
+
+    // Dragged to the top: the card opens under the bar.
+    await b.evaluate(`Hotbar._moveTo(80, 70); Hotbar._setPrefs({ left: 80, top: 70 })`); await sleep(200);
+    await b.evaluate(`document.querySelector('.hb-tile[data-key^="atk:0"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(300);
+    const below = await b.evaluate(`(() => { const p = document.querySelector('.hb-info'); const r = p.getBoundingClientRect(); const h = document.getElementById('hotbar').getBoundingClientRect(); return { below: p.classList.contains('is-below'), cardTop: Math.round(r.top), barBottom: Math.round(h.bottom) }; })()`);
+    check('near the top, the card opens under the bar', below.below && below.cardTop > below.barBottom, JSON.stringify(below));
+    // Double-click the strip: back to the bottom.
+    await b.evaluate(`document.querySelector('.hb-head').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`); await sleep(300);
+    const back = await b.evaluate(`(() => { const h = document.getElementById('hotbar').getBoundingClientRect(); return { bottom: Math.round(h.bottom), mid: Math.round(h.left + h.width / 2), w: innerWidth, h: innerHeight }; })()`);
+    check('a double-click puts it back at the bottom, in the middle', Math.abs(back.mid - back.w / 2) < 3 && back.h - back.bottom < 20, JSON.stringify(back));
+
+    // Collapsed.
+    await b.evaluate(`document.querySelector('.hb-min').click()`); await sleep(300);
+    await b.evaluate(`document.querySelector('.hb-min').click()`); await sleep(300);
+
+    // A phone, with a card picked.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(700);
+    await b.evaluate(`document.querySelector('.hb-howto').click()`); await sleep(300);
+    const card = await b.evaluate(`(() => { const p = document.querySelector('.hb-info'); const r = p.getBoundingClientRect(); const h = document.getElementById('hotbar').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), barTop: Math.round(h.top) }; })()`);
+    check('on a phone the card stays on the screen, above the bar', card.top >= 0 && card.bottom <= card.barTop, JSON.stringify(card));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    }
+    console.log("\n-- Hotbar: Haste");
+    {
+    const sword = { itemId: 'w1', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1, equipped: true };
+    const state = () => b.evaluate(`(() => {
+      const el = document.getElementById('hotbar');
+      const txt = s => (el.querySelector(s)?.textContent || '').replace(/\\s+/g, ' ').trim();
+      const tiles = Object.fromEntries([...el.querySelectorAll('.hb-tile')].map(t => [t.dataset.key, t.className.replace('hb-tile ', '')]));
+      const tok = k => el.querySelector('[data-econ="' + k + '"]')?.classList.contains('is-spent');
+      return { tiles, econ: txt('.hb-econ'), alerts: txt('.hb-alerts'), info: txt('.hb-info'), infoHidden: el.querySelector('.hb-info').hidden,
+        action: tok('action'), haste: tok('haste'), hasHasteToken: !!el.querySelector('[data-econ="haste"]'),
+        btnOn: el.querySelector('.hb-hastebtn').getAttribute('aria-pressed') === 'true', done: el.querySelector('.hb-newturn').classList.contains('is-done'),
+        ac: document.getElementById('armorClass').value || document.getElementById('armorClass').placeholder,
+        dexGlow: document.getElementById('save-dex').classList.contains('cond-adv-glow'),
+        dexAdv: Sheet._getConditionRollMode('save', 'dex').advSources, strAdv: Sheet._getConditionRollMode('save', 'str').advSources };
+    })()`);
+    const click = async sel => { await b.evaluate(`document.querySelector(${JSON.stringify(sel)}).click()`); await sleep(250); await b.evaluate(`document.querySelectorAll('.roll-toast, .dmg-breakdown').forEach(t => t.remove())`); };
+    const tile = k => click(`.hb-tile[data-key="${k}"]`);
+
+    // A Fighter 5: Extra Attack, so the own Attack action goes first.
+    check('fighter 5 opens', await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, dex: 14, armorClass: '15', inventory: [sword],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] }));
+    await b.evaluate(`document.querySelectorAll('.levelup-backdrop').forEach(m => m.remove()); localStorage.setItem('dnd14_hotbar', JSON.stringify({ seenHowto: true })); sessionStorage.clear(); if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(500);
+    let s = await state();
+    const ac0 = parseInt(s.ac);
+    check('not hasted to start: no Haste token, the button off, no advantage', !s.hasHasteToken && !s.btnOn && !s.dexAdv.includes('Haste') && /30 \/ 30 ft/.test(s.econ), JSON.stringify({ econ: s.econ, ac: s.ac }));
+    await click('.hb-hastebtn');
+    s = await state();
+    check('Haste: the button lit, a Hasted chip, a Haste token', s.btnOn && /Hasted/.test(s.alerts) && s.hasHasteToken && !s.haste, s.alerts + ' | ' + s.econ);
+    check('Haste: speed doubled', /60 \/ 60 ft/.test(s.econ), s.econ);
+    check('Haste: the sheet\'s AC is 2 more', parseInt(s.ac) === ac0 + 2, `${ac0} -> ${s.ac}`);
+    check('Haste: advantage on Dexterity saves only, with its mark', s.dexAdv.includes('Haste') && !s.strAdv.includes('Haste') && s.dexGlow, JSON.stringify([s.dexAdv, s.strAdv, s.dexGlow]));
+    check('Haste: its card says so, with an Undo', !s.infoHidden && /You're hasted/.test(s.info) && /Undo/.test(s.info), s.info.slice(0, 160));
+    const acTip = await b.evaluate(`(document.getElementById('armorClass')._calcBreakdown?.parts || []).map(p => p.label).join(',')`);
+    check('the AC\'s breakdown names Haste', /Haste/.test(acTip), acTip);
+
+    // Two attacks from the Attack action, then Haste's one.
+    await tile('atk:0:Longsword');
+    s = await state();
+    check('first attack: the own Attack action (1 left), Haste still there', s.action && !s.haste && /1 attack left/.test(s.econ), s.econ);
+    await tile('atk:0:Longsword');
+    s = await state();
+    check('the last attack of the Attack action says Haste can make one more', /Haste's action can make one more/.test(s.info) && !s.tiles['atk:0:Longsword'].includes('is-spent'), s.info.slice(0, 200));
+    check('the round button doesn\'t call yet', !s.done);
+    await tile('atk:0:Longsword');
+    s = await state();
+    check('third attack: Haste\'s action', s.haste && /Haste's action: one weapon attack/.test(s.info), s.info.slice(0, 200));
+    check('now the weapon is spent', s.tiles['atk:0:Longsword'].includes('is-spent'), s.tiles['atk:0:Longsword']);
+
+    // Next turn: Dash takes Haste's action first; Grapple can't.
+    await click('.hb-newturn');
+    s = await state();
+    check('new turn: Haste stays, its action is back', s.btnOn && s.hasHasteToken && !s.haste && !s.action, s.econ);
+    await tile('basic:dash');
+    s = await state();
+    check('Dash uses Haste\'s action, keeping the own one', s.haste && !s.action && /Your own action is still there/.test(s.info), s.info.slice(0, 200));
+    check('Dash adds the doubled speed', /120 \/ 120 ft/.test(s.econ), s.econ);
+    await tile('basic:dodge');
+    s = await state();
+    check('Dodge then uses the own action', s.action, s.econ);
+    check('Disengage is spent now, naming what Haste can\'t do', s.tiles['basic:disengage'].includes('is-spent'), s.tiles['basic:disengage']);
+    await click('.hb-newturn');
+    await tile('basic:dodge');
+    s = await state();
+    check('with the own action used, Grapple is spent though Haste is left', s.tiles['basic:grapple'].includes('is-spent') && !s.haste, s.tiles['basic:grapple']);
+    const why = await b.evaluate(`(() => { Hotbar._preview = 'basic:grapple'; Hotbar._renderInfo(); return document.querySelector('.hb-info').textContent.replace(/\\s+/g, ' '); })()`);
+    check('its card says what Haste\'s action can do', /Haste's action can only make one weapon attack/.test(why), why.slice(0, 220));
+    await b.evaluate(`Hotbar._preview = null; Hotbar._renderInfo()`);
+    check('Hide is still there (Haste)', !s.tiles['basic:hide'].includes('is-spent'), s.tiles['basic:hide']);
+
+    // Haste ends: lethargy until after the next turn.
+    await click('.hb-chip-x[data-flag-x="haste"]');
+    s = await state();
+    check('Haste ends from its chip: Lethargic, speed 0, the AC back, no advantage', /Lethargic/.test(s.alerts) && /0 \/ 0 ft/.test(s.econ) && parseInt(s.ac) === ac0 && !s.dexAdv.includes('Haste') && !s.btnOn, `${s.alerts} | ${s.econ} | ${s.ac}`);
+    check('lethargic: the slots are blocked', s.tiles['basic:hide'].includes('is-blocked') && s.tiles['atk:0:Longsword'].includes('is-blocked'), s.tiles['basic:hide']);
+    check('its card says so, with an Undo', /Haste ended/.test(s.info) && /Undo/.test(s.info), s.info.slice(0, 160));
+    await click('.hb-info [data-hb-act="-1"]');
+    s = await state();
+    check('Undo: hasted again', s.btnOn && /Hasted/.test(s.alerts) && parseInt(s.ac) === ac0 + 2 && !/Lethargic/.test(s.alerts), s.alerts);
+    await click('.hb-hastebtn');
+    await click('.hb-newturn');
+    s = await state();
+    check('the next turn is still lethargic', /Lethargic/.test(s.alerts) && /0 \/ 0 ft/.test(s.econ), s.alerts + ' | ' + s.econ);
+    await click('.hb-newturn');
+    s = await state();
+    check('the turn after, it\'s over', !/Lethargic/.test(s.alerts) && /30 \/ 30 ft/.test(s.econ), s.alerts + ' | ' + s.econ);
+
+    // New fight ends Haste; Undo brings it back.
+    await click('.hb-hastebtn');
+    await click('.hb-newfight');
+    s = await state();
+    check('New fight ends Haste, and the AC goes back', !s.btnOn && parseInt(s.ac) === ac0, s.ac);
+    await click('.hb-info [data-hb-act="-1"]');
+    s = await state();
+    check('its Undo brings Haste back', s.btnOn && parseInt(s.ac) === ac0 + 2, s.ac);
+    await click('.hb-hastebtn');
+    await click('.hb-info [data-hb-act="-1"]');
+
+    // A phone: the three pills fit.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(600);
+    const fit = await b.evaluate(`(() => { const r = document.querySelector('.hb-hastebtn').getBoundingClientRect(); const c = document.querySelector('.hb-turn').getBoundingClientRect(); return { right: Math.round(r.right), top: Math.round(r.top), turnTop: Math.round(c.top), turnBottom: Math.round(c.bottom) }; })()`);
+    check('on a phone the Haste pill fits in the turn row', fit.right <= 390 && fit.top >= fit.turnTop && fit.top < fit.turnBottom, JSON.stringify(fit));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(400);
+
+    // A Rogue 5: no Extra Attack, so a weapon attack takes Haste's action first, and the off hand follows it.
+    const ss = { itemId: 'w1', name: 'Shortsword', category: 'weapon', damage: '1d6 piercing', qty: 1, equipped: true, properties: ['F', 'L'] };
+    const dag = { itemId: 'w2', name: 'Dagger', category: 'weapon', damage: '1d4 piercing', qty: 1, equipped: true, properties: ['F', 'L', 'T'] };
+    check('rogue 5 opens', await openFixture(b, { charClass: 'Rogue', charLevel: '5', dex: 16, inventory: [ss, dag],
+      attacks: [{ name: 'Shortsword', ability: 'dex', prof: true, damageDice: '1d6', damageType: 'Piercing' }, { name: 'Dagger', ability: 'dex', prof: true, damageDice: '1d4', damageType: 'Piercing' }] }));
+    await sleep(400);
+    await b.evaluate(`sessionStorage.clear(); Hotbar._t = null; Hotbar.render()`); await sleep(200);
+    await click('.hb-hastebtn');
+    await tile('atk:0:Shortsword');
+    s = await state();
+    check('rogue: the attack takes Haste\'s action, keeping the own one', s.haste && !s.action && /Your own action is still there/.test(s.info), s.info.slice(0, 200));
+    const off = Object.keys(s.tiles).find(k => k.startsWith('off:'));
+    check('the off-hand attack is open after Haste\'s attack', !!off && !s.tiles[off].includes('is-blocked'), off + ' ' + (off ? s.tiles[off] : ''));
+    await click('.hb-hastebtn');
+    const empty = await b.evaluate(`document.getElementById('armorClass').value`);
+    check('with no AC entered, the field empties again once Haste ends', empty === '', JSON.stringify(empty));
+    await click('.hb-info [data-hb-act="-1"]');
+    const back = await b.evaluate(`document.getElementById('armorClass').value`);
+    check('and Undo shows the hasted AC again (10 + Dex + 2)', back === '15', JSON.stringify(back));
+    }
+    console.log("\n-- Hotbar: a window of its own");
+    {
+    const sword = { itemId: 'w1', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1, equipped: true };
+    // A real click (a browser opens a window only on one).
+    const realClick = async sel => {
+    await b.evaluate(`new Promise(r => { const el = document.getElementById('hotbar'); const go = () => (el.getAnimations().some(a => a.playState !== 'finished') ? setTimeout(go, 50) : r()); go(); })`);
+      const r = await b.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
+      await b.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+      await b.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+      await sleep(700);
+    };
+    const P = 'Hotbar._popup.document';
+
+    check('fighter opens', await openFixture(b, { charName: 'Brienne', charClass: 'Fighter', charLevel: '5', str: 16, dex: 14, armorClass: '16', inventory: [sword],
+      attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] }));
+    await b.evaluate(`document.querySelectorAll('.levelup-backdrop').forEach(m => m.remove()); localStorage.setItem('dnd14_hotbar', JSON.stringify({ seenHowto: true, open: true })); sessionStorage.clear(); if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(500);
+    check('the pop-out button is in the title strip', await b.evaluate(`!!document.querySelector('#hotbar .hb-pop svg') && /window of its own/.test(document.querySelector('#hotbar .hb-pop').title)`));
+
+    await realClick('#hotbar .hb-pop');
+    const s1 = await b.evaluate(`(() => {
+      const pop = Hotbar._popup; if (!pop) return { popped: false };
+      const d = pop.document, el = d.getElementById('hotbar');
+      const cs = el && pop.getComputedStyle(el);
+      return { popped: Hotbar.isPopped(), inMain: !!document.getElementById('hotbar'), inPop: !!el, hidden: el?.hidden, cls: el?.className,
+        position: cs?.position, tiles: el?.querySelectorAll('.hb-tile').length, title: d.title, skin: d.documentElement.dataset.skin, mainSkin: document.documentElement.dataset.skin,
+        w: pop.innerWidth, h: pop.innerHeight, bar: el && (r => ({ left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), top: Math.round(r.top) }))(el.getBoundingClientRect()),
+        empty: pop.getComputedStyle(d.querySelector('.hb-popout-empty')).display, popTitle: el?.querySelector('.hb-pop')?.title || '' };
+    })()`);
+    check('a real click opens its own window, and the bar moves there', s1.popped && !s1.inMain && s1.inPop && !s1.hidden && /is-popped/.test(s1.cls), JSON.stringify(s1));
+    check('in that window it has the sheet\'s styles and look', s1.position === 'fixed' && !!s1.skin && s1.skin === s1.mainSkin, JSON.stringify({ position: s1.position, skin: s1.skin, main: s1.mainSkin }));
+    check('it has its slots, and the window is named for the character', s1.tiles > 10 && /Brienne · Hotbar/.test(s1.title), `${s1.tiles} ${s1.title}`);
+    check('it sits along that window\'s bottom, across it', s1.bar && s1.h - s1.bar.bottom < 20 && s1.bar.left < 20 && s1.w - s1.bar.right < 20, JSON.stringify(s1));
+    check('no "open a sheet" note while the bar shows', s1.empty === 'none', s1.empty);
+    check('its button now puts it back', /back in the sheet/.test(s1.popTitle), s1.popTitle);
+
+    // A card, over the slot, inside that window.
+    await b.evaluate(`${P}.querySelector('.hb-tile[data-key^="atk:0"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(300);
+    const card = await b.evaluate(`(() => { const p = ${P}.querySelector('.hb-info'); const r = p.getBoundingClientRect(); return { hidden: p.hidden, top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), w: Hotbar._popup.innerWidth, text: p.textContent.slice(0, 40) }; })()`);
+    check('pointing at a slot shows its card, inside the window', !card.hidden && card.top >= 0 && card.left >= 0 && card.right <= card.w, JSON.stringify(card));
+
+    // Using a slot: the sheet's window rolls, and the roll shows in the bar's window too.
+    await b.evaluate(`${P}.querySelector('.hb-tile[data-key^="atk:0"]').click()`); await sleep(500);
+    const roll = await b.evaluate(`({ main: !!document.querySelector('body > .roll-toast'), pop: !!${P}.querySelector('body > .roll-toast'), shown: ${P}.querySelector('body > .roll-toast')?.classList.contains('show'), label: ${P}.querySelector('.roll-toast-label')?.textContent || '' })`);
+    check('the roll shows in the bar\'s window too', roll.main && roll.pop && roll.shown && /Longsword/i.test(roll.label), JSON.stringify(roll));
+    check('the turn counted it', await b.evaluate(`/1 attack left/.test(${P}.querySelector('.hb-econ').textContent)`));
+    await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`); await sleep(100);
+    check('the roll goes from both when it goes', await b.evaluate(`!${P}.querySelector('body > .roll-toast')`));
+
+    // The sheet asking something: a note in the bar's window.
+    await b.evaluate(`(() => { const o = document.createElement('div'); o.className = 'choice-overlay test-ask'; o.innerHTML = '<div class="choice-modal">?</div>'; document.body.appendChild(o); })()`); await sleep(700);
+    const ask = await b.evaluate(`({ hidden: ${P}.querySelector('.hb-popout-ask').hidden, display: Hotbar._popup.getComputedStyle(${P}.querySelector('.hb-popout-ask')).display })`);
+    check('a dialog in the sheet\'s window shows a note in the bar\'s', !ask.hidden && ask.display === 'flex', JSON.stringify(ask));
+    await b.evaluate(`document.querySelector('.test-ask').remove()`); await sleep(700);
+    check('and the note goes with the dialog', await b.evaluate(`${P}.querySelector('.hb-popout-ask').hidden`));
+
+    // The look follows the sheet's.
+    await b.evaluate(`document.documentElement.dataset.skin = 'classic'`); await sleep(200);
+    check('Classic look in the sheet: Classic in the bar\'s window', await b.evaluate(`${P}.documentElement.dataset.skin === 'classic'`));
+    await b.evaluate(`document.documentElement.dataset.skin = 'arcane'`); await sleep(200);
+
+    // Haste from the bar's window changes the sheet's AC.
+    await b.evaluate(`${P}.querySelector('.hb-hastebtn').click()`); await sleep(300);
+    check('Haste in the bar\'s window: the sheet\'s AC is 18', await b.evaluate(`document.getElementById('armorClass').value`) === '18');
+    await b.evaluate(`${P}.querySelector('.hb-info [data-hb-act="-1"]').click()`); await sleep(300);
+    check('Undo: 16 again', await b.evaluate(`document.getElementById('armorClass').value`) === '16');
+
+    // The tab brings the window forward; it doesn't close the bar.
+    await b.evaluate(`document.getElementById('btn-hotbar').click()`); await sleep(300);
+    check('the Hotbar tab leaves it open in its window', await b.evaluate(`Hotbar.isPopped() && Hotbar.isOpen`));
+
+    // A narrow window: the docked layout.
+    await b.evaluate(`Hotbar._popup.resizeTo(600, 700)`); await sleep(600);
+    const narrow = await b.evaluate(`({ w: Hotbar._popup.innerWidth, docked: ${P}.getElementById('hotbar').classList.contains('is-docked') })`);
+    check('a narrow window stacks it like a phone', narrow.w > 700 || narrow.docked, JSON.stringify(narrow));
+    await b.evaluate(`Hotbar._popup.resizeTo(1280, 640)`); await sleep(400);
+
+    // No sheet open: a note says where it'll show.
+    await b.evaluate(`Hotbar.detach()`); await sleep(200);
+    check('with no sheet, the window says to open one', await b.evaluate(`Hotbar._popup.getComputedStyle(${P}.querySelector('.hb-popout-empty')).display === 'block'`));
+    await b.evaluate(`Hotbar.attach()`); await sleep(400);
+    check('a sheet again: the bar is back in that window', await b.evaluate(`Hotbar.isPopped() && !${P}.getElementById('hotbar').hidden && Hotbar._popup.getComputedStyle(${P}.querySelector('.hb-popout-empty')).display === 'none'`));
+
+    // Its button puts it back.
+    await b.evaluate(`${P}.querySelector('.hb-pop').click()`); await sleep(500);
+    const back = await b.evaluate(`({ popped: Hotbar.isPopped(), inMain: !!document.getElementById('hotbar'), hidden: document.getElementById('hotbar')?.hidden, cls: document.getElementById('hotbar')?.className, open: Hotbar.isOpen })`);
+    check('its button puts it back in the sheet\'s window, still open', !back.popped && back.inMain && !back.hidden && !/is-popped/.test(back.cls) && back.open, JSON.stringify(back));
+    const mid = await b.evaluate(`(() => { const r = document.getElementById('hotbar').getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2) < 3 && innerHeight - r.bottom < 20; })()`);
+    check('back at the bottom of the sheet\'s window', mid);
+
+    // Closing the window itself puts it back too.
+    await realClick('#hotbar .hb-pop');
+    check('pops out again', await b.evaluate(`Hotbar.isPopped()`));
+    await b.evaluate(`Hotbar._popup.close()`); await sleep(900);
+    const closed = await b.evaluate(`({ popped: Hotbar.isPopped(), inMain: !!document.getElementById('hotbar'), hidden: document.getElementById('hotbar')?.hidden, open: Hotbar.isOpen })`);
+    check('closing its window puts the bar back, still open', !closed.popped && closed.inMain && !closed.hidden && closed.open, JSON.stringify(closed));
+
+    // Its ✕ closes the bar, and the window with it.
+    await realClick('#hotbar .hb-pop');
+    await b.evaluate(`${P}.querySelector('.hb-x').click()`); await sleep(500);
+    const x = await b.evaluate(`({ popped: Hotbar.isPopped(), popup: !!Hotbar._popup, inMain: !!document.getElementById('hotbar'), hidden: document.getElementById('hotbar')?.hidden, open: Hotbar.isOpen })`);
+    check('its ✕ closes the bar and its window', !x.popped && !x.popup && x.inMain && x.hidden && !x.open, JSON.stringify(x));
+    await b.evaluate(`document.getElementById('btn-hotbar').click()`); await sleep(400);
+    check('the tab opens it again, in the sheet\'s window', await b.evaluate(`Hotbar.isOpen && !document.getElementById('hotbar').hidden && !Hotbar.isPopped()`));
+    }
+    console.log("\n-- Hotbar: the slots fit across");
+    {
+    const sword = { itemId: 'w1', name: 'Longsword', category: 'weapon', damage: '1d8 slashing', qty: 1, equipped: true };
+    check('fighter opens', await openFixture(b, { charClass: 'Fighter', charLevel: '5', str: 16, inventory: [sword], attacks: [{ name: 'Longsword', ability: 'str', prof: true, damageDice: '1d8', damageType: 'Slashing' }] }));
+    await b.evaluate(`if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(400);
+    const spill = [];
+    for (const w of [784, 900, 1000, 1200, 1400]) {
+      await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(500);
+      const g = await b.evaluate(`(() => { const g = document.querySelector('#hotbar .hb-groups'); return { sw: g.scrollWidth, cw: g.clientWidth }; })()`);
+      if (g.sw > g.cw) spill.push(`${w}px: ${g.sw - g.cw}px`);
+    }
+    check('the slots and the empty ones after them fit across, at every width', spill.length === 0, spill.join(', '));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 950, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+    }
+
+    check('no uncaught errors', b.errors.length === 0, b.errors.slice(0, 3).join(' | ').slice(0, 500));
+  } finally {
+    await b.close();
+  }
+}
 (async () => {
   await mainProfile();
+  await hotbarProfile();
   await wizardEveryClass();
   await emptyCacheOffline();
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed');
