@@ -1,7 +1,10 @@
 /* =============================================
    COMBAT HOTBAR (js/hotbar.js)
-   A dark game-style panel over the sheet, in every theme and both looks. The kinds of action keep
-   the colours the spell list already uses: action green, bonus action orange, reaction gold.
+   A game hotbar along the bottom of the screen, in every theme and both looks: the portrait and
+   hit points on the left, the turn's resources across the top, a grid of square slots split by
+   what each takes, and a round New turn button on the right. Pointing at a slot shows its card
+   above the bar. The kinds of action keep the colours the spell list already uses: action green,
+   bonus action orange, reaction gold.
    ============================================= */
 
 .hotbar {
@@ -9,229 +12,389 @@
   --hb-bonus: #f0893a;
   --hb-reaction: #e2c044;
   --hb-free: #9fb0c8;
+  --hb-slots: #8f9dff;
   --hb-ink: #efe6d2;
-  --hb-faint: color-mix(in srgb, var(--hb-ink) 62%, transparent);
+  --hb-faint: color-mix(in srgb, var(--hb-ink) 58%, transparent);
   --hb-line: color-mix(in srgb, var(--gold) 34%, transparent);
-  --hb-panel: color-mix(in srgb, var(--body-bg) 86%, #000);
-  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 1190;
-  display: flex; flex-direction: column;
-  width: min(1120px, calc(100vw - 24px)); max-height: min(74vh, 660px);
+  --hb-rim: color-mix(in srgb, var(--gold) 70%, #000 10%);
+  --hb-bg: color-mix(in srgb, var(--body-bg) 38%, #080605);
+  --hb-well: color-mix(in srgb, var(--body-bg) 18%, #030202);
+  --hb-slot: 64px;
+  --hb-icon: 30px;
+  --hb-glyph: 26px;
+  --hb-gap: 4px;
+  --hb-rows: 2;
+  /* Under the sheet's windows (level up, death saves, picking options: 1000 and up), over the page. */
+  position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 995;
+  width: min(1240px, calc(100vw - 20px));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "head head head" "port plate turn" "port main turn";
   color: var(--hb-ink); font-family: var(--font-ui); font-size: 0.82rem; line-height: 1.35;
   background:
-    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 60%),
-    linear-gradient(180deg, color-mix(in srgb, var(--hb-panel) 92%, #fff 8%), var(--hb-panel));
-  border: 1px solid color-mix(in srgb, var(--gold) 60%, transparent);
-  border-radius: 14px;
-  box-shadow: 0 18px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  animation: hb-in 0.22s ease-out both;
-  overflow: hidden;
+    radial-gradient(70% 120% at 50% 120%, color-mix(in srgb, var(--gold) 8%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hb-bg) 88%, #fff 5%), var(--hb-bg) 40%, color-mix(in srgb, var(--hb-bg) 80%, #000));
+  border: 1px solid var(--hb-rim);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.7),
+    0 0 0 4px color-mix(in srgb, var(--hb-bg) 92%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--gold) 30%, transparent),
+    0 22px 50px -10px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: hb-in 0.24s ease-out both;
 }
 .hotbar[hidden] { display: none; }
-.hotbar.is-dragging { user-select: none; opacity: 0.94; }
-@keyframes hb-in { from { opacity: 0; translate: 0 14px; } }
+.hotbar.is-dragging { user-select: none; }
+@keyframes hb-in { from { opacity: 0; translate: 0 16px; } }
 
-/* ---- Title bar: drag it to move the window ---- */
-.hb-titlebar {
-  display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 12px; cursor: grab; touch-action: none;
-  border-bottom: 1px solid var(--hb-line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent);
+/* Gilded corners on the frame, like the sheet's Arcane panels. */
+.hotbar::before, .hotbar::after {
+  content: ''; position: absolute; width: 18px; height: 18px; pointer-events: none; z-index: 2;
+  border: 2px solid var(--gold-light); opacity: 0.85;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--gold) 70%, transparent));
 }
-.hotbar.is-dragging .hb-titlebar { cursor: grabbing; }
-.hotbar.is-docked .hb-titlebar { cursor: default; }
-.hb-grip { color: var(--hb-faint); font-size: 0.9rem; }
-.hotbar.is-docked .hb-grip { display: none; }
-.hb-title { font-family: var(--font-title); font-weight: 700; letter-spacing: 0.08em; color: var(--gold-light); font-size: 0.95rem; }
-.hb-turn-no { color: var(--hb-faint); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; }
-.hb-spacer { flex: 1; }
-.hb-newturn, .hb-btn {
-  padding: 4px 12px; border-radius: 999px; cursor: pointer; font: 700 0.75rem/1.3 var(--font-ui); letter-spacing: 0.02em;
-  color: var(--hb-ink); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--hb-line);
-  transition: background 0.15s, border-color 0.15s, transform 0.15s;
-}
-.hb-newturn { color: var(--gold-light); border-color: color-mix(in srgb, var(--gold) 60%, transparent); }
-.hb-newturn:hover, .hb-btn:hover { background: color-mix(in srgb, var(--gold) 22%, transparent); border-color: var(--gold); }
-.hb-newturn:active, .hb-btn:active { transform: scale(0.96); }
-.hb-btn.is-primary { color: #1c140a; background: linear-gradient(180deg, var(--gold-light), var(--gold)); border-color: var(--gold); }
-.hb-btn.is-primary:hover { filter: brightness(1.08); }
-.hb-btn.is-quiet { background: transparent; color: var(--hb-faint); }
-.hb-icon-btn {
-  width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 7px; cursor: pointer;
-  color: var(--hb-faint); background: transparent; border: 1px solid transparent; font: 700 0.85rem/1 var(--font-ui);
-}
-.hb-icon-btn:hover { color: var(--hb-ink); border-color: var(--hb-line); background: rgba(255, 255, 255, 0.06); }
+.hotbar::before { top: -3px; left: -3px; border-right: none; border-bottom: none; border-top-left-radius: 9px; }
+.hotbar::after { top: -3px; right: -3px; border-left: none; border-bottom: none; border-top-right-radius: 9px; }
+
 .hotbar :is(button, [tabindex]):focus-visible { outline: 2px solid var(--gold-light); outline-offset: 2px; }
 
 /* ---- The marks for each kind of action ---- */
 .hb-mark { display: inline-block; flex: none; width: 12px; height: 12px; vertical-align: -1px; }
-.hb-mark.is-action { border-radius: 50%; background: var(--hb-action); box-shadow: 0 0 8px color-mix(in srgb, var(--hb-action) 70%, transparent); }
-.hb-mark.is-bonus { background: var(--hb-bonus); clip-path: polygon(50% 4%, 98% 94%, 2% 94%); filter: drop-shadow(0 0 4px var(--hb-bonus)); }
-.hb-mark.is-reaction { background: var(--hb-reaction); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); filter: drop-shadow(0 0 4px var(--hb-reaction)); }
+.hb-mark.is-action { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #b8f5d2, var(--hb-action) 55%, #1d7a47); box-shadow: 0 0 8px color-mix(in srgb, var(--hb-action) 70%, transparent); }
+.hb-mark.is-bonus { background: linear-gradient(180deg, #ffd0a8, var(--hb-bonus) 60%, #b4561a); clip-path: polygon(50% 4%, 98% 94%, 2% 94%); filter: drop-shadow(0 0 4px var(--hb-bonus)); }
+.hb-mark.is-reaction { background: linear-gradient(180deg, #fff0b0, var(--hb-reaction) 55%, #a1821c); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); filter: drop-shadow(0 0 4px var(--hb-reaction)); }
 .hb-mark.is-free { border-radius: 50%; border: 2px solid var(--hb-free); box-sizing: border-box; }
-.hb-mark.is-used { opacity: 0.22; filter: grayscale(1); box-shadow: none; }
+.hb-mark.is-used { opacity: 0.2; filter: grayscale(1); box-shadow: none; }
 
-/* ---- The turn: actions, movement, attacks, slots ---- */
+/* ---- The top strip: drag it to move the bar; what's going on; the window's buttons ---- */
+.hb-head {
+  grid-area: head; display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 3px 6px 3px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent);
+  border-radius: 10px 10px 0 0; cursor: grab; touch-action: none;
+}
+.hotbar.is-dragging .hb-head { cursor: grabbing; }
+.hotbar.is-docked .hb-head { cursor: default; }
+.hb-grip { color: var(--hb-faint); font-size: 0.85rem; line-height: 1; }
+.hotbar.is-docked .hb-grip { display: none; }
+.hb-title { font: 700 0.72rem/1 var(--font-title); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold-light); }
+.hb-turn-no {
+  font: 700 0.66rem/1 var(--font-ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--hb-faint);
+  padding: 3px 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.3); border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+}
+.hb-turn-no.is-first { color: #c9f5da; border-color: color-mix(in srgb, var(--hb-action) 55%, transparent); box-shadow: 0 0 8px -2px color-mix(in srgb, var(--hb-action) 60%, transparent); }
+.hb-status { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hb-head-hp { display: none; }
+.hb-win { display: flex; gap: 2px; }
+.hb-icon-btn {
+  width: 22px; height: 22px; display: grid; place-items: center; padding: 0; border-radius: 5px; cursor: pointer;
+  color: var(--hb-faint); background: transparent; border: 1px solid transparent; font: 700 0.8rem/1 var(--font-ui);
+}
+.hb-icon-btn:hover { color: var(--hb-ink); border-color: var(--hb-line); background: rgba(255, 255, 255, 0.06); }
+.hb-icon-btn.is-on { color: var(--gold-light); border-color: var(--hb-line); }
+
+/* Statuses: small chips, like buffs over a portrait. Pointing at one shows what it means. */
+.hb-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border-radius: 4px; cursor: help; white-space: nowrap;
+  font: 700 0.66rem/1 var(--font-ui); letter-spacing: 0.02em;
+  color: #d9ecff; background: linear-gradient(180deg, rgba(90, 160, 240, 0.28), rgba(90, 160, 240, 0.12)); border: 1px solid rgba(90, 160, 240, 0.55);
+}
+.hb-chip.has-x { padding-right: 2px; }
+.hb-chip.is-rage { color: #ffd9cc; background: linear-gradient(180deg, rgba(224, 86, 79, 0.35), rgba(224, 86, 79, 0.14)); border-color: rgba(224, 86, 79, 0.7); }
+.hb-chip.is-conc { color: #eadcff; background: linear-gradient(180deg, rgba(155, 107, 214, 0.32), rgba(155, 107, 214, 0.12)); border-color: rgba(155, 107, 214, 0.65); }
+.hb-chip.is-good { color: #d6f7e4; background: linear-gradient(180deg, rgba(63, 191, 120, 0.3), rgba(63, 191, 120, 0.1)); border-color: rgba(63, 191, 120, 0.6); }
+.hb-chip.is-bad { color: #ffd8d3; background: linear-gradient(180deg, rgba(224, 86, 79, 0.32), rgba(224, 86, 79, 0.12)); border-color: rgba(224, 86, 79, 0.7); }
+.hb-chip.is-note { color: #fbefc4; background: linear-gradient(180deg, rgba(226, 192, 68, 0.26), rgba(226, 192, 68, 0.08)); border-color: rgba(226, 192, 68, 0.55); }
+.hb-chip-x { width: 16px; height: 16px; padding: 0; border: none; border-radius: 3px; cursor: pointer; color: inherit; background: rgba(255, 255, 255, 0.1); font-size: 0.55rem; line-height: 1; }
+.hb-chip-x:hover { background: rgba(255, 255, 255, 0.25); }
+
+/* ---- The portrait, hit points and armor class ---- */
+.hb-port {
+  grid-area: port; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 104px; padding: 8px 8px 10px; border-right: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
+  background: radial-gradient(90% 60% at 50% 35%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 70%);
+}
+.hb-face {
+  position: relative; width: 70px; height: 70px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--hb-bg) 60%, var(--gold) 18%), var(--hb-well));
+  box-shadow: 0 0 0 2px #0a0705, 0 0 0 4px var(--hb-rim), 0 0 0 5px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.6), inset 0 0 12px rgba(0, 0, 0, 0.8);
+}
+.hb-face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.hb-face-initial { display: grid; place-items: center; width: 100%; height: 100%; font: 700 1.9rem/1 var(--font-title); color: var(--gold-light); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7); }
+.hb-ac {
+  position: absolute; right: -10px; bottom: -6px; width: 30px; height: 32px; display: grid; place-items: center; padding-top: 1px;
+  font: 800 0.78rem/1 var(--font-ui); color: #f3ecdc; text-shadow: 0 1px 2px #000;
+  background: linear-gradient(180deg, #5d6b7d, #27303c); border: none;
+  clip-path: path('M15 0 L30 5 L30 15 C30 24 23 29 15 32 C7 29 0 24 0 15 L0 5 Z');
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8));
+}
+.hb-ac::before { content: 'AC'; position: absolute; top: 4px; font-size: 0.42rem; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.65); }
+.hb-ac span { margin-top: 7px; }
+.hb-port-hp { align-self: stretch; }
+.hb-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 0.72rem/1.1 var(--font-title); color: var(--gold-light); letter-spacing: 0.04em; }
+.hb-hp { position: relative; width: 100%; height: 14px; border-radius: 3px; overflow: hidden; background: #1a0b0a; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 0 2px color-mix(in srgb, var(--gold) 35%, transparent); }
+.hb-hp-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #e26a5f, #b5241b 55%, #7c130d); transition: width 0.3s ease; }
+.hb-hp-fill.is-low { background: linear-gradient(180deg, #ff7a6e, #d0261b 55%, #85100a); animation: hb-pulse 1.4s ease-in-out infinite; }
+.hb-hp-temp { position: absolute; inset: 0 0 0 auto; background: repeating-linear-gradient(135deg, rgba(110, 180, 255, 0.85) 0 4px, rgba(70, 130, 220, 0.85) 4px 8px); }
+.hb-hp-text { position: absolute; inset: 0; display: grid; place-items: center; font: 800 0.66rem/1 var(--font-ui); color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; letter-spacing: 0.02em; }
+@keyframes hb-pulse { 50% { filter: brightness(1.35); } }
+
+/* ---- The plate: action, bonus action, reaction, movement, attacks, slots and pools ---- */
 .hb-econ {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px;
-  border-bottom: 1px solid var(--hb-line); background: rgba(0, 0, 0, 0.16);
+  grid-area: plate; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gold) 16%, transparent);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.12));
 }
-.hb-tokens { display: flex; gap: 6px; }
+.hb-sep { width: 1px; align-self: stretch; margin: 2px 0; background: linear-gradient(180deg, transparent, var(--hb-line), transparent); }
+.hb-tokens { display: flex; gap: 4px; }
 .hb-token {
-  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px 4px 8px; border-radius: 999px; cursor: pointer;
-  color: var(--hb-ink); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--hb-line); font: 700 0.75rem/1.2 var(--font-ui);
-  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 7px; border-radius: 14px; cursor: pointer;
+  color: var(--hb-ink); background: rgba(0, 0, 0, 0.35); border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
+  font: 700 0.68rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase;
+  transition: background 0.15s, border-color 0.15s;
 }
-.hb-token:hover { border-color: var(--gold); background: rgba(255, 255, 255, 0.09); }
+.hb-token:hover { border-color: var(--gold); background: rgba(255, 255, 255, 0.07); }
 .hb-token.is-spent { color: var(--hb-faint); }
-.hb-token.is-spent .hb-token-label { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, 0.35); }
 .hb-marks { display: inline-flex; gap: 3px; }
-.hb-marks .hb-mark { width: 13px; height: 13px; }
+.hb-marks .hb-mark { width: 16px; height: 16px; }
 .hb-move { display: inline-flex; align-items: center; gap: 6px; }
-.hb-move-label { font-weight: 700; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hb-faint); }
-.hb-move-bar { position: relative; width: 120px; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5); overflow: hidden; }
-.hb-move-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, #4aa7d8, #7fd0f2); box-shadow: 0 0 8px rgba(127, 208, 242, 0.55); transition: width 0.25s ease; }
-.hb-move-num { font-size: 0.75rem; color: var(--hb-faint); min-width: 64px; }
-.hb-move-num b { color: var(--hb-ink); font-size: 0.85rem; }
+.hb-move-icon { width: 18px; height: 18px; color: #d9b25a; flex: none; }
+.hb-move-icon svg { width: 18px; height: 18px; display: block; }
+.hb-move-bar {
+  position: relative; width: 130px; height: 10px; border-radius: 2px; overflow: hidden;
+  background: #120d06; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 0 2px color-mix(in srgb, var(--gold) 25%, transparent);
+}
+.hb-move-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #ffe39a, #e0a93a 55%, #9a6a12); box-shadow: 0 0 8px rgba(240, 190, 80, 0.55); transition: width 0.25s ease; }
+.hb-move-num { font-size: 0.72rem; color: var(--hb-faint); min-width: 58px; white-space: nowrap; }
+.hb-move-num b { color: var(--hb-ink); font-size: 0.84rem; }
 .hb-move-btn {
-  width: 30px; height: 22px; padding: 0; border-radius: 6px; cursor: pointer; font: 700 0.7rem/1 var(--font-ui);
-  color: var(--hb-ink); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--hb-line);
+  width: 26px; height: 20px; padding: 0; border-radius: 4px; cursor: pointer; font: 700 0.66rem/1 var(--font-ui);
+  color: var(--hb-ink); background: rgba(255, 255, 255, 0.05); border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
 }
 .hb-move-btn:hover:not(:disabled) { border-color: var(--gold); }
-.hb-move-btn:disabled { opacity: 0.35; cursor: default; }
+.hb-move-btn:disabled { opacity: 0.3; cursor: default; }
 .hb-attacks {
-  padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: 0.75rem;
-  color: #c9f5da; background: color-mix(in srgb, var(--hb-action) 22%, transparent); border: 1px solid color-mix(in srgb, var(--hb-action) 60%, transparent);
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 4px; white-space: nowrap;
+  font: 700 0.7rem/1 var(--font-ui); color: #c9f5da;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hb-action) 32%, transparent), color-mix(in srgb, var(--hb-action) 12%, transparent));
+  border: 1px solid color-mix(in srgb, var(--hb-action) 60%, transparent);
 }
+.hb-attacks svg { width: 14px; height: 14px; }
 /* Before attacking: how many attacks the Attack action makes. A first-turn one glows. */
-.hb-attacks.is-hint { color: var(--hb-ink); background: rgba(255, 255, 255, 0.05); border-color: var(--hb-line); font-weight: 600; }
+.hb-attacks.is-hint { color: var(--hb-ink); background: rgba(0, 0, 0, 0.3); border-color: color-mix(in srgb, var(--gold) 22%, transparent); font-weight: 600; }
 .hb-attacks.is-hint.is-first { color: #c9f5da; border-color: color-mix(in srgb, var(--hb-action) 60%, transparent); box-shadow: 0 0 8px color-mix(in srgb, var(--hb-action) 40%, transparent); }
-.hb-slots { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-.hb-slot { display: inline-flex; align-items: center; gap: 3px; font-size: 0.68rem; color: var(--hb-faint); }
-.hb-slot b { margin-right: 1px; color: #b9c6ff; }
-.hb-slot i { width: 7px; height: 9px; background: rgba(140, 160, 255, 0.18); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.hb-slot i.is-full { background: linear-gradient(180deg, #c6d0ff, #6f7fe8); filter: drop-shadow(0 0 3px rgba(130, 150, 255, 0.8)); }
+.hb-pools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-left: auto; }
+.hb-slot, .hb-pool { display: inline-flex; align-items: center; gap: 3px; font: 700 0.66rem/1 var(--font-ui); color: var(--hb-faint); white-space: nowrap; cursor: help; }
+.hb-slot b { margin-right: 2px; font: 700 0.68rem/1 var(--font-title); color: #c4ccff; }
+.hb-slot i { width: 9px; height: 12px; background: rgba(140, 160, 255, 0.14); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.hb-slot i.is-full { background: linear-gradient(180deg, #e2e7ff, #8f9dff 45%, #4b55c8); filter: drop-shadow(0 0 3px rgba(130, 150, 255, 0.85)); }
 .hb-slot.is-empty b { color: var(--hb-faint); }
+.hb-pool-name { margin-right: 2px; color: var(--hb-faint); font-weight: 600; letter-spacing: 0.02em; }
+.hb-pool i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.hb-pool i.is-full { background: radial-gradient(circle at 35% 30%, #fff3cf, var(--hb-pool, #e0b860) 60%, #6e4f12); box-shadow: 0 0 4px var(--hb-pool, #e0b860); }
+.hb-pool-n { color: var(--hb-ink); font-size: 0.74rem; }
+.hb-pool-n small { color: var(--hb-faint); font-size: 0.62rem; }
 
-/* ---- Body: what's going on, the filters, the tiles and the pane ---- */
-.hb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* ---- The slots: tabs down the left, then a section for each kind of action ---- */
+.hb-body { grid-area: main; min-width: 0; min-height: 0; display: flex; }
 .hotbar.is-collapsed .hb-body { display: none; }
-.hb-alerts:empty { display: none; }
-.hb-alerts { padding: 6px 12px 0; }
-.hb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
-.hb-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; font-weight: 700; font-size: 0.72rem; cursor: help;
-  color: #d9ecff; background: rgba(90, 160, 240, 0.16); border: 1px solid rgba(90, 160, 240, 0.5);
-}
-.hb-chip.is-rage { color: #ffd9cc; background: rgba(224, 86, 79, 0.2); border-color: rgba(224, 86, 79, 0.65); }
-.hb-chip.is-conc { color: #eadcff; background: rgba(155, 107, 214, 0.18); border-color: rgba(155, 107, 214, 0.6); padding-right: 10px; }
-.hb-chip-x { width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; cursor: pointer; color: inherit; background: rgba(255, 255, 255, 0.1); font-size: 0.6rem; }
-.hb-chip-x:hover { background: rgba(255, 255, 255, 0.25); }
-.hb-alert { margin: 0 0 4px; padding: 4px 10px; border-left: 3px solid var(--hb-reaction); border-radius: 4px; background: rgba(226, 192, 68, 0.1); font-size: 0.76rem; }
-.hb-alert.is-good { border-left-color: var(--hb-action); background: rgba(63, 191, 120, 0.12); color: #d6f7e4; }
-.hb-alert.is-bad { border-left-color: #e0564f; background: rgba(224, 86, 79, 0.14); color: #ffd8d3; }
-
-.hb-filters { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px 2px; }
+.hotbar.is-collapsed .hb-port { display: none; }
+.hotbar.is-collapsed { grid-template-areas: "head head head" "plate plate turn"; grid-template-rows: auto auto; }
+.hotbar.is-collapsed .hb-econ { border-bottom: none; }
+.hb-filters { display: flex; flex-direction: column; gap: 3px; padding: 8px 6px; border-right: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); background: rgba(0, 0, 0, 0.18); }
 .hb-filter {
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
-  color: var(--hb-faint); background: transparent; border: 1px solid var(--hb-line); font: 600 0.72rem/1.3 var(--font-ui);
+  position: relative; width: 32px; height: 30px; display: grid; place-items: center; padding: 0; border-radius: 5px; cursor: pointer;
+  color: var(--hb-faint); background: transparent; border: 1px solid transparent;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
-.hb-filter:hover { color: var(--hb-ink); border-color: var(--gold); }
-.hb-filter.is-on { color: #1c140a; background: var(--gold-light); border-color: var(--gold-light); }
-.hb-filter-n { font-size: 0.65rem; opacity: 0.7; }
+.hb-filter svg { width: 18px; height: 18px; }
+.hb-filter:hover { color: var(--hb-ink); background: rgba(255, 255, 255, 0.05); border-color: color-mix(in srgb, var(--gold) 25%, transparent); }
+.hb-filter.is-on { color: var(--gold-light); background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 24%, transparent), color-mix(in srgb, var(--gold) 6%, transparent)); border-color: color-mix(in srgb, var(--gold) 55%, transparent); box-shadow: inset 2px 0 0 var(--gold-light); }
+.hb-filter-n {
+  position: absolute; right: -3px; bottom: -2px; min-width: 13px; padding: 1px 2px; border-radius: 6px;
+  font: 800 0.5rem/1.1 var(--font-ui); text-align: center; color: var(--hb-ink); background: #1b140c; border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+}
 
-.hb-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
-.hb-groups { min-height: 0; overflow-y: auto; padding: 4px 12px 12px; scrollbar-width: thin; scrollbar-color: var(--hb-line) transparent; }
-.hb-group { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px dashed color-mix(in srgb, var(--gold) 18%, transparent); }
-.hb-group:last-child { border-bottom: none; }
+.hb-groups {
+  flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 6px 10px 10px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--hb-line) transparent;
+}
+.hb-group { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.hb-group + .hb-group { position: relative; padding-left: 10px; }
+.hb-group + .hb-group::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 0; width: 1px; background: linear-gradient(180deg, transparent, var(--hb-line) 20%, var(--hb-line) 80%, transparent); }
+.hb-group.is-filler + .hb-group, .hb-group.is-filler { padding-left: 0; }
+.hb-group.is-filler::before { display: none; }
 .hb-group-head {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 4px 0 0; cursor: help;
-  font: 700 0.7rem/1.2 var(--font-title); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-light);
+  display: flex; align-items: center; gap: 5px; height: 14px; margin: 0; padding-left: 1px; cursor: help; white-space: nowrap;
+  font: 700 0.6rem/1 var(--font-title); letter-spacing: 0.12em; text-transform: uppercase;
 }
-.hb-group-head .hb-mark { width: 16px; height: 16px; }
-.hb-group[data-group="action"] .hb-group-head { color: color-mix(in srgb, var(--hb-action) 60%, var(--hb-ink)); }
-.hb-group[data-group="bonus"] .hb-group-head { color: color-mix(in srgb, var(--hb-bonus) 60%, var(--hb-ink)); }
-.hb-group[data-group="reaction"] .hb-group-head { color: color-mix(in srgb, var(--hb-reaction) 60%, var(--hb-ink)); }
-.hb-group[data-group="free"] .hb-group-head { color: color-mix(in srgb, var(--hb-free) 70%, var(--hb-ink)); }
-.hb-tiles { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; }
-.hb-none { margin: 6px 0; color: var(--hb-faint); font-size: 0.76rem; font-style: italic; }
+.hb-group-head .hb-mark { width: 10px; height: 10px; }
+.hb-group[data-group="action"] .hb-group-head { color: color-mix(in srgb, var(--hb-action) 65%, var(--hb-ink)); }
+.hb-group[data-group="bonus"] .hb-group-head { color: color-mix(in srgb, var(--hb-bonus) 65%, var(--hb-ink)); }
+.hb-group[data-group="reaction"] .hb-group-head { color: color-mix(in srgb, var(--hb-reaction) 65%, var(--hb-ink)); }
+.hb-group[data-group="free"] .hb-group-head { color: color-mix(in srgb, var(--hb-free) 75%, var(--hb-ink)); }
+.hb-group.is-filler .hb-group-head { visibility: hidden; }
+.hb-tiles {
+  display: grid; gap: var(--hb-gap);
+  grid-template-columns: repeat(var(--hb-cols, 1), var(--hb-slot)); grid-auto-rows: var(--hb-slot);
+}
+.hb-none { margin: 4px 0; color: var(--hb-faint); font-size: 0.76rem; font-style: italic; }
 
-/* ---- A tile: its icon, its name, a strip in the colour of what it costs ---- */
+/* ---- A slot: a dark well with the icon, its name underneath, and its numbers in the corners ---- */
+.hb-tile, .hb-empty {
+  position: relative; width: var(--hb-slot); height: var(--hb-slot); border-radius: 6px; box-sizing: border-box;
+  background: linear-gradient(180deg, #0d0a08, var(--hb-well));
+  border: 1px solid #000;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 14%, transparent), inset 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+.hb-empty { opacity: 0.55; }
 .hb-tile {
   --hb-ic: var(--gold-light);
-  --hb-cost: var(--hb-free);
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
-  width: 74px; height: 78px; padding: 9px 4px 5px; border-radius: 10px; cursor: pointer; overflow: hidden;
-  color: var(--hb-ink); font: 600 0.66rem/1.15 var(--font-ui);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px;
+  padding: calc((var(--hb-slot) - var(--hb-icon) - 24px) / 2) 3px 3px; cursor: pointer; overflow: hidden;
+  color: var(--hb-ink); font: 600 0.58rem/1.12 var(--font-ui);
   background:
-    radial-gradient(90% 70% at 50% 30%, color-mix(in srgb, var(--hb-ic) 20%, transparent), transparent 70%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.25));
-  border: 1px solid color-mix(in srgb, var(--hb-ic) 28%, var(--hb-line));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.35);
-  transition: transform 0.14s ease, border-color 0.14s, box-shadow 0.18s, opacity 0.18s, filter 0.18s;
+    radial-gradient(80% 60% at 50% 34%, color-mix(in srgb, var(--hb-ic) 26%, transparent), transparent 72%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hb-ic) 10%, #1a1410), #0b0807);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--hb-ic) 30%, color-mix(in srgb, var(--gold) 30%, transparent)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -10px 14px -6px rgba(0, 0, 0, 0.85), 0 2px 4px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease, box-shadow 0.16s, opacity 0.18s, filter 0.18s;
 }
-.hb-tile::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--hb-cost); opacity: 0.9; }
-.hb-tile[data-cost="action"], .hb-tile[data-cost="attack"] { --hb-cost: var(--hb-action); }
-.hb-tile[data-cost="bonus"] { --hb-cost: var(--hb-bonus); }
-.hb-tile[data-cost="reaction"] { --hb-cost: var(--hb-reaction); }
-.hb-tile:hover { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.6), 0 0 14px -4px color-mix(in srgb, var(--hb-ic) 80%, transparent); }
-.hb-tile:active { transform: translateY(0) scale(0.96); }
-.hb-tile.is-selected { border-color: var(--gold-light); box-shadow: 0 0 0 1px var(--gold-light), 0 0 16px -4px var(--gold); }
-.hb-tile-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; color: var(--hb-ic); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hb-ic) 55%, transparent)); }
-.hb-tile-icon svg { width: 28px; height: 28px; }
-.hb-tile-mask { width: 28px; height: 28px; background: var(--hb-ic); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
-.hb-tile-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%; text-align: center; word-break: break-word; }
+.hb-tile:hover {
+  transform: translateY(-2px); z-index: 1;
+  box-shadow:
+    inset 0 0 0 1px var(--gold-light), inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -10px 14px -6px rgba(0, 0, 0, 0.85),
+    0 6px 14px -4px rgba(0, 0, 0, 0.8), 0 0 14px -3px color-mix(in srgb, var(--hb-ic) 85%, transparent);
+}
+.hb-tile:active { transform: translateY(0) scale(0.95); }
+.hb-tile.is-selected { box-shadow: inset 0 0 0 2px var(--gold-light), 0 0 0 1px #000, 0 0 16px -3px var(--gold); }
+.hb-tile-icon { display: grid; place-items: center; width: var(--hb-icon); height: var(--hb-icon); flex: none; color: var(--hb-ic); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hb-ic) 60%, transparent)) drop-shadow(0 1px 1px #000); }
+.hb-tile-icon svg { width: var(--hb-glyph); height: var(--hb-glyph); }
+.hb-tile-mask { width: calc(var(--hb-glyph) + 2px); height: calc(var(--hb-glyph) + 2px); background: var(--hb-ic); -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.hb-tile-name {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 100%;
+  text-align: center; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; text-shadow: 0 1px 2px #000; letter-spacing: 0.01em;
+}
 .hb-tile-corner {
-  position: absolute; top: 5px; right: 4px; min-width: 15px; padding: 1px 3px; border-radius: 5px;
-  font: 800 0.6rem/1.2 var(--font-ui); color: var(--gold-light); background: rgba(0, 0, 0, 0.45); border: 1px solid var(--hb-line);
+  position: absolute; top: 2px; right: 2px; min-width: 14px; padding: 1px 3px; border-radius: 3px;
+  font: 800 0.56rem/1.15 var(--font-ui); color: var(--gold-light); background: rgba(0, 0, 0, 0.7); box-shadow: 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent);
 }
-.hb-tile.is-spell .hb-tile-corner { color: #d6dcff; border-color: rgba(140, 160, 255, 0.5); }
+/* A spell's level, as a slot crystal. */
+.hb-tile.is-spell .hb-tile-corner { color: #fff; background: linear-gradient(180deg, #7a86f0, #3a43a8); box-shadow: 0 0 0 1px rgba(170, 180, 255, 0.6); }
+.hb-tile.is-spell.is-cantrip .hb-tile-corner { color: #d6dcff; background: rgba(0, 0, 0, 0.7); box-shadow: 0 0 0 1px rgba(140, 160, 255, 0.45); }
 .hb-tile-badge {
-  position: absolute; top: 5px; left: 4px; padding: 1px 4px; border-radius: 5px;
-  font: 800 0.6rem/1.2 var(--font-ui); color: #fff; background: color-mix(in srgb, var(--hb-cost) 55%, #000); border: 1px solid color-mix(in srgb, var(--hb-cost) 70%, transparent);
+  position: absolute; top: 2px; left: 2px; padding: 1px 3px; border-radius: 3px;
+  font: 800 0.56rem/1.15 var(--font-ui); color: #fff; background: rgba(0, 0, 0, 0.75); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hb-ic) 55%, transparent);
 }
-.hb-tile-conc { position: absolute; top: 24px; right: 5px; font: 800 0.55rem/1 var(--font-ui); color: #cdb6ff; }
+.hb-tile-conc { position: absolute; top: 18px; right: 3px; width: 12px; height: 12px; display: grid; place-items: center; border-radius: 50%; font: 800 0.46rem/1 var(--font-ui); color: #eadcff; background: rgba(110, 70, 170, 0.85); }
 
 /* Used this turn, none left, or a rule in the way: still there, to read why. */
-.hb-tile.is-spent { opacity: 0.45; filter: saturate(0.4); }
+.hb-tile.is-spent { opacity: 0.42; filter: saturate(0.25) brightness(0.85); }
 .hb-tile.is-spent:hover { opacity: 0.8; }
+/* Spent on something still going on (Dodge while dodging): it stays lit. */
+.hb-tile.is-active.is-spent { opacity: 0.85; filter: none; }
 .hb-tile.is-empty { opacity: 0.4; filter: grayscale(1); }
-.hb-tile.is-empty .hb-tile-badge { background: #7a2620; border-color: #e0564f; }
-.hb-tile.is-blocked { border-color: rgba(224, 86, 79, 0.65); }
+.hb-tile.is-empty .hb-tile-badge { background: #7a2620; box-shadow: 0 0 0 1px #e0564f; }
 .hb-tile.is-blocked::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(135deg, rgba(224, 86, 79, 0.16) 0 6px, transparent 6px 12px);
+  content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: repeating-linear-gradient(135deg, rgba(224, 86, 79, 0.2) 0 5px, transparent 5px 10px);
+  box-shadow: inset 0 0 0 1px rgba(224, 86, 79, 0.75);
 }
-.hb-tile.is-active { border-color: var(--hb-ic); animation: hb-glow 1.8s ease-in-out infinite; }
-@keyframes hb-glow { 50% { box-shadow: 0 0 18px -2px color-mix(in srgb, var(--hb-ic) 85%, transparent), inset 0 0 12px -4px var(--hb-ic); } }
+.hb-tile.is-active { animation: hb-glow 1.8s ease-in-out infinite; }
+@keyframes hb-glow {
+  0%, 100% { box-shadow: inset 0 0 0 1px var(--hb-ic), inset 0 -10px 14px -6px rgba(0, 0, 0, 0.85), 0 0 6px -2px var(--hb-ic); }
+  50% { box-shadow: inset 0 0 0 1px var(--hb-ic), inset 0 0 14px -4px var(--hb-ic), 0 0 16px -2px color-mix(in srgb, var(--hb-ic) 85%, transparent); }
+}
 
-/* ---- The pane: what a tile costs and does, and what using it did ---- */
-.hb-info {
-  min-height: 0; overflow-y: auto; padding: 10px 14px 14px; border-left: 1px solid var(--hb-line);
-  background: rgba(0, 0, 0, 0.18); scrollbar-width: thin; scrollbar-color: var(--hb-line) transparent;
+/* ---- The round New turn button, and New fight under it ---- */
+.hb-turn {
+  grid-area: turn; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  width: 112px; padding: 8px 8px 10px; border-left: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
+  background: radial-gradient(90% 60% at 50% 45%, color-mix(in srgb, var(--gold) 9%, transparent), transparent 70%);
 }
+.hb-newturn {
+  position: relative; width: 76px; height: 76px; border-radius: 50%; cursor: pointer; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--gold-light); font: 700 0.6rem/1.1 var(--font-title); letter-spacing: 0.1em; text-transform: uppercase;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--hb-bg) 50%, var(--gold) 26%), var(--hb-well) 75%);
+  border: none;
+  box-shadow: 0 0 0 2px #0a0705, 0 0 0 4px var(--hb-rim), 0 0 0 5px rgba(0, 0, 0, 0.7), 0 4px 14px rgba(0, 0, 0, 0.7), inset 0 0 14px rgba(0, 0, 0, 0.7), inset 0 2px 0 rgba(255, 255, 255, 0.1);
+  transition: transform 0.14s, filter 0.14s, box-shadow 0.2s;
+}
+.hb-newturn svg { width: 24px; height: 24px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--gold) 70%, transparent)); }
+.hb-newturn:hover { filter: brightness(1.18); box-shadow: 0 0 0 2px #0a0705, 0 0 0 4px var(--gold-light), 0 0 0 5px rgba(0, 0, 0, 0.7), 0 0 20px -2px var(--gold), inset 0 0 14px rgba(0, 0, 0, 0.6); }
+.hb-newturn:active { transform: scale(0.95); }
+/* Everything used: the button calls for the next turn. */
+.hb-newturn.is-done { animation: hb-call 1.6s ease-in-out infinite; }
+@keyframes hb-call { 50% { box-shadow: 0 0 0 2px #0a0705, 0 0 0 4px var(--gold-light), 0 0 0 5px rgba(0, 0, 0, 0.7), 0 0 22px 0 var(--gold), inset 0 0 14px rgba(0, 0, 0, 0.6); } }
+.hb-btn {
+  padding: 4px 11px; border-radius: 4px; cursor: pointer; font: 700 0.7rem/1.3 var(--font-ui); letter-spacing: 0.03em;
+  color: var(--hb-ink); background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.2)); border: 1px solid var(--hb-line);
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.hb-btn:hover { background: color-mix(in srgb, var(--gold) 22%, transparent); border-color: var(--gold); }
+.hb-btn:active { transform: scale(0.96); }
+.hb-btn.is-primary { color: #1c140a; background: linear-gradient(180deg, var(--gold-light), var(--gold)); border-color: var(--gold); }
+.hb-btn.is-primary:hover { filter: brightness(1.08); }
+.hb-btn.is-quiet { background: transparent; color: var(--hb-faint); }
+.hb-newfight { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--gold-light); }
+
+/* ---- The card: what a slot costs and does, and what using it did. It sits over the bar. ---- */
+.hb-info {
+  position: absolute; z-index: 5; bottom: calc(100% + 12px); left: 0; width: 350px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; max-height: 60vh;
+  color: var(--hb-ink);
+  background:
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hb-bg) 85%, #fff 4%), color-mix(in srgb, var(--hb-bg) 80%, #000));
+  border: 1px solid var(--hb-rim); border-radius: 8px;
+  box-shadow: 0 0 0 1px #000, 0 0 0 3px color-mix(in srgb, var(--hb-bg) 90%, transparent), 0 0 0 4px color-mix(in srgb, var(--gold) 25%, transparent), 0 18px 40px -8px rgba(0, 0, 0, 0.9);
+  animation: hb-card 0.14s ease-out both;
+}
+.hb-info[hidden] { display: none; }
+.hb-info.is-below { bottom: auto; top: calc(100% + 12px); }
+@keyframes hb-card { from { opacity: 0; translate: 0 6px; } }
+.hb-info-scroll { min-height: 0; overflow-y: auto; padding: 0 14px 12px; scrollbar-width: thin; scrollbar-color: var(--hb-line) transparent; }
 .hb-info p { margin: 0 0 7px; }
-.hb-info-head { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 8px; }
-.hb-info-head .hb-mark { width: 16px; height: 16px; margin-top: 3px; }
-.hb-info-name { font: 700 1rem/1.2 var(--font-title); color: var(--gold-light); letter-spacing: 0.02em; }
-.hb-info-cost { margin-top: 2px; font-size: 0.72rem; color: var(--hb-faint); }
-.hb-info-why { padding: 5px 9px; border-radius: 6px; background: rgba(226, 192, 68, 0.12); border-left: 3px solid var(--hb-reaction); font-size: 0.76rem; }
+.hb-info-head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px 9px 12px; margin-bottom: 9px;
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, var(--hb-line) 15%, var(--hb-line) 85%, transparent) 1;
+}
+.hb-info-icon {
+  --hb-ic: var(--gold-light);
+  display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 6px; color: var(--hb-ic);
+  background: radial-gradient(80% 70% at 50% 40%, color-mix(in srgb, var(--hb-ic) 26%, transparent), transparent 75%), linear-gradient(180deg, #1a1410, #0b0807);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hb-ic) 40%, transparent), 0 0 0 1px #000, 0 0 0 2px color-mix(in srgb, var(--gold) 30%, transparent);
+}
+.hb-info-icon svg { width: 26px; height: 26px; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hb-ic) 60%, transparent)); }
+.hb-info-icon .hb-tile-mask { width: 28px; height: 28px; }
+.hb-info-title { flex: 1; min-width: 0; }
+.hb-info-name { font: 700 1rem/1.2 var(--font-title); color: var(--gold-light); letter-spacing: 0.03em; }
+.hb-info-cost { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 0.72rem; color: var(--hb-faint); }
+.hb-info-cost .hb-mark { width: 11px; height: 11px; }
+.hb-info-close { align-self: flex-start; margin: -2px -4px 0 0; }
+.hb-info-why { padding: 5px 9px; border-radius: 4px; background: rgba(226, 192, 68, 0.12); border-left: 3px solid var(--hb-reaction); font-size: 0.76rem; }
 .hb-info-why.is-bad { background: rgba(224, 86, 79, 0.14); border-left-color: #e0564f; color: #ffd8d3; }
 .hb-info-body { font-size: 0.8rem; }
 .hb-stats { display: flex; flex-wrap: wrap; gap: 5px; }
-.hb-stats span { padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--hb-line); font-size: 0.74rem; color: var(--hb-faint); }
+.hb-stats span { padding: 2px 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.3); border: 1px solid color-mix(in srgb, var(--gold) 22%, transparent); font-size: 0.74rem; color: var(--hb-faint); }
 .hb-stats b { color: var(--hb-ink); }
-.hb-rule { padding: 4px 9px; border-radius: 6px; background: rgba(90, 160, 240, 0.1); border-left: 3px solid rgba(90, 160, 240, 0.7); font-size: 0.75rem; }
-.hb-text { font-family: var(--font-body); font-size: 0.86rem; line-height: 1.4; color: color-mix(in srgb, var(--hb-ink) 88%, transparent); }
+.hb-rule { padding: 4px 9px; border-radius: 4px; background: rgba(90, 160, 240, 0.1); border-left: 3px solid rgba(90, 160, 240, 0.7); font-size: 0.75rem; }
+.hb-text { font-family: var(--font-body); font-size: 0.88rem; line-height: 1.4; color: color-mix(in srgb, var(--hb-ink) 86%, transparent); }
 .hb-rules summary { cursor: pointer; color: var(--gold-light); font-size: 0.74rem; font-weight: 700; margin: 2px 0 6px; }
-/* What clicking a tile did, and what to do next, sits above the rules text so it's seen first. */
+/* What clicking a slot did, and what to do next, sits above the rules text so it's seen first. */
 .hb-info-go, .hb-result-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .hb-result-acts:not(:empty) { margin-top: 6px; }
-.hb-result, .hb-info-go { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--hb-line); }
-.hb-result-note { padding: 5px 9px; border-radius: 6px; background: rgba(63, 191, 120, 0.12); border-left: 3px solid var(--hb-action); font-size: 0.78rem; }
+.hb-result, .hb-info-go { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--gold) 18%, transparent); }
+.hb-result-note { padding: 5px 9px; border-radius: 4px; background: rgba(63, 191, 120, 0.12); border-left: 3px solid var(--hb-action); font-size: 0.78rem; }
 .hb-result-note.is-warn { background: rgba(226, 192, 68, 0.12); border-left-color: var(--hb-reaction); }
 .hb-howto-box p .hb-mark { margin-right: 6px; }
-.hb-first { padding: 4px 9px; border-radius: 6px; background: rgba(63, 191, 120, 0.1); border-left: 3px solid var(--hb-action); font-size: 0.78rem; }
+.hb-first { padding: 4px 9px; border-radius: 4px; background: rgba(63, 191, 120, 0.1); border-left: 3px solid var(--hb-action); font-size: 0.78rem; }
 .hb-text-faint { color: var(--hb-faint); font-size: 0.76rem; }
-.hb-howto-box .hb-info-name { margin-bottom: 8px; }
 .hb-howto-tip { color: var(--hb-faint); font-size: 0.76rem; }
 
 /* ---- The button in the tab row ---- */
@@ -239,35 +402,62 @@
 .tab-hotbar[aria-pressed="true"] .tab-icon { filter: drop-shadow(0 0 6px var(--gold)); }
 .tab-hotbar[aria-pressed="true"]::after {
   content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; vertical-align: 2px;
-  background: var(--hb-action, #3fbf78); box-shadow: 0 0 6px #3fbf78;
+  background: #3fbf78; box-shadow: 0 0 6px #3fbf78;
 }
 
-/* ---- Narrow windows ---- */
-@media (max-width: 980px) {
-  .hb-main { grid-template-columns: minmax(0, 1fr) 240px; }
-  .hb-group { grid-template-columns: 1fr; gap: 6px; }
-  .hb-group-head { flex-direction: row; align-items: center; margin: 0; }
-  .hb-group-head .hb-mark { width: 12px; height: 12px; }
+/* ---- Narrower windows: the portrait gives way, and its hit points move to the top strip ---- */
+@media (max-width: 1100px) {
+  .hotbar { grid-template-areas: "head head head" "plate plate turn" "main main turn"; }
+  .hb-port { display: none; }
+  .hb-head-hp { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .hb-head-hp .hb-hp { width: 90px; height: 12px; }
+  .hb-head-hp .hb-ac-text { font: 700 0.66rem/1 var(--font-ui); color: var(--hb-faint); }
+  .hb-move-bar { width: 90px; }
+  .hb-turn { width: 96px; }
+  .hb-newturn { width: 64px; height: 64px; }
 }
-/* A phone: docked along the bottom, above the tabs, with the pane under the tiles. */
+
+/* ---- A phone: docked along the bottom, above the tabs; the sections stack and scroll ---- */
 .hotbar.is-docked {
-  left: 0; right: 0; bottom: 0; top: auto; transform: none; width: auto; max-height: 64vh;
-  border-radius: 14px 14px 0 0; border-bottom: none; animation-name: hb-up;
+  left: 0; right: 0; bottom: 0; top: auto; transform: none; width: auto; max-height: 62vh;
+  --hb-slot: 66px; --hb-gap: 4px;
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-areas: "head" "turn" "plate" "main";
+  border-radius: 10px 10px 0 0; border-bottom: none; animation-name: hb-up;
 }
+.hotbar.is-docked::before, .hotbar.is-docked::after { display: none; }
 @keyframes hb-up { from { translate: 0 30px; opacity: 0; } }
-.hotbar.is-docked .hb-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-.hotbar.is-docked .hb-info { max-height: 34vh; border-left: none; border-top: 1px solid var(--hb-line); }
-.hotbar.is-docked .hb-tile { width: 66px; height: 72px; }
-.hotbar.is-docked .hb-econ { gap: 6px 10px; padding: 6px 8px; }
+.hotbar.is-docked .hb-head { padding: 4px 6px 4px 10px; }
+.hotbar.is-docked .hb-title { display: none; }
+.hotbar:is(.is-docked, .is-collapsed) .hb-turn {
+  width: auto; flex-direction: row; justify-content: flex-start; gap: 8px; padding: 5px 8px;
+  border-left: none; border-bottom: 1px solid color-mix(in srgb, var(--gold) 16%, transparent); background: none;
+}
+.hotbar:is(.is-docked, .is-collapsed) .hb-newturn {
+  width: auto; height: 28px; padding: 0 12px; border-radius: 14px; flex-direction: row; gap: 6px; font-size: 0.62rem;
+  box-shadow: 0 0 0 1px #0a0705, 0 0 0 2px var(--hb-rim), inset 0 0 8px rgba(0, 0, 0, 0.6);
+}
+.hotbar.is-collapsed:not(.is-docked) .hb-turn { border-bottom: none; border-left: 1px solid color-mix(in srgb, var(--gold) 20%, transparent); padding: 6px 10px; }
+.hotbar:is(.is-docked, .is-collapsed) .hb-newturn svg { width: 16px; height: 16px; }
+.hotbar:is(.is-docked, .is-collapsed) .hb-newturn br { display: none; }
+.hotbar.is-docked .hb-econ { gap: 6px 8px; padding: 6px 8px; }
 .hotbar.is-docked .hb-token-label { display: none; }
-.hotbar.is-docked .hb-move-bar { width: 70px; }
-.hotbar.is-docked .hb-slots { margin-left: 0; }
-.hotbar.is-docked .hb-titlebar { padding: 5px 8px; }
-.hotbar.is-docked .hb-turn-no { display: none; }
-.hotbar.is-docked .hb-newturn { padding: 4px 9px; }
+.hotbar.is-docked .hb-move-bar { width: 64px; }
+.hotbar.is-docked .hb-move-icon { display: none; }
+.hotbar.is-docked .hb-pools { margin-left: 0; }
+.hotbar.is-docked .hb-sep { display: none; }
+.hotbar.is-docked .hb-body { flex-direction: column; min-height: 0; }
+.hotbar.is-docked .hb-filters { flex-direction: row; justify-content: center; padding: 5px 6px; border-right: none; border-bottom: 1px solid color-mix(in srgb, var(--gold) 14%, transparent); }
+.hotbar.is-docked .hb-groups { flex-direction: column; align-items: stretch; gap: 8px; overflow-x: hidden; overflow-y: auto; min-height: 0; padding: 6px 8px 10px; }
+.hotbar.is-docked .hb-group + .hb-group { padding-left: 0; padding-top: 8px; }
+.hotbar.is-docked .hb-group + .hb-group::before { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 1px; background: linear-gradient(90deg, transparent, var(--hb-line) 20%, var(--hb-line) 80%, transparent); }
+.hotbar.is-docked .hb-tiles { grid-template-columns: repeat(auto-fill, var(--hb-slot)); }
+.hotbar.is-docked .hb-empty, .hotbar.is-docked .hb-group.is-filler { display: none; }
+.hotbar.is-docked .hb-info { left: 6px !important; right: 6px; bottom: calc(100% + 8px); top: auto; width: auto; max-width: none; }
+.hotbar.is-docked .hb-head-hp .hb-hp { width: 70px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hotbar, .hb-tile, .hb-move-fill { animation: none !important; transition: none !important; }
+  .hotbar, .hb-tile, .hb-move-fill, .hb-hp-fill, .hb-info, .hb-newturn { animation: none !important; transition: none !important; }
 }
 @media print {
   .hotbar { display: none !important; }

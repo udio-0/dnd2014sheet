@@ -18,12 +18,15 @@ window.Hotbar = {
   TURN_PREFIX: 'dnd14_hotbar_turn_',
 
   GROUPS: [
-    { key: 'action', label: 'Action', rule: 'One on each of your turns: attack, cast a spell, Dash, Dodge and the rest.' },
-    { key: 'bonus', label: 'Bonus Action', rule: 'One a turn, and only for something that says it takes a bonus action.' },
-    { key: 'reaction', label: 'Reaction', rule: 'One a round, when its trigger happens, even on another creature\'s turn. It comes back at the start of your turn.' },
-    { key: 'free', label: 'Free & On a Hit', rule: 'No action of their own: they go with something else you do, or happen when you hit.' },
+    { key: 'action', label: 'Action', short: 'Action', rule: 'One on each of your turns: attack, cast a spell, Dash, Dodge and the rest.' },
+    { key: 'bonus', label: 'Bonus Action', short: 'Bonus', rule: 'One a turn, and only for something that says it takes a bonus action.' },
+    { key: 'reaction', label: 'Reaction', short: 'Reaction', rule: 'One a round, when its trigger happens, even on another creature\'s turn. It comes back at the start of your turn.' },
+    { key: 'free', label: 'Free & On a Hit', short: 'Free', rule: 'No action of their own: they go with something else you do, or happen when you hit.' },
   ],
-  FILTERS: [['all', 'All'], ['attack', 'Attacks'], ['spell', 'Spells'], ['feature', 'Features'], ['basic', 'Basics']],
+  // The tabs down the left of the slots: what to show, and each one's icon.
+  FILTERS: [['all', 'All', 'grid'], ['attack', 'Attacks', 'sword'], ['spell', 'Spells', 'sparkles'], ['feature', 'Features', 'star'], ['basic', 'Basic actions', 'hand']],
+  // A pool of uses shared by several slots (ki, superiority dice) sits in the resources, in its colour.
+  POOL_COLORS: { 'ki points': '#7fd0f2', rage: '#e0564f', 'superiority dice': '#e0b860', 'sorcery points': '#d46bd6', 'bardic inspiration': '#f0a3d0', 'channel divinity': '#f5d76e', 'lay on hands': '#f5d76e', 'wild shape': '#8bd45a' },
   COST_WORDS: { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction', free: 'No action', attack: 'One attack of the Attack action' },
 
   // Line icons in the app's style (24 × 24, drawn with the text colour).
@@ -61,6 +64,9 @@ window.Hotbar = {
     note: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
     wind: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
     clover: '<path d="M12 12c-4-1-6-4-4-6s4 0 4 2c0-2 2-4 4-2s0 5-4 6zM12 12c1 4 4 6 6 4s0-4-2-4c2 0 4-2 2-4M12 12c-1 4-4 6-6 4s0-4 2-4M12 12v9"/>',
+    grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/>',
+    boot: '<path d="M8 3h5v8l5.2 1.9A2.6 2.6 0 0 1 20 15.4V18H5v-5.5L8 11z"/><path d="M5 21h15M13 14.5h2"/>',
+    swords: '<path d="M4 4l12 12M4 4h4M4 4v4M13 19l6-6M17 17l3 3"/><path d="M20 4L8 16M20 4h-4M20 4v4M5 13l6 6M7 17l-3 3"/>',
   },
 
   isOpen: false,
@@ -89,7 +95,8 @@ window.Hotbar = {
       this._globalWired = true;
       // Away from a sheet it hides, and it comes back with the sheet.
       window.addEventListener('hashchange', () => this._syncVisibility());
-      window.addEventListener('resize', () => { if (this.isOpen) this._place(); });
+      // A new width fits a different number of slots in a row.
+      window.addEventListener('resize', () => { if (this.isOpen) { this._place(); this.changed(); } });
     }
     if (this._prefs().open) this.open(); else this._markButton();
   },
@@ -115,6 +122,8 @@ window.Hotbar = {
     if (!this._el) this._create();
     this._filter = this._prefs().filter || 'all';
     this._el.classList.toggle('is-collapsed', !!this._prefs().collapsed);
+    // The first time ever, it opens with how a turn works.
+    if (!this._prefs().seenHowto) { this._setPrefs({ seenHowto: true }); this._selected = 'howto'; }
     this._syncVisibility();
     this.render();
     this._place();
@@ -180,7 +189,9 @@ window.Hotbar = {
     this._t = { ...this._freshTurn(t.turn + 1, t.lasting || {}), _id: t._id };
     this._saveTurn();
     this._result = null;
-    if (this._selected === 'fight') this._selected = null;
+    // Last turn's card goes with it.
+    if (this._selected !== 'howto') this._selected = null;
+    this._preview = null;
     this.render();
   },
 
@@ -218,30 +229,39 @@ window.Hotbar = {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'Combat hotbar');
     el.hidden = true;
+    // The top strip (drag it), the portrait, the turn's resources, the slots with their tabs, the
+    // round New turn button, and the card that a slot shows over the bar.
     el.innerHTML = `
-      <header class="hb-titlebar">
-        <span class="hb-grip" aria-hidden="true">⠿</span>
+      <header class="hb-head">
+        <span class="hb-grip" aria-hidden="true" title="Drag the top strip to move the hotbar. Double-click it to put it back at the bottom.">⠿</span>
         <span class="hb-title">Hotbar</span>
         <span class="hb-turn-no" aria-live="polite"></span>
-        <button type="button" class="hb-newturn" title="Start your next turn: your action, bonus action, reaction and movement come back">New turn</button>
-        <button type="button" class="hb-newturn hb-newfight" title="Start a new fight: back to turn 1, the first turn of the fight, with everything fresh. Rolling initiative on the sheet does this too.">New fight</button>
-        <span class="hb-spacer"></span>
-        <button type="button" class="hb-icon-btn hb-howto" title="How a turn works" aria-label="How a turn works">?</button>
-        <button type="button" class="hb-icon-btn hb-min" title="Make it smaller" aria-label="Make the hotbar smaller">–</button>
-        <button type="button" class="hb-icon-btn hb-x" title="Close" aria-label="Close the hotbar">✕</button>
+        <span class="hb-head-hp"></span>
+        <div class="hb-status hb-alerts" aria-live="polite"></div>
+        <div class="hb-win">
+          <button type="button" class="hb-icon-btn hb-howto" title="How a turn works" aria-label="How a turn works">?</button>
+          <button type="button" class="hb-icon-btn hb-min" title="Make it smaller" aria-label="Make the hotbar smaller">–</button>
+          <button type="button" class="hb-icon-btn hb-x" title="Close" aria-label="Close the hotbar">✕</button>
+        </div>
       </header>
+      <div class="hb-port"></div>
       <div class="hb-econ"></div>
       <div class="hb-body">
-        <div class="hb-alerts" aria-live="polite"></div>
         <div class="hb-filters" role="toolbar" aria-label="Show"></div>
-        <div class="hb-main">
-          <div class="hb-groups"></div>
-          <aside class="hb-info" aria-live="polite"></aside>
-        </div>
-      </div>`;
+        <div class="hb-groups"></div>
+      </div>
+      <div class="hb-turn">
+        <button type="button" class="hb-newturn" title="Start your next turn: your action, bonus action, reaction and movement come back">${this._icon('ready')}<span>New <br>turn</span></button>
+        <button type="button" class="hb-btn hb-newfight" title="Start a new fight: back to turn 1, the first turn of the fight, with everything fresh. Rolling initiative on the sheet does this too.">New fight</button>
+      </div>
+      <aside class="hb-info" aria-live="polite" hidden></aside>`;
     document.body.appendChild(el);
     this._el = el;
     this._wire(el);
+    // When the bar changes size (a phone's bar settling above the tabs, more rows), the card moves with it.
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => { if (!el.querySelector('.hb-info').hidden) this._placeInfo(this._preview || this._selected); }).observe(el);
+    }
   },
 
   _wire(el) {
@@ -267,12 +287,17 @@ window.Hotbar = {
       if (e.target.closest('.hb-newfight')) { this.newFight(); return; }
       if (e.target.closest('.hb-newturn')) { this.newTurn(); return; }
       if (e.target.closest('[data-hb-init]')) { document.getElementById('initiative')?.click(); return; }
-      if (e.target.closest('.hb-howto')) { this._select(null); return; }
+      if (e.target.closest('[data-hb-close]')) { this._select(null); return; }
+      if (e.target.closest('.hb-howto')) { this._select(this._selected === 'howto' ? null : 'howto'); return; }
       if (e.target.closest('.hb-min')) {
         const collapsed = !el.classList.contains('is-collapsed');
         el.classList.toggle('is-collapsed', collapsed);
         this._setPrefs({ collapsed });
+        // A slot's card goes with the slots.
+        this._preview = null;
+        if (collapsed && this._selected && !['fight', 'howto'].includes(this._selected)) this._selected = null;
         this._place();
+        this.render();
         return;
       }
       if (e.target.closest('.hb-x')) this.close();
@@ -284,45 +309,87 @@ window.Hotbar = {
       this._touchPick = tile.dataset.key;
       this._select(tile.dataset.key);
     });
-    // Pointing at a tile shows it in the pane; leaving the tiles shows the one picked again.
+    // Pointing at a slot (or a status) shows its card over the bar; the card stays while the pointer
+    // goes up into it, and the one picked comes back when the pointer leaves.
     el.addEventListener('mouseover', e => {
-      const key = e.target.closest('.hb-tile')?.dataset.key;
-      if (!key || key === this._preview) return;
-      this._preview = key;
-      this._renderInfo();
+      if (e.target.closest('.hb-info')) { this._holdHover(); return; }
+      this._hover(e.target.closest('.hb-tile, .hb-chip[data-key]')?.dataset.key || null);
     });
-    el.querySelector('.hb-groups').addEventListener('mouseleave', () => { this._preview = null; this._renderInfo(); });
+    el.addEventListener('mouseleave', () => this._hover(null));
     el.addEventListener('focusin', e => {
-      const tile = e.target.closest('.hb-tile');
-      if (tile && tile.dataset.key !== this._preview) { this._preview = tile.dataset.key; this._renderInfo(); }
+      const key = e.target.closest('.hb-tile, .hb-chip[data-key]')?.dataset.key;
+      if (!key) return;
+      clearTimeout(this._hoverT);
+      this._hoverTo = key;
+      if (key !== this._preview) { this._preview = key; this._renderInfo(); }
     });
+    el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) this._hover(null); });
+    // With more slots than fit, the wheel scrolls them sideways.
+    const groups = el.querySelector('.hb-groups');
+    groups.addEventListener('wheel', e => {
+      if (el.classList.contains('is-docked') || groups.scrollWidth <= groups.clientWidth + 1 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      groups.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }, { passive: false });
     el.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !e.target.closest('input')) { e.stopPropagation(); this.close(); }
+      if (e.key !== 'Escape' || e.target.closest('input')) return;
+      e.stopPropagation();
+      // Escape puts a card away first, then the hotbar.
+      if (this._selected) this._select(null); else this.close();
     });
     this._wireDrag(el);
   },
 
-  // Dragged by its title bar; it stays inside the window, and goes back there after a resize.
+  // The pointer is over a slot (`key`), or over nothing that has a card (null). Going from one card
+  // to another waits a moment, so the pointer can cross a slot on its way up to the card shown.
+  _hover(key) {
+    if (this._hoverTo === key) return;
+    clearTimeout(this._hoverT);
+    this._hoverTo = key;
+    if (key === this._preview) return;
+    const go = () => { this._preview = key; this._renderInfo(); };
+    if (key && !this._preview && !this._selected) go();
+    else this._hoverT = setTimeout(go, key ? 90 : 220);
+  },
+  _holdHover() {
+    clearTimeout(this._hoverT);
+    this._hoverTo = this._preview;
+  },
+
+  // Dragged by its top strip; it stays inside the window, and goes back there after a resize.
+  // A double-click puts it back at the bottom, in the middle.
   _wireDrag(el) {
-    const bar = el.querySelector('.hb-titlebar');
+    const bar = el.querySelector('.hb-head');
     let start = null;
+    bar.addEventListener('dblclick', e => {
+      if (e.target.closest('button') || el.classList.contains('is-docked')) return;
+      this._setPrefs({ left: null, top: null });
+      this._place();
+      this._renderInfo();
+    });
     bar.addEventListener('pointerdown', e => {
       if (e.target.closest('button') || el.classList.contains('is-docked') || e.button !== 0) return;
       const r = el.getBoundingClientRect();
-      start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+      start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
       bar.setPointerCapture(e.pointerId);
-      el.classList.add('is-dragging');
     });
     bar.addEventListener('pointermove', e => {
       if (!start) return;
+      // A click (or a double-click) on the strip isn't a drag.
+      if (!start.moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4) return;
+      start.moved = true;
+      el.classList.add('is-dragging');
       this._moveTo(start.left + e.clientX - start.x, start.top + e.clientY - start.y);
     });
     const end = () => {
       if (!start) return;
+      const moved = start.moved;
       start = null;
       el.classList.remove('is-dragging');
+      if (!moved) return;
       const r = el.getBoundingClientRect();
       this._setPrefs({ left: Math.round(r.left), top: Math.round(r.top) });
+      this._renderInfo();
     };
     bar.addEventListener('pointerup', end);
     bar.addEventListener('pointercancel', end);
@@ -349,38 +416,80 @@ window.Hotbar = {
       el.style.cssText = '';
       const tabs = document.getElementById('sheet-tabs');
       if (tabs && getComputedStyle(tabs).position === 'fixed') el.style.bottom = `${tabs.offsetHeight}px`;
-      return;
-    }
-    if (p.left != null && p.top != null) this._moveTo(p.left, p.top);
+    } else if (p.left != null && p.top != null) this._moveTo(p.left, p.top);
     else { el.style.left = ''; el.style.top = ''; el.style.bottom = ''; el.style.transform = ''; }
+    // The card goes with the bar.
+    if (!el.querySelector('.hb-info').hidden) this._placeInfo(this._preview || this._selected);
   },
 
   // ---------- Drawing ----------
 
   render() {
     if (!this._el || !this.isOpen || !CharStore.activeId) return;
-    const groupsEl = this._el.querySelector('.hb-groups');
-    const scroll = groupsEl?.scrollTop || 0;
+    const el = this._el;
+    const groupsEl = el.querySelector('.hb-groups');
+    const scroll = { left: groupsEl.scrollLeft, top: groupsEl.scrollTop };
     const focusKey = document.activeElement?.closest?.('.hb-tile')?.dataset.key;
     let tiles = [];
     try { tiles = this._buildTiles(); } catch (err) { console.error('Hotbar: could not list the tiles', err); }
     this._tiles = tiles;
     const t = this._turn();
     this._L = this._limits();
-    const turnNo = this._el.querySelector('.hb-turn-no');
+    const turnNo = el.querySelector('.hb-turn-no');
     turnNo.textContent = t.turn === 1 ? 'Turn 1 · first' : `Turn ${t.turn}`;
     turnNo.title = t.turn === 1 ? 'Your first turn of the fight. Some features only work now.' : `Turn ${t.turn} of the fight`;
-    this._el.querySelector('.hb-econ').innerHTML = this._econHtml(t);
-    this._el.querySelector('.hb-alerts').innerHTML = this._alertsHtml(t);
-    this._el.querySelector('.hb-filters').innerHTML = this.FILTERS.map(([k, label]) => {
+    turnNo.classList.toggle('is-first', t.turn === 1);
+    el.querySelector('.hb-econ').innerHTML = this._econHtml(t, tiles);
+    el.querySelector('.hb-alerts').innerHTML = this._alertsHtml(t);
+    this._renderPortrait();
+    el.querySelector('.hb-filters').innerHTML = this.FILTERS.map(([k, label, icon]) => {
       const n = k === 'all' ? tiles.length : tiles.filter(x => x.kind === k).length;
-      return `<button type="button" class="hb-filter${this._filter === k ? ' is-on' : ''}" data-filter="${k}" aria-pressed="${this._filter === k}">${label}<span class="hb-filter-n">${n}</span></button>`;
+      const on = this._filter === k;
+      return `<button type="button" class="hb-filter${on ? ' is-on' : ''}" data-filter="${k}" aria-pressed="${on}" title="${label} (${n})" aria-label="${label}, ${n}">${this._icon(icon)}<span class="hb-filter-n" aria-hidden="true">${n}</span></button>`;
     }).join('');
     groupsEl.innerHTML = this._groupsHtml(tiles);
-    groupsEl.scrollTop = scroll;
+    groupsEl.scrollLeft = scroll.left;
+    groupsEl.scrollTop = scroll.top;
     if (focusKey) groupsEl.querySelector(`.hb-tile[data-key="${CSS.escape(focusKey)}"]`)?.focus();
-    if (this._selected && this._selected !== 'fight' && !tiles.some(x => x.key === this._selected)) this._selected = null;
+    // The round button calls for the next turn once the action (and any bonus action there is) is used.
+    const actionDone = t.actionsUsed >= t.actions && !(t.attacksLeft > 0);
+    el.querySelector('.hb-newturn').classList.toggle('is-done', actionDone && (t.bonus || !tiles.some(x => x.cost === 'bonus')));
+    el.querySelector('.hb-howto').classList.toggle('is-on', this._selected === 'howto');
+    if (this._selected && !['fight', 'howto'].includes(this._selected) && !tiles.some(x => x.key === this._selected)) this._selected = null;
     this._renderInfo();
+  },
+
+  // The portrait (the sheet's picture, or the name's first letter), the armor class and the hit
+  // points. The picture is only put in again when it changes.
+  _renderPortrait() {
+    const el = this._el;
+    const name = String(CharStore.lv('charName', '') || '').trim();
+    const pic = CharStore.lv('portraitData', '') || '';
+    // As the sheet shows it: the field, or its placeholder while nothing is entered.
+    const acEl = document.getElementById('armorClass');
+    const ac = acEl?.value || acEl?.placeholder || '';
+    const face = `<div class="hb-face">${pic ? `<img src="${this._esc(pic)}" alt="">` : `<span class="hb-face-initial">${this._esc((name[0] || '?').toUpperCase())}</span>`}${ac ? `<span class="hb-ac" title="Armor Class ${this._esc(ac)}"><span>${this._esc(ac)}</span></span>` : ''}</div>
+      <div class="hb-name" title="${this._esc(name)}">${this._esc(name || 'Unnamed')}</div><div class="hb-port-hp"></div>`;
+    const port = el.querySelector('.hb-port');
+    if (this._faceHtml !== face) { port.innerHTML = face; this._faceHtml = face; }
+    const hp = this._hpHtml();
+    port.querySelector('.hb-port-hp').innerHTML = hp;
+    el.querySelector('.hb-head-hp').innerHTML = `${hp}${ac ? `<span class="hb-ac-text">AC ${this._esc(ac)}</span>` : ''}`;
+  },
+
+  _hpHtml() {
+    const cur = Math.max(0, parseInt(CharStore.lv('hpCurrent', 0)) || 0);
+    let max = 0;
+    try { max = Sheet.hpMaxNow(); } catch { max = parseInt(CharStore.lv('hpMax', 0)) || 0; }
+    const temp = Math.max(0, parseInt(CharStore.lv('hpTemp', 0)) || 0);
+    const scale = Math.max(1, max + temp, cur + temp);
+    const pct = n => `${Math.round((n / scale) * 1000) / 10}%`;
+    const low = max > 0 && cur / max <= 0.25;
+    const tip = `Hit points: ${cur} of ${max}${temp ? `, and ${temp} temporary` : ''}`;
+    return `<div class="hb-hp" title="${tip}" role="img" aria-label="${tip}">
+      <span class="hb-hp-fill${low ? ' is-low' : ''}" style="width:${pct(cur)}"></span>
+      ${temp ? `<span class="hb-hp-temp" style="left:${pct(cur)};width:${pct(temp)};right:auto"></span>` : ''}
+      <span class="hb-hp-text">${cur} / ${max}${temp ? ` +${temp}` : ''}</span></div>`;
   },
 
   _esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
@@ -391,9 +500,9 @@ window.Hotbar = {
   _ordinal(n) { return typeof SpellPopup !== 'undefined' ? SpellPopup.ORDINALS[n] : `${n}`; },
   _plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; },
 
-  // The turn: a mark for each action, bonus action and reaction (hollow once used), the movement
-  // left, the attacks left in an Attack action, and the spell slots.
-  _econHtml(t) {
+  // The turn: a mark for each action, bonus action and reaction (dim once used), the movement left,
+  // the attacks left in an Attack action, then the spell slots and the pools several slots share.
+  _econHtml(t, tiles = []) {
     const marks = (kind, total, used) => Array.from({ length: total }, (_, i) =>
       `<span class="hb-mark is-${kind}${i < total - used ? '' : ' is-used'}"></span>`).join('');
     const token = (kind, label, total, used, tip) => `
@@ -407,36 +516,54 @@ window.Hotbar = {
     // Before attacking: how many attacks the Attack action makes (when more than one).
     const count = t.attacksLeft == null && t.actionsUsed < t.actions ? this._attackCount() : null;
     const attacks = t.attacksLeft != null && t.attacksLeft > 0
-      ? `<span class="hb-attacks" title="You took the Attack action. Each weapon attack, grapple or shove uses one of these.">${this._plural(t.attacksLeft, 'attack')} left</span>`
-      : count && count.n > 1 ? `<span class="hb-attacks is-hint${count.amb ? ' is-first' : ''}" title="${this._esc(count.why)}">Attack action: ${count.n} attacks</span>` : '';
-    const slots = [];
+      ? `<span class="hb-attacks" title="You took the Attack action. Each weapon attack, grapple or shove uses one of these.">${this._icon('sword')}${this._plural(t.attacksLeft, 'attack')} left</span>`
+      : count && count.n > 1 ? `<span class="hb-attacks is-hint${count.amb ? ' is-first' : ''}" title="${this._esc(count.why)}">${this._icon('sword')}Attack action: ${count.n} attacks</span>` : '';
+    const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+    const pools = [];
     for (let lvl = 1; lvl <= 9; lvl++) {
       const max = CharStore.lv(`slotMax_${lvl}`, 0);
       if (!max) continue;
       const leftN = Sheet._slotsLeft(lvl);
-      slots.push(`<span class="hb-slot${leftN ? '' : ' is-empty'}" title="${leftN} of ${max} ${this._ordinal(lvl)}-level spell slots left"><b>${lvl}</b>${Array.from({ length: max }, (_, i) => `<i class="${i < leftN ? 'is-full' : ''}"></i>`).join('')}</span>`);
+      pools.push(`<span class="hb-slot${leftN ? '' : ' is-empty'}" title="${leftN} of ${max} ${this._ordinal(lvl)}-level spell slots left"><b>${ROMAN[lvl]}</b>${Array.from({ length: max }, (_, i) => `<i class="${i < leftN ? 'is-full' : ''}"></i>`).join('')}</span>`);
     }
+    this._poolsFor(tiles).forEach(r => {
+      const leftN = this._resLeft(r);
+      const color = this.POOL_COLORS[r.name.toLowerCase()] || '';
+      const marks = r.max <= 8
+        ? Array.from({ length: r.max }, (_, i) => `<i class="${i < leftN ? 'is-full' : ''}"></i>`).join('')
+        : `<span class="hb-pool-n">${leftN}<small>/${r.max}</small></span>`;
+      pools.push(`<span class="hb-pool" title="${this._esc(`${leftN} of ${r.max} ${r.label || r.name} left. They come back on a ${this._restWord(r)}.`)}"${color ? ` style="--hb-pool:${color}"` : ''}><span class="hb-pool-name">${this._esc(r.label || r.name)}</span>${marks}</span>`);
+    });
     return `
       <div class="hb-tokens">
         ${token('action', 'Action', t.actions, t.actionsUsed, 'Your action. Click to mark it used, or to get it back.')}
         ${token('bonus', 'Bonus', 1, t.bonus ? 1 : 0, 'Your bonus action. Click to mark it used, or to get it back.')}
         ${token('reaction', 'Reaction', 1, t.reaction ? 1 : 0, 'Your reaction: it comes back at the start of your turn. Click to mark it used, or to get it back.')}
       </div>
+      <span class="hb-sep" aria-hidden="true"></span>
       <div class="hb-move" title="Movement: you can split it up, before and after your action. Dash adds your speed again.">
-        <span class="hb-move-label">Move</span>
-        <button type="button" class="hb-move-btn" data-move="5" aria-label="Move 5 feet" title="Move 5 feet"${left <= 0 ? ' disabled' : ''}>−5</button>
+        <span class="hb-move-icon" aria-hidden="true">${this._icon('boot')}</span>
         <span class="hb-move-bar"><span class="hb-move-fill" style="width:${pct}%"></span></span>
+        <span class="hb-move-num"><b>${left}</b> / ${total} ft</span>
+        <button type="button" class="hb-move-btn" data-move="5" aria-label="Move 5 feet" title="Move 5 feet"${left <= 0 ? ' disabled' : ''}>−5</button>
         <button type="button" class="hb-move-btn" data-move="-5" aria-label="Give back 5 feet" title="Give back 5 feet"${t.moved <= 0 ? ' disabled' : ''}>+5</button>
-        <span class="hb-move-num"><b>${left}</b>/${total} ft</span>
       </div>
       ${attacks}
-      ${slots.length ? `<div class="hb-slots" aria-label="Spell slots">${slots.join('')}</div>` : ''}`;
+      ${pools.length ? `<div class="hb-pools hb-slots" aria-label="Spell slots and uses">${pools.join('')}</div>` : ''}`;
+  },
+
+  // The limited resources that more than one slot spends (ki, superiority dice, Channel Divinity),
+  // or that are a big pool (Lay on Hands). A resource only one slot uses shows on that slot.
+  _poolsFor(tiles) {
+    const uses = {};
+    tiles.forEach(x => { if (x.resName) uses[x.resName] = (uses[x.resName] || 0) + 1; });
+    return Object.entries(uses).map(([name, n]) => ({ r: this._resource(name), n }))
+      .filter(({ r, n }) => r && r.max > 0 && (n > 1 || r.max > 9)).map(({ r }) => r);
   },
 
   // Conditions that change what you can do, and what's going on (Dodge, a rage, concentration).
   _alertsHtml(t) {
     const L = this._L || this._limits();
-    const chips = [];
     const flagWords = {
       dodge: ['Dodging', 'Attacks against you have disadvantage, and your Dexterity saves have advantage, until your next turn.'],
       disengage: ['Disengaged', 'Moving away doesn\'t provoke opportunity attacks this turn.'],
@@ -445,28 +572,56 @@ window.Hotbar = {
       hidden: ['Hiding', 'Until you\'re found, or you attack or cast a spell.'],
       reckless: ['Reckless', 'Advantage on your Strength melee attacks this turn; attacks against you have advantage until your next turn.'],
     };
-    (t.flags || []).forEach(f => { if (flagWords[f]) chips.push(`<span class="hb-chip" title="${this._esc(flagWords[f][1])}">${flagWords[f][0]}<button type="button" class="hb-chip-x" data-flag-x="${f}" aria-label="End ${flagWords[f][0]}">✕</button></span>`); });
-    if (t.lasting?.rage) chips.push(`<span class="hb-chip is-rage" title="Advantage on Strength checks and saves, extra melee damage, resistance to bludgeoning, piercing and slashing damage. You can't cast or concentrate on spells. It ends after a minute, or early if your turn ends without you attacking or taking damage.">Raging<button type="button" class="hb-chip-x" data-flag-x="rage" aria-label="End the rage">✕</button></span>`);
+    // Each chip has a card (pointing at it shows it); some can be ended with their ✕.
+    const list = [];
+    (t.flags || []).forEach(f => { if (flagWords[f]) list.push({ id: f, label: flagWords[f][0], text: flagWords[f][1], end: f }); });
+    if (t.lasting?.rage) list.push({ id: 'rage', label: 'Raging', cls: 'is-rage', end: 'rage', text: 'Advantage on Strength checks and saves, extra melee damage, resistance to bludgeoning, piercing and slashing damage. You can\'t cast or concentrate on spells. It ends after a minute, or early if your turn ends without you attacking or taking damage.' });
     const conc = CharStore.lv('combat_concentrating', false) && CharStore.lv('combat_concSpell', '');
-    if (conc) chips.push(`<span class="hb-chip is-conc" title="Casting another concentration spell ends it. Taking damage asks for a Constitution save.">Concentrating: ${this._esc(conc)}</span>`);
-    const notes = L.notes.map(n => `<p class="hb-alert${n.bad ? ' is-bad' : n.good ? ' is-good' : ''}">${this._esc(n.text)}</p>`).join('');
-    return (chips.length ? `<div class="hb-chips">${chips.join('')}</div>` : '') + notes;
+    if (conc) list.push({ id: 'conc', label: `Concentrating: ${conc}`, cls: 'is-conc', text: 'Casting another concentration spell ends it. Taking damage asks for a Constitution save.' });
+    L.notes.forEach((n, i) => list.push({ id: `note${i}`, label: n.label, text: n.text, cls: n.bad ? 'is-bad' : n.good ? 'is-good' : 'is-note' }));
+    this._chips = list.map(c => ({ ...c, key: `chip:${c.id}` }));
+    return this._chips.map(c => `<span class="hb-chip ${c.cls || ''}${c.end ? ' has-x' : ''}" data-key="${this._esc(c.key)}" tabindex="0" aria-label="${this._esc(`${c.label}. ${c.text}`)}">${this._esc(c.label)}${c.end ? `<button type="button" class="hb-chip-x" data-flag-x="${c.end}" aria-label="End ${this._esc(c.label)}">✕</button>` : ''}</span>`).join('');
   },
 
+  // A section of slots for each kind of action, side by side, each filled row by row, with empty
+  // slots evening out its last row; more empty slots fill the bar after the last section.
   _groupsHtml(tiles) {
     const shown = this._filter === 'all' ? tiles : tiles.filter(x => x.kind === this._filter);
-    const html = this.GROUPS.map(g => {
-      const list = shown.filter(x => x.group === g.key);
-      if (!list.length && this._filter !== 'all') return '';
-      const empty = g.key === 'bonus' ? 'Nothing gives you a bonus action yet. Some class features, feats and spells do.'
-        : g.key === 'reaction' ? 'Nothing here.' : 'Nothing here.';
+    const groups = this.GROUPS.map(g => ({ g, list: shown.filter(x => x.group === g.key) })).filter(x => x.list.length);
+    if (!groups.length) return '<p class="hb-none">Nothing of that kind yet.</p>';
+    const { rows, spare } = this._layout(groups);
+    this._el.querySelector('.hb-groups').dataset.rows = rows;
+    const empty = n => '<span class="hb-empty" aria-hidden="true"></span>'.repeat(Math.max(0, n));
+    const html = groups.map(({ g, list }) => {
+      const cols = Math.ceil(list.length / rows);
       return `
-        <section class="hb-group" data-group="${g.key}">
-          <h3 class="hb-group-head" title="${this._esc(g.rule)}"><span class="hb-mark is-${g.key}"></span><span>${g.label}</span></h3>
-          <div class="hb-tiles">${list.length ? list.map(x => this._tileHtml(x)).join('') : `<p class="hb-none">${empty}</p>`}</div>
-        </section>`;
+      <section class="hb-group" data-group="${g.key}" aria-label="${this._esc(g.label)}">
+        <h3 class="hb-group-head" title="${this._esc(`${g.label}: ${g.rule}`)}"><span class="hb-mark is-${g.key}"></span><span>${g.short}</span></h3>
+        <div class="hb-tiles" style="--hb-cols:${cols}">${list.map(x => this._tileHtml(x)).join('')}${empty(cols * rows - list.length)}</div>
+      </section>`;
     }).join('');
-    return html || '<p class="hb-none">Nothing of that kind yet.</p>';
+    return html + (spare ? `<div class="hb-group is-filler" aria-hidden="true"><span class="hb-group-head">&nbsp;</span><div class="hb-tiles" style="--hb-cols:${spare}">${empty(spare * rows)}</div></div>` : '');
+  },
+
+  // How many rows of slots (two, or more when they wouldn't fit across), and how many columns of
+  // empty slots are left over after the last section.
+  _layout(groups) {
+    const box = this._el.querySelector('.hb-groups');
+    const cs = getComputedStyle(this._el);
+    const slot = parseFloat(cs.getPropertyValue('--hb-slot')) || 64;
+    const gap = parseFloat(cs.getPropertyValue('--hb-gap')) || 4;
+    const pad = parseFloat(getComputedStyle(box).paddingLeft) + parseFloat(getComputedStyle(box).paddingRight);
+    const room = box.clientWidth - pad;
+    // Between two sections: the row's gap and the divider's padding.
+    const between = 20;
+    const width = r => groups.reduce((w, { list }, i) => {
+      const cols = Math.ceil(list.length / r);
+      return w + cols * slot + (cols - 1) * gap + (i ? between : 0);
+    }, 0);
+    let rows = 2;
+    while (rows < 4 && width(rows) > room) rows++;
+    const spare = Math.floor((room - width(rows) - 10 + gap) / (slot + gap));
+    return { rows, spare: room > 0 ? Math.max(0, spare) : 0 };
   },
 
   _tileHtml(x) {
@@ -477,19 +632,23 @@ window.Hotbar = {
     if (st.blocked) cls.push('is-blocked');
     if (st.active) cls.push('is-active');
     if (this._selected === x.key) cls.push('is-selected');
+    if (x.kind === 'spell' && !x.corner) cls.push('is-cantrip');
     const style = x.color ? ` style="--hb-ic:${this._esc(x.color)}"` : '';
-    // A weapon wears the mark its row has in the attacks table (the Arcane look draws those).
-    const iconHtml = x.mask
-      ? `<span class="hb-tile-mask" style="-webkit-mask-image:${this._esc(x.mask)};mask-image:${this._esc(x.mask)}"></span>`
-      : this._icon(x.icon);
     const label = `${x.name}. ${this.COST_WORDS[x.cost] || ''}${x.badge ? `. ${x.badgeTip || x.badge}` : ''}${st.why ? `. ${st.why}` : ''}`;
     return `<button type="button" class="${cls.join(' ')}" data-key="${this._esc(x.key)}" data-cost="${x.cost}"${style} aria-label="${this._esc(label)}">
-      <span class="hb-tile-icon">${iconHtml}</span>
+      <span class="hb-tile-icon">${this._tileIcon(x)}</span>
       ${x.corner ? `<span class="hb-tile-corner">${this._esc(x.corner)}</span>` : ''}
       ${x.badge ? `<span class="hb-tile-badge">${this._esc(x.badge)}</span>` : ''}
       ${x.conc ? '<span class="hb-tile-conc" title="Concentration">C</span>' : ''}
       <span class="hb-tile-name">${this._esc(x.short || x.name)}</span>
     </button>`;
+  },
+
+  // A weapon wears the mark its row has in the attacks table (the Arcane look draws those).
+  _tileIcon(x) {
+    return x.mask
+      ? `<span class="hb-tile-mask" style="-webkit-mask-image:${this._esc(x.mask)};mask-image:${this._esc(x.mask)}"></span>`
+      : this._icon(x.icon);
   },
 
   // What stops a tile now, or dims it: its cost is used, it has nothing left, or a rule is in the way.
@@ -519,63 +678,114 @@ window.Hotbar = {
     return '';
   },
 
-  // The pane beside the tiles: the tile pointed at or picked, what it costs and does, and what using it did.
+  // The card over the bar: the slot (or status) pointed at, or else the one picked, with what it
+  // costs and does, and what using it did. With nothing pointed at or picked, there's no card.
   _renderInfo() {
     const pane = this._el?.querySelector('.hb-info');
     if (!pane) return;
     const key = this._preview || this._selected;
-    if (key === 'fight') { pane.innerHTML = this._fightInfoHtml(this._result?.key === 'fight' ? this._result : null); return; }
-    const x = key && this._tiles.find(t => t.key === key);
-    if (!x) { pane.innerHTML = this._howtoHtml(); return; }
+    const pinned = !!key && key === this._selected;
+    let html = '';
+    try { html = this._cardHtml(key, pinned); } catch (err) { console.error('Hotbar: could not draw the card', err); }
+    if (!html) { pane.hidden = true; pane.innerHTML = ''; return; }
+    pane.innerHTML = html;
+    pane.hidden = false;
+    pane.classList.toggle('is-pinned', pinned);
+    this._placeInfo(key);
+  },
+
+  // The card's top: an icon in its frame, the name, and what it costs. A card that was picked (not
+  // just pointed at) has a ✕ to put it away.
+  _cardHead({ icon = '', color = '', mark = '', name, cost = '', pinned }) {
+    return `<div class="hb-info-head">
+      ${icon ? `<span class="hb-info-icon"${color ? ` style="--hb-ic:${this._esc(color)}"` : ''}>${icon}</span>` : ''}
+      <div class="hb-info-title"><div class="hb-info-name">${this._esc(name)}</div>${cost ? `<div class="hb-info-cost">${mark ? `<span class="hb-mark is-${mark}"></span>` : ''}<span>${this._esc(cost)}</span></div>` : ''}</div>
+      ${pinned ? '<button type="button" class="hb-icon-btn hb-info-close" data-hb-close title="Put this card away (Esc)" aria-label="Close the card">✕</button>' : ''}
+    </div>`;
+  },
+
+  _cardHtml(key, pinned) {
+    if (!key) return '';
+    if (key === 'fight') return this._fightInfoHtml(this._result?.key === 'fight' ? this._result : null, pinned);
+    if (key === 'howto') return this._howtoHtml(pinned);
+    if (key.startsWith('chip:')) {
+      const c = (this._chips || []).find(x => x.key === key);
+      if (!c) return '';
+      return `${this._cardHead({ name: c.label, pinned })}<div class="hb-info-scroll"><p class="hb-info-body">${this._esc(c.text)}</p>${c.end ? '<p class="hb-text-faint">Its ✕ ends it.</p>' : ''}</div>`;
+    }
+    const x = this._tiles.find(t => t.key === key);
+    if (!x) return '';
     const st = this._tileState(x);
     const res = this._result?.key === x.key ? this._result : null;
     let body = '';
     try { body = x.info?.() || ''; } catch (err) { console.error(err); }
     const cost = x.cost === 'attack' ? 'Uses one attack of your Attack action' : this.COST_WORDS[x.cost];
-    const extra = x.costNote ? ` · ${x.costNote}` : '';
-    pane.innerHTML = `
-      <div class="hb-info-head">
-        <span class="hb-mark is-${x.cost === 'attack' ? 'action' : x.cost}"></span>
-        <div class="hb-info-title"><div class="hb-info-name">${this._esc(x.name)}</div><div class="hb-info-cost">${this._esc(cost + extra)}</div></div>
-      </div>
-      ${st.why && !res?.warn ? `<p class="hb-info-why${st.blocked ? ' is-bad' : ''}">${this._esc(st.why)}</p>` : ''}
-      ${res ? `<div class="hb-result">${res.note ? `<p class="hb-result-note${res.warn ? ' is-warn' : ''}">${res.note}</p>` : ''}${res.html || ''}
-        <div class="hb-result-acts">${(res.buttons || []).map((b, i) => `<button type="button" class="hb-btn${b.primary ? ' is-primary' : ''}" data-hb-act="${i}">${this._esc(b.label)}</button>`).join('')}${res.undo ? `<button type="button" class="hb-btn is-quiet" data-hb-act="-1">Undo</button>` : ''}</div></div>`
-        : `<div class="hb-info-go"><button type="button" class="hb-btn is-primary" data-hb-go="${this._esc(x.key)}">${this._esc(x.verb || 'Use it')}</button></div>`}
-      <div class="hb-info-body">${body}</div>`;
+    const head = this._cardHead({ icon: this._tileIcon(x), color: x.color, mark: x.cost === 'attack' ? 'action' : x.cost, name: x.name, cost: cost + (x.costNote ? ` · ${x.costNote}` : ''), pinned });
+    // Just used, its cost being spent is what's expected, not news; a warning says it already.
+    const why = st.why && !res?.warn && !(res && st.spent) ? `<p class="hb-info-why${st.blocked ? ' is-bad' : ''}">${this._esc(st.why)}</p>` : '';
+    const result = res ? `<div class="hb-result">${res.note ? `<p class="hb-result-note${res.warn ? ' is-warn' : ''}">${res.note}</p>` : ''}${res.html || ''}
+      <div class="hb-result-acts">${(res.buttons || []).map((b, i) => `<button type="button" class="hb-btn${b.primary ? ' is-primary' : ''}" data-hb-act="${i}">${this._esc(b.label)}</button>`).join('')}${res.undo ? `<button type="button" class="hb-btn is-quiet" data-hb-act="-1">Undo</button>` : ''}</div></div>` : '';
+    // Picked with a tap and not used yet: a button uses it. (Pointed at, clicking the slot does.)
+    const go = !res && pinned ? `<div class="hb-info-go"><button type="button" class="hb-btn is-primary" data-hb-go="${this._esc(x.key)}">${this._esc(x.verb || 'Use it')}</button></div>` : '';
+    // Once it's used, what it does folds away under Details, so the card stays small.
+    const details = !body ? '' : res ? `<details class="hb-rules"><summary>Details</summary><div class="hb-info-body">${body}</div></details>` : `<div class="hb-info-body">${body}</div>`;
+    return `${head}<div class="hb-info-scroll">${why}${result}${go}${details}</div>`;
   },
 
-  _howtoHtml() {
-    return `
-      <div class="hb-howto-box">
-        <div class="hb-info-name">Your turn</div>
+  // Over the slot it's about (under it when the bar is near the top), kept on the screen. On a
+  // phone it spans the width above the docked bar.
+  _placeInfo(key) {
+    const el = this._el;
+    const pane = el.querySelector('.hb-info');
+    const box = el.getBoundingClientRect();
+    if (el.classList.contains('is-docked')) {
+      pane.classList.remove('is-below');
+      pane.style.left = '';
+      pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(window.innerHeight * 0.45, box.top - 16)))}px`;
+      return;
+    }
+    const sel = key === 'fight' ? '.hb-newfight' : key === 'howto' ? '.hb-howto' : `[data-key="${CSS.escape(key)}"]`;
+    const a = el.querySelector(sel)?.getBoundingClientRect();
+    const above = box.top - 24;
+    const below = window.innerHeight - box.bottom - 24;
+    const flip = above < 260 && below > above;
+    pane.classList.toggle('is-below', flip);
+    pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(window.innerHeight * 0.7, flip ? below : above)))}px`;
+    const w = pane.offsetWidth;
+    const cx = a && a.width ? a.left + a.width / 2 : box.left + box.width / 2;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
+    pane.style.left = `${Math.round(left - box.left)}px`;
+  },
+
+  _howtoHtml(pinned) {
+    return `${this._cardHead({ icon: this._icon('ready'), name: 'Your turn', cost: 'How a turn works', pinned })}
+      <div class="hb-info-scroll hb-howto-box">
         <p>On your turn you can <b>move</b> up to your speed and take <b>one action</b>. You can split your move around the action.</p>
+        <p><span class="hb-mark is-action"></span> Your <b>action</b>: attack, cast a spell, Dash, Dodge and the rest.</p>
         <p><span class="hb-mark is-bonus"></span> A <b>bonus action</b> too, but only if a feature or spell gives you one.</p>
         <p><span class="hb-mark is-reaction"></span> One <b>reaction</b> a round, when its trigger happens, even on someone else's turn.</p>
         <p><span class="hb-mark is-free"></span> Some things take <b>no action</b>: speaking a few words, drawing a weapon as you attack, or a feature used when you hit.</p>
-        <p class="hb-howto-tip">Point at a tile to see what it does. Click it to use it. Press <b>New turn</b> when your turn comes round again, and <b>New fight</b> when a fight starts (rolling initiative on the sheet does that too): some features work only on your first turn.</p>
+        <p class="hb-howto-tip">Point at a slot to see what it does. Click it to use it. Press <b>New turn</b> when your turn comes round again, and <b>New fight</b> when a fight starts (rolling initiative on the sheet does that too): some features work only on your first turn.</p>
       </div>`;
   },
 
   // The start of a fight: initiative, surprise, and what this character gets on its first turn.
-  _fightInfoHtml(res) {
+  _fightInfoHtml(res, pinned) {
     const init = document.getElementById('initiative')?.textContent.trim() || '';
     const first = this._firstTurnFeatures();
     const t = this._turn();
-    return `
-      <div class="hb-info-head">
-        <span class="hb-mark is-free"></span>
-        <div class="hb-info-title"><div class="hb-info-name">A new fight</div><div class="hb-info-cost">${t.turn === 1 ? 'Turn 1: your first turn of the fight' : `Turn ${t.turn} of the fight`}</div></div>
-      </div>
-      ${res?.note ? `<p class="hb-result-note">${this._esc(res.note)}</p>` : ''}
-      <div class="hb-info-go">
-        <button type="button" class="hb-btn is-primary" data-hb-init>Roll initiative${init ? ` ${this._esc(init)}` : ''}</button>
-        ${res?.undo ? '<button type="button" class="hb-btn is-quiet" data-hb-act="-1">Undo</button>' : ''}
-      </div>
-      <div class="hb-info-body">
-        <p>Everyone rolls initiative, and turns go from the highest roll down. When yours comes, use the tiles; press <b>New turn</b> each time it comes round again.</p>
-        ${first.length ? `<p class="hb-rule"><b>On your first turn</b></p>${first.map(f => `<p class="hb-first"><b>${this._esc(f.name)}.</b> ${this._esc(f.does)}</p>`).join('')}` : ''}
-        <p class="hb-text-faint">Surprised? If you didn't notice the enemy before the fight began, you can't move or take an action on your first turn, and you can't take a reaction until that turn ends.</p>
+    return `${this._cardHead({ icon: this._icon('swords'), name: 'A new fight', cost: t.turn === 1 ? 'Turn 1: your first turn of the fight' : `Turn ${t.turn} of the fight`, pinned })}
+      <div class="hb-info-scroll">
+        ${res?.note ? `<p class="hb-result-note">${this._esc(res.note)}</p>` : ''}
+        <div class="hb-info-go">
+          <button type="button" class="hb-btn is-primary" data-hb-init>Roll initiative${init ? ` ${this._esc(init)}` : ''}</button>
+          ${res?.undo ? '<button type="button" class="hb-btn is-quiet" data-hb-act="-1">Undo</button>' : ''}
+        </div>
+        <div class="hb-info-body">
+          <p>Everyone rolls initiative, and turns go from the highest roll down. When yours comes, use the slots; press <b>New turn</b> each time it comes round again.</p>
+          ${first.length ? `<p class="hb-rule"><b>On your first turn</b></p>${first.map(f => `<p class="hb-first"><b>${this._esc(f.name)}.</b> ${this._esc(f.does)}</p>`).join('')}` : ''}
+          <p class="hb-text-faint">Surprised? If you didn't notice the enemy before the fight began, you can't move or take an action on your first turn, and you can't take a reaction until that turn ends.</p>
+        </div>
       </div>`;
   },
 
@@ -583,6 +793,7 @@ window.Hotbar = {
     this._selected = key;
     this._preview = null;
     this._el?.querySelectorAll('.hb-tile').forEach(b => b.classList.toggle('is-selected', b.dataset.key === key));
+    this._el?.querySelector('.hb-howto')?.classList.toggle('is-on', key === 'howto');
     this._renderInfo();
   },
 
@@ -726,8 +937,11 @@ window.Hotbar = {
     return cond ? (cond.type === 'zero' ? 0 : Math.floor(full / 2)) : full;
   },
 
+  // What conditions stop or change, and what the first turn of a fight gives. Each note is a status
+  // chip on the bar: its label, and the text its card shows.
   _limits() {
     const out = { noActions: false, noActionsWhy: '', notes: [] };
+    const note = (label, text, kind = {}) => out.notes.push({ label, text, ...kind });
     let conds = [];
     try { conds = Sheet._activeConditions() || []; } catch { conds = CharStore.lv('conditions', []) || []; }
     const has = c => conds.includes(c);
@@ -735,20 +949,20 @@ window.Hotbar = {
     if (down.length) {
       out.noActions = true;
       out.noActionsWhy = `${down[0]}: you can't take actions or reactions.`;
-      out.notes.push({ bad: true, text: `${down.join(', ')}: you can't take actions or reactions.${down.some(c => c !== 'Incapacitated') ? ' You can\'t move either.' : ''}` });
+      note(down.join(', '), `You can't take actions or reactions.${down.some(c => c !== 'Incapacitated') ? ' You can\'t move either.' : ''}`, { bad: true });
     }
     const hp = parseInt(CharStore.lv('hpCurrent', 1));
     if (!down.includes('Unconscious') && hp === 0 && parseInt(CharStore.lv('hpMax', 0)) > 0) {
-      out.notes.push({ bad: true, text: 'At 0 hit points you\'re unconscious: on your turn, roll a death saving throw instead.' });
+      note('0 hit points', 'At 0 hit points you\'re unconscious: on your turn, roll a death saving throw instead.', { bad: true });
     }
-    if (has('Grappled') || has('Restrained')) out.notes.push({ bad: true, text: `${has('Restrained') ? 'Restrained' : 'Grappled'}: your speed is 0. To break free, use your action for an Athletics or Acrobatics check.` });
-    if (has('Prone')) out.notes.push({ text: 'Prone: standing up costs half your speed, and crawling costs double. Your attacks have disadvantage; attackers next to you have advantage.' });
-    if (has('Frightened')) out.notes.push({ text: 'Frightened: you can\'t move closer to what frightens you, and you have disadvantage on checks and attacks while you can see it.' });
-    if (has('Charmed')) out.notes.push({ text: 'Charmed: you can\'t attack the creature that charmed you, or target it with harmful spells or features.' });
-    if (has('Blinded')) out.notes.push({ text: 'Blinded: your attacks have disadvantage, and attacks against you have advantage.' });
-    if (has('Poisoned')) out.notes.push({ text: 'Poisoned: disadvantage on your attack rolls and ability checks.' });
-    if (has('Restrained')) out.notes.push({ text: 'Restrained: your attacks and Dexterity saves have disadvantage; attacks against you have advantage.' });
-    if (this._turn().turn === 1) this._firstTurnFeatures().forEach(f => out.notes.push({ good: true, text: `First turn · ${f.name}: ${f.short || f.does}` }));
+    if (has('Restrained')) note('Restrained', 'Your speed is 0. Your attacks and Dexterity saves have disadvantage; attacks against you have advantage. To break free, use your action for an Athletics or Acrobatics check.', { bad: true });
+    else if (has('Grappled')) note('Grappled', 'Your speed is 0. To break free, use your action for an Athletics or Acrobatics check.', { bad: true });
+    if (has('Prone')) note('Prone', 'Standing up costs half your speed, and crawling costs double. Your attacks have disadvantage; attackers next to you have advantage.');
+    if (has('Frightened')) note('Frightened', 'You can\'t move closer to what frightens you, and you have disadvantage on checks and attacks while you can see it.');
+    if (has('Charmed')) note('Charmed', 'You can\'t attack the creature that charmed you, or target it with harmful spells or features.');
+    if (has('Blinded')) note('Blinded', 'Your attacks have disadvantage, and attacks against you have advantage.');
+    if (has('Poisoned')) note('Poisoned', 'Disadvantage on your attack rolls and ability checks.');
+    if (this._turn().turn === 1) this._firstTurnFeatures().forEach(f => note(`First turn: ${f.name}`, f.does || f.short, { good: true }));
     return out;
   },
 
@@ -998,7 +1212,7 @@ window.Hotbar = {
       tiles.push({
         key: `spell:${spell.name}`, kind: 'spell', group: type, cost: type, name: spell.name,
         icon: heals ? 'heart' : DMG_ICONS[dmg] || (type === 'reaction' ? 'shield' : 'sparkles'),
-        color: heals ? '#e0564f' : DMG_COLORS[dmg] || '', corner: level ? String(level) : 'C', conc, verb: 'Cast…',
+        color: heals ? '#e0564f' : DMG_COLORS[dmg] || '', corner: level ? String(level) : '', conc, verb: 'Cast…',
         costNote: `${level ? `${this._ordinal(level)}-level spell` : 'Cantrip'}${conc ? ' · Concentration' : ''}`,
         left,
         emptyWhy: `No spell slots of ${this._ordinal(level)} level or higher left.`,
