@@ -514,7 +514,9 @@ window.Hotbar = {
   // the bar's window shows each roll, and says when the sheet is asking something. Closing that
   // window puts the bar back. A reload of the sheet doesn't open it again: a browser opens a
   // window only on a click.
-  ASKING: '.choice-overlay, .levelup-backdrop, .rest-modal-backdrop, .dmg-modal-backdrop, .feat-opts-overlay, .condition-roll-popup-backdrop, .mc-picker-backdrop',
+  // The room around the bar in its own window (its frame's rings and gilded corners).
+  POP_MARGIN: 6,
+  ASKING: '.choice-overlay,.levelup-backdrop, .rest-modal-backdrop, .dmg-modal-backdrop, .feat-opts-overlay, .condition-roll-popup-backdrop, .mc-picker-backdrop',
   _popup: null,
 
   isPopped() { return !!this._popup && !this._popup.closed; },
@@ -526,9 +528,18 @@ window.Hotbar = {
     const el = this._el;
     if (!el) return;
     if (this.isPopped()) { this._popup.focus(); return; }
+    // The window starts the bar's size, where the bar was (with room for its frame).
+    const r = el.getBoundingClientRect();
+    const M = this.POP_MARGIN;
+    const w = Math.min(Math.round(r.width) + 2 * M, screen.availWidth || 4000);
+    const h = Math.min(Math.round(r.height) + 2 * M, screen.availHeight || 4000);
+    // The sheet window's frame and toolbars (guessed, when zoom makes the numbers odd).
+    const side = (window.outerWidth - window.innerWidth) / 2, top = window.outerHeight - window.innerHeight;
+    const x = Math.round(window.screenX + (side >= 0 && side < 20 ? side : 0) + r.left - M);
+    const y = Math.round(window.screenY + (top >= 0 && top < 250 ? top : 80) + r.top - M);
     let pop = null;
     try {
-      pop = window.open('', 'dnd14-hotbar', `popup,width=${Math.min(1280, screen.availWidth || 1280)},height=${Math.min(760, screen.availHeight || 760)}`);
+      pop = window.open('', 'dnd14-hotbar', `popup,width=${w},height=${h},left=${x},top=${y}`);
       if (pop) this._writePopup(pop);
     } catch (err) {
       console.error('Hotbar: its own window', err);
@@ -541,10 +552,19 @@ window.Hotbar = {
     el.classList.add('is-popped');
     el.style.cssText = '';
     pop.document.body.appendChild(el);
-    // That window's size, and the bar's in it.
+    // Its title bar goes above where the bar was, so the bar stays where it was on the screen.
+    try {
+      const chrome = pop.outerHeight - pop.innerHeight;
+      if (chrome > 0 && chrome < 200) pop.moveTo(x - Math.round((pop.outerWidth - pop.innerWidth) / 2), y - chrome);
+    } catch { /* the browser decides where it goes */ }
+    // That window's size, and the bar's in it. When the bar gets taller or shorter (made smaller,
+    // more rows of slots), the window follows it.
     pop.addEventListener('resize', () => { this._place(); this.changed(); });
     if (pop.ResizeObserver) {
-      this._popRO = new pop.ResizeObserver(() => { if (!el.querySelector('.hb-info').hidden) this._placeInfo(this._preview || this._selected); });
+      this._popRO = new pop.ResizeObserver(() => {
+        this._fitPopup();
+        if (!el.querySelector('.hb-info').hidden) this._placeInfo(this._preview || this._selected);
+      });
       this._popRO.observe(el);
     }
     // Closing it (or reloading it) puts the bar back in the sheet's window.
@@ -567,6 +587,14 @@ window.Hotbar = {
     this._place();
     this.render();
     pop.focus();
+  },
+
+  // The window's height follows the bar's (not on a narrow window, where the bar stacks to fit it).
+  _fitPopup() {
+    const pop = this._popup, el = this._el;
+    if (!this.isPopped() || !el || el.hidden || el.classList.contains('is-docked')) return;
+    const diff = Math.ceil(el.getBoundingClientRect().height) + 2 * this.POP_MARGIN - pop.innerHeight;
+    if (Math.abs(diff) > 2) { try { pop.resizeBy(0, diff); } catch { /* the browser keeps its size */ } }
   },
 
   // A page that uses the sheet's style sheets, with a note for when no sheet is open, and one for
@@ -971,29 +999,56 @@ window.Hotbar = {
   },
 
   // Over the slot it's about (under it when the bar is near the top), kept on the screen. On a
-  // phone it spans the width above the docked bar.
+  // phone it spans the width above the docked bar. In a window of its own, beside the slot.
   _placeInfo(key) {
     const el = this._el;
     const pane = el.querySelector('.hb-info');
     const box = el.getBoundingClientRect();
     const win = this._win();
+    const sel = key === 'fight' ? '.hb-newfight' : key === 'howto' ? '.hb-howto' : key === 'haste' ? '.hb-hastebtn' : `[data-key="${CSS.escape(key)}"]`;
+    const a = key ? el.querySelector(sel)?.getBoundingClientRect() : null;
+    if (this.isPopped()) { this._placeInfoPopped(pane, a, box, win); return; }
+    pane.style.top = '';
     if (el.classList.contains('is-docked')) {
       pane.classList.remove('is-below');
       pane.style.left = '';
-      pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(win.innerHeight * (this.isPopped() ? 0.9 : 0.45), box.top - 16)))}px`;
+      pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(win.innerHeight * 0.45, box.top - 16)))}px`;
       return;
     }
-    const sel = key === 'fight' ? '.hb-newfight' : key === 'howto' ? '.hb-howto' : key === 'haste' ? '.hb-hastebtn' : `[data-key="${CSS.escape(key)}"]`;
-    const a = el.querySelector(sel)?.getBoundingClientRect();
     const above = box.top - 24;
     const below = win.innerHeight - box.bottom - 24;
     const flip = above < 260 && below > above;
     pane.classList.toggle('is-below', flip);
-    pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(win.innerHeight * (this.isPopped() ? 0.9 : 0.7), flip ? below : above)))}px`;
+    pane.style.maxHeight = `${Math.round(Math.max(140, Math.min(win.innerHeight * 0.7, flip ? below : above)))}px`;
     const w = pane.offsetWidth;
     const cx = a && a.width ? a.left + a.width / 2 : box.left + box.width / 2;
     const left = Math.max(8, Math.min(win.innerWidth - w - 8, cx - w / 2));
     pane.style.left = `${Math.round(left - box.left)}px`;
+  },
+
+  // The bar fills its own window, so the card goes over the bar: beside the slot (the side with
+  // room), level with it, so the pointer goes straight from the slot into the card without
+  // crossing another slot. With no room beside it (a narrow window), above or below it. Never
+  // over the slot itself, which stays there to click.
+  _placeInfoPopped(pane, a, box, win) {
+    const W = win.innerWidth, H = win.innerHeight, edge = 6, gap = 6;
+    pane.classList.remove('is-below');
+    pane.style.maxHeight = `${H - 2 * edge}px`;
+    const w = pane.offsetWidth;
+    const beside = a && (W - a.right - gap - edge >= w ? a.right + gap : a.left - gap - edge >= w ? a.left - gap - w : null);
+    let left, top;
+    if (!a || beside != null) {
+      left = a ? beside : (W - w) / 2;
+      const h = pane.offsetHeight;
+      top = a ? Math.max(edge, Math.min(H - edge - h, a.top + a.height / 2 - h / 2)) : edge;
+    } else {
+      left = Math.max(edge, Math.min(W - w - edge, a.left + a.width / 2 - w / 2));
+      const above = a.top - gap - edge, below = H - a.bottom - gap - edge;
+      pane.style.maxHeight = `${Math.round(Math.max(100, Math.max(above, below)))}px`;
+      top = above >= below ? a.top - gap - pane.offsetHeight : a.bottom + gap;
+    }
+    pane.style.left = `${Math.round(left - box.left)}px`;
+    pane.style.top = `${Math.round(top - box.top)}px`;
   },
 
   _howtoHtml(pinned) {

@@ -7206,7 +7206,15 @@ async function hotbarProfile() {
     await b.evaluate(`document.querySelectorAll('.levelup-backdrop').forEach(m => m.remove()); localStorage.setItem('dnd14_hotbar', JSON.stringify({ seenHowto: true, open: true })); sessionStorage.clear(); if (!Hotbar.isOpen) document.getElementById('btn-hotbar').click()`); await sleep(500);
     check('the pop-out button is in the title strip', await b.evaluate(`!!document.querySelector('#hotbar .hb-pop svg') && /window of its own/.test(document.querySelector('#hotbar .hb-pop').title)`));
 
+    // The size the window is asked for: the bar's.
+    const barBefore = await b.evaluate(`(() => { const r = document.getElementById('hotbar').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), aw: screen.availWidth, ah: screen.availHeight }; })()`);
+    await b.evaluate(`window.__feat = ''; const realOpen = window.open; window.open = function (u, n, f) { window.__feat = f; window.open = realOpen; return realOpen.apply(this, arguments); }`);
     await realClick('#hotbar .hb-pop');
+    const feat = await b.evaluate(`window.__feat`);
+    const fw = parseInt(/width=(\d+)/.exec(feat)?.[1]), fh = parseInt(/height=(\d+)/.exec(feat)?.[1]);
+    check('the window is asked for the bar\'s size, no bigger', fw === Math.min(barBefore.w + 12, barBefore.aw) && fh === Math.min(barBefore.h + 12, barBefore.ah), `${feat} for a ${barBefore.w}×${barBefore.h} bar`);
+    // A window resizes in its own time: wait for it to fit the bar (a narrower window gives more rows).
+    await b.waitFor(`(() => { const p = Hotbar._popup; const r = p && p.document.getElementById('hotbar')?.getBoundingClientRect(); return !!r && Math.abs(p.innerHeight - r.height - 12) <= 3; })()`, 4000);
     const s1 = await b.evaluate(`(() => {
       const pop = Hotbar._popup; if (!pop) return { popped: false };
       const d = pop.document, el = d.getElementById('hotbar');
@@ -7219,19 +7227,28 @@ async function hotbarProfile() {
     check('a real click opens its own window, and the bar moves there', s1.popped && !s1.inMain && s1.inPop && !s1.hidden && /is-popped/.test(s1.cls), JSON.stringify(s1));
     check('in that window it has the sheet\'s styles and look', s1.position === 'fixed' && !!s1.skin && s1.skin === s1.mainSkin, JSON.stringify({ position: s1.position, skin: s1.skin, main: s1.mainSkin }));
     check('it has its slots, and the window is named for the character', s1.tiles > 10 && /Brienne · Hotbar/.test(s1.title), `${s1.tiles} ${s1.title}`);
-    check('it sits along that window\'s bottom, across it', s1.bar && s1.h - s1.bar.bottom < 20 && s1.bar.left < 20 && s1.w - s1.bar.right < 20, JSON.stringify(s1));
+    check('it fills that window, with just room for its frame', s1.bar && Math.abs(s1.h - s1.bar.bottom - 6) <= 2 && Math.abs(s1.bar.top - 6) <= 3 && s1.bar.left <= 8 && s1.w - s1.bar.right <= 8, JSON.stringify({ w: s1.w, h: s1.h, bar: s1.bar }));
     check('no "open a sheet" note while the bar shows', s1.empty === 'none', s1.empty);
     check('its button now puts it back', /back in the sheet/.test(s1.popTitle), s1.popTitle);
 
-    // A card, over the slot, inside that window.
+    // A card, over the bar beside its slot, inside that window, never over the slot itself.
+    const cardFor = async key => {
+      await b.evaluate(`${P}.querySelector('.hb-tile[data-key^="${key}"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(300);
+      return b.evaluate(`(() => { const p = ${P}.querySelector('.hb-info'); const R = r => ({ left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) }); return { hidden: p.hidden, card: R(p.getBoundingClientRect()), slot: R(${P}.querySelector('.hb-tile[data-key^="${key}"]').getBoundingClientRect()), w: Hotbar._popup.innerWidth, h: Hotbar._popup.innerHeight }; })()`);
+    };
+    for (const key of ['atk:0', 'basic:shove', 'basic:interact']) {
+      const c = await cardFor(key);
+      const inside = c.card.top >= 0 && c.card.left >= 0 && c.card.right <= c.w && c.card.bottom <= c.h;
+      const clear = c.card.left >= c.slot.right || c.card.right <= c.slot.left || c.card.top >= c.slot.bottom || c.card.bottom <= c.slot.top;
+      check(`${key}: its card shows inside the window, clear of the slot`, !c.hidden && inside && clear, JSON.stringify(c));
+    }
     await b.evaluate(`${P}.querySelector('.hb-tile[data-key^="atk:0"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`); await sleep(300);
-    const card = await b.evaluate(`(() => { const p = ${P}.querySelector('.hb-info'); const r = p.getBoundingClientRect(); return { hidden: p.hidden, top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), w: Hotbar._popup.innerWidth, text: p.textContent.slice(0, 40) }; })()`);
-    check('pointing at a slot shows its card, inside the window', !card.hidden && card.top >= 0 && card.left >= 0 && card.right <= card.w, JSON.stringify(card));
 
     // Using a slot: the sheet's window rolls, and the roll shows in the bar's window too.
     await b.evaluate(`${P}.querySelector('.hb-tile[data-key^="atk:0"]').click()`); await sleep(500);
-    const roll = await b.evaluate(`({ main: !!document.querySelector('body > .roll-toast'), pop: !!${P}.querySelector('body > .roll-toast'), shown: ${P}.querySelector('body > .roll-toast')?.classList.contains('show'), label: ${P}.querySelector('.roll-toast-label')?.textContent || '' })`);
+    const roll = await b.evaluate(`(() => { const t = ${P}.querySelector('body > .roll-toast'); const r = t?.getBoundingClientRect(); return { main: !!document.querySelector('body > .roll-toast'), pop: !!t, shown: t?.classList.contains('show'), label: ${P}.querySelector('.roll-toast-label')?.textContent || '', through: t && Hotbar._popup.getComputedStyle(t).pointerEvents === 'none', top: r && Math.round(r.top), h: r && Math.round(r.height) }; })()`);
     check('the roll shows in the bar\'s window too', roll.main && roll.pop && roll.shown && /Longsword/i.test(roll.label), JSON.stringify(roll));
+    check('there it\'s a short strip along the top that clicks go through', roll.through && roll.top >= 0 && roll.h <= 70, JSON.stringify(roll));
     check('the turn counted it', await b.evaluate(`/1 attack left/.test(${P}.querySelector('.hb-econ').textContent)`));
     await b.evaluate(`document.querySelectorAll('.roll-toast').forEach(t => t.remove())`); await sleep(100);
     check('the roll goes from both when it goes', await b.evaluate(`!${P}.querySelector('body > .roll-toast')`));
@@ -7253,6 +7270,16 @@ async function hotbarProfile() {
     check('Haste in the bar\'s window: the sheet\'s AC is 18', await b.evaluate(`document.getElementById('armorClass').value`) === '18');
     await b.evaluate(`${P}.querySelector('.hb-info [data-hb-act="-1"]').click()`); await sleep(300);
     check('Undo: 16 again', await b.evaluate(`document.getElementById('armorClass').value`) === '16');
+
+    // Made smaller, the window follows the bar, and back.
+    const fitNow = () => b.evaluate(`({ ih: Hotbar._popup.innerHeight, bar: Math.round(${P}.getElementById('hotbar').getBoundingClientRect().height) })`);
+    const tall = await fitNow();
+    await b.evaluate(`${P}.querySelector('.hb-min').click()`); await sleep(700);
+    const small = await fitNow();
+    check('made smaller, the window shrinks with the bar', small.bar < tall.bar && Math.abs(small.ih - small.bar - 12) <= 3, JSON.stringify({ tall, small }));
+    await b.evaluate(`${P}.querySelector('.hb-min').click()`); await sleep(700);
+    const again = await fitNow();
+    check('and grows back with it', Math.abs(again.ih - again.bar - 12) <= 3 && again.bar === tall.bar, JSON.stringify(again));
 
     // The tab brings the window forward; it doesn't close the bar.
     await b.evaluate(`document.getElementById('btn-hotbar').click()`); await sleep(300);
