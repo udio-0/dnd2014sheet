@@ -56,6 +56,10 @@ const SpellPopup = {
         ? `Your race lets you cast this${asLevel} ${resource.max > 1 ? `${resource.max} times` : 'once'} per ${this._per(resource)} without a slot.${resource.slots ? ' You can also use a spell slot.' : ''}`
         : 'Your race lets you cast this as often as you like.' };
     }
+    if (saved.arcanum) {
+      const resource = this._resource(`Mystic Arcanum (${this.ORDINALS[saved.level]})`);
+      return { resource, cost: 1, slots: false, note: `Your Mystic Arcanum lets you cast this once per long rest without a spell slot.` };
+    }
     if (saved.itemSource) {
       const item = (CharStore.lv('inventory', []) || []).find(i => i.name === saved.itemSource);
       const cost = saved.itemSpellCost || 0;
@@ -432,16 +436,18 @@ const SpellPopup = {
 
   _prepare() {
     const { spell } = this;
-    const max = parseInt(CharStore.lv('spellPreparedMax', '')) || 0;
-    if (max > 0 && Sheet._preparedCount() >= max) {
+    const list = CharStore.lv('charSpells', []) || [];
+    const entry = list.find(s => s.name.toLowerCase() === spell.name.toLowerCase() && !s.itemSource);
+    // The limit is the spell's class's, when there are several.
+    const hit = Sheet._prepareLimitHit(entry || this._savedFor || null, spell);
+    if (hit) {
       const note = document.querySelector('.spell-popup-overlay .sp-cast .sp-note');
-      if (note) note.textContent = `You already have ${max} spells prepared, your limit. Unprepare one on the Spells tab first.`;
+      if (note) note.textContent = Sheet._preparedLimitText(hit, 'on the Spells tab first');
       return;
     }
-    const list = CharStore.lv('charSpells', []) || [];
-    const entry = list.find(s => s.name.toLowerCase() === spell.name.toLowerCase());
+    const cls = entry ? null : Sheet._spellOrigin(null, spell).cls;
     if (entry) entry.prepared = true;
-    else list.push({ name: spell.name, level: spell.level, prepared: true });
+    else list.push({ name: spell.name, level: spell.level, prepared: true, ...(cls && { cls }) });
     CharStore.sv('charSpells', list);
     Sheet._redrawSpellList();
     this._drawCast();

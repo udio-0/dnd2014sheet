@@ -41,6 +41,25 @@ const Multiclass = {
     });
   },
 
+  // The classes the character has now whose own prerequisites aren't met. To take a new class, the
+  // character must meet the prerequisites of the classes they have as well as the new one's (PHB p.163).
+  unmetCurrentClasses() {
+    const have = [Sheet.lv('charClass', ''), ...this.getMulticlasses().map(m => m.className)].filter(Boolean);
+    return have.filter(c => !this.meetsRequirements(c));
+  },
+
+  // Whether the character can take a level in a new class: { ok, reason }.
+  canAdd(className) {
+    if (!this.meetsRequirements(className)) {
+      return { ok: false, reason: `You do not meet the ability score requirements for ${className} (${this.getRequirementText(className)}).` };
+    }
+    const unmet = this.unmetCurrentClasses();
+    if (unmet.length) {
+      return { ok: false, reason: `To multiclass, you also need your current class's requirements: ${unmet.map(c => `${c} (${this.getRequirementText(c)})`).join(', ')}.` };
+    }
+    return { ok: true };
+  },
+
   // Returns a human-readable description of the prerequisites.
   getRequirementText(className) {
     const reqs = this.REQUIREMENTS[className];
@@ -68,9 +87,8 @@ const Multiclass = {
 
   // Adds a new multiclass. Returns { ok: true } or { ok: false, reason }.
   addMulticlass(className) {
-    if (!this.meetsRequirements(className)) {
-      return { ok: false, reason: `You do not meet the ability score requirements for ${className} (${this.getRequirementText(className)}).` };
-    }
+    const can = this.canAdd(className);
+    if (!can.ok) return can;
     const classes = this.getMulticlasses();
     if (classes.some(m => m.className === className)) {
       return { ok: false, reason: `${className} is already one of your multiclass choices.` };
@@ -240,9 +258,17 @@ const Multiclass = {
     const atCap         = (this._pendingTotalLevel ?? this.getTotalLevel()) >= 20;
 
     list.innerHTML = '';
+    // The classes the character has must meet their own requirements too.
+    const unmetNow = this.unmetCurrentClasses();
+    if (unmetNow.length) {
+      const note = document.createElement('div');
+      note.className = 'mc-picker-note mc-status-fail';
+      note.textContent = `To take a new class, you also need your current class's requirements: ${unmetNow.map(c => `${c} (${this.getRequirementText(c)})`).join(', ')}.`;
+      list.appendChild(note);
+    }
 
     Object.keys(this.REQUIREMENTS).sort().forEach(className => {
-      const met         = this.meetsRequirements(className);
+      const met         = this.meetsRequirements(className) && !unmetNow.length;
       const isPrimary   = className === primaryClass;
       const isDuplicate = existingMulti.includes(className);
       const blocked     = isPrimary || isDuplicate || atCap || !met;
@@ -275,7 +301,8 @@ const Multiclass = {
       } else if (met) {
         statusClass = 'mc-status-ok';    statusIcon = '✓'; statusLabel = 'Requirements met — click to add';
       } else {
-        statusClass = 'mc-status-fail';  statusIcon = '✗'; statusLabel = 'Requirements not met';
+        statusClass = 'mc-status-fail';  statusIcon = '✗';
+        statusLabel = this.meetsRequirements(className) ? 'Your current class\'s requirements aren\'t met' : 'Requirements not met';
       }
 
       const card = document.createElement('div');

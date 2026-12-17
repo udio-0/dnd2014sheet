@@ -364,6 +364,33 @@ function _applyCopyMod(value, op) {
   }
 }
 
+// A lineage that is a choice of one feature (a SCAG half-elf's descent: Skill Versatility, or one of
+// the elf traits, SCAG p.116) carries each choice as a version: each becomes a lineage of its own.
+// The lineage with every option together stays, hidden from choosing, so characters saved with it
+// still find it. A field a version sets is the whole of it for that lineage (overwrite).
+function _expandLineageVersions(subraces) {
+  return subraces.flatMap(sr => {
+    const versions = (sr._versions || []).filter(v => v && v.name && !v._abstract);
+    if (!versions.length) return [sr];
+    const made = versions.map(v => {
+      const out = { ...sr, overwrite: { ...(sr.overwrite || {}) } };
+      delete out._versions;
+      Object.entries(v).forEach(([key, value]) => {
+        if (['_mod', 'name', 'source', 'overwrite'].includes(key)) return;
+        if (value === null) delete out[key];
+        else { out[key] = value; out.overwrite[key] = true; }
+      });
+      Object.assign(out.overwrite, v.overwrite || {});
+      Object.entries(v._mod || {}).forEach(([prop, ops]) => {
+        [].concat(ops).forEach(op => { if (op?.mode) out[prop] = _applyCopyMod(out[prop], op); });
+      });
+      out.name = v.name;
+      return out;
+    });
+    return [{ ...sr, _hidden: true }, ...made];
+  });
+}
+
 function resolveCopies(list, pool = list) {
   const keyOf = (name, source) => `${String(name).toLowerCase()}|${String(source).toLowerCase()}`;
   const byKey = new Map(pool.map(e => [keyOf(e.name, e.source), e]));
@@ -1010,7 +1037,7 @@ function formatComponents(comp) {
 // Check ALL source books in spellSources
 
 // What an item's own bonuses add to its inventory entry. Armor's AC bonus counts while it's
-// worn (see Sheet._equippedACBase); the rest apply through the item effects system.
+// worn (see Sheet._computedAC); the rest apply through the item effects system.
 function getItemBonusFields(item) {
   const num = v => { const m = String(v ?? '').match(/-?\d+/); return m ? parseInt(m[0]) : 0; };
   const code = String(item.type || '').split('|')[0];
@@ -1035,6 +1062,20 @@ function getItemBonusFields(item) {
   if (prof) effects.profBonus = prof;
   const weapon = num(item.bonusWeapon);
   if (weapon && item.weaponCategory) effects.weaponBonus = weapon;
+  // Ability scores, from an item attuned to: one it sets (a Belt of Hill Giant Strength's 21) or one
+  // it raises (an Ioun Stone's +2, to the maximum its text gives). A book read once (a Manual of
+  // Bodily Health) changes the score itself, so it isn't counted while carried.
+  const ABS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+  if (item.reqAttune && item.ability && typeof item.ability === 'object') {
+    const set = Object.entries(item.ability.static || {}).filter(([ab, v]) => ABS.includes(ab) && typeof v === 'number');
+    if (set.length) effects.abilitiesSet = Object.fromEntries(set);
+    const add = ABS.filter(ab => typeof item.ability[ab] === 'number').map(ab => [ab, item.ability[ab]]);
+    if (add.length) {
+      effects.abilities = Object.fromEntries(add);
+      const cap = parseInt((JSON.stringify(item.entries || '').match(/to a maximum of (\d+)/i) || [])[1]);
+      if (cap) effects.abilitiesMax = Object.fromEntries(add.map(([ab]) => [ab, cap]));
+    }
+  }
   if (Object.keys(effects).length) out.effects = effects;
   return out;
 }
@@ -1242,6 +1283,11 @@ function getClassFeaturesByLevel(className) {
   const details = DndData.classDetails[className];
   if (!details) return {};
   const byLevel = {};
+  // The features where the class gains its subclass's (Path Feature, Bard College feature), as the
+  // class's own list marks them.
+  const gains = new Set((details.class?.classFeatures || [])
+    .filter(e => e && typeof e === 'object' && e.gainSubclassFeature)
+    .map(e => { const p = String(e.classFeature || '').split('|'); return `${p[0].toLowerCase()}|${parseInt(p[3]) || 1}`; }));
   details.features.forEach(f => {
     const lvl = f.level || 1;
     if (!byLevel[lvl]) byLevel[lvl] = [];
@@ -1251,6 +1297,7 @@ function getClassFeaturesByLevel(className) {
       html: entriesToHtml(f.entries),
       source: f.source,
       isVariant: !!f.isClassFeatureVariant,
+      gainsSubclass: gains.has(`${String(f.name).toLowerCase()}|${lvl}`),
     });
   });
   return byLevel;
@@ -1382,6 +1429,33 @@ function getClassInfoFor(className, subclassName = _activeSubclassOf(className))
   };
 }
 
+// What a class gives when it's taken as a multiclass (PHB p.164): its armor, weapons and tools, a
+// skill to choose (Bard: any; Ranger, Rogue: from their lists) and a musical instrument (Bard).
+function getMulticlassGains(className) {
+  const pg = DndData.classDetails?.[className]?.class?.multiclassing?.proficienciesGained;
+  const gains = { armor: pg?.armor || [], weapons: pg?.weapons || [], tools: [], skill: null, instrument: false };
+  (pg?.toolProficiencies || []).forEach(entry => Object.entries(entry || {}).forEach(([rawKey, val]) => {
+    const key = rawKey.split('|')[0];
+    if (key === 'anyMusicalInstrument') gains.instrument = true;
+    else if (val === true) gains.tools.push(key.replace(/\b\w/g, c => c.toUpperCase()).replace(/'S\b/g, "'s"));
+  }));
+  const choose = (pg?.skills || []).find(s => s?.choose)?.choose;
+  if (choose) gains.skill = { count: choose.count || 1, from: (choose.from || []).map(s => s.replace(/\s+(\w)/g, (m, c) => c.toUpperCase())) };
+  return gains;
+}
+
+// The armor, weapons and tools the classes taken as a multiclass give, together, with the
+// instrument picked for a Bard.
+function multiclassProficiencies(multiclasses) {
+  const out = { armor: [], weapons: [], tools: [] };
+  (multiclasses || []).forEach(m => {
+    const g = getMulticlassGains(m.className);
+    out.armor.push(...g.armor); out.weapons.push(...g.weapons); out.tools.push(...g.tools);
+    if (m.profPicks?.instrument) out.tools.push(m.profPicks.instrument);
+  });
+  return out;
+}
+
 function getClassInfo(className) {
   const details = DndData.classDetails[className];
   if (!details) return null;
@@ -1427,7 +1501,7 @@ function getClassInfo(className) {
     Object.entries(entry).forEach(([rawKey, val]) => {
       const key = rawKey.split('|')[0];
       if (key === 'anyArtisansTool' || key === 'anyMusicalInstrument' || key === 'anyTool' || key === 'choose') return;
-      if (val === true) fixedToolProf.push(key.replace(/\b\w/g, c => c.toUpperCase()));
+      if (val === true) fixedToolProf.push(key.replace(/\b\w/g, c => c.toUpperCase()).replace(/'S\b/g, "'s"));
     });
   });
 
@@ -1450,7 +1524,8 @@ function getClassInfo(className) {
     startingEquipment: cls.startingEquipment || null,
     cantripCount,
     cantripProgression,
-    cantripSwapAllowed: cantripProgression != null && ['Sorcerer','Bard','Warlock','Wizard'].includes(className),
+    // A cantrip can be traded at a level-up (LevelUp._cantripSwapAt says when): Artificer, and Tasha's Versatility features.
+    cantripSwapAllowed: cantripProgression != null && ['Artificer', 'Bard', 'Cleric', 'Druid', 'Sorcerer', 'Warlock'].includes(className),
     spellsKnownAtL1,
     spellsKnownProgression,
     preparedSpellsFormula,
@@ -1617,7 +1692,9 @@ function getCharacterSpellSlots(classes) {
     .filter(c => c.prog && SPELL_SLOT_TABLE[c.prog]);
   const rowFor = (prog, level) => SPELL_SLOT_TABLE[prog][Math.min(level, 20) - 1] || none;
   const pact = casters.filter(c => c.prog === 'pact');
-  const shared = casters.filter(c => c.prog !== 'pact');
+  // Only a class that has Spellcasting yet counts: a 1st-level Paladin or Ranger, or a Fighter before
+  // Eldritch Knight's 3rd level, adds nothing, and with one such class it's that class's own table.
+  const shared = casters.filter(c => c.prog !== 'pact' && rowFor(c.prog, c.level).some(n => n > 0));
   let slots = none;
   if (shared.length === 1) {
     slots = rowFor(shared[0].prog, shared[0].level);
@@ -1739,10 +1816,10 @@ function getRaceInfo(name, source) {
 
   // The nameless subrace 5etools emits for races with named variants is the race as the PHB
   // prints it (standard Human, Dragonborn, Half-Elf, Half-Orc, Tiefling), so it's a real choice.
-  let subraces = DndData.subraces
+  let subraces = _expandLineageVersions(DndData.subraces
     .filter(sr => sr.raceName === race.name && sr.raceSource === race.source)
     .map(sr => (sr.name ? sr : { ...sr, name: STANDARD_SUBRACE }))
-    .sort((a, b) => (b.name === STANDARD_SUBRACE) - (a.name === STANDARD_SUBRACE));
+    .sort((a, b) => (b.name === STANDARD_SUBRACE) - (a.name === STANDARD_SUBRACE)));
   // A subrace is chosen and saved by its name, so two books' subraces of one name (the DMG's and
   // Mordenkainen's Eladrin) would always be the first. The first keeps its name, so characters
   // saved with it still find it; a later one carries its book: "Eladrin (MTF)".
@@ -1852,6 +1929,9 @@ function getRaceInfo(name, source) {
   const swimSpeed = typeof race.speed === 'object' && race.speed.swim
     ? (race.speed.swim === true ? (typeof race.speed === 'number' ? race.speed : (race.speed?.walk || 30)) : race.speed.swim)
     : 0;
+  const climbSpeed = typeof race.speed === 'object' && race.speed.climb
+    ? (race.speed.climb === true ? (race.speed?.walk || 30) : race.speed.climb)
+    : 0;
 
   return {
     name: race.name,
@@ -1862,6 +1942,7 @@ function getRaceInfo(name, source) {
     speed: typeof race.speed === 'number' ? race.speed : (race.speed?.walk || 30),
     flySpeed,
     swimSpeed,
+    climbSpeed,
     darkvision: race.darkvision || 0,
     traits: entriesToText(race.entries),
     traitsHtml: entriesToHtml(race.entries),
@@ -1881,13 +1962,15 @@ function getRaceInfo(name, source) {
 
 // Parse racial additionalSpells into a simple { cantrips, level3, level5 } structure.
 // subraceName is used to select the right entry when additionalSpells entries have a "name" field.
-function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosenBlockIndex) {
+// pickedCantrip is the cantrip chosen where the race gives "one cantrip of your choice from the X
+// spell list" (High Elf, Kobold's Draconic Sorcery): result.cantripPick says which list, and how many.
+function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosenBlockIndex, pickedCantrip = null) {
   // Strip the 5etools trailing marker (`#c` concentration, `#2` cast level, etc.)
   // AND any `|source` segment, in either order (e.g. "hellish rebuke#2",
   // "thaumaturgy|xphb#c"). The marker always sits at the very end of the string.
   const cleanSpellName = s => stripTags(s.replace(/#.*$/, '').replace(/\|[^|]*/g, '').trim());
 
-  const result = { cantrips: [], level1: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
+  const result = { cantrips: [], level1: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null, cantripPick: null };
   if (!additionalSpells?.length) return result;
 
   // Detect multi-block cantrip choice: multiple unnamed blocks each with a single known.1 cantrip
@@ -1928,8 +2011,9 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
   }
 
   // Cantrips / always-known spells (known.1)
-  // known['1'] can be a plain array OR { "_": [...] } (5etools class-independent known format)
-  const known1raw = block.known?.['1'];
+  // known['1'] can be a plain array OR { "_": [...] } (5etools class-independent known format);
+  // a Kobold's Draconic Sorcery is known['_'] itself.
+  const known1raw = block.known?.['1'] ?? block.known?.['_'];
   const known1 = Array.isArray(known1raw) ? known1raw
     : (known1raw?._ ? (Array.isArray(known1raw._) ? known1raw._ : [known1raw._]) : null);
   if (known1) {
@@ -1937,6 +2021,14 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
       if (typeof s === 'string') {
         result.cantrips.push(cleanSpellName(s));
       } else if (s && typeof s === 'object' && s.choose) {
+        // "One cantrip of your choice from the wizard spell list": the player picks it.
+        const filter = typeof s.choose === 'string' ? s.choose : '';
+        const listClass = /(^|\|)level=0(\||$)/i.test(filter) ? filter.match(/class=([^|]+)/i)?.[1]?.trim() : null;
+        if (listClass) {
+          result.cantripPick = { className: listClass, count: s.count || 1 };
+          if (pickedCantrip) result.cantrips.push(pickedCantrip);
+          return;
+        }
         // Free-choice cantrip — find the default from the subrace entries text
         // e.g. "You know the {@spell Thorn Whip|XPHB} cantrip" → "thorn whip"
         const entriesText = (subraceEntries || []).map(e => typeof e === 'string' ? e : JSON.stringify(e)).join(' ');
@@ -1961,7 +2053,7 @@ function parseRacialSpells(additionalSpells, subraceName, subraceEntries, chosen
   });
   Object.entries(block.innate || {}).forEach(([lvl, data]) => gain(lvl, data));
   Object.entries(block.known || {}).forEach(([lvl, data]) => {
-    const plain = lvl === '1' && (Array.isArray(data) || data?._);
+    const plain = (lvl === '1' || lvl === '_') && (Array.isArray(data) || data?._ || lvl === '_');
     if (!plain) gain(lvl, data);
   });
 
@@ -2195,6 +2287,19 @@ function formatAbilityBonus(race) {
     }
   });
   return parts.join('; ') || 'None';
+}
+
+// A race's speeds with its lineage, in feet: { walk, fly, swim, climb }, 0 for one it doesn't have.
+// A lineage's own speed (a Wood Elf's 35, a Water Genasi's swimming) wins over the race's, and one
+// the data gives as true is the same as the walking speed.
+function getRaceSpeeds(raceInfo, subrace) {
+  const own = subrace?.speed;
+  const walk = typeof own === 'number' ? own : (parseInt(own?.walk) || raceInfo?.speed || 30);
+  const of = kind => {
+    const v = own && typeof own === 'object' && own[kind] !== undefined ? own[kind] : raceInfo?.[`${kind}Speed`];
+    return v === true ? walk : (parseInt(v) || 0);
+  };
+  return { walk, fly: of('fly'), swim: of('swim'), climb: of('climb') };
 }
 
 // The spells a chosen lineage gives. A lineage with its own list uses it. One whose trait
@@ -2509,6 +2614,35 @@ function getToolSlots(toolProf, { includeSingleKinds = false } = {}) {
   });
 }
 
+// A background whose tools are one of a few sets (House Agent: by house, ERLW p.53): each set with
+// what its table calls it, "Deneith or Orien: One gaming set and vehicles (land)". Null for the rest.
+function _backgroundToolSets(bg) {
+  const sets = bg.toolProficiencies || [];
+  if (sets.length < 2) return null;
+  const findTable = list => {
+    for (const e of list || []) {
+      if (!e || typeof e !== 'object') continue;
+      if (e.type === 'table' && /tool/i.test(e.caption || '')) return e;
+      const inner = findTable(e.entries || e.items);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const table = findTable(bg.entries);
+  const token = key => (key === 'anyGamingSet' ? 'gaming set' : key === 'anyMusicalInstrument' ? 'musical instrument'
+    : key.replace(/\s*\(.*\)$/, '').toLowerCase());
+  const title = key => (key === 'anyGamingSet' ? 'one gaming set' : key === 'anyMusicalInstrument' ? 'one musical instrument' : key);
+  return {
+    label: table?.colLabels?.[0] || 'Tool Proficiencies',
+    options: sets.map(set => {
+      const keys = Object.keys(set);
+      const rows = (table?.rows || []).filter(r => keys.every(k => stripTags(String(r[1] || '')).toLowerCase().includes(token(k))));
+      const what = rows.length ? stripTags(String(rows[0][1])) : keys.map(title).join(' and ');
+      return { toolProf: set, label: rows.length ? `${rows.map(r => stripTags(String(r[0]))).join(' or ')}: ${what}` : what };
+    }),
+  };
+}
+
 function getBackgroundInfo(name) {
   // Support "Name — Source" format for disambiguating duplicates
   let bg = DndData.backgrounds.find(b => b.name === name);
@@ -2529,12 +2663,69 @@ function getBackgroundInfo(name) {
     summaryRows: _splitBackgroundSummary(bg).rows,
     startingEquipment: bg.startingEquipment || null,
     languageProf: bg.languageProficiencies?.[0] || {},
+    // Clan Crafter: Dwarvish, or one of your choice if you already speak Dwarvish.
+    languageAlternatives: (bg.languageProficiencies || []).length > 1 ? bg.languageProficiencies : null,
     suggestedCharacteristics: getBackgroundCharacteristics(bg),
+    // Tools that are one of a few sets (House Agent), with the background's own names for them.
+    toolSets: _backgroundToolSets(bg),
+    // The feat it gives (Wildspacer: Tough), or the ones you choose one of (Rewarded, Ruined).
+    featOptions: (bg.feats || []).flatMap(o => Object.keys(o || {}).filter(k => o[k] === true))
+      .map(k => k.split('|')[0]).map(k => (DndData.feats || []).find(f => f.name.toLowerCase() === k.toLowerCase())?.name || k),
   };
 }
 
-// Parse a languageProficiencies entry into { fixed: string[], chooseCount: number }
-function parseLanguageProf(langProf) {
+// The language a race's data only calls "other": its own (Leonin, Quori, Keldon), named in its
+// Languages trait (the lineage's first, then the race's), else the race's name.
+function _raceOwnLanguage(race, sub, langProf) {
+  const findLang = list => {
+    for (const e of list || []) {
+      if (!e || typeof e !== 'object') continue;
+      if (/^languages?$/i.test(e.name || '')) return e;
+      const inner = findLang(e.entries || e.items);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const entry = findLang(sub?.entries) || findLang(race?.entries);
+  const text = (entry ? [].concat(entry.entries || []).filter(x => typeof x === 'string').join(' ') : '').split(/\.\s/)[0];
+  const named = new Set(Object.keys(langProf || {}).filter(k => langProf[k] === true && k !== 'other').map(k => k.toLowerCase()));
+  const skip = n => !n || /^common\b/i.test(n) || named.has(n.toLowerCase());
+  const tagged = [...text.matchAll(/\{@language ([^|}]+)/g)].map(m => m[1].trim()).filter(n => !skip(n));
+  if (tagged.length) return tagged[0];
+  const plain = text.replace(/\{@\w+ ([^|}]+)[^}]*\}/g, '$1').replace(/\([^)]*\)/g, '').replace(/^.*?\bwrite\s+/i, '');
+  const names = plain.split(/,\s*(?:and\s+)?|\s+and\s+/).map(s => s.replace(/[.\s]+$/, '').trim())
+    .filter(n => /^[A-Z][\w'-]*$/.test(n) && !skip(n));
+  return names[0] || String(race?.name || '').replace(/\s*\(.*\)$/, '') || 'Other';
+}
+
+// A race's languages with its lineage's, { fixed, chooseCount }. A lineage that lists languages
+// replaces the race's when its data says so (Duergar, High Elf, Deep Gnome), else adds to them
+// (Sea Elf's Aquan, Mark of Finding's Goblin).
+function getRaceLanguages(raceName, subraceName) {
+  const race = raceName ? _rawRace(raceName) : null;
+  if (!race) return { fixed: [], chooseCount: 0 };
+  const sub = subraceName ? getRaceInfo(raceName)?.subraces?.find(s => s.name === subraceName) : null;
+  // A race made the newer way (Monsters of the Multiverse, Spelljammer, Van Richten's lineages)
+  // has no languages of its own: Common and one other of your choice (MPMM p.5, VRGR p.19).
+  const raceLp = race.languageProficiencies?.[0] || (race.lineage ? { common: true, anyStandard: 1 } : {});
+  const subLp = sub?.languageProficiencies?.[0];
+  const lp = !subLp ? raceLp : sub.overwrite?.languageProficiencies ? subLp : { ...raceLp, ...subLp };
+  return parseLanguageProf(lp, lp.other === true ? _raceOwnLanguage(race, sub, lp) : null);
+}
+
+// A background's languages for a character whose race gives raceFixed: the second of a background's
+// alternatives when the race already gives what the first names (Clan Crafter's Dwarvish for a dwarf).
+function backgroundLanguageProf(bgInfo, raceFixed = []) {
+  const alts = bgInfo?.languageAlternatives;
+  const first = parseLanguageProf(bgInfo?.languageProf || {});
+  const known = new Set(raceFixed.map(l => String(l).toLowerCase()));
+  if (alts?.[1] && first.fixed.length && first.fixed.every(l => known.has(l.toLowerCase()))) return parseLanguageProf(alts[1]);
+  return first;
+}
+
+// Parse a languageProficiencies entry into { fixed: string[], chooseCount: number }.
+// otherName names the language the data calls "other" (a race's own).
+function parseLanguageProf(langProf, otherName = null) {
   const LANG_NAMES = {
     common: 'Common', dwarvish: 'Dwarvish', elvish: 'Elvish', giant: 'Giant',
     gnomish: 'Gnomish', goblin: 'Goblin', halfling: 'Halfling', orc: 'Orc',
@@ -2549,6 +2740,7 @@ function parseLanguageProf(langProf) {
   for (const [key, val] of Object.entries(langProf || {})) {
     if (key === 'anyStandard' || key === 'any') { chooseCount += (typeof val === 'number' ? val : 1); continue; }
     if (key === 'choose') { chooseCount += val?.count || 1; continue; }
+    if (key === 'other' && val === true && otherName) { fixed.push(otherName); continue; }
     if (val === true) fixed.push(LANG_NAMES[key] || key.charAt(0).toUpperCase() + key.slice(1));
   }
   return { fixed, chooseCount };

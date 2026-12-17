@@ -729,15 +729,17 @@ window.Combat = {
         <button class="btn btn-sm" id="rest-go-spells">Go to Spells Tab</button>
       </div>` : '';
 
-    // Artificer cantrip swap on long rest
-    const isArtificer = charClass.toLowerCase() === 'artificer';
-    const knownCantrips = isArtificer
-      ? (CharStore.lv('charSpells', []) || []).filter(s => s.level === 0 && !s.racial && !s.featSource && !s.subclass && !s.classGranted)
+    // A Wizard's Cantrip Formulas (Tasha's, 3rd level): one wizard cantrip for another as a long rest ends.
+    // (An Artificer trades a cantrip when it gains a level: that's in the level-up.)
+    const cantripFormulas = (Sheet._characterClasses().find(c => c.className === 'Wizard')?.level || 0) >= 3;
+    const knownCantrips = cantripFormulas
+      ? (CharStore.lv('charSpells', []) || []).filter(s => s.level === 0 && !s.racial && !s.featSource && !s.subclass && !s.classGranted
+        && !s.itemSource && !s.featureSource && !s.optionSource && (!s.cls || s.cls === 'Wizard'))
       : [];
-    const artificerCantripHtml = isArtificer && knownCantrips.length ? `
+    const cantripFormulasHtml = cantripFormulas && knownCantrips.length ? `
       <div class="rest-modal-section" id="rest-artificer-cantrip-section">
         <div class="rest-modal-section-title">Cantrip Swap</div>
-        <p class="rest-modal-desc">As an <strong>Artificer</strong>, you may replace one of your cantrips with a different Artificer cantrip.</p>
+        <p class="rest-modal-desc"><strong>Cantrip Formulas</strong> (an optional rule from Tasha's Cauldron of Everything): you may replace one wizard cantrip you know with another from the wizard spell list.</p>
         <div class="rest-swap-fields">
           <label class="rest-label">Swap out:
             <select id="rest-cantrip-remove" class="rest-select">
@@ -765,7 +767,7 @@ window.Combat = {
           ${exhaustion > 0 ? `<li>Exhaustion reduced from ${exhaustion} to ${exhaustion - 1}</li>` : ''}
         </ul>
       </div>
-      ${artificerCantripHtml}
+      ${cantripFormulasHtml}
       ${lrResourcesHtml}
       ${preparedSpellHtml}
       ${attunedNote}
@@ -779,17 +781,17 @@ window.Combat = {
       if (spellsTab) spellsTab.click();
     });
 
-    // Bind Artificer cantrip swap selects
-    if (isArtificer && knownCantrips.length) {
+    // Bind the Cantrip Formulas selects
+    if (cantripFormulas && knownCantrips.length) {
       const cantripRemove = body.querySelector('#rest-cantrip-remove');
       const cantripAddWrap = body.querySelector('#rest-cantrip-add-wrap');
       const cantripAdd = body.querySelector('#rest-cantrip-add');
       if (cantripRemove && cantripAdd && cantripAddWrap) {
-        const allArtificerSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass('Artificer') : [];
+        const wizardSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass('Wizard', '') : [];
         const ua = typeof isUAEnabled === 'function' ? isUAEnabled() : true;
         const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
         const show14 = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-        const allCantrips = allArtificerSpells.filter(s => {
+        const allCantrips = wizardSpells.filter(s => {
           if (s.level !== 0) return false;
           if (s.source === 'UA2024') return ua && show24;
           if (typeof is2024Source === 'function' && is2024Source(s.source)) return show24;
@@ -961,14 +963,8 @@ window.Combat = {
     const tempInput = document.getElementById('hpTemp');
     if (tempInput) tempInput.value = 0;
 
-    // Restore half hit dice per type (minimum 1 each)
-    const dice = this.getHitDice();
-    dice.forEach(hd => {
-      if (hd.used > 0) {
-        const restored = Math.max(1, Math.floor(hd.total / 2));
-        hd.used = Math.max(0, hd.used - restored);
-      }
-    });
+    // Spent Hit Dice back: half the total number, of every kind together (PHB p.186)
+    const dice = Sheet._regainHitDice(this.getHitDice());
     this.saveHitDice(dice);
     this.renderHitDice();
 
@@ -1008,15 +1004,15 @@ window.Combat = {
     this._applyPendingAttune();
 
     if (body) {
-      // Apply Artificer cantrip swap if selected
+      // Apply the Cantrip Formulas swap, if chosen
       const cantripRemove = body.querySelector('#rest-cantrip-remove');
       const cantripAdd = body.querySelector('#rest-cantrip-add');
       if (cantripRemove?.value && cantripAdd?.value) {
         const spells = CharStore.lv('charSpells', []) || [];
-        const idx = spells.findIndex(s => s.name === cantripRemove.value && s.level === 0);
+        const idx = spells.findIndex(s => s.name === cantripRemove.value && s.level === 0 && (!s.cls || s.cls === 'Wizard') && !s.racial && !s.itemSource);
         if (idx !== -1) spells.splice(idx, 1);
         if (!spells.some(s => s.name === cantripAdd.value && s.level === 0)) {
-          spells.push({ name: cantripAdd.value, level: 0, prepared: true });
+          spells.push({ name: cantripAdd.value, level: 0, prepared: true, cls: 'Wizard' });
         }
         CharStore.sv('charSpells', spells);
       }

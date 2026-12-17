@@ -144,12 +144,12 @@ window.CharStore = {
     'portraitData', 'backstory', 'personalityTraits', 'ideals', 'bonds', 'flaws', 'allies',
     // What they carry, and its charges (and resources added by hand, kept by reconcileResources)
     'inventory', 'customItems', 'cp', 'sp', 'ep', 'gp', 'pp', 'equipmentNotes', 'attacks', 'resources',
-    'armorClass', 'acBeforeArmor',
+    'armorClass', 'acBeforeArmor', 'acFromRules',
     // Where they are in play
     'charXP', 'hpCurrent', 'hpTemp', 'hitDiceUsed', 'conditions', 'customConditions', 'combat', 'inspiration',
     'coverLevel', 'stableWakeHours', 'spellLastCast', 'dcTileKey',
     // What they added themselves, and settings
-    'customFeatures', 'profExtras', 'resistances', 'immunities', 'vulnerabilities', 'condDefenses', 'bpsNonmagicalOnly',
+    'customFeatures', 'profExtras', 'resistances', 'immunities', 'vulnerabilities', 'raceDefenses', 'classDefenses', 'condDefenses', 'bpsNonmagicalOnly',
     'initiativeMisc', 'hpMethod', 'encumbrance', 'coinWeight', 'bagLimits',
   ]),
   _keptByRespec(key) {
@@ -512,6 +512,16 @@ window.CharStore = {
     return this.createCharacter(data);
   },
 
+  // What the wizard works out from the rules data (a race's, background's and class's details) while
+  // a character is made. It's read from the data again whenever it's needed, so it isn't saved:
+  // it was most of a new character's size, twice over with the creation snapshot.
+  WIZARD_LEFTOVERS: ['_raceInfo', '_bgInfo', '_classInfo', '_bgCharacteristics'],
+
+  _dropWizardLeftovers(obj) {
+    if (obj && typeof obj === 'object') this.WIZARD_LEFTOVERS.forEach(k => delete obj[k]);
+    return obj;
+  },
+
   // ---- MIGRATION ----
 
   // Save-format upgrades, run in order, once per character, when it is opened.
@@ -560,6 +570,14 @@ window.CharStore = {
           return;
         }
       }
+    },
+    // 5: the wizard's leftovers (see WIZARD_LEFTOVERS) go, from the character, its creation snapshot
+    // and its restore points.
+    (data) => {
+      CharStore._dropWizardLeftovers(data);
+      const clean = json => { try { return JSON.stringify(CharStore._dropWizardLeftovers(JSON.parse(json))); } catch { return json; } };
+      if (typeof data._creationSnapshot === 'string') data._creationSnapshot = clean(data._creationSnapshot);
+      if (Array.isArray(data._levelPoints)) data._levelPoints.forEach(p => { if (typeof p?.build === 'string') p.build = clean(p.build); });
     },
   ],
 

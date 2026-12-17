@@ -84,7 +84,44 @@ function _luAttachSpellTooltip(row, spell) {
 window.LevelUp = {
   ASI_LEVELS: [4, 8, 12, 16, 19],
   EXTRA_ASI_LEVELS: { 'Fighter': [6, 14], 'Rogue': [10] },
-  EXPERTISE_LEVELS: { 'Rogue': [6], 'Bard': [3, 10] },
+  // A Rogue's 1st-level Expertise comes here only when Rogue is taken as a multiclass (the wizard has a first class's).
+  // Magical Secrets (PHB p.54): the two spells a Bard learns at 10th, 14th and 18th level come from
+  // any class's list, cantrips included, and count as Bard spells known.
+  MAGICAL_SECRETS_LEVELS: { Bard: [10, 14, 18] },
+
+  // Trading a cantrip for another at a level-up: an Artificer at each new level (Tasha's p.12); a Bard,
+  // Cleric, Druid, Sorcerer or Warlock at its Ability Score Improvement levels, by Tasha's optional
+  // Versatility features. The PHB has none, and a Wizard's Cantrip Formulas works on a long rest.
+  CANTRIP_VERSATILITY: { Bard: 'Bardic Versatility', Cleric: 'Cantrip Versatility', Druid: 'Cantrip Versatility', Sorcerer: 'Sorcerous Versatility', Warlock: 'Eldritch Versatility' },
+
+  // The feature that allows the swap at this level, or ''.
+  _cantripSwapAt(className, level) {
+    if (level < 2) return '';
+    if (className === 'Artificer') return 'Spellcasting';
+    const name = this.CANTRIP_VERSATILITY[className];
+    return name && this.ASI_LEVELS.includes(level) ? name : '';
+  },
+
+  // Mystic Arcanum (PHB p.108): at Warlock 11, 13, 15 and 17, one warlock spell of 6th, 7th, 8th and
+  // 9th level, cast once per long rest without a slot. It isn't one of the spells known.
+  MYSTIC_ARCANUM: { 11: 6, 13: 7, 15: 8, 17: 9 },
+
+  _arcanumLevelAt(className, level) {
+    return className === 'Warlock' ? (this.MYSTIC_ARCANUM[level] || 0) : 0;
+  },
+
+  _magicalSecretsAt(className, level) {
+    return (this.MAGICAL_SECRETS_LEVELS[className] || []).includes(level);
+  },
+
+  // Every class's spells, once each (for Magical Secrets).
+  _anyClassSpells() {
+    const seen = new Set();
+    return Object.keys(DndData.classDetails || {}).flatMap(c => getSpellsForClass(c, ''))
+      .filter(sp => !seen.has(sp.name.toLowerCase()) && seen.add(sp.name.toLowerCase()));
+  },
+
+  EXPERTISE_LEVELS: { 'Rogue': [1, 6], 'Bard': [3, 10] },
   // How many skills to pick (default 2)
   EXPERTISE_COUNTS: {},
   // Skills restricted for expertise; null = all proficient skills
@@ -643,9 +680,10 @@ window.LevelUp = {
     const subraceName = Sheet.lv('charSubrace', '');
     if (!raceName) return result;
     const raceInfo = typeof getRaceInfo === 'function' ? getRaceInfo(raceName) : null;
-    if (!raceInfo?.additionalSpells?.length) return result;
+    const lineageSpells = raceInfo ? getLineageSpells(raceInfo, raceInfo.subraces?.find(sr => sr.name === subraceName)) : [];
+    if (!lineageSpells.length) return result;
     const parsed = typeof parseRacialSpells === 'function'
-      ? parseRacialSpells(raceInfo.additionalSpells, subraceName)
+      ? parseRacialSpells(lineageSpells, subraceName, null, Sheet.lv('racialCantripChoice', null), Sheet.lv('racialCantripPick', null))
       : null;
     if (!parsed) return result;
     const label = `${raceName} (race)`;
@@ -731,7 +769,7 @@ window.LevelUp = {
   // replaces. Not one a race, feat, item, invocation, feature, subclass or the class itself gives,
   // nor another class's pick.
   _isChosenClassSpell(s, className) {
-    if (!s || this._isAutoSpell(s) || s.racial || s.classGranted || s.subclass || s.alwaysPrepared) return false;
+    if (!s || this._isAutoSpell(s) || s.racial || s.classGranted || s.subclass || s.alwaysPrepared || s.arcanum) return false;
     if (s.cls) return s.cls === className;
     const multi = typeof Multiclass !== 'undefined' && Multiclass.getMulticlasses().length;
     return !multi || Sheet._spellOrigin?.(s)?.cls === className;
@@ -780,7 +818,7 @@ window.LevelUp = {
     const hitDieFaces = classInfo?.hitDieFaces || 8;
     // Account for pending CON increases from ASI/feats in this level-up
     const conScore = this._getPendingScore('con', (this._newLevel || 99) + 1);
-    const conMod = Sheet.getModFromScore(conScore);
+    const conMod = Sheet.getModFromScore(Sheet._effectiveScoreFrom ? Sheet._effectiveScoreFrom('con', conScore) : conScore);
     return { hitDieFaces, conMod };
   },
 
@@ -819,7 +857,14 @@ window.LevelUp = {
     const tough = (Sheet.lv('feats', []) || []).reduce((sum, ft) => sum + (FeatRules.table[FeatRules.nameOf(ft)]?.hpPerLevel || 0), 0) * n;
     if (n > 0 && method === 'roll' && this._hp.rolls.length < n) return { ...plan, change: null, after: null };
     plan.change = n > 0 ? this._calcHpGain() : n * Math.max(1, share + conMod);
-    plan.after = Math.max(1, before + plan.change + tough);
+    // A raise to Constitution here reaches the levels before too, and a race's or subclass's hit point
+    // a level comes with each (Sheet._syncLevelHitPoints adds them once the level-up is confirmed).
+    const parts = Sheet.lv('hpLevelParts', null);
+    const levelsBefore = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this._startLevel;
+    const retro = parts ? conMod * levelsBefore - (parseInt(parts.con) || 0) : 0;
+    const rates = Sheet._hpPerLevelRates ? Sheet._hpPerLevelRates() : { race: 0, classes: {} };
+    const perLevel = rates.race + (rates.classes[this._getActiveClass()] || 0);
+    plan.after = Math.max(1, before + plan.change + tough + retro + perLevel * n);
     return plan;
   },
 
@@ -1161,16 +1206,19 @@ window.LevelUp = {
 
     // Class features — hide generic "Subclass Feature" placeholders when we have real data
     // or replace them with a hint when no subclass is chosen yet
-    const hasSubclassPlaceholder = featuresAtLevel.some(f => /subclass feature/i.test(f.name));
+    // A placeholder is where the class gains its subclass's feature (Path Feature, Bard College
+    // feature). The one at the level the subclass is chosen explains the choice, so it stays until then.
+    const isPlaceholder = f => f.gainsSubclass || /subclass feature/i.test(f.name);
+    const hasSubclassPlaceholder = featuresAtLevel.some(f => isPlaceholder(f) && level > subclassLevel);
     let filteredClassFeatures;
     if (subclassFeatures.length) {
       // We have real subclass features — remove generic placeholders
-      filteredClassFeatures = featuresAtLevel.filter(f => !/subclass feature/i.test(f.name));
+      filteredClassFeatures = featuresAtLevel.filter(f => !isPlaceholder(f));
     } else if (hasSubclassPlaceholder && !existingSubclass) {
       // No subclass chosen yet — replace placeholder with a hint
       filteredClassFeatures = featuresAtLevel.map(f => {
-        if (/subclass feature/i.test(f.name)) {
-          return { name: f.name, text: `Choose a subclass at Level ${subclassLevel} to see details.` };
+        if (isPlaceholder(f) && level > subclassLevel) {
+          return { name: f.name, gainsSubclass: true, text: `Choose a subclass at Level ${subclassLevel} to see details.` };
         }
         return f;
       });
@@ -1206,7 +1254,7 @@ window.LevelUp = {
         </li>`;
         }
         return `
-        <li>
+        <li${isPlaceholder(f) ? ' class="lu-subclass-ph"' : ''}>
           <div class="lu-feature-name">${f.name}</div>
           ${body ? `<div class="lu-feature-desc lu-feature-desc--html">${body}</div>` : ''}
         </li>`;
@@ -1216,6 +1264,13 @@ window.LevelUp = {
           <ul class="lu-features-list">${featureHtml}</ul>
         </div>`;
     }
+
+    // A class taken now, as a multiclass, gives some of its proficiencies, and for some a skill or an
+    // instrument to choose (PHB p.164).
+    // The 1st level of a class taken now: its first cantrips and spells are chosen here too.
+    const newClassLevel = level === 1 && !!this._added?.has(className);
+    const mcGains = newClassLevel && typeof getMulticlassGains === 'function' ? getMulticlassGains(className) : null;
+    if (mcGains) html += this._multiclassProfHtml(level, className, mcGains);
 
     // Subclass features at this level
     if (subclassFeatures.length) {
@@ -1299,41 +1354,27 @@ window.LevelUp = {
         </div>`;
     }
 
-    // Expertise section (e.g. Rogue level 6, Bard level 2, Wizard level 2 Scholar)
+    // Expertise section (Rogue levels 1 as a multiclass and 6, Bard levels 3 and 10)
     if (needsExpertise) {
       const expCount = this._expertiseCount(className);
-      const expFilter = this._expertiseSkillFilter(className);
-      const proficientSkills = Sheet.SKILLS.filter(s => Sheet.lv(`skillProf_${s.key}`, false));
-      const alreadyExpert = Sheet.SKILLS
-        .filter(s => Sheet.lv(`skillExpert_${s.key}`, false))
-        .map(s => s.key);
-      let eligible = proficientSkills.filter(s => !alreadyExpert.includes(s.key));
-      if (expFilter) eligible = eligible.filter(s => expFilter.includes(s.key));
-      const isScholar = className === 'Wizard';
-      const sectionTitle = isScholar ? 'Scholar — Choose 1 Skill' : `Expertise — Choose ${expCount} Skills`;
-      const sectionDesc = isScholar
-        ? 'Choose one of your proficient skills from the Scholar list (Arcana, History, Investigation, Medicine, Nature, or Religion) to gain Expertise in.'
+      this._pending[level].expertise ??= [];
+      const sectionTitle = `Expertise — Choose ${expCount}`;
+      const sectionDesc = className === 'Rogue'
+        ? `Choose ${expCount} of your skill proficiencies, or one of them and your thieves' tools, to gain Expertise (double proficiency bonus).`
         : `Select ${expCount} skills you're proficient in to gain Expertise (double proficiency bonus).`;
 
       html += `
         <div class="lu-section" id="lu-expertise-section-${level}">
           <div class="lu-section-title">${sectionTitle}</div>
           <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">${sectionDesc}</div>
-          <div class="lu-expertise-grid">
-            ${eligible.length ? eligible.map(s => `
-              <label class="lu-expertise-choice">
-                <input type="checkbox" class="lu-expertise-cb" data-skill="${s.key}" value="${s.key}">
-                ${s.label}
-              </label>`).join('') : '<span style="color:var(--ink-faint)">No eligible skills found.</span>'}
-          </div>
-          <div class="lu-points-left" id="lu-expertise-msg-${level}">Select ${expCount} skill${expCount > 1 ? 's' : ''} (<span id="lu-expertise-left-${level}">${expCount}</span> remaining)</div>
+          <div class="lu-expertise-grid">${this._expertiseGridHtml(level, className)}</div>
+          <div class="lu-points-left" id="lu-expertise-msg-${level}">Select ${expCount} (<span id="lu-expertise-left-${level}">${expCount}</span> remaining)</div>
         </div>`;
-      this._pending[level].expertise ??= [];
     }
 
-    // Spellbook spell selection (Wizard: gain 2 new spells per level)
-    const spellbookPerLevel = classInfo?.spellbookSpellsPerLevel || 0;
-    const hasNewSpellbookSlots = spellbookPerLevel > 0 && level > 1;
+    // Spellbook spell selection (Wizard: gain 2 new spells per level; one taken as a new class starts with 6)
+    const spellbookPerLevel = newClassLevel ? (classInfo?.spellbookSpellsAtL1 || 0) : (classInfo?.spellbookSpellsPerLevel || 0);
+    const hasNewSpellbookSlots = spellbookPerLevel > 0 && (level > 1 || newClassLevel);
     if (hasNewSpellbookSlots) {
       const maxSpellLevel = typeof getMaxSpellLevel === 'function' ? getMaxSpellLevel(className, level) : 1;
       const prevMaxSpellLevel = typeof getMaxSpellLevel === 'function' ? getMaxSpellLevel(className, level - 1) : 1;
@@ -1363,7 +1404,7 @@ window.LevelUp = {
     const prevCantrips = cantripProg ? (cantripProg[level - 2] ?? 0) : 0;
     const newCantrips = cantripProg ? (cantripProg[level - 1] ?? 0) : 0;
     const cantripGain = newCantrips - prevCantrips;
-    if (cantripGain > 0 && level > 1) {
+    if (cantripGain > 0 && (level > 1 || newClassLevel)) {
       this._pending[level].newCantrips ??= [];
       html += `
         <div class="lu-section" id="lu-cantrip-section-${level}">
@@ -1374,6 +1415,29 @@ window.LevelUp = {
           <input type="text" class="lu-cantrip-search wiz-search wiz-search-sm" id="lu-cantrip-search-${level}" placeholder="Search cantrips..." autocomplete="off" style="margin-bottom:6px">
           <div class="lu-cantrip-list" id="lu-cantrip-list-${level}" style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--radius);"></div>
           <div class="lu-points-left" id="lu-cantrip-msg-${level}">Select ${cantripGain} cantrip${cantripGain > 1 ? 's' : ''} (<span id="lu-cantrip-left-${level}">${cantripGain}</span> remaining)</div>
+        </div>`;
+    }
+
+    // Mystic Arcanum (Warlock 11, 13, 15, 17).
+    const arcanumLevel = this._arcanumLevelAt(className, level);
+    if (arcanumLevel) {
+      this._pending[level].arcanum ??= null;
+      const ord = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][arcanumLevel];
+      const known = new Set((Sheet.lv('charSpells', []) || []).map(s => s.name.toLowerCase()));
+      const options = getSpellsForClass(className).filter(s => s.level === arcanumLevel && !(typeof is2024Source === 'function' && is2024Source(s.source)))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      html += `
+        <div class="lu-section" id="lu-arcanum-section-${level}">
+          <div class="lu-section-title">Mystic Arcanum (${ord} level)</div>
+          <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
+            Choose one ${ord}-level warlock spell. You can cast it once without a spell slot, and again after a long rest. It isn't one of your spells known.
+          </div>
+          <select class="wiz-select" id="lu-arcanum-${level}">
+            <option value="">Choose...</option>
+            ${options.map(o => `<option value="${esc(o.name)}"${this._pending[level].arcanum === o.name ? ' selected' : ''}${known.has(o.name.toLowerCase()) ? ' disabled' : ''}>${esc(o.name)}</option>`).join('')}
+          </select>
+          <div id="lu-arcanum-preview-${level}" style="font-size:0.85rem;color:var(--ink-faint);margin-top:6px;"></div>
         </div>`;
     }
 
@@ -1426,14 +1490,16 @@ window.LevelUp = {
     const isKnownSpellsCaster = !classInfo?.preparedSpellsProgression && !!classInfo?.spellsKnownProgression;
     const prevPrepMax = prepProg ? (prepProg[level - 2] ?? 0) : 0;
     const newPrepMax = prepProg ? (prepProg[level - 1] ?? 0) : 0;
-    const prepGain = level > 1 ? Math.max(0, newPrepMax - prevPrepMax) : 0;
-    const hasPreparedGain = prepProg && level > 1 && !classInfo?.spellbookSpellsPerLevel;
+    const prepGain = (level > 1 || newClassLevel) ? Math.max(0, newPrepMax - prevPrepMax) : 0;
+    // A new class's 1st level learns its first spells, with nothing yet to swap.
+    const hasPreparedGain = prepProg && (level > 1 || (newClassLevel && prepGain > 0)) && !classInfo?.spellbookSpellsPerLevel;
     if (hasPreparedGain) {
       this._pending[level].newPreparedSpells ??= [];
       this._pending[level].swapOut ??= null;
       this._pending[level].swapIn ??= null;
       const maxSpellLevel = typeof getMaxSpellLevel === 'function' ? getMaxSpellLevel(className, level) : 1;
-      const tabsHtml = Array.from({ length: maxSpellLevel }, (_, i) => {
+      const secrets = this._magicalSecretsAt(className, level);
+      const tabsHtml = (secrets ? '<button class="lu-spell-tab" data-splvl="0">Cantrip</button>' : '') + Array.from({ length: maxSpellLevel }, (_, i) => {
         const sl = i + 1;
         return `<button class="lu-spell-tab${sl === 1 ? ' active' : ''}" data-splvl="${sl}">${sl === 1 ? '1st' : sl === 2 ? '2nd' : sl === 3 ? '3rd' : sl + 'th'}</button>`;
       }).join('');
@@ -1444,7 +1510,9 @@ window.LevelUp = {
         <div class="lu-section" id="lu-prepared-section-${level}">
           <div class="lu-section-title">${_spellSectionTitle}</div>
           <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
-            Choose ${prepGain} new ${className} spell${prepGain > 1 ? 's' : ''} to ${_spellSectionVerb} (up to level ${maxSpellLevel}).
+            ${secrets
+    ? `Magical Secrets: choose ${prepGain} spell${prepGain > 1 ? 's' : ''} from any class's list, cantrips included (up to level ${maxSpellLevel}). They count as ${className} spells for you.`
+    : `Choose ${prepGain} new ${className} spell${prepGain > 1 ? 's' : ''} to ${_spellSectionVerb} (up to level ${maxSpellLevel}).`}
             ${this._spellSchoolHint(className, level)}
           </div>
           <div class="lu-spell-tabs" id="lu-prep-tabs-${level}">${tabsHtml}</div>
@@ -1454,7 +1522,7 @@ window.LevelUp = {
         </div>`;
       }
       const _swapTitle = isKnownSpellsCaster ? 'Known Spell Swap' : 'Spell Swap';
-      html += `
+      if (!newClassLevel) html += `
         <div class="lu-section" id="lu-swap-section-${level}">
           <div class="lu-section-title">${_swapTitle} <span style="font-size:0.8rem;color:var(--ink-faint)">(optional)</span></div>
           <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
@@ -1476,15 +1544,16 @@ window.LevelUp = {
         </div>`;
     }
 
-    // Cantrip swap (optional — Sorcerer, Bard, Warlock, Wizard)
-    if (classInfo?.cantripSwapAllowed && level > 1) {
+    // Cantrip swap (optional): an Artificer at each level, the Versatility features at ASI levels.
+    const cantripSwapBy = this._cantripSwapAt(className, level);
+    if (cantripSwapBy) {
       this._pending[level].cantripSwapOut ??= null;
       this._pending[level].cantripSwapIn  ??= null;
       html += `
         <div class="lu-section" id="lu-cantrip-swap-section-${level}">
           <div class="lu-section-title">Cantrip Swap <span style="font-size:0.8rem;color:var(--ink-faint)">(optional)</span></div>
           <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
-            You may replace one of your ${className} cantrips with a different ${className} cantrip.
+            You may replace one of your ${className} cantrips with a different ${className} cantrip${cantripSwapBy === 'Spellcasting' ? '' : ` (${cantripSwapBy}, an optional rule from Tasha's Cauldron of Everything)`}.
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
             <label style="font-size:0.85rem;">Replace:</label>
@@ -1508,6 +1577,13 @@ window.LevelUp = {
     if (showsSubclass) this._bindSubclassForLevel(sectionEl, level, existingSubclass);
     if (needsAsi)      this._bindAsiLogicForLevel(sectionEl, level);
     if (needsExpertise) this._bindExpertiseForLevel(sectionEl, level);
+    if (mcGains) this._bindMulticlassProfs(sectionEl, level, className);
+    sectionEl.querySelector(`#lu-arcanum-${level}`)?.addEventListener('change', e => {
+      this._pending[level].arcanum = e.target.value || null;
+      const spell = DndData.spells.find(s => s.name === e.target.value);
+      const preview = sectionEl.querySelector(`#lu-arcanum-preview-${level}`);
+      if (preview) preview.textContent = spell && typeof DetailBoard !== 'undefined' ? DetailBoard.shortText(spell.entries) : '';
+    });
     // Bind prepared spells picker
     if (hasPreparedGain) {
       this._bindPreparedSpellsForLevel(sectionEl, level, className, classInfo, prepGain);
@@ -1526,7 +1602,7 @@ window.LevelUp = {
       this._bindSpellbookForLevel(sectionEl, level, className, classInfo);
     }
     // Bind cantrip gain selection
-    if (cantripGain > 0 && level > 1) {
+    if (cantripGain > 0 && (level > 1 || newClassLevel)) {
       this._bindCantripGainForLevel(sectionEl, level, className, cantripGain);
     }
     // Bind Metamagic picks + swap
@@ -1534,7 +1610,7 @@ window.LevelUp = {
       this._bindMetamagicForLevel(sectionEl, level);
     }
     // Bind cantrip swap (optional)
-    if (classInfo?.cantripSwapAllowed && level > 1) {
+    if (cantripSwapBy) {
       this._bindCantripSwapForLevel(sectionEl, level, className);
     }
     // Inject subclass spell picks (e.g. Illusion Savant) and conditional cantrip grants
@@ -1712,6 +1788,16 @@ window.LevelUp = {
       if (rec.metamagic.swapIn) mm = mm.map(m => (m === rec.metamagic.swapIn ? rec.metamagic.swapOut : m));
       Sheet.sv('charMetamagic', mm);
     }
+    (rec.expertise || []).forEach(k => {
+      if (k === 'tool:thieves') {
+        const t = Sheet.getProficiencies().tools.find(x => /^thieves.? tools$/i.test(x.name));
+        if (t) Sheet.sv(`toolExpert_tool_${t.raw.replace(/\W+/g, '_').toLowerCase()}`, false);
+        return;
+      }
+      Sheet.sv(`skillExpert_${k}`, false);
+      const toggle = document.querySelector(`.skill-state-toggle[data-skill="${k}"]`);
+      if (toggle) toggle.dataset.state = Sheet.lv(`skillProf_${k}`, false) ? '1' : '0';
+    });
     (rec.skills || []).forEach(k => {
       Sheet.sv(`skillProf_${k}`, false);
       const toggle = document.querySelector(`.skill-state-toggle[data-skill="${k}"]`);
@@ -1746,7 +1832,8 @@ window.LevelUp = {
   // ---- Spellbook spell selection for level-up ----
   _bindSpellbookForLevel(_sectionEl, level, className, classInfo) {
     const maxSpellLevel = typeof getMaxSpellLevel === 'function' ? getMaxSpellLevel(className, level) : 1;
-    const maxPicks = classInfo?.spellbookSpellsPerLevel || 2;
+    // A Wizard taken as a new class starts its spellbook with six spells.
+    const maxPicks = level === 1 ? (classInfo?.spellbookSpellsAtL1 || 6) : (classInfo?.spellbookSpellsPerLevel || 2);
     const allSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass(className) : [];
     const ua = typeof isUAEnabled === 'function' ? isUAEnabled() : true;
     const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
@@ -1868,29 +1955,23 @@ window.LevelUp = {
 
   _bindPreparedSpellsForLevel(_sectionEl, level, className, classInfo, prepGain) {
     const maxSpellLevel = typeof getMaxSpellLevel === 'function' ? getMaxSpellLevel(className, level) : 1;
-    let allSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass(className) : [];
-
-    // Magical Secrets: Bard level 10+ can pick from Cleric, Druid, and Wizard lists
-    if (className === 'Bard' && level >= 10 && typeof getSpellsForClass === 'function') {
-      const existingNames = new Set(allSpells.map(s => s.name.toLowerCase()));
-      ['Cleric', 'Druid', 'Wizard'].forEach(cls => {
-        getSpellsForClass(cls).forEach(s => {
-          if (!existingNames.has(s.name.toLowerCase())) {
-            existingNames.add(s.name.toLowerCase());
-            allSpells.push(s);
-          }
-        });
-      });
-    }
+    const ownSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass(className) : [];
+    // Magical Secrets (Bard 10, 14, 18): any class's spells, cantrips too. Other levels: the class's own.
+    const secrets = this._magicalSecretsAt(className, level);
+    const allSpells = secrets ? this._anyClassSpells() : ownSpells;
     const ua = typeof isUAEnabled === 'function' ? isUAEnabled() : true;
     const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
     const show14 = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-    const eligible = allSpells.filter(s => {
-      if (s.level < 1 || s.level > maxSpellLevel) return false;
+    const shown = s => {
+      if (s.level > maxSpellLevel) return false;
       if (s.source === 'UA2024') return ua && show24;
       if (typeof is2024Source === 'function' && is2024Source(s.source)) return show24;
       return show14;
-    }).sort((a, b) => a.name.localeCompare(b.name));
+    };
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const eligible = allSpells.filter(s => (s.level >= 1 || (secrets && s.level === 0)) && shown(s)).sort(byName);
+    // A swap trades a known spell for another from the class's own list (PHB p.53).
+    const swapEligible = secrets ? ownSpells.filter(s => s.level >= 1 && shown(s)).sort(byName) : eligible;
 
     const listEl = document.getElementById(`lu-prep-list-${level}`);
     const searchEl = document.getElementById(`lu-prep-search-${level}`);
@@ -2055,7 +2136,7 @@ window.LevelUp = {
         const knownSpells = new Set(getCurrentSpells());
         const q = (filter || '').toLowerCase();
         const _curScSwap = this._getEffectiveSubclass(level);
-        eligible
+        swapEligible
           .filter(s => s.level === swapActiveTab && (!q || s.name.toLowerCase().includes(q)) && this._swapSchoolAllowed(className, level, outName, s))
           .forEach(spell => {
             const freeFrom = this._freeFeatureSpells(className).get(spell.name.toLowerCase());
@@ -2099,7 +2180,7 @@ window.LevelUp = {
         if (swapChosenEl) swapChosenEl.innerHTML = 'No replacement selected.';
         swapInSection.style.display = '';
         // Build tabs based on eligible spell levels
-        const levelSet = [...new Set(eligible.map(s => s.level))].sort((a, b) => a - b);
+        const levelSet = [...new Set(swapEligible.map(s => s.level))].sort((a, b) => a - b);
         swapActiveTab = levelSet[0] || 1;
         if (swapTabsEl) {
           swapTabsEl.innerHTML = levelSet.map(sl => {
@@ -2426,9 +2507,12 @@ window.LevelUp = {
 
     if (!chosenSubclass) return;
     const feats = this._getSubclassFeaturesAtLevel(chosenSubclass, className, level);
-    if (!feats.some(f => /fighting style/i.test(f.name))) return;
+    const feature = feats.find(f => /fighting style/i.test(f.name));
+    if (!feature) return;
 
-    const styles = typeof getFightingStyles === 'function' ? getFightingStyles() : [];
+    // The class's own list: a Champion's second style is a Fighter's, College of Swords has
+    // Dueling or Two-Weapon Fighting (the Bard's list).
+    const styles = typeof getFightingStyles === 'function' ? getFightingStyles(className) : [];
     const existingFeats = (Sheet.lv('feats', []) || []).map(f => (typeof f === 'string' ? f : f.name).toLowerCase());
     // Also exclude styles chosen at other pending levels
     for (const [, p] of Object.entries(this._pending)) {
@@ -2438,15 +2522,17 @@ window.LevelUp = {
     if (!availableStyles.length) return;
 
     this._pending[level].additionalFightingStyle ??= null;
+    this._pending[level].additionalFightingStyleLabel = feature.name;
     const existingFS = this._pending[level].additionalFightingStyle;
+    const second = /additional/i.test(feature.name);
 
     const div = document.createElement('div');
     div.className = 'lu-section';
     div.id = `lu-add-fs-section-${level}`;
     div.innerHTML = `
-      <div class="lu-section-title">Additional Fighting Style</div>
+      <div class="lu-section-title">${feature.name}</div>
       <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
-        Choose a second Fighting Style feat.
+        ${second ? 'Choose a second option from your Fighting Style class feature.' : `Choose ${availableStyles.map(st => st.name).join(' or ')}.`}
       </div>
       <div class="lu-fs-grid" id="lu-fs-grid-${level}">
         ${availableStyles.map(f => `
@@ -2535,7 +2621,7 @@ window.LevelUp = {
     div.innerHTML = `
       <div class="lu-section-title">Fighting Style</div>
       <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.5rem;">
-        Choose a Fighting Style feat granted by your class.
+        Choose one of your class's Fighting Style options. You can't take the same one twice.
       </div>
       <div class="lu-fs-grid" id="lu-base-fs-grid-${level}">
         ${available.map(f => `
@@ -3135,15 +3221,13 @@ window.LevelUp = {
       const chosenSubclass = sel.value || existingSubclass || '';
 
       const injectSubclassFeatures = (sec, secLevel) => {
-        // Remove generic placeholder list items
-        sec.querySelectorAll('.lu-feature-name').forEach(el => {
-          if (/subclass feature/i.test(el.textContent)) el.closest('li')?.remove();
-        });
         // Remove old injected subclass feature section (if any)
         sec.querySelector('.lu-subclass-features-section')?.remove();
+        const feats = chosenSubclass ? this._getSubclassFeaturesAtLevel(chosenSubclass, className, secLevel) : [];
+        // The class's placeholders give way to the subclass's own features, and come back without them.
+        sec.querySelectorAll('li.lu-subclass-ph').forEach(li => { li.hidden = feats.length > 0; });
         // Inject new subclass feature section
         if (chosenSubclass) {
-          const feats = this._getSubclassFeaturesAtLevel(chosenSubclass, className, secLevel);
           if (feats.length) {
             const _hl2 = typeof _highlightSpellKeywords === 'function' ? _highlightSpellKeywords : t => t;
             const scFeatHtml = feats.map(f => {
@@ -3286,11 +3370,47 @@ window.LevelUp = {
     }
   },
 
+  // What Expertise can go on at this level: a skill the character is proficient in, or gets at this
+  // level (a new Rogue's multiclass skill), and for a Rogue their thieves' tools (PHB p.96).
+  _expertiseOptions(level, className) {
+    const mcSkill = this._pending[level]?.mcSkill;
+    const filter = this._expertiseSkillFilter(className);
+    const opts = Sheet.SKILLS
+      .filter(s => (Sheet.lv(`skillProf_${s.key}`, false) || s.key === mcSkill) && !Sheet.lv(`skillExpert_${s.key}`, false))
+      .filter(s => !filter || filter.includes(s.key))
+      .map(s => ({ key: s.key, label: s.label }));
+    if (className === 'Rogue') {
+      const thieves = Sheet.getProficiencies().tools.find(t => /^thieves.? tools$/i.test(t.name));
+      if (thieves && !thieves.expert) opts.push({ key: 'tool:thieves', label: "Thieves' Tools" });
+    }
+    return opts;
+  },
+
+  _expertiseGridHtml(level, className) {
+    const opts = this._expertiseOptions(level, className);
+    const chosen = this._pending[level]?.expertise || [];
+    return opts.length ? opts.map(s => `
+              <label class="lu-expertise-choice">
+                <input type="checkbox" class="lu-expertise-cb" data-skill="${s.key}" value="${s.key}"${chosen.includes(s.key) ? ' checked' : ''}>
+                ${s.label}
+              </label>`).join('') : '<span style="color:var(--ink-faint)">No eligible skills found.</span>';
+  },
+
   // ---- Expertise binding ----
   _bindExpertiseForLevel(sectionEl, level) {
     const className = this._getActiveClass();
     const maxPicks = this._expertiseCount(className);
     const checkboxes = sectionEl.querySelectorAll('.lu-expertise-cb');
+    const sync = () => {
+      const chosen = [...sectionEl.querySelectorAll('.lu-expertise-cb:checked')].map(c => c.value);
+      const leftEl = sectionEl.querySelector(`#lu-expertise-left-${level}`);
+      if (leftEl) leftEl.textContent = maxPicks - chosen.length;
+      // Disable unchecked boxes when maxPicks are selected
+      checkboxes.forEach(other => {
+        if (!other.checked) other.disabled = chosen.length >= maxPicks;
+      });
+      return chosen;
+    };
     checkboxes.forEach(cb => {
       cb.addEventListener('change', () => {
         const chosen = [...sectionEl.querySelectorAll('.lu-expertise-cb:checked')].map(c => c.value);
@@ -3299,16 +3419,67 @@ window.LevelUp = {
           return;
         }
         if (!this._pending[level]) this._pending[level] = {};
-        this._pending[level].expertise = chosen;
-        const leftEl = sectionEl.querySelector(`#lu-expertise-left-${level}`);
-        if (leftEl) leftEl.textContent = maxPicks - chosen.length;
-        // Disable unchecked boxes when maxPicks are selected
-        checkboxes.forEach(other => {
-          if (!other.checked) other.disabled = chosen.length >= maxPicks;
-        });
+        this._pending[level].expertise = sync();
       });
     });
+    sync();
+  },
 
+  // The proficiencies a class taken as a multiclass gives (PHB p.164), with its skill and instrument
+  // to choose. A choice with nothing left to take (every skill on the list already held) isn't asked.
+  _multiclassProfHtml(level, className, g) {
+    const show = v => {
+      const t = String(typeof v === 'string' ? v : v?.full || v?.proficiency || '').replace(/\{@\w+ [^|}]+\|[^|}]*\|([^}]+)\}/g, '$1');
+      return (typeof stripTags === 'function' ? stripTags(t) : t).trim();
+    };
+    const armorName = a => { const t = show(a); return /^(light|medium|heavy)$/i.test(t) ? `${t} armor` : /^shields?$/i.test(t) ? 'shields' : t; };
+    const weaponName = w => { const t = show(w); return /^(simple|martial)$/i.test(t) ? `${t} weapons` : t; };
+    const gained = [...g.armor.map(armorName), ...g.weapons.map(weaponName), ...g.tools.map(t => t.toLowerCase())];
+    const join = a => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]);
+    const p = this._pending[level];
+    const skills = g.skill ? Sheet.SKILLS.filter(s => g.skill.from.includes(s.key) && !Sheet.lv(`skillProf_${s.key}`, false)) : [];
+    const haveTools = new Set(Sheet.getProficiencies().tools.map(t => t.name.toLowerCase()));
+    const instruments = g.instrument && typeof INSTRUMENT_NAMES !== 'undefined' ? INSTRUMENT_NAMES.filter(n => !haveTools.has(n.toLowerCase())) : [];
+    p.mcNeedsSkill = skills.length > 0;
+    p.mcNeedsInstrument = instruments.length > 0;
+    if (p.mcSkill && !skills.some(s => s.key === p.mcSkill)) p.mcSkill = null;
+    if (p.mcInstrument && !instruments.includes(p.mcInstrument)) p.mcInstrument = null;
+    const pick = (id, label, opts, value) => `
+          <label class="lu-mc-prof-pick" style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:0.9rem;">${label}
+            <select id="${id}" class="lu-subclass-select" style="flex:1;min-width:140px;">
+              <option value="">— Choose —</option>
+              ${opts.map(o => `<option value="${o.value}"${o.value === value ? ' selected' : ''}>${o.label}</option>`).join('')}
+            </select>
+          </label>`;
+    const anySkill = g.skill && g.skill.from.length >= Sheet.SKILLS.length;
+    return `
+        <div class="lu-section" id="lu-mc-prof-section-${level}">
+          <div class="lu-section-title">Multiclass Proficiencies</div>
+          <div style="font-size:0.85rem;color:var(--ink-faint);margin-bottom:0.25rem;">
+            ${gained.length ? `Taking ${className} as a new class gives you proficiency with ${join(gained)}.` : `Taking ${className} as a new class gives you no armor, weapon or tool proficiencies.`}
+            You don't gain its saving throws or its other starting proficiencies.
+          </div>
+          ${p.mcNeedsSkill ? pick(`lu-mc-skill-${level}`, anySkill ? 'One skill of your choice:' : `One skill from the ${className} list:`, skills.map(s => ({ value: s.key, label: s.label })), p.mcSkill) : ''}
+          ${p.mcNeedsInstrument ? pick(`lu-mc-instrument-${level}`, 'One musical instrument:', instruments.map(n => ({ value: n, label: n })), p.mcInstrument) : ''}
+        </div>`;
+  },
+
+  _bindMulticlassProfs(sectionEl, level, className) {
+    sectionEl.querySelector(`#lu-mc-skill-${level}`)?.addEventListener('change', e => {
+      const p = this._pending[level];
+      p.mcSkill = e.target.value || null;
+      // Expertise at this level (a new Rogue's) can go on the skill picked here.
+      const grid = sectionEl.querySelector(`#lu-expertise-section-${level} .lu-expertise-grid`);
+      if (grid) {
+        const keys = new Set(this._expertiseOptions(level, className).map(o => o.key));
+        p.expertise = (p.expertise || []).filter(k => keys.has(k));
+        grid.innerHTML = this._expertiseGridHtml(level, className);
+        this._bindExpertiseForLevel(sectionEl, level);
+      }
+    });
+    sectionEl.querySelector(`#lu-mc-instrument-${level}`)?.addEventListener('change', e => {
+      this._pending[level].mcInstrument = e.target.value || null;
+    });
   },
 
   // ---- Confirm ----
@@ -3321,6 +3492,11 @@ window.LevelUp = {
     const classInfo    = className ? getClassInfo(className) : null;
     for (let lvl = currentLevel + 1; lvl <= newLevel; lvl++) {
       const p = this._pending[lvl] || {};
+      // A class taken now as a multiclass: its skill and instrument (PHB p.164).
+      if (lvl === 1 && this._added?.has(className)) {
+        if (p.mcNeedsSkill && !p.mcSkill) return { msg: `Please choose the skill ${className} gives as a new class.`, lvl };
+        if (p.mcNeedsInstrument && !p.mcInstrument) return { msg: `Please choose the musical instrument ${className} gives as a new class.`, lvl };
+      }
       const subclassLevel = this.SUBCLASS_LEVELS[className] || 3;
       const showsSubclass = this._showsSubclassPicker(lvl, subclassLevel, (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim()) && classInfo?.subclasses?.length > 0;
       const existingSubclass = (Sheet.lv(this._getActiveSubclassKey(), '') || '').trim();
@@ -3352,17 +3528,22 @@ window.LevelUp = {
           return { msg: `Please select ${needed} skill${needed > 1 ? 's' : ''} for Expertise at level ${lvl}.`, lvl };
         }
       }
-      // Spellbook spells — must pick the required number
-      const _classInfoLu = classInfo || (className ? getClassInfo(className) : null);
-      if (_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
-        const needed = _classInfoLu.spellbookSpellsPerLevel;
+      // Spellbook spells — must pick the required number. A subclass that casts (Eldritch Knight,
+      // Arcane Trickster) brings its own cantrips and known spells, to be chosen like a caster's.
+      const _scHere = this._pending[subclassLevel]?.subclass || existingSubclass;
+      const _classInfoLu = (className && _scHere && typeof getClassInfoFor === 'function' ? getClassInfoFor(className, _scHere) : null)
+        || classInfo || (className ? getClassInfo(className) : null);
+      // The 1st level of a class taken now chooses its first cantrips and spells as well.
+      const _newClassLvl = lvl === 1 && !!this._added?.has(className);
+      if (_classInfoLu?.spellbookSpellsPerLevel && (lvl > 1 || _newClassLvl)) {
+        const needed = _newClassLvl ? (_classInfoLu.spellbookSpellsAtL1 || 6) : _classInfoLu.spellbookSpellsPerLevel;
         if (!p.newSpells || p.newSpells.length < needed) {
           return { msg: `Please choose ${needed} new spellbook spell${needed > 1 ? 's' : ''} at level ${lvl}.`, lvl };
         }
       }
       // Additional Fighting Style — must pick one if section was shown
       if (p.additionalFightingStyle === null && document.getElementById(`lu-add-fs-section-${lvl}`)) {
-        return { msg: `Please choose an Additional Fighting Style at level ${lvl}.`, lvl };
+        return { msg: `Please choose ${/additional/i.test(p.additionalFightingStyleLabel || 'Additional') ? 'an Additional Fighting Style' : `your ${p.additionalFightingStyleLabel} (subclass)`} at level ${lvl}.`, lvl };
       }
       // Base Fighting Style — must pick one if section was shown
       if (!p.fightingStyle && document.getElementById(`lu-base-fs-section-${lvl}`)) {
@@ -3377,7 +3558,7 @@ window.LevelUp = {
         return { msg: `Please choose a Favored Terrain at level ${lvl}.`, lvl };
       }
       // Cantrip gain — must pick the required number
-      if (_classInfoLu?.cantripProgression && lvl > 1) {
+      if (_classInfoLu?.cantripProgression && (lvl > 1 || _newClassLvl)) {
         const prevC = _classInfoLu.cantripProgression[lvl - 2] ?? 0;
         const newC = _classInfoLu.cantripProgression[lvl - 1] ?? 0;
         const gain = newC - prevC;
@@ -3386,10 +3567,14 @@ window.LevelUp = {
         }
       }
       // Cantrip swap — if one side is set, both must be
-      if (_classInfoLu?.cantripSwapAllowed && lvl > 1) {
+      if (this._cantripSwapAt(className, lvl)) {
         if (p.cantripSwapOut && !p.cantripSwapIn) {
           return { msg: `Please choose a replacement cantrip at level ${lvl}.`, lvl };
         }
+      }
+      // Mystic Arcanum — its spell
+      if (this._arcanumLevelAt(className, lvl) && !p.arcanum && document.getElementById(`lu-arcanum-section-${lvl}`)) {
+        return { msg: `Please choose your Mystic Arcanum spell at level ${lvl}.`, lvl };
       }
       // Metamagic gain — must pick required number
       const mmGainNeeded = className === 'Sorcerer' ? this._metamagicGain(lvl) : 0;
@@ -3402,7 +3587,7 @@ window.LevelUp = {
       }
       // Prepared/known spell gain — must pick the required number
       const _spellProg = _classInfoLu?.preparedSpellsProgression || _classInfoLu?.spellsKnownProgression;
-      if (_spellProg && !_classInfoLu?.spellbookSpellsPerLevel && lvl > 1) {
+      if (_spellProg && !_classInfoLu?.spellbookSpellsPerLevel && (lvl > 1 || _newClassLvl)) {
         const prevMax = _spellProg[lvl - 2] ?? 0;
         const newMax = _spellProg[lvl - 1] ?? 0;
         const gain = Math.max(0, newMax - prevMax);
@@ -3584,9 +3769,32 @@ window.LevelUp = {
           Sheet.sv('optionalFeatures', list);
         }
 
-        // Apply expertise choices
+        // A class taken as a multiclass: the skill and the instrument picked for it (PHB p.164). Its
+        // armor, weapons and tools come from the class itself.
+        if (lvl === 1 && this._added?.has(className) && (p.mcSkill || p.mcInstrument)) {
+          if (p.mcSkill) {
+            if (!Sheet.lv(`skillProf_${p.mcSkill}`, false)) (rec.skills ??= []).push(p.mcSkill);
+            Sheet.sv(`skillProf_${p.mcSkill}`, true);
+            const toggle = document.querySelector(`.skill-state-toggle[data-skill="${p.mcSkill}"]`);
+            if (toggle && parseInt(toggle.dataset.state || '0') < 1) toggle.dataset.state = '1';
+          }
+          const mcList = Multiclass.getMulticlasses();
+          const mcEntry = mcList.find(m => m.className === className);
+          if (mcEntry) {
+            mcEntry.profPicks = { ...(p.mcSkill && { skill: p.mcSkill }), ...(p.mcInstrument && { instrument: p.mcInstrument }) };
+            CharStore.sv('multiclasses', mcList);
+          }
+        }
+
+        // Apply expertise choices (a Rogue's can be their thieves' tools)
         if (p.expertise?.length) {
+          rec.expertise = [...p.expertise];
           p.expertise.forEach(sk => {
+            if (sk === 'tool:thieves') {
+              const t = Sheet.getProficiencies().tools.find(x => /^thieves.? tools$/i.test(x.name));
+              if (t) Sheet.sv(`toolExpert_tool_${t.raw.replace(/\W+/g, '_').toLowerCase()}`, true);
+              return;
+            }
             Sheet.sv(`skillExpert_${sk}`, true);
             const toggle = document.querySelector(`.skill-state-toggle[data-skill="${sk}"]`);
             if (toggle) toggle.dataset.state = '2';
@@ -3650,13 +3858,21 @@ window.LevelUp = {
         // Apply new prepared spells
         if (p.newPreparedSpells?.length) {
           const spells = Sheet.lv('charSpells', []) || [];
+          const secretPicks = this._magicalSecretsAt(className, lvl);
           p.newPreparedSpells.forEach(name => {
             const spell = DndData.spells.find(s => s.name === name);
-            const spellLevel = spell?.level || 1;
+            const spellLevel = spell ? spell.level : 1;
             if (!spells.some(s => s.name === name)) {
-              spells.push({ name, level: spellLevel, prepared: true, cls: className });
+              spells.push({ name, level: spellLevel, prepared: true, cls: className, ...(secretPicks && { magicalSecret: true }) });
             }
           });
+          Sheet.sv('charSpells', spells);
+        }
+
+        // The Mystic Arcanum spell: cast without a slot, not a spell known.
+        if (p.arcanum) {
+          const spells = Sheet.lv('charSpells', []) || [];
+          if (!spells.some(s => s.name === p.arcanum)) spells.push({ name: p.arcanum, level: this._arcanumLevelAt(className, lvl), prepared: true, cls: className, arcanum: true });
           Sheet.sv('charSpells', spells);
         }
 
@@ -3761,7 +3977,10 @@ window.LevelUp = {
       }
       if (hpGain > 0) {
         const currentMax = parseInt(Sheet.lv('hpMax', 0)) || 0;
-        const newMax = Math.max(1, currentMax + hpGain);
+        // Constitution's share of the new levels is added with the rest of it (Sheet._syncLevelHitPoints),
+        // once the sheet keeps it; before then the maximum takes it here, as it always did.
+        const conShare = Sheet.lv('hpLevelParts', null) ? this._numLevels() * this._getHpStats().conMod : 0;
+        const newMax = Math.max(1, currentMax + hpGain - conShare);
         const hpMaxEl = document.getElementById('hpMax');
         if (hpMaxEl) hpMaxEl.value = newMax;
         Sheet.sv('hpMax', newMax);

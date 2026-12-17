@@ -173,8 +173,9 @@ async function main() {
       findings.push({ kind: 'MISMATCH', text: `${name}: subclass chosen at level ${LevelUp.SUBCLASS_LEVELS[name]} in the app, but the feature is level ${subclassFeature.level}` });
     }
 
-    // Expertise levels (level 1 is handled by the wizard).
-    const expertise = [...new Set(features.filter(f => f.name === 'Expertise').map(f => f.level))].filter(l => l > 1);
+    // Expertise levels. Level 1 counts too: the wizard gives it to a new character, and the level-up
+    // to a class taken as a multiclass (a Rogue's, PHB p.164).
+    const expertise = [...new Set(features.filter(f => f.name === 'Expertise').map(f => f.level))].sort((a, b) => a - b);
     const ourExpertise = [...(LevelUp.EXPERTISE_LEVELS[name] || [])];
     if (expertise.join() !== ourExpertise.join()) {
       findings.push({ kind: 'MISMATCH', text: `${name}: Expertise at [${ourExpertise}] in the app, but at [${expertise}] in the data` });

@@ -91,7 +91,8 @@ const CastRolls = {
     const finesse = /\bF\b|finesse/i.test(props);
     const best = ['str', 'dex'].sort((a, b) => Sheet.getEffectiveMod(b) - Sheet.getEffectiveMod(a))[0];
     const ability = row?.ability || (finesse ? best : ranged ? 'dex' : 'str');
-    const known = [...(Sheet.lv('classWeaponProf', []) || []), ...(Sheet.lv('featWeaponProf', []) || []), Sheet.lv('profLanguages', '')].join(' ').toLowerCase();
+    const mcWeapons = typeof multiclassProficiencies === 'function' ? multiclassProficiencies(Sheet.lv('multiclasses', [])).weapons : [];
+    const known = [...(Sheet.lv('classWeaponProf', []) || []), ...mcWeapons, ...(Sheet.lv('featWeaponProf', []) || []), Sheet.lv('profLanguages', '')].join(' ').toLowerCase();
     // Without a row in the attack table, the sheet's own answer (firearms take their own proficiency).
     const sure = typeof Sheet._weaponProficiency === 'function' ? Sheet._weaponProficiency(name) : null;
     const prof = row ? !!row.prof : sure ?? (!known.trim() || known.includes(name.toLowerCase()) || !!(data.weaponCategory && known.includes(data.weaponCategory.toLowerCase())));

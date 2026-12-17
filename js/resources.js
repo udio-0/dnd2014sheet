@@ -385,6 +385,7 @@ window.ClassResources = {
     'Knight of the Rose': [{ name: 'Knight of the Rose: Bolstering Rally', maxAt: 'PB', refresh: 'lr' }],
     'Knight of the Sword': [{ name: 'Knight of the Sword: Demoralizing Strike', maxAt: 'PB', refresh: 'lr' }],
     'Squire of Solamnia': [{ name: 'Squire of Solamnia: Precise Strike', maxAt: 'PB', refresh: 'lr' }],
+    'Adept of the Red Robes': [{ name: 'Adept of the Red Robes: Magical Balance', maxAt: 'PB', refresh: 'lr' }],
     'Fade Away': [{ name: 'Fade Away', maxAt: 1, refresh: 'sr' }],
     'Orcish Fury': [{ name: 'Orcish Fury: Extra Die', maxAt: 1, refresh: 'sr' }],
     'Second Chance': [{ name: 'Second Chance', maxAt: 1, refresh: 'sr' }],
@@ -579,14 +580,42 @@ window.ClassResources = {
         }
       }
     }
-    if (!defs) return [];
+    // The table's, then the uses the race's and lineage's own traits state (see _raceTraitUses).
+    const listed = new Set((defs || []).map(d => d.name.toLowerCase()));
+    const all = [...(defs || []), ...this._raceTraitUses(info, subraceName).filter(d => !listed.has(d.name.toLowerCase()))];
     const resources = [];
-    for (const def of defs) {
+    for (const def of all) {
+      if (def.startLevel && level < def.startLevel) continue;
       const max = this._resolveMax(def.maxAt, level);
       if (max <= 0) continue;
-      resources.push({ name: def.name, max, used: 0, refresh: def.refresh });
+      resources.push({ name: def.name, max, used: 0, refresh: def.refresh, fromRace: true });
     }
     return resources;
+  },
+
+  // A racial trait's uses, from its words: "Once you use this trait, you can't use it again until you
+  // finish a short or long rest" (one), or "a number of times equal to your proficiency bonus, and you
+  // regain all expended uses when you finish a long rest". "Starting at 3rd level" sets when it comes.
+  // A trait that casts spells is counted with the race's spells instead (getRaceSpellResources).
+  _raceTraitUses(info, subraceName) {
+    if (!info) return [];
+    const sub = subraceName ? info.subraces?.find(sr => sr.name === subraceName) : null;
+    const entries = [...(info.traitsRaw || []), ...(sub?.entries || [])].filter(e => e && typeof e === 'object' && e.name);
+    return entries.flatMap(e => {
+      const text = JSON.stringify(e.entries || []);
+      if (/\{@spell /.test(text)) return [];
+      const name = String(e.name).replace(/^Variant Feature; /, '');
+      const rest = m => (/short or long rest/i.test(m) ? 'sr' : 'lr');
+      // Only a trait that opens with its level comes later ("Starting at 3rd level, you can use your action
+      // to transform"); one that adds something later ("Starting at 3rd level, you also...") works from 1st.
+      const opening = typeof e.entries?.[0] === 'string' ? e.entries[0] : '';
+      const startLevel = parseInt(opening.match(/^\W*(?:starting at|when you reach|at) (\d+)(?:st|nd|rd|th) level/i)?.[1]) || 1;
+      const pb = text.match(/a number of times equal to your proficiency bonus[^"]*?when you finish an? (?:short or long|long) rest/i);
+      if (pb) return [{ name, maxAt: 'PB', refresh: rest(pb[0]), startLevel }];
+      const once = text.match(/can'?t [^."]*?again until you finish an? (?:short or long|long) rest/i);
+      if (once) return [{ name, maxAt: [{ level: startLevel, max: 1 }], refresh: rest(once[0]), startLevel }];
+      return [];
+    });
   },
 
   /**

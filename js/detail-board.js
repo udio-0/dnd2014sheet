@@ -12,6 +12,7 @@ const DETAIL_GLOSSARY = {
   speed: 'How many feet you can move on your turn. On a grid, one square is 5 feet, so 30 feet is 6 squares.',
   fly: 'You can move through the air at this speed.',
   swim: 'You can move through water at this speed, without it costing extra movement.',
+  climb: 'You can climb at this speed, without it costing extra movement.',
   darkvision: 'You can see in the dark. Within this range, dim light counts as bright light and darkness counts as dim light. You see only shades of gray in darkness.',
   resistance: 'You take half damage of this type.',
   hitDie: 'Decides your hit points. At level 1 you get the highest number on this die plus your Constitution modifier. You gain more each level, and you can roll these dice during a short rest to heal. A bigger die means a tougher character.',
