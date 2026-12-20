@@ -19,6 +19,19 @@ const FOCUS_ITEMS = {
   focusSpellcastingDruidic: { label: 'druidic focus', items: ['Sprig of Mistletoe', 'Totem', 'Wooden Staff', 'Yew Wand'] },
 };
 FOCUS_ITEMS.focusSpellcasting = { label: 'spellcasting focus', items: ['Crystal', 'Orb', 'Rod', 'Staff', 'Wand', 'Amulet', 'Emblem', 'Reliquary'] };
+// "A martial weapon" and the like: the weapon is picked in the equipment step, from the base weapons
+// of that kind (no firearms, no magic ones).
+const WEAPON_PICKS = {
+  weaponSimple: { category: 'simple' }, weaponMartial: { category: 'martial' },
+  weaponSimpleMelee: { category: 'simple', melee: true }, weaponMartialMelee: { category: 'martial', melee: true },
+};
+const weaponPickNames = type => {
+  const spec = WEAPON_PICKS[type];
+  if (!spec) return [];
+  const names = (DndData.allItems || []).filter(i => i.weaponCategory === spec.category && (!spec.melee || /^M\b/.test(i.type || ''))
+    && !i.firearm && !i.age && (!i.rarity || i.rarity === 'none')).map(i => i.name);
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+};
 // An "any ..." item as an inventory name: a focus is the one picked; anything else says what to swap in.
 const equipTypeItemName = (type, picks = {}) => FOCUS_ITEMS[type]
   ? (picks[type] || FOCUS_ITEMS[type].items[0])
@@ -151,7 +164,7 @@ window.Wizard = {
   _chapterLine(index) {
     const step = this.steps[index];
     if (step === 'review') return `Final Chapter · ${this.stepChapters.review}`;
-    const n = this.steps.slice(0, index + 1).filter(s => !(s === 'feat' && !this._raceGivesFeat())).length;
+    const n = this.steps.slice(0, index + 1).filter(s => !(s === 'feat' && !this._featStepNeeded())).length;
     const roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || String(n);
     return `Chapter ${roman} · ${this.stepChapters[step] || this.stepLabels[index]}`;
   },
@@ -276,9 +289,7 @@ window.Wizard = {
     const sizeTrait = take(/^Size$/)[0];
     const speedTrait = take(/^Speed$/)[0];
     const darkTrait = take(/darkvision/i)[0];
-    const fly = (typeof subrace?.speed === 'object' && subrace.speed?.fly) ? subrace.speed.fly : info.flySpeed;
-    const swim = (typeof subrace?.speed === 'object' && subrace.speed?.swim) ? subrace.speed.swim : info.swimSpeed;
-    const walk = fly === true || swim === true ? info.speed : null;
+    const { walk, fly, swim, climb } = getRaceSpeeds(info, subrace);
     const darkvision = subrace?.darkvision || info.darkvision;
     const defenses = getRaceDefenses(info, subrace);
     const cap = s => String(s).charAt(0).toUpperCase() + String(s).slice(1);
@@ -287,9 +298,10 @@ window.Wizard = {
     const tiles = [
       { label: 'Abilities', value: (subrace ? getLineageSummary(info, subrace).ability : info.abilityBonus) || 'None', tip: DetailBoard.tip('abilities'), ...picks.abilities },
       { label: 'Size', value: info.size, tip: DetailBoard.tip('size', text(sizeTrait)), ...picks.size },
-      { label: 'Speed', value: `${info.speed} ft.`, kind: 'dice', tip: DetailBoard.tip('speed', text(speedTrait)) },
-      ...(fly ? [{ label: 'Fly', value: `${fly === true ? walk : fly} ft.`, kind: 'dice', tip: DetailBoard.tip('fly') }] : []),
-      ...(swim ? [{ label: 'Swim', value: `${swim === true ? walk : swim} ft.`, kind: 'dice', tip: DetailBoard.tip('swim') }] : []),
+      { label: 'Speed', value: `${walk} ft.`, kind: 'dice', tip: DetailBoard.tip('speed', text(speedTrait)) },
+      ...(fly ? [{ label: 'Fly', value: `${fly} ft.`, kind: 'dice', tip: DetailBoard.tip('fly') }] : []),
+      ...(swim ? [{ label: 'Swim', value: `${swim} ft.`, kind: 'dice', tip: DetailBoard.tip('swim') }] : []),
+      ...(climb ? [{ label: 'Climb', value: `${climb} ft.`, kind: 'dice', tip: DetailBoard.tip('climb') }] : []),
       ...(darkvision ? [{ label: 'Darkvision', value: `${darkvision} ft.`, kind: 'dice', tip: DetailBoard.tip('darkvision', text(darkTrait)) }] : []),
       ...(resistText ? [{ label: 'Resistance', value: resistText, kind: 'dmg', tip: DetailBoard.tip('resistance'), ...picks.resist }] : []),
       ...(immuneText ? [{ label: 'Immunity', value: immuneText, kind: 'dmg', tip: 'You take no damage of this type.' }] : []),
@@ -298,7 +310,8 @@ window.Wizard = {
     // Spells by level. The trait they come from goes behind the ladder's title.
     const names = list => (list || []).map(spellDisplayName);
     const rungs = [
-      ...(spells?.cantrips?.length && !spells.cantripChoices ? [{ label: 'Level 1 (cantrip)', spells: names(spells.cantrips) }] : []),
+      ...(spells?.cantrips?.length && !spells.cantripChoices ? [{ label: 'Level 1 (cantrip)', spells: names(spells.cantrips) }]
+        : spells?.cantripPick ? [{ label: 'Level 1 (cantrip)', spells: [`One of your choice from the ${spells.cantripPick.className.toLowerCase()} list`] }] : []),
       ...(spells?.level1?.length ? [{ label: 'Level 1', spells: names(spells.level1) }] : []),
       ...(spells?.level3?.length ? [{ label: 'Level 3', spells: names(spells.level3) }] : []),
       ...(spells?.level5?.length ? [{ label: 'Level 5', spells: names(spells.level5) }] : []),
@@ -376,6 +389,24 @@ window.Wizard = {
     return !!(this._chosenSubrace()?.feats?.length || race?.feats?.length);
   },
 
+  // The feat the background gives (Wildspacer: Tough), or the ones it lets you choose from (Rewarded).
+  _bgFeatOptions() {
+    return (this.draft._bgInfo?.featOptions || []).filter(n => typeof FeatRules !== 'undefined' && FeatRules.find(n));
+  },
+
+  _featStepNeeded() {
+    return this._raceGivesFeat() || this._bgFeatOptions().length > 0;
+  },
+
+  // The feats the character starts with: the race's and the background's, as { name, choices }.
+  _startingFeats() {
+    const d = this.draft;
+    return [
+      ...(d._raceFeat && this._raceGivesFeat() ? [{ name: d._raceFeat, choices: d._raceFeatChoices || {} }] : []),
+      ...(d._bgFeat && this._bgFeatOptions().includes(d._bgFeat) ? [{ name: d._bgFeat, choices: d._bgFeatChoices || {}, background: d.charBackground || d._bgInfo?.name }] : []),
+    ];
+  },
+
   // ---- TOOL PROFICIENCIES ACROSS STEPS ----
   _raceToolProf() {
     const d = this.draft;
@@ -448,11 +479,10 @@ window.Wizard = {
   _langRequirements(d) {
     const parse = typeof parseLanguageProf === 'function'
       ? parseLanguageProf : () => ({ fixed: [], chooseCount: 0 });
-    const raceProf = Array.isArray(d._raceInfo?.languageProf)
-      ? (d._raceInfo.languageProf[0] || {})
-      : (d._raceInfo?.languageProf || {});
-    const raceLang = parse(raceProf);
-    const bgLang = parse(d._bgInfo?.languageProf || {});
+    // The race's with its lineage's (a High Elf's extra language, a Duergar's Undercommon).
+    const raceLang = d.charRace && typeof getRaceLanguages === 'function'
+      ? getRaceLanguages(d.charRace, d.charSubrace) : { fixed: [], chooseCount: 0 };
+    const bgLang = typeof backgroundLanguageProf === 'function' ? backgroundLanguageProf(d._bgInfo, raceLang.fixed) : parse(d._bgInfo?.languageProf || {});
     const fixed = [];
     raceLang.fixed.concat(bgLang.fixed).forEach(l => { if (!fixed.includes(l)) fixed.push(l); });
     if (!fixed.includes('Common')) fixed.unshift('Common');
@@ -468,9 +498,10 @@ window.Wizard = {
       const subraceObj = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
       const addSpells = getLineageSpells(d._raceInfo, subraceObj);
       const racialSpells = typeof parseRacialSpells === 'function'
-        ? parseRacialSpells(addSpells, d.charSubrace || '', null, d._racialCantripChoice) : null;
+        ? parseRacialSpells(addSpells, d.charSubrace || '', null, d._racialCantripChoice, d._racialCantripPick) : null;
       if (racialSpells?.abilityChoices?.length && !d._racialSpellAbility) return 'Please choose a spellcasting ability for your racial spells.';
       if (racialSpells?.cantripChoices?.length && d._racialCantripChoice == null) return 'Please choose a racial cantrip.';
+      if (racialSpells?.cantripPick && !d._racialCantripPick) return `Please choose your race's cantrip from the ${racialSpells.cantripPick.className.toLowerCase()} spell list.`;
       const defenses = getRaceDefenses(d._raceInfo, subraceObj);
       if (defenses.resistChoice && !defenses.resistChoice.includes(d._raceResistChoice)) return defenses.ancestry ? 'Please choose your draconic ancestry.' : 'Please choose a damage resistance for your race.';
       if (raceSeasons(d._raceInfo, subraceObj).length && !SEASONS.includes(d._eladrinSeason)) return 'Please choose your season.';
@@ -511,12 +542,21 @@ window.Wizard = {
       if (!pr.met) return `${d._raceFeat} isn't open to this character. ${pr.text}.`;
       if (!FeatRules.isComplete(feat, d._raceFeatChoices || {}, char)) return `Please finish the choices for ${d._raceFeat}.`;
     }
+    if (step === 'feat' && this._bgFeatOptions().length) {
+      const options = this._bgFeatOptions();
+      if (options.length === 1 && !d._bgFeat) d._bgFeat = options[0];
+      if (!options.includes(d._bgFeat)) return `Please choose the feat your background gives you (${options.join(', ')}).`;
+      const feat = FeatRules.find(d._bgFeat);
+      if (!FeatRules.isComplete(feat, d._bgFeatChoices || {}, this._featCharacter())) return `Please finish the choices for ${d._bgFeat}.`;
+      if (this._raceGivesFeat() && d._raceFeat === d._bgFeat && !FeatRules.isRepeatable(feat)) return `Your background already gives you ${d._bgFeat}. Choose a different feat for your race.`;
+    }
     // Scores or class may have changed since the feat was picked.
     if (step === 'review' && this._raceGivesFeat() && d._raceFeat
       && !FeatRules.checkPrereqs(FeatRules.find(d._raceFeat), this._featCharacter()).met) {
       return `${d._raceFeat} is no longer open to this character. Go back to the Feat step and choose again.`;
     }
     if (step === 'background' && !d.charBackground) return 'Please select a background before continuing.';
+    if (step === 'background' && d._bgInfo?.toolSets && d._bgToolSet == null) return `Please choose your ${d._bgInfo.toolSets.label.replace(/^your\s+/i, '').toLowerCase()} for your background: it decides your tool proficiencies.`;
     if (step === 'background' && d._bgInfo?.name === 'Custom Background' && !d._customBgEquipSource) return 'Please select a background to use as your equipment source.';
     if (step === 'background' && d._bgInfo?.startingEquipment?.length && !d._bgEquipChoice) return 'Please choose a starting equipment option (A or B) before continuing.';
     if (step === 'background' && d._bgInfo?.toolProf && Object.keys(d._bgInfo.toolProf).some(k => /anyMusicalInstrument/i.test(k)) && !d._bgInstrumentChoice) return 'Please choose a musical instrument proficiency for your background.';
@@ -749,8 +789,20 @@ window.Wizard = {
     const parseItemName = s => capFirst(stripTags(s.replace(/\|[^,)|]+/g, '').trim()));
     // Expand a single raw item entry into one or more { name, qty, category } objects
     // Packs get expanded into their contents
+    let weaponUse = null; // counts the picks used, while the class's equipment is turned into items
     const expandItem = (it, getPackContents) => {
       if (!it) return [];
+      if (weaponUse && WEAPON_PICKS[it.equipmentType]) {
+        const picks = d._equipWeapons?.[it.equipmentType] || [];
+        const names = Array.from({ length: it.quantity || 1 }, () => {
+          const at = weaponUse[it.equipmentType] = (weaponUse[it.equipmentType] || 0) + 1;
+          return picks[at - 1] || null;
+        });
+        const counts = new Map();
+        names.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
+        return [...counts].flatMap(([n, qty]) => (n ? expandItem(n, getPackContents).map(x => ({ ...x, qty }))
+          : [{ name: equipTypeItemName(it.equipmentType, d._equipFocus), qty, category: 'adventuring gear' }]));
+      }
       if (it.value != null) return []; // gold only, skip
       let baseName, qty;
       if (typeof it === 'string') {
@@ -853,6 +905,7 @@ window.Wizard = {
         name: entryName,
         qty: isContainer ? 1 : (qty || 1),
         type: found?._type || '',
+        typeCode: String(found?.type || '').split('|')[0],
         damage: found?._dmgStr || '',
         properties: found?._propStr || '',
         weight: fullWeight,
@@ -896,6 +949,7 @@ window.Wizard = {
     }
 
     // Merge class equipment choices into inventory
+    weaponUse = {};
     if (d._equipChoices) {
       const classItems = Object.values(d._equipChoices)
         .flatMap(arr => (arr || []).flatMap(it => expandItem(it, getPackContents)))
@@ -908,6 +962,7 @@ window.Wizard = {
       const mandatoryItems = d._mandatoryEquip.flatMap(it => expandItem(it, getPackContents)).flatMap(item => [].concat(toInvEntry(item)));
       d.inventory = [...(d.inventory || []), ...mandatoryItems];
     }
+    weaponUse = null;
 
     // Deduplicate inventory: merge non-container entries with the same name; containers are always kept separate
     if (d.inventory?.length) {
@@ -922,15 +977,23 @@ window.Wizard = {
         }
       }
       d.inventory = merged;
+      // The armor and shield the class starts with are worn, so the AC counts them from the start.
+      const kind = i => String(i.typeCode || '').toUpperCase();
+      const body = d.inventory.find(i => i.category === 'armor' && ['LA', 'MA', 'HA'].includes(kind(i)));
+      const shield = d.inventory.find(i => i.category === 'armor' && kind(i) === 'S');
+      if (body) body.equipped = true;
+      if (shield) shield.equipped = true;
     }
 
     // Apply racial spells from race
     const _subraceObj = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
+    // Walking speed: the lineage's own (a Wood Elf's 35) wins over the race's.
+    if (d._raceInfo) d.speed = getRaceSpeeds(d._raceInfo, _subraceObj).walk;
     const _addSpells = getLineageSpells(d._raceInfo, _subraceObj);
     if (_addSpells.length) {
-      const racialSpells = parseRacialSpells(_addSpells, d.charSubrace || '', null, d._racialCantripChoice);
+      const racialSpells = parseRacialSpells(_addSpells, d.charSubrace || '', null, d._racialCantripChoice, d._racialCantripPick);
       const racialEntries = [];
-      const capName = n => n ? n.replace(/\b\w/g, c => c.toUpperCase()) : n;
+      const capName = n => n ? (DndData.spells.find(s => s.name.toLowerCase() === n.toLowerCase())?.name || n.replace(/\b\w/g, c => c.toUpperCase())) : n;
       racialSpells.cantrips.forEach(name => { if (name) racialEntries.push({ name: capName(name), level: 0, prepared: true, racial: true }); });
       racialSpells.level1.forEach(name => {
         const spell = DndData.spells.find(s => s.name.toLowerCase() === name.toLowerCase());
@@ -944,6 +1007,8 @@ window.Wizard = {
       else if (racialSpells.ability) d.racialSpellAbility = racialSpells.ability;
       // Store chosen cantrip index (e.g. Astral Elf)
       if (d._racialCantripChoice != null) d.racialCantripChoice = d._racialCantripChoice;
+      // And the cantrip picked from a class's list (High Elf, Kobold)
+      if (racialSpells.cantripPick && d._racialCantripPick) d.racialCantripPick = d._racialCantripPick;
     }
 
     // Apply race size choice
@@ -1056,7 +1121,8 @@ window.Wizard = {
     }
 
     // Apply expertise choices from class step
-    (d._expertiseChoices || []).forEach(sk => { d['skillExpert_' + sk] = true; });
+    // (Thieves' tools: the key the sheet gives "Thieves' Tools".)
+    (d._expertiseChoices || []).forEach(sk => { d[sk === 'tool:thieves' ? 'toolExpert_tool_thieves_tools' : 'skillExpert_' + sk] = true; });
 
     // Feat from the race
     if (d._raceFeat && this._raceGivesFeat() && !(d.feats || []).some(f => (typeof f === 'string' ? f : f.name) === d._raceFeat)) {
@@ -1066,6 +1132,19 @@ window.Wizard = {
       const entry = FeatRules.apply({ name: d._raceFeat, choices: d._raceFeatChoices || {} }, get, set);
       d.feats = [...(d.feats || []), entry];
       // Hit points were worked out before the feat raised Constitution.
+      const gain = Math.floor(((d.con || 10) - 10) / 2) - conBefore;
+      if (gain) { d.hpMax = (d.hpMax || 0) + gain; d.hpCurrent = d.hpMax; }
+      FeatRules.syncSpells(get, set);
+      FeatRules.syncHitPoints(d, get, set);
+    }
+
+    // Feat from the background
+    const _bgFeat = this._startingFeats().find(f => f.background);
+    if (_bgFeat && !(d.feats || []).some(f => (typeof f === 'string' ? f : f.name) === _bgFeat.name)) {
+      const get = k => d[k];
+      const set = (k, v) => { d[k] = v; };
+      const conBefore = Math.floor(((d.con || 10) - 10) / 2);
+      d.feats = [...(d.feats || []), FeatRules.apply(_bgFeat, get, set)];
       const gain = Math.floor(((d.con || 10) - 10) / 2) - conBefore;
       if (gain) { d.hpMax = (d.hpMax || 0) + gain; d.hpCurrent = d.hpMax; }
       FeatRules.syncSpells(get, set);
@@ -1126,6 +1205,8 @@ window.Wizard = {
     // build as made. Excludes _meta (recreated by the store)
     // and _creationSnapshot itself to avoid nesting a copy inside the copy.
     {
+      // The rules data's details the wizard worked from aren't kept (CharStore.WIZARD_LEFTOVERS).
+      CharStore._dropWizardLeftovers(d);
       const snap = { ...d };
       delete snap._meta;
       delete snap._creationSnapshot;
@@ -1140,16 +1221,19 @@ window.Wizard = {
   _stepSkipped(index) {
     const step = this.steps[index];
     if (step === 'spells') return !this._isSpellcaster();
-    if (step === 'feat') return !this._raceGivesFeat();
+    if (step === 'feat') return !this._featStepNeeded();
     return false;
   },
 
+  // Whether the class casts at 1st level: cantrips, or spell slots. A Paladin's and a Ranger's
+  // Spellcasting comes at 2nd level, so they have no spells to pick here.
   _isSpellcaster() {
     if (!this.draft.charClass) return false;
     const info = getClassInfo(this.draft.charClass);
     if (!info) return false;
     const cls = DndData.classDetails[this.draft.charClass]?.class;
-    return cls?.casterProgression || cls?.spellcastingAbility || false;
+    if (!(cls?.casterProgression || cls?.spellcastingAbility)) return false;
+    return !!info.cantripCount || getCharacterSpellSlots([{ className: this.draft.charClass, level: 1, subclassName: this.draft.charSubclass }]).some(n => n > 0);
   },
 
   _renderProgress() {
@@ -1159,7 +1243,7 @@ window.Wizard = {
     let shown = 0;
     const lastShown = this.steps.length - 1;
     this.steps.forEach((s, i) => {
-      if (s === 'feat' && !this._raceGivesFeat()) return;
+      if (s === 'feat' && !this._featStepNeeded()) return;
       shown++;
       const step = document.createElement('div');
       const isOptionsLocked = this.steps[i] === 'options' && !(typeof is2014Enabled === 'function' && is2014Enabled());
@@ -1216,8 +1300,10 @@ window.Wizard = {
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     const names = list => list.map(spellDisplayName).join(', ');
     // Cantrips and level 1 spells arrive together, so they share a column and the table stays narrow.
-    const firstColumn = info.subraces.some(sr => getLineageSummary(info, sr).spells.level1.length) ? 'Level 1' : 'Cantrip';
-    const rows = info.subraces.map(sr => {
+    // A lineage kept only for characters saved with it isn't offered (a SCAG descent with every option together).
+    const lineages = info.subraces.filter(sr => !sr._hidden);
+    const firstColumn = lineages.some(sr => getLineageSummary(info, sr).spells.level1.length) ? 'Level 1' : 'Cantrip';
+    const rows = lineages.map(sr => {
       const s = getLineageSummary(info, sr);
       const other = [
         ...s.traits.map(t => `<span class="wiz-lineage-trait" title="${esc(t.text)}">${esc(t.name)}</span>`),
@@ -1233,7 +1319,7 @@ window.Wizard = {
         columns: {
           'Ability Scores': esc(s.ability),
           [firstColumn]: [
-            esc(s.spells.cantripChoices ? s.spells.cantripChoices.map(spellDisplayName).join(' or ') : names(s.spells.cantrips)),
+            esc(s.spells.cantripChoices ? s.spells.cantripChoices.map(spellDisplayName).join(' or ') : s.spells.cantripPick ? `one ${s.spells.cantripPick.className.toLowerCase()} cantrip of your choice` : names(s.spells.cantrips)),
             esc(names(s.spells.level1)),
           ].filter(Boolean).join(', '),
           'Level 3': esc(names(s.spells.level3)),
@@ -1254,7 +1340,7 @@ window.Wizard = {
       const all = [label, ...texts.map(textOf)];
       const share = Math.min(44, Math.max(...all.map(t => t.length)));
       // Capped: some text has no spaces to break at, like a list of abilities.
-      const word = Math.min(14, Math.max(...all.flatMap(t => t.split(/s+/)).map(w => w.length)));
+      const word = Math.min(14, Math.max(...all.flatMap(t => t.split(/\s+/)).map(w => w.length)));
       return `minmax(calc(${word + 1}ch + 16px), ${share}fr)`;
     };
     const columns = [
@@ -1291,12 +1377,11 @@ window.Wizard = {
       // Merge subrace physical stats — subrace values take priority
       const sr = subraceInfo;
       const darkvision = sr?.darkvision || info.darkvision;
-      const flySpeed = (typeof sr?.speed === 'object' && sr.speed?.fly) ? sr.speed.fly : info.flySpeed;
-      const swimSpeed = (typeof sr?.speed === 'object' && sr.speed?.swim) ? sr.speed.swim : info.swimSpeed;
+      const { fly: flySpeed, swim: swimSpeed } = getRaceSpeeds(info, sr);
       const resist = (sr?.resist?.length ? sr.resist : info.resist) || [];
       const additionalSpells = getLineageSpells(info, subraceInfo);
       const racialSpells = typeof parseRacialSpells === 'function'
-        ? parseRacialSpells(additionalSpells, subraceName, subraceInfo?.entries, d._racialCantripChoice) : { cantrips: [], level1: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null };
+        ? parseRacialSpells(additionalSpells, subraceName, subraceInfo?.entries, d._racialCantripChoice, d._racialCantripPick) : { cantrips: [], level1: [], level3: [], level5: [], ability: null, abilityChoices: null, cantripChoices: null, cantripPick: null };
       const hasSpells = racialSpells.cantrips.length || racialSpells.level1.length || racialSpells.level3.length || racialSpells.level5.length;
       const abilityNames = { int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma', str: 'Strength', dex: 'Dexterity', con: 'Constitution' };
       const lineageChosen = !info.subraces.length || !!subraceInfo;
@@ -1491,6 +1576,26 @@ window.Wizard = {
           },
         });
       }
+      // "One cantrip of your choice from the wizard spell list" (High Elf, Kobold, Zendikar merfolk).
+      if (lineageChosen && racialSpells.cantripPick) {
+        const list = racialSpells.cantripPick.className;
+        const chosen = d._racialCantripPick || '';
+        picks.more.push({
+          label: 'Cantrip',
+          value: chosen ? spellDisplayName(chosen) : 'Nothing chosen yet',
+          tip: `A cantrip of your choice from the ${list.toLowerCase()} spell list, which you know from your race.`,
+          pick: { key: 'raceCantripPick', ...this._pickState(1, chosen ? 1 : 0) },
+        });
+        handlers.raceCantripPick = () => ChoicePopup.open({
+          title: `Cantrip (${list} list)`,
+          sections: [{
+            key: 'raceCantripPick', label: 'Choose 1', count: 1, selected: chosen ? [chosen] : [],
+            options: getSpellsForClass(list, '').filter(s => s.level === 0).sort((a, b) => a.name.localeCompare(b.name))
+              .map(s => ({ value: s.name, label: spellDisplayName(s.name), detail: DetailBoard.shortText(s.entries) })),
+          }],
+          onDone: result => { d._racialCantripPick = result.raceCantripPick[0] || null; redraw(); },
+        });
+      }
       if (lineageChosen && racialSpells.abilityChoices) {
         const chosen = d._racialSpellAbility;
         picks.more.push({
@@ -1543,7 +1648,7 @@ window.Wizard = {
         pickerEl.className = 'wiz-lineage-picker';
         pickerEl.innerHTML = this._lineageTableHtml(info, d.charSubrace);
         const choose = row => {
-          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; }
+          if (d.charSubrace !== row.dataset.lineage) { d._raceAbilityMode = 0; d._raceAbilityPicks = []; d._raceToolChoices = []; d._raceSkillChoices = []; d._raceMixedChoices = []; d._raceFeat = null; d._raceFeatChoices = {}; d._racialCantripPick = null; }
           d.charSubrace = row.dataset.lineage;
           this._renderProgress();
           showPreview(d.charRace);
@@ -1582,7 +1687,7 @@ window.Wizard = {
       preview.addEventListener('mouseleave', () => { _tooltip.style.display = 'none'; }, true);
     }
 
-    input.addEventListener('change', () => { d.charSubrace = null; d._racialCantripChoice = undefined; d._racialSpellAbility = undefined; showPreview(input.value); });
+    input.addEventListener('change', () => { d.charSubrace = null; d._racialCantripChoice = undefined; d._racialCantripPick = null; d._racialSpellAbility = undefined; showPreview(input.value); });
     if (d.charRace) showPreview(d.charRace, d.charSubrace);
     else showPreview('');
   },
@@ -1929,10 +2034,29 @@ window.Wizard = {
           })),
         ];
       };
+      // A House Agent chooses a house first: it decides which tools (and choices) come with it.
+      const setSection = info.toolSets ? [{
+        key: 'toolSet', label: info.toolSets.label, count: 1,
+        note: 'Your choice decides your two tool proficiencies. Choose again here to change it.',
+        selected: d._bgToolSet != null ? [String(d._bgToolSet)] : [],
+        options: info.toolSets.options.map((o, i) => ({ value: String(i), label: o.label })),
+      }] : [];
       const openTools = () => ChoicePopup.open({
         title: 'Tool Proficiencies',
-        sections: toolSections(),
+        sections: [...setSection, ...toolSections()],
         onDone: result => {
+          if (info.toolSets && result.toolSet?.length) {
+            const pick = Number(result.toolSet[0]);
+            if (pick !== d._bgToolSet) {
+              d._bgToolSet = pick;
+              d._bgInfo = { ...d._bgInfo, toolProf: info.toolSets.options[pick].toolProf };
+              d._bgGamingSetChoice = null; d._bgInstrumentChoice = null;
+              renderEquipPicker(d._bgInfo);
+              renderGearTool();
+              drawBgBoard();
+              return;
+            }
+          }
           d._bgToolChoices = tools.map((_, i) => result[`slot${i}`]?.[0] || '');
           // Starting equipment can include "one of your choice" of these.
           d._bgToolChoices.forEach(pick => {
@@ -1994,12 +2118,13 @@ window.Wizard = {
         extra[row.label] = { key: 'skills', ...state };
         handlers.skills = openSkills;
       }
-      if (toolPicks.length || toolOverlaps.length) {
+      if (toolPicks.length || toolOverlaps.length || info.toolSets) {
         const row = rowFor(/tool/i, 'Tool Proficiencies');
         const chosen = toolPicks.map(p => p.value).filter(Boolean);
         const fixedNames = getFixedTools(info.toolProf).map(t => (d._toolReplacements || {})[t] || t);
-        if (chosen.length) row.text = [...fixedNames, ...chosen].join(', ');
-        const state = pickState(toolPicks.length, chosen.length, toolOverlaps.length);
+        const setChosen = info.toolSets && d._bgToolSet != null;
+        if (chosen.length || setChosen) row.text = [...fixedNames, ...chosen].join(', ');
+        const state = pickState(toolPicks.length + (info.toolSets ? 1 : 0), chosen.length + (setChosen ? 1 : 0), toolOverlaps.length);
         extra[row.label] = { key: 'tools', ...state };
         handlers.tools = openTools;
       }
@@ -2069,6 +2194,9 @@ window.Wizard = {
       }
       d.charBackground = name;
       d._bgInfo = info;
+      // A House Agent's house: its set of tools stands for the background's.
+      if (d._bgToolSetFor !== name) { d._bgToolSet = null; d._bgToolSetFor = name; }
+      if (info.toolSets && d._bgToolSet != null) d._bgInfo = { ...info, toolProf: info.toolSets.options[d._bgToolSet].toolProf };
       // Choices carry across variants as long as they're offered the same choices.
       const choiceKey = JSON.stringify([info.skillProf, info.toolProf]);
       if (d._bgChoiceKey !== choiceKey) {
@@ -2335,7 +2463,7 @@ window.Wizard = {
       }
       d.charClass = className;
       d._classInfo = info;
-      d.speed = d._raceInfo?.speed || 30;
+      d.speed = d._raceInfo ? getRaceSpeeds(d._raceInfo, d._raceInfo.subraces?.find(sr => sr.name === d.charSubrace)).walk : 30;
 
       this._renderSubclassPicker(className, info);
       drawClassBoard(className, info);
@@ -2395,7 +2523,7 @@ window.Wizard = {
             d._classSkillChoices = result.skills;
             result.skills.forEach(k => { d['skillProf_' + k] = true; });
             // Expertise can't stay on a skill no longer held.
-            const held = new Set([...bgSkills, ...raceSkills, ...result.skills]);
+            const held = new Set([...bgSkills, ...raceSkills, ...result.skills, 'tool:thieves']);
             d._expertiseChoices = (d._expertiseChoices || []).filter(k => held.has(k));
             redraw();
           },
@@ -2407,7 +2535,10 @@ window.Wizard = {
         const count = info.expertiseCount;
         d._expertiseChoices = d._expertiseChoices || [];
         const held = [...new Set([...bgSkills, ...raceSkills, ...d._classSkillChoices])].sort();
-        const names = d._expertiseChoices.map(_skillLabel).join(', ');
+        // A Rogue's Expertise can take their thieves' tools for one of the skills (PHB p.96).
+        const thievesTools = (info.fixedToolProf || []).some(t => /^thieves.? tools$/i.test(t));
+        const expLabel = k => (k === 'tool:thieves' ? "Thieves' Tools" : _skillLabel(k));
+        const names = d._expertiseChoices.map(expLabel).join(', ');
         tiles.push({
           label: 'Expertise',
           value: names || NOTHING,
@@ -2420,7 +2551,8 @@ window.Wizard = {
           sections: [{
             key: 'expertise', label: `Choose ${count}`, count, selected: d._expertiseChoices,
             note: held.length ? 'Expertise doubles your proficiency bonus for these skills.' : 'Choose your skill proficiencies first.',
-            options: held.map(k => ({ value: k, label: _skillLabel(k), detail: DetailBoard.skillDetail(k) })),
+            options: [...held.map(k => ({ value: k, label: _skillLabel(k), detail: DetailBoard.skillDetail(k) })),
+              ...(thievesTools ? [{ value: 'tool:thieves', label: "Thieves' Tools", detail: "Doubles your proficiency bonus for ability checks you make with thieves' tools, like picking a lock or disarming a trap." }] : [])],
           }],
           onDone: result => { d._expertiseChoices = result.expertise; redraw(); },
         });
@@ -2914,25 +3046,55 @@ window.Wizard = {
 
   _step_feat(container) {
     const d = this.draft;
+    const fromRace = this._raceGivesFeat();
+    const bgOptions = this._bgFeatOptions();
+    if (d._bgFeat && !bgOptions.includes(d._bgFeat)) { d._bgFeat = null; d._bgFeatChoices = {}; }
+    if (bgOptions.length === 1 && d._bgFeat !== bgOptions[0]) { d._bgFeat = bgOptions[0]; d._bgFeatChoices = {}; }
+    const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const bgName = d._bgInfo?.name || 'Your background';
     container.innerHTML = `
       <div class="wiz-step-content">
-        <h2 class="wiz-title">Choose a Feat</h2>
-        <p class="wiz-desc">Your race starts with a feat. Greyed feats show what they need.</p>
-        <div id="wiz-feat-picker"></div>
-        <div id="wiz-feat-choices"></div>
+        <h2 class="wiz-title">${fromRace && bgOptions.length ? 'Choose Your Feats' : 'Choose a Feat'}</h2>
+        <p class="wiz-desc">${[fromRace ? 'Your race starts with a feat.' : '', bgOptions.length ? (bgOptions.length > 1 ? `${esc(bgName)} gives you one of ${bgOptions.length} feats.` : `${esc(bgName)} gives you ${esc(bgOptions[0])}.`) : ''].filter(Boolean).join(' ')}${fromRace ? ' Greyed feats show what they need.' : ''}</p>
+        ${fromRace ? `${bgOptions.length ? '<div class="lu-section-title">From your race</div>' : ''}<div id="wiz-feat-picker"></div><div id="wiz-feat-choices"></div>` : ''}
+        ${bgOptions.length ? `<div class="lu-section-title">From your background: ${esc(bgName)}</div>
+          ${bgOptions.length > 1 ? '<div id="wiz-bgfeat-picker"></div>' : ''}<div id="wiz-bgfeat-choices"></div>` : ''}
       </div>`;
-    const choicesHost = container.querySelector('#wiz-feat-choices');
     const char = this._featCharacter();
-    const show = feat => {
-      const state = { chosen: d._raceFeat === feat.name ? (d._raceFeatChoices || {}) : {} };
-      d._raceFeat = feat.name;
-      FeatUI.renderChoices(choicesHost, feat, state, char, () => { d._raceFeatChoices = state.chosen; });
+
+    // The background's feat: given, or one of a few.
+    const bgHost = container.querySelector('#wiz-bgfeat-choices');
+    const showBg = feat => {
+      const state = { chosen: d._bgFeat === feat.name ? (d._bgFeatChoices || {}) : {} };
+      d._bgFeat = feat.name;
+      FeatUI.renderChoices(bgHost, feat, state, char, () => { d._bgFeatChoices = state.chosen; });
     };
-    // A feat that's stopped being open is dropped rather than kept out of sight.
-    const current = d._raceFeat ? FeatRules.find(d._raceFeat) : null;
-    if (current && !FeatRules.checkPrereqs(current, char).met) { d._raceFeat = null; d._raceFeatChoices = {}; }
-    FeatUI.renderPicker(container.querySelector('#wiz-feat-picker'), { char, selected: d._raceFeat, onSelect: show });
-    if (d._raceFeat) show(FeatRules.find(d._raceFeat));
+    // The race's feat can't be one the background already gives (unless it can be taken twice).
+    const raceChar = d._bgFeat ? { ...char, feats: [{ name: d._bgFeat }] } : char;
+    let bgPicker = null;
+    if (bgOptions.length > 1) {
+      const bgChar = fromRace && d._raceFeat ? { ...char, feats: [{ name: d._raceFeat }] } : char;
+      bgPicker = FeatUI.renderPicker(container.querySelector('#wiz-bgfeat-picker'), { char: bgChar, only: bgOptions, selected: d._bgFeat, onSelect: feat => { showBg(feat); raceRedraw?.(); } });
+    }
+    if (d._bgFeat) showBg(FeatRules.find(d._bgFeat));
+
+    // The race's feat.
+    let raceRedraw = null;
+    if (fromRace) {
+      const choicesHost = container.querySelector('#wiz-feat-choices');
+      const show = feat => {
+        const state = { chosen: d._raceFeat === feat.name ? (d._raceFeatChoices || {}) : {} };
+        d._raceFeat = feat.name;
+        FeatUI.renderChoices(choicesHost, feat, state, char, () => { d._raceFeatChoices = state.chosen; });
+      };
+      // A feat that's stopped being open is dropped rather than kept out of sight.
+      const current = d._raceFeat ? FeatRules.find(d._raceFeat) : null;
+      if (current && !FeatRules.checkPrereqs(current, char).met) { d._raceFeat = null; d._raceFeatChoices = {}; }
+      // With two pickers, each greys out what the other took: picking draws the step again.
+      FeatUI.renderPicker(container.querySelector('#wiz-feat-picker'), { char: raceChar, selected: d._raceFeat, onSelect: feat => { show(feat); if (bgPicker) this._step_feat(container); } });
+      raceRedraw = () => this._step_feat(container);
+      if (d._raceFeat) show(FeatRules.find(d._raceFeat));
+    }
   },
 
   _step_equipment(container) {
@@ -3068,6 +3230,34 @@ window.Wizard = {
         </div>`;
     }).join('');
 
+    // "A martial weapon", "two simple melee weapons": which ones, in the order the items are made
+    // (the chosen options row by row, then what every option has). Unchosen, the item keeps its kind's name.
+    const chosenEquipItems = () => [
+      ...(equip?.defaultData || []).flatMap((row, i) => (row._ ? [] : (row[d[`_equipChoice_${i}`]] || []))),
+      ...(equip?.defaultData || []).flatMap(row => row._ || []),
+    ];
+    const drawWeaponPicks = () => {
+      const host = container.querySelector('#wiz-equip-weapons');
+      if (!host) return;
+      const slots = {};
+      chosenEquipItems().forEach(it => { if (WEAPON_PICKS[it?.equipmentType]) slots[it.equipmentType] = (slots[it.equipmentType] || 0) + (it.quantity || 1); });
+      d._equipWeapons = d._equipWeapons || {};
+      const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      host.innerHTML = Object.entries(slots).map(([type, n]) => {
+        const kind = (EQUIP_TYPE_LABELS[type] || type).replace(/^any /, '');
+        const picks = d._equipWeapons[type] || [];
+        const names = weaponPickNames(type);
+        return `<div class="lu-section wiz-equip-weapon" data-wtype="${type}" style="margin-bottom:12px">
+          <div class="lu-section-title">Choose ${n > 1 ? `Your ${n} ` : 'Your '}${kind.replace(/\b\w/g, c => c.toUpperCase())}${n > 1 ? 's' : ''}</div>
+          ${Array.from({ length: n }, (_, k) => `<select class="wiz-select wiz-equip-weapon-select" data-wtype="${type}" data-slot="${k}" aria-label="${esc(kind)} ${k + 1}">
+            <option value="">Choose...</option>${names.map(nm => `<option value="${esc(nm)}"${picks[k] === nm ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select>`).join('')}
+        </div>`;
+      }).join('');
+      host.querySelectorAll('.wiz-equip-weapon-select').forEach(sel => sel.addEventListener('change', () => {
+        (d._equipWeapons[sel.dataset.wtype] ??= [])[parseInt(sel.dataset.slot)] = sel.value || null;
+      }));
+    };
+
     container.innerHTML = `
       <div class="wiz-section">
         <h2 class="wiz-title">Starting Equipment</h2>
@@ -3075,6 +3265,7 @@ window.Wizard = {
         ${choicesHtml}
         ${instrumentPickerHtml}
         ${focusPickerHtml}
+        <div id="wiz-equip-weapons"></div>
         <div class="wiz-equip-search">
           <input type="text" id="wiz-item-search" class="wiz-search" placeholder="Search items to add..." autocomplete="off">
           <div id="wiz-item-results" class="autocomplete-dropdown" style="display:none"></div>
@@ -3114,6 +3305,7 @@ window.Wizard = {
             const gpInput = document.getElementById('wiz-gp');
             if (gpInput) gpInput.value = d.gp;
             updateGpSummary();
+            drawWeaponPicks();
             // A focus picker shows while a chosen option gives one.
             const nowNeeded = focusNeeded();
             container.querySelectorAll('.wiz-equip-focus').forEach(sec => { sec.style.display = nowNeeded.has(sec.dataset.focus) ? '' : 'none'; });
@@ -3133,6 +3325,7 @@ window.Wizard = {
     container.querySelectorAll('.wiz-equip-focus-select').forEach(sel => {
       sel.addEventListener('change', () => { d._equipFocus[sel.dataset.focus] = sel.value; });
     });
+    drawWeaponPicks();
 
     // Bind instrument picker for equipment
     const equipInstrSel = document.getElementById('wiz-equip-instrument');
@@ -3291,7 +3484,7 @@ window.Wizard = {
       const _srObj = d.charSubrace ? d._raceInfo.subraces?.find(sr => sr.name === d.charSubrace) : null;
       const _racialAddSpells = getLineageSpells(d._raceInfo, _srObj);
       if (_racialAddSpells.length) {
-        const _racialParsed = parseRacialSpells(_racialAddSpells, d.charSubrace || '', _srObj?.entries);
+        const _racialParsed = parseRacialSpells(_racialAddSpells, d.charSubrace || '', _srObj?.entries, d._racialCantripChoice, d._racialCantripPick);
         (_racialParsed.cantrips || []).filter(Boolean).forEach(n => racialCantripNames.add(n.toLowerCase()));
       }
       // Fallback: scan race/subrace traits text for "{@spell X}" cantrip references
@@ -3318,10 +3511,22 @@ window.Wizard = {
     let maxCantrips = classInfo?.cantripCount ?? null;
     const isSpellbook = classInfo?.spellbookSpellsAtL1 != null;
 
+    // The spellcasting ability as the sheet will have it: the race's increases (and a racial feat's),
+    // which come on when the character is made, count already.
+    const _spAbKey = classInfo?.spellcastingAbility || 'int';
+    let _finalAbScore = d[_spAbKey] || 10;
+    if (d._raceInfo) {
+      const _clampAb = (s, n) => Math.min(20, s + n);
+      this._startingFeats().forEach(f => { if (FeatRules.grantsOf(FeatRules.find(f.name), f.choices).ability === _spAbKey) _finalAbScore += 1; });
+      _finalAbScore = _clampAb(_finalAbScore, getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice())[_spAbKey] || 0);
+    }
+    const _spAbMod = Math.floor((_finalAbScore - 10) / 2);
+
     // Spell limit at level 1:
     // - Spellbook casters (Wizard): pick 6 spells for the spellbook
-    // - Known casters (Bard, Sorcerer, Warlock, Ranger): fixed spellsKnown count
-    // - Prepared casters (Cleric, Druid, Paladin): level + ability mod
+    // - Known casters (Bard, Sorcerer, Warlock): fixed spellsKnown count (a Ranger's is 0)
+    // - Prepared casters (Cleric, Druid, Artificer): the level (half of it, rounded down, for an
+    //   Artificer) + the ability modifier, at least 1
     let maxSpells;
     if (isSpellbook) {
       maxSpells = classInfo.spellbookSpellsAtL1; // 6 for Wizard
@@ -3332,14 +3537,12 @@ window.Wizard = {
         maxSpells = classInfo.preparedSpellsProgression[0]; // level 1 value
       }
       if (maxSpells === null && classInfo?.preparedSpellsFormula) {
-        const spellAb = classInfo.spellcastingAbility || 'int';
-        const abScore = d[spellAb] || 10;
-        const abMod = Math.floor((abScore - 10) / 2);
-        maxSpells = 1 + abMod; // level 1 + ability mod
+        const halfLevel = /\/\s*2/.test(classInfo.preparedSpellsFormula);
+        maxSpells = Math.max(1, (halfLevel ? 0 : 1) + _spAbMod);
       }
     }
-    // Never allow 0 or negative
-    if (maxSpells !== null) maxSpells = Math.max(1, maxSpells);
+    // A class without Spellcasting at 1st level (a Paladin's and a Ranger's come at 2nd) prepares none.
+    if (maxSpells !== null && !getCharacterSpellSlots([{ className, level: 1, subclassName: d.charSubclass }]).some(n => n > 0)) maxSpells = 0;
     const maxPrepared = maxSpells; // alias for backward compat in renderCounter
 
     const countSelected = (level) => d.charSpells.filter(s => s.level === level && !s.racial && !s.classGranted).length;
@@ -3367,16 +3570,7 @@ window.Wizard = {
     const prepLabel = spellSectionHint
       ? `${spellSectionTitle} <small style="font-weight:normal;color:var(--ink-faint)">${spellSectionHint}</small>`
       : spellSectionTitle;
-    // Compute final spellcasting ability score including race ASI (applied in finish())
-    // so the description matches what the sheet will show after creation.
-    const _spAbKey = classInfo?.spellcastingAbility || 'int';
-    let _finalAbScore = d[_spAbKey] || 10;
-    if (d._raceInfo) {
-      const _clampAb = (s, n) => Math.min(20, s + n);
-      if (d._raceFeat && this._raceGivesFeat() && FeatRules.grantsOf(FeatRules.find(d._raceFeat), d._raceFeatChoices || {}).ability === _spAbKey) _finalAbScore += 1;
-      _finalAbScore = _clampAb(_finalAbScore, getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice())[_spAbKey] || 0);
-    }
-    const _preparedDescCount = Math.max(1, 1 + Math.floor((_finalAbScore - 10) / 2));
+    const _preparedDescCount = Math.max(1, 1 + _spAbMod);
     const descText = isSpellbook
       ? `Choose ${maxCantrips || 3} cantrips and ${maxSpells} 1st-level spells for your ${className} spellbook. You can prepare up to ${_preparedDescCount} of these spells after a Long Rest (INT modifier + Wizard level).`
       : `Select cantrips and 1st-level spells for your ${className || 'class'}.`;
@@ -3424,6 +3618,10 @@ window.Wizard = {
     // Build subclass overlap map for warning badges (all subclasses of this class)
     const _wizScOverlapMap = (typeof LevelUp !== 'undefined' && typeof LevelUp._getSubclassOverlapMap === 'function')
       ? LevelUp._getSubclassOverlapMap(className, d.charSubclass || '') : new Map();
+    // The chosen subclass's own 1st-level spells (a Cleric's domain spells) are always prepared and
+    // don't count: they show as had, and one picked before the subclass was chosen is let go.
+    const subclassFreeNames = new Set(d.charSubclass ? [..._wizScOverlapMap].filter(([, list]) => list.some(e => e.grantLevel <= 1)).map(([name]) => name) : []);
+    if (subclassFreeNames.size) d.charSpells = (d.charSpells || []).filter(s => s.racial || s.classGranted || !(s.level > 0 && subclassFreeNames.has(s.name.toLowerCase())));
 
     const renderSpellList = (spellsToRender, containerId, level) => {
       const el = document.getElementById(containerId);
@@ -3444,7 +3642,8 @@ window.Wizard = {
       el.appendChild(header);
       spellsToRender.forEach(spell => {
         const isClassGranted = level === 0 && classGrantedCantripNames.has(spell.name.toLowerCase());
-        const isRacial = level === 0 && (racialCantripNames.has(spell.name.toLowerCase()) || isClassGranted);
+        const isSubclassFree = level > 0 && subclassFreeNames.has(spell.name.toLowerCase());
+        const isRacial = (level === 0 && (racialCantripNames.has(spell.name.toLowerCase()) || isClassGranted)) || isSubclassFree;
         const isSelected = d.charSpells.some(s => s.name === spell.name);
         const atMax = max !== null && countSelected(level) >= max && !isSelected;
         const isDisabled = isRacial || atMax;
@@ -3455,7 +3654,7 @@ window.Wizard = {
           ? LevelUp._subclassWarnBadge(_wizScOverlapMap, spell.name, '') : '';
         row.innerHTML = `
           <span class="wiz-spell-col-check"><input type="checkbox" ${isRacial ? 'checked disabled' : (isSelected ? 'checked' : '')} ${atMax ? 'disabled' : ''}></span>
-          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? '<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${_wizWarnBadge}${isClassGranted ? '<small style="color:var(--ink-faint);white-space:nowrap">(from class)</small>' : isRacial ? '<small style="color:var(--ink-faint);white-space:nowrap">(from race)</small>' : ''}</span>
+          <span class="wiz-spell-col-name"><span class="wiz-spell-col-name-text">${spell.name}</span>${spell.meta?.ritual ? '<span class="spell-badge spell-badge-ritual" title="Ritual">R</span>' : ''}${_wizWarnBadge}${isSubclassFree ? `<small style="color:var(--ink-faint);white-space:nowrap">(from ${d.charSubclass}, always prepared)</small>` : isClassGranted ? '<small style="color:var(--ink-faint);white-space:nowrap">(from class)</small>' : isRacial ? '<small style="color:var(--ink-faint);white-space:nowrap">(from race)</small>' : ''}</span>
           <span class="wiz-spell-col-school">${spell._schoolName || ''}</span>
           <span class="wiz-spell-col-cast">${spell._castTime || ''}</span>
           <span class="wiz-spell-col-range">${spell._rangeStr || ''}</span>
@@ -3707,24 +3906,24 @@ window.Wizard = {
             <div>Level: <strong>${d.charLevel || 1}</strong></div>
             ${d._bgLanguages?.length ? `<div>Languages: <strong>${d._bgLanguages.join(', ')}</strong></div>` : ''}
           </div>
-          ${d._raceFeat && this._raceGivesFeat() ? `<div class="wiz-review-card">
-            <h4>Feat</h4>
-            <div><strong>${d._raceFeat}</strong></div>
-            <div>${FeatRules.summary({ name: d._raceFeat, choices: d._raceFeatChoices || {} }).join(', ')}</div>
+          ${this._startingFeats().length ? `<div class="wiz-review-card">
+            <h4>Feat${this._startingFeats().length > 1 ? 's' : ''}</h4>
+            ${this._startingFeats().map(f => `<div><strong>${f.name}</strong>${f.background ? ` <span style="color:var(--ink-faint);font-size:0.8rem">(${f.background})</span>` : ''}</div>
+            <div>${FeatRules.summary(f).join(', ')}</div>`).join('')}
           </div>` : ''}
           <div class="wiz-review-card">
             <h4>Ability Scores</h4>
             ${(() => {
               // Compute race ASI bonuses for display (2014 rules)
               const raceBonus = getRacialAbilityBonuses(d.charRace, d.charSubrace, this._raceAbilityChoice());
-              const featAbility = d._raceFeat && this._raceGivesFeat() ? FeatRules.grantsOf(FeatRules.find(d._raceFeat), d._raceFeatChoices || {}).ability : null;
+              const featAbilities = this._startingFeats().map(f => FeatRules.grantsOf(FeatRules.find(f.name), f.choices).ability).filter(Boolean);
               return ABS.map(ab => {
                 const base = d[ab] || 10;
                 const bonus = raceBonus[ab] || 0;
-                const featBonus = featAbility === ab ? 1 : 0;
+                const featBonus = featAbilities.filter(a => a === ab).length;
                 const total = Math.min(20, base + bonus + featBonus);
                 const bonusStr = (bonus > 0 ? ` <span style="color:var(--green);font-size:0.85rem">+${bonus} Race</span>` : '')
-                  + (featBonus ? ` <span style="color:var(--green);font-size:0.85rem">+1 Feat</span>` : '');
+                  + (featBonus ? ` <span style="color:var(--green);font-size:0.85rem">+${featBonus} Feat</span>` : '');
                 return `<div data-ab="${ab}">${AB_NAMES[ab]}: <strong>${total}</strong> (${mod(total)})${bonusStr}</div>`;
               }).join('');
             })()}
@@ -3785,7 +3984,7 @@ window.Wizard = {
               const _revSubrace = d.charSubrace ? d._raceInfo?.subraces?.find(sr => sr.name === d.charSubrace) : null;
               const _revSpells = getLineageSpells(d._raceInfo, _revSubrace);
               if (_revSpells.length) {
-                const rs = parseRacialSpells(_revSpells, d.charSubrace || '');
+                const rs = parseRacialSpells(_revSpells, d.charSubrace || '', null, d._racialCantripChoice, d._racialCantripPick);
                 racialAbility = d._racialSpellAbility || rs.ability;
                 const cap = n => n ? n.replace(/\b\w/g, c => c.toUpperCase()) : n;
                 const all = [

@@ -121,3 +121,57 @@ test('advantage on an attack, as a switch: Assassinate; Steady Aim once taken', 
   assert.deepEqual(plain(adv('Assassin', { optionalFeatures: ['Steady Aim'] })), ['Assassinate', 'Steady Aim']);
   assert.deepEqual(plain(adv('Scout')), ['Ambush Master']);
 });
+
+// What's worn, as the sheet tells it: the body armor's kind (LA, MA, HA) or null, and a shield.
+const worn = (body = null, shield = false) => ({ body, shield });
+
+test('Fast Movement: 10 feet more from Barbarian 5th level, but not in heavy armor', () => {
+  const speed = (level, armor) => plain(ClassFeatures.effects({ ...char({ classes: [{ className: 'Barbarian', level }] }), armor }).speed);
+  assert.deepEqual(speed(4, worn()), []);
+  assert.deepEqual(speed(5, worn()), [{ name: 'Fast Movement', value: 10 }]);
+  assert.deepEqual(speed(5, worn('MA', true)), [{ name: 'Fast Movement', value: 10 }]);
+  assert.deepEqual(speed(5, worn('HA')), []);
+});
+
+test('Unarmored Movement grows with Monk level, without armor or a shield', () => {
+  const speed = (level, armor = worn()) => plain(ClassFeatures.effects({ ...char({ classes: [{ className: 'Monk', level }] }), armor }).speed.map(s => s.value));
+  assert.deepEqual([1, 2, 6, 10, 14, 18].map(l => speed(l)[0] || 0), [0, 10, 15, 20, 25, 30]);
+  assert.deepEqual(speed(6, worn('LA')), []);
+  assert.deepEqual(speed(6, worn(null, true)), []);
+});
+
+test('Feral Instinct, Diamond Soul, Purity of Body', () => {
+  assert.deepEqual(plain(ClassFeatures.effects(char({ classes: [{ className: 'Barbarian', level: 7 }] })).initiativeAdvantage), ['Feral Instinct']);
+  const monk = ClassFeatures.effects(char({ classes: [{ className: 'Monk', level: 14 }] }));
+  assert.deepEqual(Object.keys(plain(monk.saves)).sort(), ['cha', 'con', 'dex', 'int', 'str', 'wis']);
+  assert.deepEqual(plain(monk.damage.immune.map(d => d.type)), ['poison']);
+  assert.deepEqual(plain(monk.defenses.map(d => d.cond)), ['Disease', 'Poisoned']);
+});
+
+test('initiative from Int (Tactical Wit) and from the proficiency bonus (Aura of the Sentinel)', () => {
+  const war = ClassFeatures.effects(char({ classes: [{ className: 'Wizard', level: 2, subclassName: 'War Magic' }], mods: { int: 4 } }));
+  assert.deepEqual(plain(war.initiative.map(b => [b.label, b.value])), [['Tactical Wit', 4]]);
+  const watcher = ClassFeatures.effects({ ...char({ classes: [{ className: 'Paladin', level: 7, subclassName: 'Oath of the Watchers' }] }), pb: 3 });
+  assert.deepEqual(plain(watcher.initiative.map(b => [b.label, b.value])), [['Aura of the Sentinel', 3]]);
+});
+
+test('Eyes of Night sets darkvision to 300 feet; damage resistances from subclass features', () => {
+  assert.equal(ClassFeatures.effects(char({ classes: [{ className: 'Cleric', level: 1, subclassName: 'Twilight Domain' }] })).darkvision.set, 300);
+  const storm = ClassFeatures.effects(char({ classes: [{ className: 'Sorcerer', level: 6, subclassName: 'Storm Sorcery' }] }));
+  assert.deepEqual(plain(storm.damage.resist.map(d => d.type)), ['lightning', 'thunder']);
+  assert.equal(ClassFeatures.effects(char({ classes: [{ className: 'Sorcerer', level: 5, subclassName: 'Storm Sorcery' }] })).damage.resist.length, 0);
+});
+
+test('Elegant Courtier: Wisdom saves, or the chosen one; and Wisdom on Persuasion only', () => {
+  const sam = data => ClassFeatures.effects(char({ classes: [{ className: 'Fighter', level: 7, subclassName: 'Samurai' }], mods: { wis: 2 }, primarySaves: ['str', 'con'], data }));
+  assert.deepEqual(plain(sam({}).saves), { wis: 'Elegant Courtier' });
+  assert.deepEqual(plain(sam({}).checks.map(c => [c.ability, c.skill, c.value])), [['cha', 'persuasion', 2]]);
+  const cleric = data => ClassFeatures.effects(char({ classes: [{ className: 'Cleric', level: 1 }, { className: 'Fighter', level: 7, subclassName: 'Samurai' }], primarySaves: ['wis', 'cha'], data }));
+  assert.deepEqual(plain(cleric({ subclassChoices: { 'Fighter:Samurai:elegant-courtier': 'Intelligence' } }).saves), { int: 'Elegant Courtier' });
+});
+
+test('Danger Sense: advantage on Dexterity saves it asks about', () => {
+  const offers = ClassFeatures.situational('save', 'dex', null, char({ classes: [{ className: 'Barbarian', level: 2 }] }));
+  assert.deepEqual(plain(offers.map(o => [o.name, o.adv])), [['Danger Sense', true]]);
+  assert.equal(ClassFeatures.situational('save', 'str', null, char({ classes: [{ className: 'Barbarian', level: 2 }] })).length, 0);
+});

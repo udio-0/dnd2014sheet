@@ -197,6 +197,8 @@ window.Sheet = {
       ac: 0,
       abilities:    { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
       abilitiesSet: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
+      // The most an item's raise takes a score to (an Ioun Stone's 20), when it says.
+      abilitiesMax: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
       saves:  { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0, all: 0 },
       skills: {},
       spellAtk: 0, spellDc: 0, speed: 0, hpMax: 0, initiative: 0, weaponBonus: 0, profBonus: 0, concentration: 0, checksAll: 0,
@@ -265,6 +267,8 @@ window.Sheet = {
       this.ABILITIES.forEach(ab => {
         const b = e.abilities?.[ab] || 0;
         if (b) { agg.abilities[ab] += b; addSrc('ability_' + ab, nm, b); }
+        const cap = e.abilitiesMax?.[ab];
+        if (b && cap != null) agg.abilitiesMax[ab] = Math.max(agg.abilitiesMax[ab] ?? 0, cap);
         const setV = e.abilitiesSet?.[ab];
         if (setV != null) {
           if (agg.abilitiesSet[ab] == null || setV > agg.abilitiesSet[ab]) agg.abilitiesSet[ab] = setV;
@@ -387,19 +391,30 @@ window.Sheet = {
 
   // Effective ability score = max(base, any fixed-score override) + flat item bonuses.
   // Uses the per-recalc cache when available to avoid recomputing the aggregate.
-  getEffectiveAbilityScore(ab) {
-    const base = this.getAbilityScore(ab);
+  // Primal Champion (Barbarian 20th level): Strength and Constitution 4 higher, to at most 24.
+  _primalChampion(ab) {
+    return (ab === 'str' || ab === 'con') && this._characterClasses().some(c => c.className === 'Barbarian' && c.level >= 20) ? 4 : 0;
+  },
+  getEffectiveAbilityScore(ab) { return this._effectiveScoreFrom(ab, this.getAbilityScore(ab)); },
+  // The score an ability has with this one as its own: Primal Champion, then items that set or raise it.
+  _effectiveScoreFrom(ab, own) {
+    const champ = this._primalChampion(ab);
+    const base = champ ? Math.min(24, Math.max(own, own + champ)) : own;
     const fx = this._itemEffectsCache || this._activeItemEffects();
     const setV = fx.abilitiesSet?.[ab];
     let score = (setV != null) ? Math.max(base, setV) : base;
-    score += fx.abilities?.[ab] || 0;
+    const raised = score + (fx.abilities?.[ab] || 0);
+    const cap = fx.abilitiesMax?.[ab];
+    score = cap != null && raised > score ? Math.max(score, Math.min(cap, raised)) : raised;
     return score;
   },
   getEffectiveMod(ab) { return this.getModFromScore(this.getEffectiveAbilityScore(ab)); },
 
   // Build calc-tooltip "parts" for an ability score, crediting each item source.
   _abilityScoreTipParts(ab, fx) {
-    const base = this.getAbilityScore(ab);
+    const own = this.getAbilityScore(ab);
+    const champ = this._primalChampion(ab) ? Math.max(0, Math.min(24, own + 4) - own) : 0;
+    const base = own + champ;
     const parts = [];
     const setSrcs = fx.sources['abilityset_' + ab] || [];
     const bonusSrcs = fx.sources['ability_' + ab] || [];
@@ -408,9 +423,14 @@ window.Sheet = {
       const src = setSrcs.find(s => s.value === winningSet);
       parts.push({ label: src ? src.name : 'Set score', value: winningSet, signed: false, note: `overrides base ${base}` });
     } else {
-      parts.push({ label: 'Ability score', value: base, signed: false });
+      parts.push({ label: 'Ability score', value: own, signed: false });
+      if (champ) parts.push({ label: 'Primal Champion', value: champ, note: 'Barbarian 20th level, to at most 24' });
     }
     bonusSrcs.forEach(s => parts.push({ label: s.name, value: s.value, note: 'item bonus' }));
+    // An item's raise that stops at its maximum (an Ioun Stone's 20).
+    const shown = parts.reduce((sum, p) => sum + p.value, 0);
+    const effective = this._effectiveScoreFrom(ab, own);
+    if (shown > effective) parts.push({ label: 'Over the maximum', value: effective - shown, note: `an item raises it to at most ${fx.abilitiesMax?.[ab] ?? effective}` });
     return parts;
   },
 
@@ -612,21 +632,34 @@ window.Sheet = {
     return this._characterClasses().some(c => c.className === 'Bard' && c.level >= 2);
   },
 
+  // Half the proficiency bonus on a check made without proficiency: Jack of All Trades (any check,
+  // rounded down) or a Champion's Remarkable Athlete (Strength, Dexterity and Constitution checks,
+  // rounded up). They don't add together: the larger counts. { value, label, note } or null.
+  _halfProfCheck(ab, prof = this._totalProfBonus()) {
+    const options = [];
+    if (this._hasJackOfAllTrades()) options.push({ value: Math.floor(prof / 2), label: 'Jack of All Trades', note: '½ proficiency (Bard)' });
+    if (['str', 'dex', 'con'].includes(ab) && this._characterClasses().some(c => c.className === 'Fighter' && c.subclassName === 'Champion' && c.level >= 7)) {
+      options.push({ value: Math.ceil(prof / 2), label: 'Remarkable Athlete', note: '½ proficiency, rounded up (Champion)' });
+    }
+    return options.filter(o => o.value > 0).sort((a, b) => b.value - a.value)[0] || null;
+  },
+
   // What class and subclass features add to the sheet (js/class-features.js), worked out fresh. A
   // fault there never stops the sheet: it adds nothing instead.
   _classFx() {
     try { if (typeof ClassFeatures !== 'undefined') return ClassFeatures.effects(); } catch (e) { console.error('Class features:', e); }
-    return { initiative: [], initiativeAdvantage: [], saves: {}, saveBonus: [], skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [], meleeDamage: [] };
+    return { initiative: [], initiativeAdvantage: [], saves: {}, saveBonus: [], skills: {}, checks: [], speed: [], climbSwim: [], swim: [], darkvision: null, defenses: [], damage: { resist: [], immune: [] }, reliable: null, reactions: [], languages: [], attackIgnores: [], meleeDamage: [] };
   },
 
-  // A bonus a feature gives every check with one ability (Otherworldly Glamour, to Charisma), as tip lines.
-  _featureCheckParts(ab, cfx = this._classFx()) {
-    return cfx.checks.filter(c => c.ability === ab).map(c => ({ label: c.label, value: c.value, note: c.note }));
+  // A bonus a feature gives every check with one ability (Otherworldly Glamour, to Charisma), or to one
+  // skill's (Elegant Courtier, to Persuasion), as tip lines.
+  _featureCheckParts(ab, cfx = this._classFx(), skillKey = null) {
+    return cfx.checks.filter(c => c.ability === ab && (!c.skill || c.skill === skillKey)).map(c => ({ label: c.label, value: c.value, note: c.note }));
   },
 
   // A plain ability check: the modifier, Jack of All Trades, and a feature's bonus to that ability's checks.
   _abilityCheckMod(ab) {
-    return this.getEffectiveMod(ab) + (this._hasJackOfAllTrades() ? Math.floor(this._totalProfBonus() / 2) : 0)
+    return this.getEffectiveMod(ab) + (this._halfProfCheck(ab)?.value || 0)
       + this._featureCheckParts(ab).reduce((sum, p) => sum + p.value, 0)
       + ((this._itemEffectsCache || this._activeItemEffects()).checksAll || 0);
   },
@@ -1064,6 +1097,9 @@ window.Sheet = {
       (src?.armorProficiencies || []).forEach(entry => Object.entries(entry).forEach(([k, v]) => { if (v === true) raceArmor.push(k); }));
     });
 
+    // A class taken as a multiclass gives some of its proficiencies (PHB p.164).
+    const mcProf = typeof multiclassProficiencies === 'function' ? multiclassProficiencies(this.lv('multiclasses', []) || []) : { armor: [], weapons: [], tools: [] };
+
     // Armor: four kinds. A class can add a note, like the druid's metal rule.
     const armor = {}, armorNotes = [];
     const addArmor = (list, from) => (list || []).forEach(a => {
@@ -1073,7 +1109,7 @@ window.Sheet = {
       const note = text.match(/\(([^)]+)\)/)?.[1];
       if (note && !armorNotes.includes(cap(note))) armorNotes.push(cap(note));
     });
-    addArmor(this.lv('classArmorProf', []), 'class'); addArmor(raceArmor, 'race');
+    addArmor(this.lv('classArmorProf', []), 'class'); addArmor(mcProf.armor, 'class'); addArmor(raceArmor, 'race');
     addArmor(this.lv('featArmorProf', []), 'feat'); addArmor(extras.armor, 'custom');
 
     // Weapons: simple and martial as a whole, then single weapons. "Longswords" and "longsword" are one.
@@ -1087,7 +1123,7 @@ window.Sheet = {
       const key = name.toLowerCase().replace(/s$/, '');
       if (!weapons.some(x => x.key === key)) weapons.push({ key, name: cap(name), from });
     });
-    addWeapons(this.lv('classWeaponProf', []), 'class'); addWeapons(raceWeapons, 'race');
+    addWeapons(this.lv('classWeaponProf', []), 'class'); addWeapons(mcProf.weapons, 'class'); addWeapons(raceWeapons, 'race');
     addWeapons(this.lv('featWeaponProf', []), 'feat'); addWeapons(extras.weapons, 'custom');
     // A single weapon that "simple" or "martial" already covers adds nothing, so it isn't listed
     // (a fighter dwarf's axes and hammers), unless the player added it.
@@ -1112,7 +1148,7 @@ window.Sheet = {
       const expert = this.lv(`toolExpert_${key}`, false), prof = this.lv(`toolProf_${key}`, true);
       tools.push({ name: titled(name), raw: name, from, bonus: expert ? pb * 2 : prof ? pb : 0, expert });
     });
-    addTools(this.lv('toolProficiencies', []), 'known'); addTools(extras.tools, 'custom');
+    addTools(this.lv('toolProficiencies', []), 'known'); addTools(mcProf.tools, 'known'); addTools(extras.tools, 'custom');
 
     // Languages, named the way the rules write them, with where each comes from: fixed by the race or
     // the background, picked for them (pick: changeable within that choice), the class's, a feat's, a
@@ -1126,23 +1162,33 @@ window.Sheet = {
       if (!langs.some(x => x.name.toLowerCase() === name.toLowerCase())) langs.push({ name, from, info, ...extra });
     });
     const chosen = this.lv('languages', []) || [];
-    const bgLang = this.lv('bgLanguages', { fixed: [], chooseCount: 0 }) || {};
-    const parseLang = typeof parseLanguageProf === 'function' ? parseLanguageProf : () => ({ fixed: [], chooseCount: 0 });
-    const raceInfo = raceName && typeof getRaceInfo === 'function' ? getRaceInfo(raceName) : null;
-    const raceFixed = new Set(['common', ...[raceInfo?.languageProf, sub?.languageProf]
-      .flatMap(lp => parseLang(Array.isArray(lp) ? (lp[0] || {}) : (lp || {})).fixed).map(n => n.toLowerCase())]);
+    // The background's, from its data (a character the wizard made has none saved), else as saved.
+    const bgInfo = typeof getBackgroundInfo === 'function' && this.lv('charBackground', '') ? getBackgroundInfo(this.lv('charBackground', '')) : null;
+    const raceLangs = race && typeof getRaceLanguages === 'function' ? getRaceLanguages(raceName, subName) : { fixed: [] };
+    const bgLang = (bgInfo && typeof backgroundLanguageProf === 'function' ? backgroundLanguageProf(bgInfo, raceLangs.fixed) : null)
+      || this.lv('bgLanguages', { fixed: [], chooseCount: 0 }) || {};
+    const raceFixed = new Set(['common', ...raceLangs.fixed.map(n => n.toLowerCase())]);
     const bgFixed = new Set((bgLang.fixed || []).map(n => String(n).toLowerCase()));
-    (chosen.length ? chosen : bgLang.fixed || []).forEach(l => {
+    // A character made before the race's own language had its name saved it as "Other".
+    const has = n => chosen.some(c => clean(c).toLowerCase() === n.toLowerCase());
+    const own = raceLangs.fixed.find(n => !has(n));
+    const listed = (chosen.length ? chosen : bgLang.fixed || []).map(l => (own && clean(l).toLowerCase() === 'other' ? own : l));
+    // A race's languages always count, even if they weren't saved (a lineage's, before they were read).
+    raceLangs.fixed.forEach(n => { if (!listed.some(l => clean(l).toLowerCase() === n.toLowerCase())) listed.push(n); });
+    let picked = 0;
+    listed.forEach(l => {
       const low = clean(l).toLowerCase();
       if (raceFixed.has(low)) addLangs([l], 'race');
       else if (bgFixed.has(low)) addLangs([l], 'background');
-      else addLangs([l], 'pick', { pick: { store: 'languages', value: clean(l) } });
+      else { picked++; addLangs([l], 'pick', { pick: { store: 'languages', value: clean(l) } }); }
     });
     addLangs(this.lv('classLanguages', []), 'class');
     addLangs(this.lv('featLanguages', []), 'feat');
     this._classFx().languages.forEach(l => addLangs([l.name], 'feature', { fromName: l.from, ...(l.key && { pick: { store: 'choice', key: l.key, value: l.name } }) }));
     addLangs(extras.languages, 'custom');
-    const langHint = !chosen.length && bgLang.chooseCount ? `${bgLang.chooseCount} more of your choice` : '';
+    // The race's and the background's languages of your choice that aren't chosen yet.
+    const unpicked = (raceLangs.chooseCount || 0) + (bgLang.chooseCount || 0) - picked;
+    const langHint = unpicked > 0 ? `${unpicked} more of your choice` : '';
 
     return { armor, armorNotes, weaponKinds, weapons, weaponHints, tools, langs, langHint, raceLabel, pb };
   },
@@ -1452,10 +1498,8 @@ window.Sheet = {
 
     // Aggregate active custom-item effects once for this recalc pass.
     const itemFx = this._itemEffectsCache = this._activeItemEffects();
-    // Jack of All Trades: Bard level 2+ adds half proficiency (rounded down) to non-proficient ability checks
-    const _jackOfAllTrades = this._hasJackOfAllTrades();
+    // Half proficiency on checks without it (Jack of All Trades, Remarkable Athlete): _halfProfCheck.
     const cfx = this._classFx();
-    const halfProf = Math.floor(prof / 2);
 
     this.ABILITIES.forEach(ab => {
       const score = this.getEffectiveAbilityScore(ab);
@@ -1464,8 +1508,9 @@ window.Sheet = {
       if (el) {
         const name = this.ABILITY_NAMES[ab];
         const featureParts = [...this._featureCheckParts(ab, cfx), ...(itemFx.sources.checks || []).map(s => ({ label: s.name, value: s.value }))];
-        const check = mods[ab] + (_jackOfAllTrades ? halfProf : 0) + featureParts.reduce((sum, p) => sum + p.value, 0);
-        const withs = [_jackOfAllTrades ? `${this.fmtMod(halfProf)} from Jack of All Trades` : '', ...featureParts.map(p => `${this.fmtMod(p.value)} from ${p.label}`)].filter(Boolean);
+        const half = this._halfProfCheck(ab, prof);
+        const check = mods[ab] + (half?.value || 0) + featureParts.reduce((sum, p) => sum + p.value, 0);
+        const withs = [half ? `${this.fmtMod(half.value)} from ${half.label}` : '', ...featureParts.map(p => `${this.fmtMod(p.value)} from ${p.label}`)].filter(Boolean);
         el.textContent = this.fmtMod(mods[ab]);
         el.setAttribute('aria-label', `${name} ${this.fmtMod(mods[ab])}. Roll a ${name} check`);
         this._setCalcTip(el, {
@@ -1501,7 +1546,8 @@ window.Sheet = {
       const _feats = this.lv('feats', []);
       _hasAlert = _feats.some(f => this._featName(f).toLowerCase() === 'alert');
       const featureInit = cfx.initiative.reduce((sum, b) => sum + b.value, 0);
-      const initMod = mods.dex + (_jackOfAllTrades ? halfProf : 0) + (_hasAlert ? 5 : 0) + featureInit + (itemFx.initiative || 0) + _initMisc;
+      const initHalf = this._halfProfCheck('dex', prof);
+      const initMod = mods.dex + (initHalf?.value || 0) + (_hasAlert ? 5 : 0) + featureInit + (itemFx.initiative || 0) + _initMisc;
       initEl.textContent = this.fmtMod(initMod);
       if (!initEl.dataset.rollBound) {
         initEl.dataset.rollBound = '1';
@@ -1514,7 +1560,7 @@ window.Sheet = {
         });
       }
       const initParts = [{ label: 'Dexterity modifier', value: mods.dex }];
-      if (_jackOfAllTrades) initParts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
+      if (initHalf) initParts.push(initHalf);
       if (_hasAlert) initParts.push({ label: 'Alert feat', value: 5 });
       cfx.initiative.forEach(b => initParts.push({ label: b.label, value: b.value, note: b.note }));
       if (_initMisc) initParts.push({ label: 'Other bonus', value: _initMisc, note: 'set by hand' });
@@ -1593,9 +1639,10 @@ window.Sheet = {
       }
       const isProficient = state >= 1;
       const isExpert = state === 2;
-      const bonus = isExpert ? prof * 2 : isProficient ? prof : (_jackOfAllTrades ? halfProf : 0);
+      const half = isProficient ? null : this._halfProfCheck(s.ability, prof);
+      const bonus = isExpert ? prof * 2 : isProficient ? prof : (half?.value || 0);
       const skillItemBonus = itemFx.skills[s.key] || 0;
-      const featureCheck = this._featureCheckParts(s.ability, cfx);
+      const featureCheck = this._featureCheckParts(s.ability, cfx, s.key);
       const total = mods[s.ability] + bonus + skillItemBonus + featureCheck.reduce((sum, p) => sum + p.value, 0);
       skillTotals[s.key] = total;
       const el = this.$(`skill-${s.key}`);
@@ -1604,7 +1651,7 @@ window.Sheet = {
         const parts = [{ label: `${this.ABILITY_NAMES[s.ability]} modifier`, value: mods[s.ability] }];
         if (isExpert) parts.push({ label: 'Proficiency bonus', value: prof * 2, note: feature?.level === 2 ? `Expertise (×2), from ${feature.from}` : 'Expertise (×2)' });
         else if (isProficient) parts.push({ label: 'Proficiency bonus', value: prof, note: feature && !marked ? `from ${feature.from}` : null });
-        else if (_jackOfAllTrades && halfProf > 0) parts.push({ label: 'Jack of All Trades', value: halfProf, note: '½ proficiency (Bard)' });
+        else if (half) parts.push(half);
         parts.push(...featureCheck);
         (itemFx.sources['skill_' + s.key] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
         this._setCalcTip(el, {
@@ -1620,7 +1667,7 @@ window.Sheet = {
         percItemBonus = skillItemBonus;
         percIsProf = isProficient;
         percIsExpert = isExpert;
-        percIsJoat = !isProficient && _jackOfAllTrades && halfProf > 0;
+        percIsJoat = half;
       }
     });
 
@@ -1659,7 +1706,7 @@ window.Sheet = {
       ];
       if (percIsExpert) parts.push({ label: 'Perception proficiency', value: percBonus, note: 'Expertise (×2)' });
       else if (percIsProf) parts.push({ label: 'Perception proficiency', value: percBonus });
-      else if (percIsJoat) parts.push({ label: 'Jack of All Trades', value: percBonus, note: '½ proficiency (Bard)' });
+      else if (percIsJoat) parts.push(percIsJoat);
       if (featPassive) parts.push({ label: 'Observant', value: featPassive });
       (itemFx.sources['skill_perception'] || []).forEach(src => parts.push({ label: src.name, value: src.value, note: 'item bonus' }));
       this._passiveBase = { perception: { id: 'passivePerception', name: 'Perception', value: passiveVal, parts } };
@@ -1753,51 +1800,32 @@ window.Sheet = {
     this.applyConditionEffects();
     this._renderDcTile();
 
-    // Equipped armor/shield drives the base AC when present. When nothing is
-    // equipped, fall back to subclass Unarmored Defense (or leave the manual value).
-    const equippedBase = this._equippedACBase(mods);
-    this._acArmorBreakdown = equippedBase;
-    // While armor or a shield sets the AC, the one that was there (typed in, or unarmored) is kept
-    // aside, and it comes back when they come off: before, the shield's 14 stayed after it was gone.
+    // Armor Class: what's worn and what gives it (_computedAC). With armor or a shield on, that's the
+    // AC. With neither, an AC typed in stays while it's higher (armor the inventory doesn't hold); an
+    // AC the sheet wrote itself (acFromRules) isn't one typed in, so it follows the rules again.
+    const acCalc = this._computedAC(mods);
+    const isRuleAC = v => v !== '' && v != null && String(v) === String(this.lv('acFromRules', ''));
+    // While armor or a shield sets the AC, the one that was there (typed in) is kept aside, and it
+    // comes back when they come off: before, the shield's 14 stayed after it was gone.
     const before = this.lv('acBeforeArmor', null);
-    if (equippedBase && before == null) this.sv('acBeforeArmor', String(this.lv('armorClass', '') ?? ''));
-    if (!equippedBase && before != null) {
-      this.sv('armorClass', before);
-      this.sv('acBeforeArmor', null);
-      this._baseAC = parseInt(before) || 0;
-    }
-    if (equippedBase) {
-      this.sv('armorClass', equippedBase.ac);
-      this._baseAC = equippedBase.ac;
-      this._armorACActive = true;
-      this._unarmoredACActive = false;
-    } else {
-      this._armorACActive = false;
-      // Subclass unarmored defense (e.g. College of Dance: 10 + Dex + Cha), or Dragon Hide's 13 + Dex
-      const unarmoredDef = this.lv('subclassUnarmoredDefense', null);
-      const hideBase = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).unarmoredBase : 0;
-      if (unarmoredDef?.abilities?.length || hideBase) {
-        const unarmoredAC = Math.max(
-          unarmoredDef?.abilities?.length ? 10 + unarmoredDef.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0) : 0,
-          hideBase ? hideBase + (mods.dex || 0) : 0);
-        const acEl = this.$('armorClass');
-        if (acEl) {
-          // Compare against the stored *base* AC, not the displayed value (which may
-          // already include item bonuses applied by _applyItemACBonus).
-          const currentAC = parseInt(this.lv('armorClass', 10)) || 10;
-          // Use the better of current AC or unarmored formula
-          if (unarmoredAC >= currentAC || this._unarmoredACActive) {
-            this.sv('armorClass', unarmoredAC);
-            this._baseAC = unarmoredAC;
-            this._unarmoredACActive = true;
-          }
-        }
-      }
-    }
+    if (acCalc.worn && before == null) { const was = this.lv('armorClass', ''); this.sv('acBeforeArmor', isRuleAC(was) ? '' : String(was ?? '')); }
+    if (!acCalc.worn && before != null) { this.sv('armorClass', before); this.sv('acBeforeArmor', null); }
+    const storedAC = this.lv('armorClass', '');
+    const typedAC = storedAC === '' || storedAC == null || isRuleAC(storedAC) ? NaN : parseInt(storedAC);
+    const useCalc = acCalc.worn || isNaN(typedAC) || acCalc.ac >= typedAC;
+    this._acArmorBreakdown = useCalc ? acCalc : null;
+    if (useCalc) {
+      this.sv('armorClass', acCalc.ac);
+      this.sv('acFromRules', acCalc.ac);
+      this._baseAC = acCalc.ac;
+    } else this._baseAC = typedAC;
+    this._armorACActive = acCalc.worn;
+    this._unarmoredACActive = useCalc && !acCalc.worn;
 
     // Apply custom-item AC bonus on top of the base AC (single source of truth).
     this._applyItemACBonus(itemFx);
     this._syncItemHitPoints(itemFx);
+    this._syncLevelHitPoints();
 
     // Re-render multiclass section on main sheet
     if (typeof Multiclass !== 'undefined') Multiclass.renderSection();
@@ -1807,7 +1835,8 @@ window.Sheet = {
     this.refreshProfLanguages();
     // A level that changes a feature's darkvision (Umbral Sight) redraws the racial traits that show it.
     if (this._raceTraitsArgs && JSON.stringify(cfx.darkvision) !== this._classDarkKey) this._renderRaceTraits(...this._raceTraitsArgs);
-    // What items give against damage (a curse's vulnerability) shows with the resistances.
+    // What class features give against damage, and what items give (a curse's vulnerability), shows with the resistances.
+    this._syncClassDefenses(cfx);
     if (this.$('btn-edit-resistances')) this._updateResistSummary();
     window.FX?.refresh();
   },
@@ -1838,7 +1867,60 @@ window.Sheet = {
 
   // Bonuses a recalculation of hit points has to keep.
   _hpBonuses() {
-    return (parseInt(this.lv('featHpBonus', 0)) || 0) + (parseInt(this.lv('itemHpBonus', 0)) || 0);
+    return (parseInt(this.lv('featHpBonus', 0)) || 0) + (parseInt(this.lv('itemHpBonus', 0)) || 0)
+      + (parseInt(this.lv('hpLevelParts', null)?.extra) || 0);
+  },
+
+  // A hit point each level: from the race (Dwarven Toughness) and, by class, from a subclass
+  // (Draconic Resilience, for each Sorcerer level). { race: 0 or 1, classes: { Sorcerer: 1 } }.
+  _hpPerLevelRates() {
+    const label = this.lv('charRace', '');
+    const info = label && typeof getRaceInfo === 'function' ? getRaceInfo(label) : null;
+    const sr = info?.subraces?.find(x => x.name === this.lv('charSubrace', ''));
+    const text = `${info?.traits || ''} ${sr && typeof entriesToText === 'function' ? entriesToText(sr.entries || []) : ''}`;
+    const race = /hit point maximum increases by 1,? and it increases by 1 every time you gain a level/i.test(text) ? 1 : 0;
+    const classes = {};
+    this._characterClasses().forEach(c => { if (c.className === 'Sorcerer' && c.subclassName === 'Draconic Bloodline') classes.Sorcerer = 1; });
+    return { race, classes };
+  },
+
+  // Hit points that follow the character, not a level's die: the Constitution modifier for every
+  // level (a higher Constitution raises the levels before too, PHB p.177), and a race's or subclass's
+  // hit point a level. hpLevelParts keeps what the maximum holds of each ({ con, extra }), so a change
+  // adds or takes back the difference; a level-up adds only its die's share. Before this was kept, a
+  // maximum had the Constitution modifier for each level and nothing from a race or subclass. A
+  // maximum set by hand ('manual') is left alone. At full hit points, a raise keeps them full.
+  _syncLevelHitPoints() {
+    // Only once the sheet shows the saved character (its fields fill in before the first recalc).
+    const shows = k => (parseInt(this.$(k)?.value) || 0) === (parseInt(this.lv(k, 0)) || 0);
+    if (!this.$('hpMax') || !shows('con') || !shows('charLevel')) return;
+    const classes = this._characterClasses();
+    const level = Math.min(20, classes.reduce((sum, c) => sum + c.level, 0));
+    const rates = this._hpPerLevelRates();
+    const con = this.getEffectiveMod('con') * level;
+    const extra = rates.race * level + classes.reduce((sum, c) => sum + (rates.classes[c.className] || 0) * c.level, 0);
+    const rec = this.lv('hpLevelParts', null);
+    const had = rec || { con, extra: 0 };
+    if (this.hpMethod() === 'manual') {
+      if (!rec || rec.con !== con || rec.extra !== extra) this.sv('hpLevelParts', { con, extra });
+      return;
+    }
+    const delta = (con - had.con) + (extra - had.extra);
+    if (!rec || delta) this.sv('hpLevelParts', { con, extra });
+    if (!delta) return;
+    const before = parseInt(this.lv('hpMax', 0)) || 0;
+    const max = Math.max(1, before + delta);
+    const cur = parseInt(this.lv('hpCurrent', 0)) || 0;
+    this.sv('hpMax', max);
+    const el = this.$('hpMax');
+    if (el && !this._hpHalved()) el.value = max;
+    if (cur > max || (delta > 0 && cur >= before)) {
+      this.sv('hpCurrent', max);
+      const curEl = this.$('hpCurrent');
+      if (curEl) curEl.value = max;
+    }
+    this._syncHpMaxShown?.();
+    this._refreshHpBar?.();
   },
 
   _applyItemACBonus(itemFx) {
@@ -1896,24 +1978,66 @@ window.Sheet = {
     return tc === 'S' || /shield/i.test(item.name || '') || /shield/i.test(item.type || '');
   },
 
-  // Computes the base AC from equipped body armor + shield, or null when neither
-  // is equipped (leaving AC to the manual field / subclass Unarmored Defense).
-  // Returns { ac, parts, subtitle } — parts feed the AC calc tooltip.
-  _equippedACBase(mods) {
+  // Race traits that set Armor Class, by race and book. base + abilities: an AC while not wearing
+  // armor (overArmor: also when the armor worn would give less; noArmor: armor gives nothing, as a
+  // Tortle's shell). bonus: always added.
+  RACE_ARMOR: {
+    'Lizardfolk|VGM': { name: 'Natural Armor', base: 13, abilities: ['dex'], overArmor: true },
+    'Lizardfolk|MPMM': { name: 'Natural Armor', base: 13, abilities: ['dex'], overArmor: true },
+    'Locathah|LR': { name: 'Natural Armor', base: 12, abilities: ['dex'], overArmor: true },
+    'Loxodon|GGR': { name: 'Natural Armor', base: 12, abilities: ['con'], overArmor: true },
+    'Autognome|AAG': { name: 'Armored Casing', base: 13, abilities: ['dex'] },
+    'Thri-kreen|AAG': { name: 'Chameleon Carapace', base: 13, abilities: ['dex'] },
+    'Goblin|PSZ': { name: 'Grit', base: 11, abilities: ['dex'] },
+    'Tortle|TTP': { name: 'Natural Armor', base: 17, abilities: [], noArmor: true },
+    'Tortle|MPMM': { name: 'Natural Armor', base: 17, abilities: [], noArmor: true },
+    'Lizardfolk|DMG': { name: 'Natural Armor', bonus: 3 },
+    'Troglodyte|DMG': { name: 'Natural Armor', bonus: 1 },
+    'Warforged|ERLW': { name: 'Integrated Protection', bonus: 1 },
+  },
+  _raceArmor() {
+    const label = this.lv('charRace', '');
+    const info = label && typeof getRaceInfo === 'function' ? getRaceInfo(label) : null;
+    return info ? this.RACE_ARMOR[`${info.name}|${info.source}`] || null : null;
+  },
+
+  // Armor Class from what's worn and what gives it. Body armor's own (or a natural armor that does
+  // better); without body armor, the best unarmored AC the character has: 10 + Dex, Unarmored Defense
+  // (Barbarian 10 + Dex + Con; Monk 10 + Dex + Wis, without a shield), Draconic Resilience, a race's
+  // natural armor, Dragon Hide. Then a shield, Defense, and a race's own bonus (Warforged).
+  // Returns { ac, parts, subtitle, worn }: worn when armor or a shield is equipped.
+  _computedAC(mods) {
     const inv = this.lv('inventory', []) || [];
     const bodyArmor = inv.find(i => i.equipped && i.category === 'armor' && !this._isShield(i));
     const shield    = inv.find(i => i.equipped && this._isShield(i));
-    if (!bodyArmor && !shield) return null;
-
     const ABBR = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
     const dex = mods.dex || 0;
-    const parts = [];
-    let ac, subtitle;
+    const race = this._raceArmor();
+    const classes = this._characterClasses();
+    // A formula: a base and the ability modifiers added to it, as an AC and its tooltip lines.
+    const formula = (name, base, abilities, label = name) => ({
+      name, ac: base + abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0),
+      parts: [{ label, value: base, signed: false }, ...abilities.map(ab => ({ label: `${ABBR[ab]} modifier`, value: mods[ab] || 0 }))],
+    });
+    const unarmored = () => {
+      const options = [formula('Unarmored', 10, ['dex'], 'Base')];
+      if (classes.some(c => c.className === 'Barbarian')) options.push(formula('Unarmored Defense (Barbarian)', 10, ['dex', 'con'], 'Base'));
+      if (classes.some(c => c.className === 'Monk') && !shield) options.push(formula('Unarmored Defense (Monk)', 10, ['dex', 'wis'], 'Base'));
+      if (classes.some(c => c.className === 'Sorcerer' && c.subclassName === 'Draconic Bloodline')) options.push(formula('Draconic Resilience', 13, ['dex']));
+      if (race?.base) options.push(formula(race.name, race.base, race.abilities));
+      const hideBase = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).unarmoredBase : 0;
+      if (hideBase) options.push(formula('Dragon Hide', hideBase, ['dex']));
+      const ud = this.lv('subclassUnarmoredDefense', null);
+      if (ud?.abilities?.length) options.push(formula('Unarmored Defense', 10, ud.abilities, 'Base'));
+      return options.reduce((best, o) => (o.ac > best.ac ? o : best));
+    };
 
-    if (bodyArmor) {
+    let ac, parts, subtitle;
+    const armorCounts = bodyArmor && !race?.noArmor;
+    if (armorCounts) {
       const armorBase = (parseInt(bodyArmor.ac) || 10) + (bodyArmor.armorBonus || 0);
       const tc = (bodyArmor.typeCode || '').toUpperCase();
-      parts.push({ label: bodyArmor.name || 'Armor', value: armorBase, signed: false, note: 'base AC' });
+      parts = [{ label: bodyArmor.name || 'Armor', value: armorBase, signed: false, note: 'base AC' }];
       if (tc === 'HA') {
         ac = armorBase;
         subtitle = 'Heavy armor (no Dex)';
@@ -1929,32 +2053,15 @@ window.Sheet = {
         parts.push({ label: 'Dexterity modifier', value: dex });
         subtitle = 'Light armor';
       }
-    } else {
-      // Shield only — build off the Unarmored (Defense) base.
-      const ud = this.lv('subclassUnarmoredDefense', null);
-      const hideBase = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).unarmoredBase : 0;
-      const udTotal = ud?.abilities?.length ? 10 + ud.abilities.reduce((sum, ab) => sum + (mods[ab] || 0), 0) : 0;
-      ac = 10;
-      if (hideBase && hideBase + dex >= udTotal) {
-        ac = hideBase + dex;
-        parts.push({ label: 'Dragon Hide', value: hideBase, signed: false });
-        parts.push({ label: 'Dexterity modifier', value: dex });
-        subtitle = 'Dragon Hide';
-      } else parts.push({ label: 'Base', value: 10, signed: false });
-      if (hideBase && hideBase + dex >= udTotal) {
-        // Counted above.
-      } else if (ud?.abilities?.length) {
-        ud.abilities.forEach(ab => {
-          const m = mods[ab] || 0;
-          ac += m;
-          parts.push({ label: `${ABBR[ab] || ab} modifier`, value: m });
-        });
-        subtitle = 'Unarmored Defense';
-      } else {
-        ac += dex;
-        parts.push({ label: 'Dexterity modifier', value: dex });
-        subtitle = 'Unarmored';
+      // A natural armor used instead when the armor would give less (Lizardfolk, Loxodon).
+      if (race?.overArmor) {
+        const nat = formula(race.name, race.base, race.abilities);
+        if (nat.ac > ac) { ({ ac, parts } = nat); subtitle = `${race.name} (better than ${bodyArmor.name || 'the armor'})`; }
       }
+    } else {
+      const best = unarmored();
+      ({ ac, parts } = best);
+      subtitle = bodyArmor ? `${best.name} (armor gives no benefit)` : best.name;
     }
 
     if (shield) {
@@ -1963,12 +2070,21 @@ window.Sheet = {
       parts.push({ label: shield.name || 'Shield', value: sAc });
     }
     // Defense, a Fighting Style: +1 while wearing armor.
-    if (bodyArmor && this._hasFightingStyle('Defense')) {
+    if (armorCounts && this._hasFightingStyle('Defense')) {
       ac += 1;
       parts.push({ label: 'Defense', value: 1, note: 'Fighting Style, while wearing armor' });
     }
-
-    return { ac, parts, subtitle };
+    if (race?.bonus) {
+      ac += race.bonus;
+      parts.push({ label: race.name, value: race.bonus, note: 'race' });
+    }
+    // Soul of the Forge (Forge Domain 6th level): +1 while wearing heavy armor.
+    if (armorCounts && String(bodyArmor.typeCode || '').toUpperCase() === 'HA'
+      && classes.some(c => c.className === 'Cleric' && c.subclassName === 'Forge Domain' && c.level >= 6)) {
+      ac += 1;
+      parts.push({ label: 'Soul of the Forge', value: 1, note: 'while wearing heavy armor' });
+    }
+    return { ac, parts, subtitle, worn: !!(bodyArmor || shield) };
   },
 
   // Toggle whether armor, a shield or a weapon is equipped. Only one body armor and one
@@ -3551,11 +3667,17 @@ window.Sheet = {
       const picked = picks[ContentPacks._choiceKey(className, subclassName, ch.id)];
       if (picked !== undefined) Object.keys(ch.options).forEach(n => { if (n !== picked) notPicked.add(n); });
     });
+    // Optional subclass features (Blessed Strikes) show once taken, and then what they replace doesn't.
+    const scGone = new Set();
+    this._subclassVariants(className, subclassName).filter(sf => opt.isTaken(sf.name)).forEach(sf => {
+      const m = (typeof entriesToText === 'function' ? entriesToText(sf.entries) : '').match(/replaces? the ([A-Z][A-Za-z' ]+?) feature/);
+      if (m) m[1].split(/,? or |,? and |, /).forEach(n => scGone.add(n.trim()));
+    });
     const out = [];
     for (let l = 1; l <= upTo; l++) {
       (features[l] || []).forEach(f => {
         if ((f.isVariant && !opt.isTaken(f.name)) || opt.isReplaced(f.name)) return;
-        const isPlaceholder = /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
+        const isPlaceholder = f.gainsSubclass || /subclass feature/i.test(f.name) || /\bsubclass$/i.test(f.name)
           || (subclassTitle && f.name === subclassTitle);
         if (isPlaceholder && subclassName && details) {
           const scFeatures = (details.subclassFeatures || []).filter(sf =>
@@ -3567,10 +3689,12 @@ window.Sheet = {
             )
           );
           if (scFeatures.length) {
-            this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName).filter(sf => !notPicked.has(sf.name)).forEach(sf => {
-              const html = sf._mergedHtml || (typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : '');
-              out.push({ level: l, name: sf.name, html, subclass: true });
-            });
+            this._mergeSubclassFeatures(scFeatures, className, subclassName, scShortName)
+              .filter(sf => !notPicked.has(sf.name) && !scGone.has(sf.name) && !(sf.isClassFeatureVariant && !opt.isTaken(sf.name)))
+              .forEach(sf => {
+                const html = sf._mergedHtml || (typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : '');
+                out.push({ level: l, name: sf.name, html, subclass: true, optional: !!sf.isClassFeatureVariant });
+              });
             return;
           }
           // Fallback: UA subclass data (features stored inline in subclass entries)
@@ -3584,6 +3708,15 @@ window.Sheet = {
       });
     }
     return out;
+  },
+
+  // A subclass's optional features (Blessed Strikes, Primal Companion), from the class's data.
+  _subclassVariants(className, subclassName) {
+    const details = subclassName ? DndData.classDetails?.[className] : null;
+    if (!details) return [];
+    const scEntry = (details.subclasses || []).find(sc => sc.name === subclassName);
+    const names = [scEntry?.shortName, subclassName].filter(Boolean).map(n => String(n).toLowerCase());
+    return (details.subclassFeatures || []).filter(sf => sf.isClassFeatureVariant && names.includes(String(sf.subclassShortName || '').toLowerCase()));
   },
 
   // Which optional class features are taken, and what they replace. An optional feature's later
@@ -3615,7 +3748,11 @@ window.Sheet = {
     const offers = classes.flatMap(c => Object.entries((typeof getClassFeaturesByLevel === 'function' && getClassFeaturesByLevel(c.className)) || {})
       .flatMap(([lvl, feats]) => (feats || [])
         .filter(f => f.isVariant && parseInt(lvl) <= c.level && !/ Improvement$/.test(f.name) && !taken.includes(f.name))
-        .map(f => ({ c, lvl: parseInt(lvl), f }))));
+        .map(f => ({ c, lvl: parseInt(lvl), f }))))
+      // And the subclass's own (Blessed Strikes), once its level is reached.
+      .concat(classes.flatMap(c => this._subclassVariants(c.className, c.subclassName)
+        .filter(sf => (sf.level || 1) <= c.level && !taken.includes(sf.name))
+        .map(sf => ({ c, lvl: sf.level || 1, f: { name: sf.name, html: typeof entriesToHtml === 'function' ? entriesToHtml(sf.entries) : '' } }))));
     box.style.display = offers.length ? '' : 'none';
     list.innerHTML = offers.map(({ c, lvl, f }) => {
       const text = String(f.html || f.text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -3833,8 +3970,10 @@ window.Sheet = {
                 <span class="feature-entry-name">${e.name}</span>
                 <span class="feature-entry-level">Level ${l}</span>
                 <span class="feature-entry-subclass-badge">${c.subclassName}</span>
+                ${e.optional ? '<span class="feature-entry-opt-badge">optional · active</span>' : ''}
               </div>
-              <div class="feature-entry-text">${this._highlightSpellText(e.html)}</div>`;
+              <div class="feature-entry-text">${this._highlightSpellText(e.html)}${e.optional
+                ? `<button type="button" class="btn btn-sm feature-entry-change" data-opt-feature="${String(e.name).replace(/"/g, '&quot;')}">Stop using it</button>` : ''}</div>`;
             host.appendChild(div);
             return;
           }
@@ -4091,7 +4230,7 @@ window.Sheet = {
     picker.className = 'sheet-box fighting-style-picker';
     picker.innerHTML = `
       <div class="box-title">Choose a Fighting Style</div>
-      <p class="fs-picker-desc">Your class grants a Fighting Style feat. Select one:</p>
+      <p class="fs-picker-desc">Your class gives you a Fighting Style. Choose one:</p>
       <div class="fs-picker-grid"></div>
       <div class="fs-picker-preview"></div>`;
 
@@ -4152,9 +4291,12 @@ window.Sheet = {
     this._syncRaceDefenses(info, subraceInfo);
 
     const speedInput = this.$('speed');
-    if (speedInput && !speedInput.value) {
-      speedInput.value = info.speed;
-      this.sv('speed', info.speed.toString());
+    // Walking speed, the lineage's own if it has one. One saved before lineages set it (a Wood Elf at
+    // the race's 30) is put right.
+    const walk = getRaceSpeeds(info, subraceInfo).walk;
+    if (speedInput && (!speedInput.value || (walk !== info.speed && parseInt(speedInput.value) === info.speed))) {
+      speedInput.value = walk;
+      this.sv('speed', String(walk));
     }
 
     // Apply fly speed
@@ -4187,13 +4329,27 @@ window.Sheet = {
   _syncRaceDefenses(info, subraceInfo) {
     const d = info && typeof getRaceDefenses === 'function' ? getRaceDefenses(info, subraceInfo) : null;
     const choice = this.lv('raceResistChoice', '');
-    const known = new Set(this.DAMAGE_TYPES.map(t => t.key));
-    const want = {
+    this._syncGivenDefenses('raceDefenses', {
       resistances: [...(d?.resist || []), ...(d?.resistChoice?.includes(choice) ? [choice] : [])],
       immunities: d?.immune || [],
       vulnerabilities: d?.vulnerable || [],
-    };
-    const record = { ...(this.lv('raceDefenses', null) || {}) };
+    });
+  },
+
+  // What class features give against damage (Purity of Body, Heart of the Storm), with the level that gives it.
+  _syncClassDefenses(cfx = this._classFx()) {
+    this._syncGivenDefenses('classDefenses', {
+      resistances: cfx.damage.resist.map(d => d.type),
+      immunities: cfx.damage.immune.map(d => d.type),
+      vulnerabilities: [],
+    });
+  },
+
+  // Puts what one source gives (recordKey: raceDefenses, classDefenses) on the damage lists, and takes
+  // back what it gave and no longer does. One the player had already stays when it goes.
+  _syncGivenDefenses(recordKey, want) {
+    const known = new Set(this.DAMAGE_TYPES.map(t => t.key));
+    const record = { ...(this.lv(recordKey, null) || {}) };
     let changed = false;
     Object.entries(want).forEach(([cat, types]) => {
       const wanted = [...new Set(types.filter(t => known.has(t)))];
@@ -4216,13 +4372,19 @@ window.Sheet = {
       this.sv(cat, list);
     });
     if (!changed) return;
-    this.sv('raceDefenses', record);
+    this.sv(recordKey, record);
     this._updateResistSummary();
   },
 
   // Whether the race gave this damage type to this list (resistances, immunities, vulnerabilities).
   _raceGave(cat, key) {
     return (this.lv('raceDefenses', null)?.[cat]?.given || []).includes(key);
+  },
+  // The class feature that gave this damage type to this list (Heart of the Storm), or ''.
+  _featureGave(cat, key) {
+    if (!(this.lv('classDefenses', null)?.[cat]?.given || []).includes(key)) return '';
+    const kind = { resistances: 'resist', immunities: 'immune' }[cat];
+    return (this._classFx().damage[kind] || []).filter(d => d.type === key).map(d => d.name).join(', ') || 'a class feature';
   },
 
   // A Dragonborn's ancestry, chosen (or changed) from the race's traits on the sheet.
@@ -4273,6 +4435,36 @@ window.Sheet = {
     });
   },
 
+  // The class whose list a race's cantrip of your choice comes from (High Elf: Wizard), or ''.
+  _raceCantripList(info, subraceInfo) {
+    if (!info || typeof parseRacialSpells !== 'function') return '';
+    const spells = parseRacialSpells(getLineageSpells(info, subraceInfo), subraceInfo?.name || '', subraceInfo?.entries);
+    return spells.cantripPick?.className || '';
+  },
+
+  _chooseRaceCantrip(info, subraceInfo) {
+    const list = this._raceCantripList(info, subraceInfo);
+    if (!list) return;
+    const current = this.lv('racialCantripPick', '');
+    ChoicePopup.open({
+      title: `Cantrip (${list} list)`,
+      sections: [{
+        key: 'cantrip', label: 'Choose 1', count: 1,
+        note: `Your race gives you one cantrip of your choice from the ${list.toLowerCase()} spell list.`,
+        selected: current ? [current] : [],
+        options: getSpellsForClass(list, '').filter(s => s.level === 0).sort((a, b) => a.name.localeCompare(b.name))
+          .map(s => ({ value: s.name, label: s.name, detail: typeof DetailBoard !== 'undefined' ? DetailBoard.shortText(s.entries) : '' })),
+      }],
+      onDone: result => {
+        const name = result.cantrip[0];
+        if (!name || name === current) return;
+        this.sv('racialCantripPick', name);
+        this._applyRacialSpells(info, subraceInfo?.name || '');
+        this._renderRaceTraits(info, subraceInfo);
+      },
+    });
+  },
+
   _applyRacialSpells(info, subraceName) {
     // A chosen subrace/legacy (e.g. Tiefling "Glasya") carries its own spell list that
     // replaces the base race's. Prefer it; fall back to the base race spells (which for
@@ -4282,7 +4474,7 @@ window.Sheet = {
     if (!addSpells?.length) return;
     const subraceEntries = subrace?.entries;
     const cantripChoice = this.lv('racialCantripChoice', null);
-    const racialSpells = parseRacialSpells(addSpells, subraceName, subraceEntries, cantripChoice);
+    const racialSpells = parseRacialSpells(addSpells, subraceName, subraceEntries, cantripChoice, this.lv('racialCantripPick', null));
     const level = typeof Multiclass !== 'undefined' ? Multiclass.getTotalLevel() : this.getLevel();
 
     // What this race grants at this character level, with each spell's real name and level.
@@ -4389,13 +4581,16 @@ window.Sheet = {
     this._raceTraitsArgs = [info, subraceInfo];
     const featDark = typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).darkvision : 0;
     const raceDark = ((sr?.darkvision ?? info.darkvision) || 0) + featDark;
-    // Umbral Sight: darkvision of 60 feet, or 30 feet more for someone who has it already.
+    // Umbral Sight: darkvision of 60 feet, or 30 feet more for someone who has it already. Eyes of
+    // Night and Eyes of the Dark: a range, unless the race's is longer.
     const sight = this._classFx().darkvision;
     this._classDarkKey = JSON.stringify(sight);
-    const darkvision = sight ? (raceDark ? raceDark + sight.more : sight.none) : raceDark;
-    const darkFrom = sight ? (raceDark ? ` ${raceDark} feet from your race, and ${sight.more} more from ${sight.name}.` : ` From ${sight.name}.`) : '';
-    const flySpeed = sr?.speed?.fly ?? info.flySpeed;
-    const swimSpeed = sr?.speed?.swim ?? info.swimSpeed;
+    const setsRange = sight?.set && sight.set > raceDark;
+    const darkvision = !sight ? raceDark : sight.set ? Math.max(raceDark, sight.set) : (raceDark ? raceDark + sight.more : sight.none);
+    const darkFrom = !sight || (sight.set && !setsRange) ? '' : setsRange ? ` From ${sight.name}.`
+      : (raceDark ? ` ${raceDark} feet from your race, and ${sight.more} more from ${sight.name}.` : ` From ${sight.name}.`);
+    const { fly: flySpeed, swim: raceSwim, climb: climbSpeed } = getRaceSpeeds(info, sr);
+    const swimSpeed = Math.max(raceSwim, ...this._classFx().swim.map(sw => sw.value));
     const defenses = getRaceDefenses(info, sr);
     const capType = x => x.charAt(0).toUpperCase() + x.slice(1);
     const choice = this.lv('raceResistChoice', '');
@@ -4419,6 +4614,7 @@ window.Sheet = {
       const stats = [stat('size', 'Size', chosenSize || info.size)];
       if (flySpeed) stats.push(stat('fly', 'Fly', `${flySpeed} ft.`));
       if (swimSpeed) stats.push(stat('swim', 'Swim', `${swimSpeed} ft.`));
+      if (climbSpeed) stats.push(stat('climb', 'Climb', `${climbSpeed} ft.`));
       if (darkvision) stats.push(stat('darkvision', 'Darkvision', `${darkvision} ft.`, `You see in dim light within ${darkvision} feet as if it were bright, and in darkness as if it were dim light (shades of gray only).${darkFrom}`));
       if (defenses.resistChoice) {
         // A Dragonborn's ancestry: chosen here, and changed here.
@@ -4435,6 +4631,13 @@ window.Sheet = {
       if (raceSeasons(info, subraceInfo).length) {
         const tip = season ? 'Your season decides what Fey Step does. You can change it when you finish a long rest, or here.' : 'Choose your season: it decides what your Fey Step does.';
         stats.push(`<button type="button" class="trait-stat is-pick${season ? '' : ' is-needed'}" data-kind="season" id="race-season-pick" title="${esc(tip)}"><span class="trait-stat-label">Season</span><span class="trait-stat-value">${esc(season || 'Choose')}</span></button>`);
+      }
+      // "One cantrip of your choice from the wizard spell list": chosen here, and changed here.
+      const cantripList = this._raceCantripList(info, sr);
+      if (cantripList) {
+        const pick = this.lv('racialCantripPick', '');
+        const tip = pick ? `Your race's cantrip, from the ${cantripList.toLowerCase()} spell list. Click to change it.` : `Choose a cantrip from the ${cantripList.toLowerCase()} spell list: your race gives you one.`;
+        stats.push(`<button type="button" class="trait-stat is-pick${pick ? '' : ' is-needed'}" data-kind="cantrip" id="race-cantrip-pick" title="${esc(tip)}"><span class="trait-stat-label">Cantrip</span><span class="trait-stat-value">${esc(pick || 'Choose')}</span></button>`);
       }
       const parts = [`<div class="trait-stats">${stats.join('')}</div>`];
       // Extract trait names from race entries for the compact box
@@ -4457,7 +4660,9 @@ window.Sheet = {
       }
       // Skip traits that are already represented by stats above
       const skipNames = /^(creature type|size|darkvision|speed)$/i;
-      const shownTraits = traitEntries.filter(e => e.name && !skipNames.test(e.name))
+      // A SCAG half-elf's descent takes its variant feature in place of Skill Versatility (which it shows itself, if chosen).
+      const replacedByVariant = (subraceInfo?.entries || []).some(e => /^Variant Feature;/.test(e?.name || ''));
+      const shownTraits = traitEntries.filter(e => e.name && !skipNames.test(e.name) && !(replacedByVariant && e.name === 'Skill Versatility'))
         .map(e => season ? { ...e, entries: withSeason(e.entries, season) } : e);
       const textOf = e => (e.entries || []).map(x => {
         if (typeof x === 'string') return stripTags(x);
@@ -4480,6 +4685,7 @@ window.Sheet = {
       textEl.innerHTML = parts.join('');
       textEl.querySelector('#race-resist-pick')?.addEventListener('click', () => this._chooseRaceResist(info, subraceInfo));
       textEl.querySelector('#race-season-pick')?.addEventListener('click', () => this._chooseRaceSeason(info, subraceInfo));
+      textEl.querySelector('#race-cantrip-pick')?.addEventListener('click', () => this._chooseRaceCantrip(info, subraceInfo));
     }
 
     const fullEl = this.$('full-race-traits');
@@ -4492,6 +4698,7 @@ window.Sheet = {
       let statsHtml = `<p><strong>Size:</strong> ${this.lv('charSize', '') || info.size}`;
       if (flySpeed) statsHtml += ` &nbsp;|&nbsp; <strong>Fly:</strong> ${flySpeed} ft.`;
       if (swimSpeed) statsHtml += ` &nbsp;|&nbsp; <strong>Swim:</strong> ${swimSpeed} ft.`;
+      if (climbSpeed) statsHtml += ` &nbsp;|&nbsp; <strong>Climb:</strong> ${climbSpeed} ft.`;
       if (darkvision) statsHtml += ` &nbsp;|&nbsp; <strong>Darkvision:</strong> ${darkvision} ft.`;
       if (resist.length) statsHtml += `</p><p><strong>Resistances:</strong> ${resist.join(', ')}`;
       if (immune.length) statsHtml += `</p><p><strong>Immunities:</strong> ${immune.join(', ')}`;
@@ -4539,14 +4746,11 @@ window.Sheet = {
     const prevBg = this.lv('_appliedBg', '');
     const isNewBg = prevBg !== name;
     if (isNewBg) {
-      if (prevBg) {
-        const prev = getBackgroundInfo(prevBg);
-        if (prev?.feat) {
-          const oldFeat = Object.keys(prev.feat)[0]?.split('|')[0];
-          if (oldFeat) this.removeFeat(oldFeat);
-        }
-      }
+      // The feat the old background gave goes with it.
+      if (prevBg) (this.lv('feats', []) || []).filter(f => f && typeof f === 'object' && f.background === prevBg).forEach(f => this.removeFeat(f));
       this.sv('_appliedBg', name);
+      // And the new one's is chosen now (a Wildspacer's Tough, a Rewarded's one of three).
+      if (prevBg && this._bgFeatOptions(name).length && !this._bgFeatHeld(name)) setTimeout(() => this._chooseBgFeat(name), 0);
     }
 
     // Apply skill proficiency via 3-state toggle
@@ -4623,8 +4827,9 @@ window.Sheet = {
     if (featuresBox && featuresEl) {
       const named = (rawBg?.entries || []).filter(e => e && typeof e === 'object' && e.name);
       featuresBox.style.display = rawBg ? '' : 'none';
-      featuresEl.innerHTML = named.map((e, i) => `<details class="bg-entry"${i === 0 ? ' open' : ''}><summary class="bg-entry-name">${stripTags(e.name)}</summary>`
+      featuresEl.innerHTML = this._bgFeatChipHtml(name) + named.map((e, i) => `<details class="bg-entry"${i === 0 ? ' open' : ''}><summary class="bg-entry-name">${stripTags(e.name)}</summary>`
         + `<div class="bg-entry-text">${typeof entriesToHtml === 'function' ? entriesToHtml(e.entries) : `<p>${entriesToText(e.entries)}</p>`}</div></details>`).join('');
+      featuresEl.querySelector('#bg-feat-pick')?.addEventListener('click', () => this._chooseBgFeat(name));
     }
 
     this.recalcAll();
@@ -4955,11 +5160,51 @@ window.Sheet = {
     this.renderResources();
     if (typeof DndData !== 'undefined' && DndData.spells) this.restoreSpells();
     this.renderFeats();
+    // A feat can change what the race's chips say (Keenness of the Stone Giant's darkvision).
+    const [raceInfo, raceSub] = this._raceAndLineage();
+    if (raceInfo) this._renderRaceTraits(raceInfo, raceSub);
     this.recalcAll();
   },
 
   // Helper: extract feat name from string or object
   _featName(f) { return typeof f === 'string' ? f : f.name; },
+
+  // ---- A BACKGROUND'S FEAT ----
+  // The feat a background gives, or the ones it lets you choose from (Rewarded, Ruined).
+  _bgFeatOptions(name = this.lv('charBackground', '')) {
+    if (!name || typeof getBackgroundInfo !== 'function') return [];
+    return (getBackgroundInfo(name)?.featOptions || []).filter(n => typeof FeatRules !== 'undefined' && FeatRules.find(n));
+  },
+
+  // The feat the character has from it: tagged with the background, or one of its feats taken some other way.
+  _bgFeatHeld(name = this.lv('charBackground', '')) {
+    const options = this._bgFeatOptions(name);
+    const feats = this.lv('feats', []) || [];
+    return feats.find(f => f && typeof f === 'object' && f.background === name)
+      || feats.find(f => options.includes(this._featName(f))) || null;
+  },
+
+  // A chip at the top of the background's features: the feat, or a call to choose it.
+  _bgFeatChipHtml(name) {
+    if (!this._bgFeatOptions(name).length) return '';
+    const held = this._bgFeatHeld(name);
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const tip = held ? `${this._featName(held)}, from your background. It's on your Feats list.` : `Your background gives you a feat: ${this._bgFeatOptions(name).join(' or ')}. Choose it here.`;
+    return `<div class="trait-stats"><button type="button" class="trait-stat is-pick${held ? '' : ' is-needed'}" data-kind="feat" id="bg-feat-pick" title="${esc(tip)}"${held ? ' disabled' : ''}><span class="trait-stat-label">Feat</span><span class="trait-stat-value">${esc(held ? this._featName(held) : 'Choose')}</span></button></div>`;
+  },
+
+  _chooseBgFeat(name = this.lv('charBackground', '')) {
+    const only = this._bgFeatOptions(name);
+    if (!only.length || this._bgFeatHeld(name) || typeof FeatUI === 'undefined') return;
+    FeatUI.openModal({
+      char: this._featCharacter(), only,
+      title: only.length > 1 ? `${name.replace(/\s+—.*$/, '')}: choose a feat` : `${name.replace(/\s+—.*$/, '')} gives you ${only[0]}`,
+      onConfirm: picked => {
+        this.addFeat({ ...picked, background: name });
+        this.applyBackgroundSelection?.(name);
+      },
+    });
+  },
 
   addFeat(nameOrObj) {
     const asked = typeof nameOrObj === 'string' ? { name: nameOrObj } : nameOrObj;
@@ -4998,7 +5243,7 @@ window.Sheet = {
       entry: stored,
       onConfirm: picked => {
         FeatRules.undo(stored, this._featGet(), this._featSet());
-        const next = FeatRules.apply({ name: stored.name, choices: picked.choices }, this._featGet(), this._featSet());
+        const next = FeatRules.apply({ name: stored.name, choices: picked.choices, ...(stored.background && { background: stored.background }) }, this._featGet(), this._featSet());
         const list = this.lv('feats', []);
         list[list.findIndex(f => JSON.stringify(f) === JSON.stringify(entry))] = next;
         this.sv('feats', list);
@@ -5435,41 +5680,47 @@ window.Sheet = {
     if (sel && sel.value !== ab) sel.value = ab;
   },
 
+  // How many spells a class can prepare, or know, at its own level. A multiclass character keeps
+  // each class's number apart, from that class's level (PHB p.164). null: the class has none.
+  _preparedMaxFor(c, mods = {}) {
+    const className = String(c?.className || '').toLowerCase().trim();
+    const level = Math.min(Math.max(parseInt(c?.level) || 1, 1), 20);
+    // Fixed-table casters
+    if (this._PREPARED_TABLES[className]) return this._PREPARED_TABLES[className][level] || 0;
+    // Eldritch Knight and Arcane Trickster
+    const known = typeof getClassInfoFor === 'function' ? getClassInfoFor(c.className, c.subclassName)?.spellsKnownProgression : null;
+    if (known) return known[level - 1] || 0;
+    // Level + ability mod casters
+    if (className === 'wizard') return Math.max(1, level + (mods.int || 0));
+    if (className === 'cleric' || className === 'druid') return Math.max(1, level + (mods.wis || 0));
+    // A Paladin's Spellcasting comes at 2nd level: until then, nothing to prepare.
+    if (className === 'paladin') return level < 2 ? 0 : Math.max(1, Math.floor(level / 2) + (mods.cha || 0));
+    // Half the Artificer level, rounded down (Tasha's p.11), at least one.
+    if (className === 'artificer') return Math.max(1, Math.floor(level / 2) + (mods.int || 0));
+    return null;
+  },
+
   _calcPreparedMax(mods, level) {
     const maxEl = this.$('spellPreparedMax');
     if (!maxEl) return;
-    // The first class that casts, at its own level.
-    const main = this._casterClasses()[0];
-    if (main) level = main.level;
-    const className = (main?.className || this.lv('charClass', '') || '').toLowerCase().trim();
-    if (!className) return;
-
+    // Each class that casts, at its own level; before any does, the main class.
+    let classes = this._casterClasses();
+    if (!classes.length) {
+      const className = this.lv('charClass', '');
+      if (!className) return;
+      classes = [{ className, level, subclassName: this.lv('charSubclass', '') }];
+    }
+    const byClass = {};
     let max = null;
+    classes.forEach(c => {
+      const n = this._preparedMaxFor(c, mods);
+      if (n === null) return;
+      byClass[c.className] = n;
+      max = (max || 0) + n;
+    });
+    if (JSON.stringify(this.lv('spellPreparedMaxByClass', {}) || {}) !== JSON.stringify(byClass)) this.sv('spellPreparedMaxByClass', byClass);
 
-    // Fixed-table casters
-    if (this._PREPARED_TABLES[className]) {
-      max = this._PREPARED_TABLES[className][Math.min(level, 20)] || 0;
-    }
-    // Eldritch Knight and Arcane Trickster
-    else if (getClassInfoFor(main?.className || this.lv('charClass', ''), main?.subclassName)?.spellsKnownProgression) {
-      max = getClassInfoFor(main?.className || this.lv('charClass', ''), main?.subclassName).spellsKnownProgression[Math.min(level, 20) - 1] || 0;
-    }
-    // Level + ability mod casters
-    else if (className === 'wizard') {
-      max = Math.max(1, level + (mods.int || 0));
-    } else if (className === 'cleric') {
-      max = Math.max(1, level + (mods.wis || 0));
-    } else if (className === 'druid') {
-      max = Math.max(1, level + (mods.wis || 0));
-    }
-    // Half-casters
-    else if (className === 'paladin') {
-      // A Paladin's Spellcasting comes at 2nd level: until then, nothing to prepare.
-      max = level < 2 ? 0 : Math.max(1, Math.floor(level / 2) + (mods.cha || 0));
-    } else if (className === 'artificer') {
-      max = Math.max(1, Math.ceil(level / 2) + (mods.int || 0));
-    }
-
+    // The sheet shows the classes' numbers added up; each class is held to its own.
     if (max !== null) {
       maxEl.value = max;
       this.sv('spellPreparedMax', max);
@@ -5477,17 +5728,62 @@ window.Sheet = {
     }
   },
 
+  // A spell that takes up one of a class's prepared (or known) places: a spell the player chose,
+  // not a cantrip (unless Magical Secrets took it: then it's a spell known), nor one a race, feat,
+  // item, feature, option or subclass gives.
+  _countsAsPrepared(s) {
+    return !!s?.prepared && (s.level > 0 || !!s.magicalSecret) && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial
+      && !s.itemSource && !s.featureSource && !s.optionSource && !s.arcanum;
+  },
+
+  // With two or more classes that keep a limit: each one's limit and how many of its spells take a
+  // place, [{ className, max, count }]. Otherwise empty: the one number on the sheet is the limit.
+  _preparedLimits() {
+    const byClass = this.lv('spellPreparedMaxByClass', {}) || {};
+    const names = Object.keys(byClass);
+    if (names.length < 2) return [];
+    const counted = (this.lv('charSpells', []) || []).filter(s => this._countsAsPrepared(s));
+    return names.map(className => ({
+      className, max: byClass[className],
+      count: counted.filter(s => this._spellOrigin(s).cls === className).length,
+    }));
+  },
+
+  // The limit a spell would go over if it were prepared now ({ max, className? }), or null.
+  _prepareLimitHit(saved, spell) {
+    if (!spell || !(spell.level > 0)) return null;
+    const limits = this._preparedLimits();
+    if (limits.length) {
+      const cls = this._spellOrigin(saved, spell).cls;
+      const hit = limits.find(l => l.className === cls);
+      return hit && hit.count >= hit.max ? hit : null;
+    }
+    const max = parseInt(this.lv('spellPreparedMax', '')) || 0;
+    return max > 0 && this._preparedCount() >= max ? { max } : null;
+  },
+
+  _preparedLimitText(hit, where = 'first') {
+    const spells = n => `${n} ${n === 1 ? 'spell' : 'spells'}`;
+    return hit.className
+      ? `You already have ${spells(hit.max)} of the ${hit.className}'s prepared, its limit. Unprepare one of them ${where}.`
+      : `You already have ${spells(hit.max)} prepared, your limit. Unprepare one ${where}.`;
+  },
+
   _updatePreparedCount() {
     const el = this.$('spellPreparedCount');
     if (!el) return;
-    const spells = this.lv('charSpells', []);
-    const count = spells.filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial && !s.itemSource).length;
+    const count = this._preparedCount();
     el.textContent = count;
     const maxEl = this.$('spellPreparedMax');
     const display = el.closest('.spell-prepared-display');
     if (display && maxEl) {
       const max = parseInt(maxEl.value);
-      display.classList.toggle('over-limit', !isNaN(max) && max > 0 && count > max);
+      // Several classes: over when any one of them is, and the count says how each stands.
+      const limits = this._preparedLimits();
+      const over = limits.length ? limits.some(l => l.count > l.max) : (!isNaN(max) && max > 0 && count > max);
+      display.classList.toggle('over-limit', over);
+      if (limits.length) display.title = 'Prepared or known, each class on its own: ' + limits.map(l => `${l.className} ${l.count}/${l.max}`).join(' · ');
+      else display.removeAttribute('title');
       // How full the prepared list is, drawn as a bar under the count.
       const field = display.closest('.spell-prepared-count');
       if (field) {
@@ -5503,12 +5799,12 @@ window.Sheet = {
     });
   },
 
-  _showPreparedWarning(max, x, y) {
+  _showPreparedWarning(hit, x, y) {
     document.getElementById('prepared-limit-warning')?.remove();
     const warn = document.createElement('div');
     warn.id = 'prepared-limit-warning';
     warn.className = 'prepared-limit-warning';
-    warn.textContent = `You can only have ${max} spells prepared. Unprepare a spell first.`;
+    warn.textContent = this._preparedLimitText(typeof hit === 'object' ? hit : { max: hit });
     document.body.appendChild(warn);
     const rect = warn.getBoundingClientRect();
     let left = x - rect.width / 2;
@@ -5667,17 +5963,14 @@ window.Sheet = {
 
     if (!isRacial && !isOath) {
       card.querySelector('input[type="checkbox"]').addEventListener('change', function () {
-        // Block preparing if at max (cantrips are exempt from the limit)
+        // Block preparing past the limit: the spell's class's, with several (cantrips are exempt)
         if (this.checked && spell.level > 0) {
-          const max = parseInt(CharStore.lv('spellPreparedMax', '')) || 0;
-          if (max > 0) {
-            const current = CharStore.lv('charSpells', []).filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial && !s.itemSource).length;
-            if (current >= max) {
-              this.checked = false;
-              const rect = this.getBoundingClientRect();
-              Sheet._showPreparedWarning(max, rect.left + rect.width / 2, rect.top);
-              return;
-            }
+          const hit = Sheet._prepareLimitHit(saved, spell);
+          if (hit) {
+            this.checked = false;
+            const rect = this.getBoundingClientRect();
+            Sheet._showPreparedWarning(hit, rect.left + rect.width / 2, rect.top);
+            return;
           }
         }
         const spells = CharStore.lv('charSpells', []);
@@ -5685,7 +5978,8 @@ window.Sheet = {
         if (s) {
           s.prepared = this.checked;
         } else {
-          spells.push({ name: spell.name, level: spell.level, prepared: this.checked });
+          // A card from a class's whole list: it stays that class's spell.
+          spells.push({ name: spell.name, level: spell.level, prepared: this.checked, ...(origin.cls && { cls: origin.cls }) });
         }
         CharStore.sv('charSpells', spells);
         card.dataset.isPrepared = this.checked ? '1' : '';
@@ -5741,7 +6035,7 @@ window.Sheet = {
   },
 
   _preparedCount() {
-    return (this.lv('charSpells', []) || []).filter(s => s.prepared && s.level > 0 && !s.alwaysPrepared && !s.featSource && !s.subclass && !s.racial && !s.itemSource && !s.featureSource).length;
+    return (this.lv('charSpells', []) || []).filter(s => this._countsAsPrepared(s)).length;
   },
 
   // ---- EDITING THE SPELL LIST ----
@@ -9360,6 +9654,20 @@ window.Sheet = {
     let migrated = false;
     // Backfill itemId for items added before this field existed
     inv.forEach(item => { if (!item.itemId) { item.itemId = Date.now().toString(36) + Math.random().toString(36).slice(2); migrated = true; } });
+    // An item that sets or raises an ability score (an Amulet of Health) once came without it.
+    if (allItems.length && typeof getItemBonusFields === 'function') inv.forEach(item => {
+      if (item.effects || !item.reqAttune || item.isCoin) return;
+      const found = allItems.find(i => i.name.toLowerCase() === String(item.name || '').toLowerCase() && i.ability);
+      const fx = found ? getItemBonusFields(found).effects : null;
+      if (fx && (fx.abilities || fx.abilitiesSet)) { item.effects = fx; migrated = true; }
+    });
+    // Armor from the creation wizard once came without its kind (light, medium, heavy, shield), so
+    // chain mail counted as light armor, with all of Dex. It's looked up.
+    if (allItems.length) inv.forEach(item => {
+      if (item.category !== 'armor' || item.typeCode) return;
+      const found = allItems.find(i => i.name.toLowerCase() === String(item.name || '').toLowerCase() && ['LA', 'MA', 'HA', 'S'].includes(String(i.type || '').split('|')[0]));
+      if (found) { item.typeCode = String(found.type).split('|')[0]; migrated = true; }
+    });
     // A spellcasting focus or a scroll was once filed as armor (its type starts with an S, like a
     // shield's), so it had an Equip button that set the AC. It's gear (or a magic item) now.
     inv.forEach(item => {
@@ -11520,6 +11828,18 @@ window.Sheet = {
   },
   saveHitDice(arr) { this.sv('hitDice', JSON.stringify(arr)); },
 
+  // A long rest gives back spent Hit Dice up to half the character's total number of them, at least
+  // one (PHB p.186): all kinds together, not half of each. The biggest come back first.
+  _regainHitDice(dice) {
+    let left = Math.max(1, Math.floor(dice.reduce((n, hd) => n + (parseInt(hd.total) || 0), 0) / 2));
+    [...dice].sort((a, b) => (parseInt(b.die) || 0) - (parseInt(a.die) || 0)).forEach(hd => {
+      const back = Math.min(parseInt(hd.used) || 0, left);
+      hd.used = (parseInt(hd.used) || 0) - back;
+      left -= back;
+    });
+    return dice;
+  },
+
   // Retroactively apply any missing subclass spell grants for existing characters.
   // Safe to call multiple times — _applySubclassGrants skips spells already in charSpells.
   migrateSubclassGrants() {
@@ -12721,15 +13041,17 @@ window.Sheet = {
         <button class="btn btn-sm" id="rest-go-spells">Go to Spells Tab</button>
       </div>` : '';
 
-    // Artificer cantrip swap on long rest
-    const isArtificer = charClass.toLowerCase() === 'artificer';
-    const knownCantrips = isArtificer
-      ? (this.lv('charSpells', []) || []).filter(s => s.level === 0 && !s.racial && !s.featSource && !s.subclass && !s.classGranted)
+    // A Wizard's Cantrip Formulas (Tasha's, 3rd level): one wizard cantrip for another as a long rest ends.
+    // (An Artificer trades a cantrip when it gains a level: that's in the level-up.)
+    const cantripFormulas = (Sheet._characterClasses().find(c => c.className === 'Wizard')?.level || 0) >= 3;
+    const knownCantrips = cantripFormulas
+      ? (this.lv('charSpells', []) || []).filter(s => s.level === 0 && !s.racial && !s.featSource && !s.subclass && !s.classGranted
+        && !s.itemSource && !s.featureSource && !s.optionSource && (!s.cls || s.cls === 'Wizard'))
       : [];
-    const artificerCantripHtml = isArtificer && knownCantrips.length ? `
+    const cantripFormulasHtml = cantripFormulas && knownCantrips.length ? `
       <div class="rest-modal-section" id="rest-artificer-cantrip-section">
         <div class="rest-modal-section-title">Cantrip Swap</div>
-        <p class="rest-modal-desc">As an <strong>Artificer</strong>, you may replace one of your cantrips with a different Artificer cantrip.</p>
+        <p class="rest-modal-desc"><strong>Cantrip Formulas</strong> (an optional rule from Tasha's Cauldron of Everything): you may replace one wizard cantrip you know with another from the wizard spell list.</p>
         <div class="rest-swap-fields">
           <label class="rest-label">Swap out:
             <select id="rest-cantrip-remove" class="rest-select">
@@ -12773,7 +13095,7 @@ window.Sheet = {
           ${exhaustion > 0 ? `<li>Exhaustion reduced from ${exhaustion} to ${exhaustion - 1}</li>` : ''}
         </ul>
       </div>
-      ${artificerCantripHtml}
+      ${cantripFormulasHtml}
       ${seasonHtml}
       ${lrResourcesHtml}
       ${preparedSpellHtml}
@@ -12786,17 +13108,17 @@ window.Sheet = {
       if (spellsTab) spellsTab.click();
     });
 
-    // Bind Artificer cantrip swap selects
-    if (isArtificer && knownCantrips.length) {
+    // Bind the Cantrip Formulas selects
+    if (cantripFormulas && knownCantrips.length) {
       const cantripRemove = body.querySelector('#rest-cantrip-remove');
       const cantripAddWrap = body.querySelector('#rest-cantrip-add-wrap');
       const cantripAdd = body.querySelector('#rest-cantrip-add');
       if (cantripRemove && cantripAdd && cantripAddWrap) {
-        const allArtificerSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass('Artificer') : [];
+        const wizardSpells = typeof getSpellsForClass === 'function' ? getSpellsForClass('Wizard', '') : [];
         const ua = typeof isUAEnabled === 'function' ? isUAEnabled() : true;
         const show24 = typeof is2024Enabled === 'function' ? is2024Enabled() : true;
         const show14 = typeof is2014Enabled === 'function' ? is2014Enabled() : false;
-        const allCantrips = allArtificerSpells.filter(s => {
+        const allCantrips = wizardSpells.filter(s => {
           if (s.level !== 0) return false;
           if (s.source === 'UA2024') return ua && show24;
           if (typeof is2024Source === 'function' && is2024Source(s.source)) return show24;
@@ -12964,13 +13286,7 @@ window.Sheet = {
     const tempInput = this.$('hpTemp');
     if (tempInput) tempInput.value = 0;
 
-    const dice = this.getHitDice();
-    dice.forEach(hd => {
-      if (hd.used > 0) {
-        const restored = Math.max(1, Math.floor(hd.total / 2));
-        hd.used = Math.max(0, hd.used - restored);
-      }
-    });
+    const dice = Sheet._regainHitDice(this.getHitDice());
     this.saveHitDice(dice);
     this.renderHitDice();
 
@@ -13003,15 +13319,15 @@ window.Sheet = {
     this._applyPendingAttune();
 
     if (body) {
-      // Artificer cantrip swap
+      // Cantrip Formulas
       const cantripRemove = body.querySelector('#rest-cantrip-remove');
       const cantripAdd = body.querySelector('#rest-cantrip-add');
       if (cantripRemove?.value && cantripAdd?.value) {
         const spells = this.lv('charSpells', []) || [];
-        const idx = spells.findIndex(s => s.name === cantripRemove.value && s.level === 0);
+        const idx = spells.findIndex(s => s.name === cantripRemove.value && s.level === 0 && (!s.cls || s.cls === 'Wizard') && !s.racial && !s.itemSource);
         if (idx !== -1) spells.splice(idx, 1);
         if (!spells.some(s => s.name === cantripAdd.value && s.level === 0)) {
-          spells.push({ name: cantripAdd.value, level: 0, prepared: true });
+          spells.push({ name: cantripAdd.value, level: 0, prepared: true, cls: 'Wizard' });
         }
         this.sv('charSpells', spells);
       }
@@ -13962,12 +14278,28 @@ window.Sheet = {
     this._fillStatCard(focusSel || `.sc-step[data-step="${step.dataset.step}"] input`);
   },
 
+  // Heavy armor whose Strength the character doesn't have: 10 feet less speed (PHB p.144), unless the
+  // race's speed isn't reduced by heavy armor (a dwarf's). { name, strength } or null.
+  _heavyArmorSlowdown() {
+    const body = (this.lv('inventory', []) || []).find(i => i.equipped && i.category === 'armor' && !this._isShield(i) && String(i.typeCode || '').toUpperCase() === 'HA');
+    if (!body) return null;
+    const data = (DndData.allItems || []).find(i => i.name.toLowerCase() === String(body.name || '').toLowerCase());
+    const need = parseInt(body.strength ?? data?.strength) || 0;
+    if (!need || this.getEffectiveAbilityScore('str') >= need) return null;
+    const label = this.lv('charRace', '');
+    const info = label && typeof getRaceInfo === 'function' ? getRaceInfo(label) : null;
+    if (info && /not reduced by wearing heavy armor/i.test(info.traits || '')) return null;
+    return { name: body.name, strength: need };
+  },
+
   // Walking speed, what feats and items add, and what conditions do to it now.
   _speedInfo() {
     const base = parseInt(this.$('speed')?.value) || 30;
     const itemSpeed = (this._itemEffectsCache || this._activeItemEffects()).sources?.speed || [];
     const cfx = this._classFx();
-    const bonuses = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...cfx.speed, ...itemSpeed];
+    const heavy = this._heavyArmorSlowdown();
+    const bonuses = [...(typeof FeatRules !== 'undefined' ? FeatRules.sheetEffects(this.lv('feats', [])).speed : []), ...cfx.speed, ...itemSpeed,
+      ...(heavy ? [{ name: `${heavy.name} (needs Strength ${heavy.strength})`, value: -10 }] : [])];
     const withBonus = Math.max(0, base + bonuses.reduce((sum, b) => sum + b.value, 0));
     const cond = ConditionRules.getStatEffects(this._activeConditions(), this.lv('combat_exhaustion', 0)).speed || null;
     const effective = cond ? (cond.type === 'zero' ? 0 : Math.floor(withBonus / 2)) : withBonus;
@@ -14710,7 +15042,7 @@ window.Sheet = {
       const options = this._RESIST_STATES.filter(o => !o.physical || this._PHYSICAL.includes(key));
       const now = options.find(o => o.key === state) || options[0];
       const cat = { res: 'resistances', 'res-nm': 'resistances', imm: 'immunities', vul: 'vulnerabilities' }[state];
-      const race = cat && this._raceGave(cat, key) ? ` · ${this.lv('charRace', '') || 'race'}` : '';
+      const race = cat && this._raceGave(cat, key) ? ` · ${this.lv('charRace', '') || 'race'}` : cat && this._featureGave(cat, key) ? ` · ${this._featureGave(cat, key)}` : '';
       return `<div class="resist-row${state ? ' is-set' : ''}" data-type="${key}" data-state="${state}" style="--dt-c:${dt.color}">
           <span class="resist-icon">${this._giIconHtml(dt)}</span>
           <span class="resist-name">${dt.label}<span class="resist-now">${now.label}${this._esc(race)}</span></span>
@@ -14787,7 +15119,7 @@ window.Sheet = {
         const pill = document.createElement('span');
         pill.className = `resist-summary-pill ${cls}${nonmagical ? ' is-nonmagical' : ''}`;
         pill.style.background = dt.color;
-        pill.title = `${label}: ${dt.label}${nonmagical ? ' (nonmagical attacks only)' : ''}${this._raceGave(key, typeKey) ? `, from your race (${this.lv('charRace', '')})` : ''}`;
+        pill.title = `${label}: ${dt.label}${nonmagical ? ' (nonmagical attacks only)' : ''}${this._raceGave(key, typeKey) ? `, from your race (${this.lv('charRace', '')})` : this._featureGave(key, typeKey) ? `, from ${this._featureGave(key, typeKey)}` : ''}`;
         pill.innerHTML = this._giIconHtml(dt, true);
         container.appendChild(pill);
       });
@@ -14814,7 +15146,7 @@ window.Sheet = {
     const set = [];
     cats.forEach(([key, cat, words]) => (this.lv(key, []) || []).forEach(typeKey => {
       const dt = this.DAMAGE_TYPES.find(d => d.key === String(typeKey).replace(/-nonmagical$/, ''));
-      if (dt) set.push({ dt, cat, words, nonmagical: /-nonmagical$/.test(typeKey), race: this._raceGave(key, typeKey) });
+      if (dt) set.push({ dt, cat, words, nonmagical: /-nonmagical$/.test(typeKey), race: this._raceGave(key, typeKey), feature: this._featureGave(key, typeKey) });
     }));
     // An item's (a curse's vulnerability, say), while the item is on.
     this._itemDamageDefenses().forEach(d => {
@@ -14863,7 +15195,7 @@ window.Sheet = {
     const all = [...set.map(dmgMark), ...conds.map(d => this._condMark(d))];
     const shown = all.slice(0, all.length > 4 ? 3 : 4);
     marks.innerHTML = shown.join('') + (all.length > shown.length ? `<span class="resist-btn-more">+${all.length - shown.length}</span>` : '');
-    btn.title = [...set.map(({ dt, words, nonmagical, race }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : ''}`), ...conds.map(d => this._condLine(d))].join('\n') + '\n\nClick to edit.';
+    btn.title = [...set.map(({ dt, words, nonmagical, race, feature }) => `${words} ${dt.label.toLowerCase()}${nonmagical ? ' (nonmagical)' : ''}${race ? ', from your race' : feature ? `, from ${feature}` : ''}`), ...conds.map(d => this._condLine(d))].join('\n') + '\n\nClick to edit.';
     if (strip) {
       // Every mark goes in; as many as fit the button's width show, then a count of the rest.
       strip.innerHTML = all.join('') + '<span class="resist-btn-more" style="display:none"></span>';
@@ -14918,9 +15250,9 @@ window.Sheet = {
       const rows = set.filter(s => s.cat === cat);
       if (!rows.length) return '';
       return `<div class="resist-tip-group" data-cat="${cat}"><div class="resist-tip-head"><b>${title}</b><span>${does}</span></div>
-        ${rows.map(({ dt, nonmagical, race, item }) => {
+        ${rows.map(({ dt, nonmagical, race, feature, item }) => {
           const url = this._giCache[dt.gi] || this._GI_BASE + dt.gi;
-          const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : '', item ? `from ${item}` : ''].filter(Boolean).join(' · ');
+          const notes = [nonmagical ? 'only from nonmagical attacks' : '', race ? 'from your race' : '', feature ? `from ${feature}` : '', item ? `from ${item}` : ''].filter(Boolean).join(' · ');
           return `<div class="resist-tip-row"><span class="resist-btn-mark" data-cat="${cat}" style="--dt-c:${dt.color};--gi:url('${url}')"></span><span class="resist-tip-name">${esc(dt.label)}</span>${notes ? `<span class="resist-tip-note">${esc(notes)}</span>` : ''}</div>`;
         }).join('')}</div>`;
     }).join('') + [['imm', 'Condition immunities', 'These can\'t happen to you.'], ['adv', 'Advantage on saves against', 'Roll the saving throw twice, keep the higher.'], ['dis', 'Disadvantage on saves against', 'Roll the saving throw twice, keep the lower.'], ['both', 'Advantage and disadvantage', 'Both at once: they cancel out.']].map(([kind, title, does]) => {

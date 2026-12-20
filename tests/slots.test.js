@@ -38,6 +38,14 @@ test('two half casters too low for slots alone', () => {
   assert.equal(slots(['Paladin', 1], ['Ranger', 1]), '0,0,0,0,0');
 });
 
+test('a class without Spellcasting yet adds nothing, and the other keeps its own table', () => {
+  assert.equal(slots(['Paladin', 5], ['Ranger', 1]), '4,2,0,0,0', 'Ranger 1 has no Spellcasting: Paladin 5 on its own table');
+  assert.equal(slots(['Paladin', 3], ['Ranger', 1]), '3,0,0,0,0');
+  assert.equal(slots(['Paladin', 1], ['Wizard', 5]), '4,3,2,0,0');
+  assert.equal(slots(['Ranger', 1], ['Fighter', 3, 'Eldritch Knight']), '2,0,0,0,0');
+  assert.equal(slots(['Paladin', 2], ['Ranger', 2]), '3,0,0,0,0', 'both cast: caster level 1 + 1');
+});
+
 test('Pact Magic never goes above 5th level', () => {
   const row = level => plain(app.getPactSlots([{ className: 'Warlock', level }])).join();
   assert.equal(row(1), '1,0,0,0,0,0,0,0,0');

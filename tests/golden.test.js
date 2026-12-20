@@ -63,7 +63,8 @@ test('Feats', () => {
 
 test('Races', () => {
   const one = (race, level) => plain(ClassResources.getRaceResources(race, level, ''));
-  assert.deepEqual(one('Dragonborn', 20), [{ name: 'Breath Weapon', max: 1, used: 0, refresh: 'sr' }]);
+  // fromRace: a race's uses go when the race changes.
+  assert.deepEqual(one('Dragonborn', 20), [{ name: 'Breath Weapon', max: 1, used: 0, refresh: 'sr', fromRace: true }]);
   assert.equal(one('Dragonborn (Chromatic)', 9)[0].max, 4);
   assert.deepEqual(one('Tiefling', 1), []);
   assert.deepEqual(one('Tiefling', 5).map(r => r.name), []); // its spells are read from the data
@@ -77,7 +78,8 @@ test('Metamagic costs and gains', () => {
 });
 
 test('Expertise levels', () => {
-  assert.deepEqual(plain(LevelUp.EXPERTISE_LEVELS), { Rogue: [6], Bard: [3, 10] });
+  // Rogue 1 is reached in the level-up only by taking Rogue as a multiclass (PHB p.96, p.164).
+  assert.deepEqual(plain(LevelUp.EXPERTISE_LEVELS), { Rogue: [1, 6], Bard: [3, 10] });
 });
 
 test('Subclass levels', () => {

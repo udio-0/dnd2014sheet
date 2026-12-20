@@ -1172,7 +1172,8 @@ async function mainProfile() {
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="2"]').click()`); await sleep(30);
     check('with no AC entered, cover starts from 10 + Dex', await b.evaluate(`document.getElementById('armorClass').value`) === '14', await b.evaluate(`document.getElementById('armorClass').value`));
     await b.evaluate(`document.querySelector('.cover-btn[data-cover="0"]').click()`); await sleep(30);
-    check('and leaving cover empties the field again, with no number left behind', await b.evaluate(`document.getElementById('armorClass').value`) === '', await b.evaluate(`document.getElementById('armorClass').value`));
+    // The sheet fills in an unarmored character's AC (10 + Dex), so leaving cover goes back to that, with nothing of the cover left.
+    check('and leaving cover goes back to the AC without it, with no number left behind', await b.evaluate(`document.getElementById('armorClass').value`) === '12', await b.evaluate(`document.getElementById('armorClass').value`));
 
     console.log('\n-- The Arcane look');
     await openFixture(b, { charClass: 'Wizard', charLevel: '5', spellcastingAbility: 'int', int: 18, hpMax: 30, hpCurrent: 30, charXP: 14000,
@@ -2608,9 +2609,13 @@ async function mainProfile() {
     const onWizard = await b.evaluate(`[LevelUp._getActiveClass(), LevelUp._startLevel + '->' + LevelUp._newLevel, document.getElementById('lu-level-note').textContent].join(' | ')`);
     await b.evaluate(`document.querySelector('.lu-tab[data-lu-tab="Artificer"]').click()`); await sleep(400);
     check('the tabs switch both ways, and the Wizard says the level went to the Artificer', onWizard === 'Wizard | 5->5 | One level at a time: this one goes to Artificer. Remove Artificer to give it to this class.' && (await b.evaluate(`LevelUp._getActiveClass()`)) === 'Artificer', onWizard);
+    // A class taken as a multiclass learns its 1st-level cantrips like any new caster: the Artificer's two.
+    const artNeeds = await b.evaluate(`LevelUp._missingChoice()?.msg || ''`);
+    check('a new Artificer asks for its two cantrips first', /2 new cantrips at level 1/.test(artNeeds), artNeeds);
+    await b.evaluate(`(() => { for (let k = 0; k < 2; k++) document.querySelector('#lu-cantrip-list-1 .wiz-spell-row:not(.disabled):not(.selected) input')?.click(); })()`); await sleep(100);
     await b.evaluate(`document.getElementById('levelup-confirm').click()`); await sleep(1500);
     const done = await b.evaluate(`[CharStore.lv('charLevel'), CharStore.lv('multiclasses', []).map(m => m.className + m.level).join(), Multiclass.getTotalLevel(), CharStore.lv('charXP'), new Set(CharStore.lv('charSpells').map(s => s.name)).size].join(' | ')`);
-    check('then it all goes through, a level at a time: Wizard 5, Artificer 1, level 6, its XP, two new spells', done === '5 | Artificer1 | 6 | 14000 | 4', done);
+    check('then it all goes through, a level at a time: Wizard 5, Artificer 1, level 6, its XP, two new spells and two cantrips', done === '5 | Artificer1 | 6 | 14000 | 6', done);
     await dismissPrompts(b);
 
     {
@@ -4678,6 +4683,8 @@ async function driveWizard(spec) {
     document.querySelector('.choice-overlay .cp-done')?.click(); await wait(80);
   }
   await window.__fillNeeds(/^Tool/);
+  // A race's cantrip of your choice (High Elf: one from the wizard list).
+  await window.__fillNeeds(/^Cantrip/);
   if (!(await next('race'))) return { blocked };
   setInput('wiz-bg-search', bg); await wait(100);
   const lang = Wizard._langRequirements(d());

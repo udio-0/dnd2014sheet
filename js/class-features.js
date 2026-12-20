@@ -16,11 +16,49 @@ window.ClassFeatures = {
   // (`pick`: Hunter's Prey and the like), or an optional feature taken (`optional`). An optional
   // feature that replaces it (`unless`) takes it away.
   RULES: [
+    // ---- Barbarian ----
+    // Speed: wear says what mustn't be worn (noHeavy: heavy armor; none: any armor or a shield).
+    { name: 'Fast Movement', cls: 'Barbarian', level: 5, speed: 10, wear: 'noHeavy' },
+    { name: 'Feral Instinct', cls: 'Barbarian', level: 7, initiativeAdvantage: true },
+    // ---- Monk ----
+    { name: 'Unarmored Movement', cls: 'Monk', level: 2, speed: c => (c.level >= 18 ? 30 : c.level >= 14 ? 25 : c.level >= 10 ? 20 : c.level >= 6 ? 15 : 10), wear: 'none' },
+    { name: 'Purity of Body', cls: 'Monk', level: 10, defenses: [['Disease', 'imm'], ['Poisoned', 'imm']], damage: { immune: ['poison'] } },
+    { name: 'Diamond Soul', cls: 'Monk', level: 14, saves: ['str', 'dex', 'con', 'int', 'wis', 'cha'] },
+    // ---- Fighter ----
+    // Elegant Courtier: Wisdom saves, or for someone who has them, Intelligence or Charisma (as Iron Mind);
+    // and Wisdom on Persuasion checks.
+    { name: 'Elegant Courtier', cls: 'Fighter', sub: 'Samurai', level: 7, ironMind: 'elegant-courtier', checks: { ability: 'cha', skill: 'persuasion', bonus: 'wis' } },
+    { name: 'Guarded Mind', cls: 'Fighter', sub: 'Psi Warrior', level: 10, damage: { resist: ['psychic'] } },
+    // ---- Cleric ----
+    { name: 'Eyes of Night', cls: 'Cleric', sub: 'Twilight Domain', level: 1, darkvision: { set: 300 } },
+    { name: 'Soul of the Forge', cls: 'Cleric', sub: 'Forge Domain', level: 6, damage: { resist: ['fire'] } },
+    { name: 'Saint of Forge and Fire', cls: 'Cleric', sub: 'Forge Domain', level: 17, damage: { immune: ['fire'] } },
+    // ---- Druid ----
+    { name: "Nature's Ward", cls: 'Druid', sub: 'Circle of the Land', level: 10, defenses: [['Disease', 'imm'], ['Poisoned', 'imm']], damage: { immune: ['poison'] } },
+    { name: 'Fungal Body', cls: 'Druid', sub: 'Circle of Spores', level: 14, defenses: [['Blinded', 'imm'], ['Deafened', 'imm'], ['Frightened', 'imm'], ['Poisoned', 'imm']] },
+    // ---- Sorcerer ----
+    { name: 'Eyes of the Dark', cls: 'Sorcerer', sub: 'Shadow Magic', level: 1, darkvision: { set: 120 } },
+    { name: 'Heart of the Storm', cls: 'Sorcerer', sub: 'Storm Sorcery', level: 6, damage: { resist: ['lightning', 'thunder'] } },
+    { name: 'Psychic Defenses', cls: 'Sorcerer', sub: 'Aberrant Mind', level: 6, damage: { resist: ['psychic'] } },
+    { name: 'Fire in the Veins', cls: 'Sorcerer', sub: 'Pyromancer (PSK)', level: 6, damage: { resist: ['fire'] } },
+    { name: 'Lunar Empowerment', cls: 'Sorcerer', sub: 'Lunar Sorcery', level: 14, damage: { resist: ['necrotic', 'radiant'] } },
+    // ---- Warlock ----
+    { name: 'Gift of the Sea', cls: 'Warlock', sub: 'The Fathomless', level: 1, swim: 40 },
+    { name: 'Oceanic Soul', cls: 'Warlock', sub: 'The Fathomless', level: 6, damage: { resist: ['cold'] } },
+    { name: 'Radiant Soul', cls: 'Warlock', sub: 'The Celestial', level: 6, damage: { resist: ['radiant'] } },
+    { name: 'Beguiling Defenses', cls: 'Warlock', sub: 'The Archfey', level: 10, defenses: [['Charmed', 'imm']] },
+    { name: 'Necrotic Husk', cls: 'Warlock', sub: 'The Undead', level: 10, damage: { resist: ['necrotic'] } },
+    // ---- Wizard ----
+    { name: 'Tactical Wit', cls: 'Wizard', sub: 'War Magic', level: 2, initiative: 'int' },
+    { name: 'Temporal Awareness', cls: 'Wizard', sub: 'Chronurgy Magic', level: 2, initiative: 'int' },
+    { name: 'Inured to Undeath', cls: 'Wizard', sub: 'School of Necromancy', level: 10, damage: { resist: ['necrotic'] } },
+    // ---- Artificer ----
+    { name: 'Chemical Mastery', cls: 'Artificer', sub: 'Alchemist', level: 15, defenses: [['Poisoned', 'imm']], damage: { resist: ['acid', 'poison'] } },
     // ---- Ranger ----
     { name: 'Roving', cls: 'Ranger', level: 6, optional: 'Deft Explorer', speed: 5, climbSwim: true },
     { name: 'Dread Ambusher', cls: 'Ranger', sub: 'Gloom Stalker', level: 3, initiative: 'wis' },
     { name: 'Umbral Sight', cls: 'Ranger', sub: 'Gloom Stalker', level: 3, darkvision: { none: 60, more: 30 } },
-    { name: 'Iron Mind', cls: 'Ranger', sub: 'Gloom Stalker', level: 7, ironMind: true },
+    { name: 'Iron Mind', cls: 'Ranger', sub: 'Gloom Stalker', level: 7, ironMind: 'iron-mind' },
     { name: 'Steel Will', cls: 'Ranger', sub: 'Hunter', level: 7, pick: ['defensive-tactics', 'Steel Will'], defenses: [['Frightened', 'adv']] },
     { name: 'Uncanny Dodge', cls: 'Ranger', sub: 'Hunter', level: 15, pick: ['superior-hunters-defense', 'Uncanny Dodge'], reaction: 'halve' },
     { name: 'Otherworldly Glamour', cls: 'Ranger', sub: 'Fey Wanderer', level: 3, checks: { ability: 'cha', bonus: 'wis', min: 1 }, skillPick: 'otherworldly-glamour' },
@@ -42,6 +80,10 @@ window.ClassFeatures = {
     // Your Charisma modifier (at least +1) on every save, while you're conscious.
     { name: 'Aura of Protection', cls: 'Paladin', level: 6, saveBonus: { ability: 'cha', min: 1 } },
     { name: 'Aura of Courage', cls: 'Paladin', level: 10, defenses: [['Frightened', 'imm']] },
+    { name: 'Aura of Devotion', cls: 'Paladin', sub: 'Oath of Devotion', level: 7, defenses: [['Charmed', 'imm']] },
+    { name: 'Aura of Alacrity', cls: 'Paladin', sub: 'Oath of Glory', level: 7, speed: 10 },
+    // Your proficiency bonus on initiative (and your allies' in the aura).
+    { name: 'Aura of the Sentinel', cls: 'Paladin', sub: 'Oath of the Watchers', level: 7, initiative: 'pb' },
     // Every hit with a melee weapon: rolled beside the weapon's damage, as radiant.
     { name: 'Improved Divine Smite', cls: 'Paladin', level: 11, meleeDamage: { dice: '1d8', type: 'radiant' } },
     { name: 'Unyielding Spirit', cls: 'Paladin', sub: 'Oath of the Crown', level: 15, defenses: [['Paralyzed', 'adv'], ['Stunned', 'adv']] },
@@ -53,6 +95,8 @@ window.ClassFeatures = {
   // gives: advantage (adv), proficiency doubled on a skill you're proficient in (double), a die to
   // add (dice), or a least the d20 counts as (floor). when() says the moment, as the question shows it.
   SITUATIONAL: [
+    { name: 'Danger Sense', cls: 'Barbarian', level: 2, adv: true, saves: ['dex'],
+      when: () => 'Against an effect you can see, such as a trap or a spell (not while blinded, deafened, or incapacitated)' },
     { name: 'Favored Enemy', cls: 'Ranger', level: 1, unless: 'Favored Foe', adv: true, skills: ['survival'],
       when: x => `Tracking ${ClassFeatures._chosen(x, 'favoredEnemies', 'your favored enemies')}` },
     { name: 'Favored Enemy', cls: 'Ranger', level: 1, unless: 'Favored Foe', adv: true, abilities: ['int'],
@@ -134,7 +178,16 @@ window.ClassFeatures = {
     { name: 'Psychic Blade (bonus action)', cls: 'Rogue', sub: 'Soulknife', level: 3, dice: '1d4', type: 'Psychic', finesse: true, thrown: true, range: { normal: 60, long: 120 } },
   ],
 
-  ABILITY_NAMES: { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' },
+  ABILITY_NAMES: { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma', pb: 'Proficiency bonus' },
+
+  // Whether what's worn lets a rule apply: noHeavy (no heavy armor), none (no armor and no shield).
+  _wearOk(rule, x) {
+    if (!rule.wear) return true;
+    const worn = x.armor || { body: null, shield: false };
+    if (rule.wear === 'noHeavy') return worn.body !== 'HA';
+    if (rule.wear === 'none') return !worn.body && !worn.shield;
+    return true;
+  },
 
   // The character, from the sheet unless given (the tests give one).
   _ctx(ctx) {
@@ -143,6 +196,13 @@ window.ClassFeatures = {
       classes: Sheet._characterClasses(),
       lv: (key, fallback) => Sheet.lv(key, fallback),
       mod: ab => Sheet.getEffectiveMod(ab),
+      get pb() { return typeof Sheet._totalProfBonus === 'function' ? Sheet._totalProfBonus() : 2; },
+      // What's worn: the equipped body armor's kind (LA, MA, HA) or null, and whether a shield is.
+      get armor() {
+        const inv = Sheet.lv('inventory', []) || [];
+        const body = inv.find(i => i.equipped && i.category === 'armor' && !Sheet._isShield(i));
+        return { body: body ? (String(body.typeCode || '').toUpperCase() || 'LA') : null, shield: inv.some(i => i.equipped && Sheet._isShield(i)) };
+      },
       // The saves the first class gives, and those feats give (Resilient), looked up when asked.
       get primarySaves() {
         const primary = Sheet.lv('charClass', '');
@@ -197,7 +257,8 @@ window.ClassFeatures = {
   effects(ctx) {
     const x = this._ctx(ctx);
     const choices = x.lv('subclassChoices', {}) || {};
-    const fx = { initiative: [], initiativeAdvantage: [], saves: {}, saveBonus: [], skills: {}, checks: [], speed: [], climbSwim: [], darkvision: null, defenses: [], reliable: null, reactions: [], languages: [], attackIgnores: [], meleeDamage: [] };
+    const fx = { initiative: [], initiativeAdvantage: [], saves: {}, saveBonus: [], skills: {}, checks: [], speed: [], climbSwim: [], swim: [], darkvision: null, defenses: [], damage: { resist: [], immune: [] }, reliable: null, reactions: [], languages: [], attackIgnores: [], meleeDamage: [] };
+    const value = ab => (ab === 'pb' ? x.pb : x.mod(ab));
     const rules = this.active(x);
     rules.forEach(r => {
       if (r.saveBonus && !fx.saveBonus.some(b => b.label === r.name)) {
@@ -205,24 +266,31 @@ window.ClassFeatures = {
         fx.saveBonus.push({ label: r.name, value: Math.max(min ?? -Infinity, x.mod(ability)), note: `${this.ABILITY_NAMES[ability]} modifier${min ? `, at least +${min}` : ''}, while you're conscious` });
       }
       if (r.meleeDamage && !fx.meleeDamage.some(m => m.name === r.name)) fx.meleeDamage.push({ name: r.name, ...r.meleeDamage });
-      if (r.initiative) fx.initiative.push({ label: r.name, value: x.mod(r.initiative), note: `${this.ABILITY_NAMES[r.initiative]} modifier (${r.sub || r.cls})` });
-      if (r.initiativeAdvantage) fx.initiativeAdvantage.push(r.name);
+      if (r.initiative && !fx.initiative.some(i => i.label === r.name)) fx.initiative.push({ label: r.name, value: value(r.initiative), note: `${this.ABILITY_NAMES[r.initiative]}${r.initiative === 'pb' ? '' : ' modifier'} (${r.sub || r.cls})` });
+      if (r.initiativeAdvantage && !fx.initiativeAdvantage.includes(r.name)) fx.initiativeAdvantage.push(r.name);
       (r.saves || []).forEach(ab => { fx.saves[ab] ??= r.name; });
       Object.entries(r.skills || {}).forEach(([k, level]) => this._skill(fx, k, level, r.name));
       if (r.skillPick) { const picked = choices[this._subKey(r.c, r.skillPick)]; if (picked) this._skill(fx, picked, 1, r.name); }
-      if (r.checks) fx.checks.push({ ability: r.checks.ability, value: Math.max(r.checks.min ?? -Infinity, x.mod(r.checks.bonus)), label: r.name, note: `${this.ABILITY_NAMES[r.checks.bonus]} modifier, at least +${r.checks.min}` });
-      if (r.speed) fx.speed.push({ name: r.name, value: r.speed });
+      if (r.checks && !fx.checks.some(c => c.label === r.name)) fx.checks.push({ ability: r.checks.ability, skill: r.checks.skill || null, value: Math.max(r.checks.min ?? -Infinity, x.mod(r.checks.bonus)), label: r.name, note: `${this.ABILITY_NAMES[r.checks.bonus]} modifier${r.checks.min ? `, at least +${r.checks.min}` : ''}` });
+      // Speed: a number, or one that grows with the class's level (Unarmored Movement), while what's worn allows.
+      if (r.speed && this._wearOk(r, x) && !fx.speed.some(sp => sp.name === r.name)) fx.speed.push({ name: r.name, value: typeof r.speed === 'function' ? r.speed(r.c) : r.speed });
+      if (r.swim && !fx.swim.some(sw => sw.name === r.name)) fx.swim.push({ name: r.name, value: r.swim });
+      ['resist', 'immune'].forEach(kind => (r.damage?.[kind] || []).forEach(type => {
+        if (!fx.damage[kind].some(d => d.type === type)) fx.damage[kind].push({ type, name: r.name });
+      }));
       if (r.climbSwim) fx.climbSwim.push(r.name);
-      if (r.darkvision) fx.darkvision = { ...r.darkvision, name: r.name };
-      (r.defenses || []).forEach(([cond, kind]) => fx.defenses.push({ cond, kind, name: r.name }));
+      // Darkvision: more for someone who has it (Umbral Sight), or a range that's the least it is (Eyes of Night).
+      if (r.darkvision && !(fx.darkvision?.set && r.darkvision.set && fx.darkvision.set >= r.darkvision.set)) fx.darkvision = { ...r.darkvision, name: r.name };
+      (r.defenses || []).forEach(([cond, kind]) => { if (!fx.defenses.some(d => d.cond === cond && d.kind === kind && d.name === r.name)) fx.defenses.push({ cond, kind, name: r.name }); });
       if (r.reliable) fx.reliable = r.name;
       if (r.reaction && !fx.reactions.some(q => q.name === r.name)) fx.reactions.push({ name: r.name, kind: r.reaction, uses: r.uses || null });
       (r.attackIgnores || []).forEach(cond => fx.attackIgnores.push({ cond, name: r.name }));
     });
-    // Iron Mind: Wisdom saves, or, for someone who has them already, Intelligence or Charisma.
+    // Iron Mind and Elegant Courtier: Wisdom saves, or, for someone who has them already, Intelligence
+    // or Charisma, as chosen (the rule names its choice).
     rules.filter(r => r.ironMind).forEach(r => {
       if (!this.wisSaveElsewhere(x)) { fx.saves.wis ??= r.name; return; }
-      const ab = { Intelligence: 'int', Charisma: 'cha' }[choices[this._subKey(r.c, 'iron-mind')]];
+      const ab = { Intelligence: 'int', Charisma: 'cha' }[choices[this._subKey(r.c, r.ironMind)]];
       if (ab) fx.saves[ab] ??= r.name;
     });
     // What was chosen for a class feature (Canny), and languages chosen for a subclass's (Master of Intrigue).

@@ -119,6 +119,9 @@ const FeatRules = {
       return false;
     });
     const bgLanguages = data.bgLanguages?.fixed || [];
+    // A class taken as a multiclass gives some of its proficiencies; a druid's shields are an object.
+    const mcProf = typeof multiclassProficiencies === 'function' ? multiclassProficiencies(data.multiclasses) : { armor: [], weapons: [], tools: [] };
+    const profText = v => { const t = typeof v === 'string' ? v : v?.proficiency || v?.full || ''; return (typeof stripTags === 'function' ? stripTags(String(t)) : String(t)).toLowerCase(); };
     const char = {
       race: data.charRace || '',
       subrace: data.charSubrace || '',
@@ -126,13 +129,13 @@ const FeatRules = {
       classes,
       level: classes.reduce((sum, c) => sum + c.level, 0) || parseInt(data.charLevel) || 1,
       scores,
-      armor: [...(data.classArmorProf || []), ...(data.featArmorProf || [])].map(a => (typeof stripTags === 'function' ? stripTags(String(a)) : String(a)).toLowerCase()),
-      weapons: [...(data.classWeaponProf || []), ...(data.featWeaponProf || [])].map(w => (typeof stripTags === 'function' ? stripTags(String(w)) : String(w)).toLowerCase()),
+      armor: [...(data.classArmorProf || []), ...mcProf.armor, ...(data.featArmorProf || [])].map(profText),
+      weapons: [...(data.classWeaponProf || []), ...mcProf.weapons, ...(data.featWeaponProf || [])].map(profText),
       feats: data.feats || [],
       skills,
       expert,
       saves,
-      tools: lower(data.toolProficiencies),
+      tools: lower([...(data.toolProficiencies || []), ...mcProf.tools]),
       languages: lower([...(data.languages || []), ...bgLanguages, ...(data.classLanguages || []), ...(data.featLanguages || [])]),
       resist: lower(data.resistances),
       spells: lower((data.charSpells || []).map(s => s.name)),
@@ -569,9 +572,11 @@ const FeatRules = {
   spellResources(entry) {
     const feat = this.find(this.nameOf(entry));
     if (!feat) return [];
+    // The data says "daily" for a spell whose text gives it back on a short rest too (Fey Teleportation).
+    const shortRest = /regain the ability to cast it[^.]*short or long rest/i.test(JSON.stringify(feat.entries || []));
     return this.grantsOf(feat, entry?.choices).spells
       .filter(s => s.usage === 'lr' || s.usage === 'sr')
-      .map(s => ({ name: `${feat.name}: ${s.name}`, max: 1, used: 0, refresh: s.usage }));
+      .map(s => ({ name: `${feat.name}: ${s.name}`, max: 1, used: 0, refresh: shortRest ? 'sr' : s.usage }));
   },
 
   // ---- APPLYING ----
@@ -776,7 +781,9 @@ const FeatUI = {
     const list = host.querySelector('.feat-picker-list');
     const draw = () => {
       const q = state.query.toLowerCase();
-      const rows = this._rows(opts.char, state.ignore).filter(r => !q || r.feat.name.toLowerCase().includes(q));
+      const rows = this._rows(opts.char, state.ignore)
+        .filter(r => !opts.only || opts.only.includes(r.feat.name))
+        .filter(r => !q || r.feat.name.toLowerCase().includes(q));
       const ordered = [...rows.filter(r => !r.locked), ...rows.filter(r => r.locked)];
       list.innerHTML = ordered.length ? ordered.map(r => `
         <button type="button" class="feat-row${r.locked ? ' is-locked' : ''}${opts.selected === r.feat.name ? ' is-selected' : ''}" data-feat="${this._esc(r.feat.name)}"
@@ -866,18 +873,19 @@ const FeatUI = {
       </div>`;
   },
 
-  // The whole thing in a window, for the sheet. `entry` changes an existing feat's choices.
-  openModal({ char, entry, onConfirm }) {
+  // The whole thing in a window, for the sheet. `entry` changes an existing feat's choices;
+  // `only` keeps the list to some feats (a background's), with `title` saying why.
+  openModal({ char, entry, onConfirm, only = null, title = '' }) {
     document.querySelector('.feat-opts-overlay')?.remove();
     const overlay = document.createElement('div');
     overlay.className = 'feat-opts-overlay';
     const editing = !!entry;
     overlay.innerHTML = `
       <div class="feat-opts-modal feat-picker-modal" role="dialog" aria-modal="true">
-        <h3 class="feat-picker-title">${editing ? `Change ${this._esc(entry.name)}` : 'Add a Feat'}</h3>
+        <h3 class="feat-picker-title">${editing ? `Change ${this._esc(entry.name)}` : this._esc(title || 'Add a Feat')}</h3>
         ${editing ? '' : '<div class="feat-modal-picker"></div>'}
         <div class="feat-modal-choices"></div>
-        ${editing ? '' : `<div class="feat-custom-row">
+        ${editing || only ? '' : `<div class="feat-custom-row">
           <input type="text" class="wiz-select feat-custom-name" placeholder="Or a feat of your own..." autocomplete="off">
           <button type="button" class="feat-opts-btn cancel feat-custom-add">Add custom</button>
         </div>`}
@@ -910,7 +918,11 @@ const FeatUI = {
       close();
     });
     if (editing) show(FeatRules.find(entry.name));
-    else this.renderPicker(overlay.querySelector('.feat-modal-picker'), { char, allowOverride: true, onSelect: show });
+    else {
+      // A background's feat comes with the background: what it needs is already met.
+      this.renderPicker(overlay.querySelector('.feat-modal-picker'), { char, allowOverride: !only, only, onSelect: show });
+      if (only?.length === 1 && FeatRules.find(only[0])) show(FeatRules.find(only[0]));
+    }
     return overlay;
   },
 };
