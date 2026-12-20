@@ -3522,7 +3522,8 @@ window.Sheet = {
   },
 
   // Marks an item can have: on its Magic Items card, and on the attacks it's used for.
-  ITEM_ICONS: ['ring', 'amulet', 'cloak', 'armor', 'helm', 'hat', 'boots', 'belt', 'bag', 'key', 'scroll', 'coin'],
+  ITEM_ICONS: ['ring', 'amulet', 'gem', 'cloak', 'armor', 'helm', 'hat', 'mask', 'gauntlet', 'boots', 'belt', 'bag', 'potion', 'key',
+    'scroll', 'coin', 'chains', 'lantern', 'candle', 'hourglass', 'horn', 'harp', 'pentagram', 'runestone'],
 
   // The picker of icons (and, for an attack, colours). It stays open until Done, a click away, or Escape.
   // current() gives { icon, color } as they are; onPick gets { icon } or { color }.

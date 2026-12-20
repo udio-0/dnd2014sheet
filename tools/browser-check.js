@@ -4787,13 +4787,23 @@ async function mainProfile() {
     check('an item added from the list moves up with the others on the sheet', r[0] === '# On this character2' && r.slice(1, 3).sort().join() === 'Gamma Cloak,[ring] Beta Ring' && r[3] === '# Not on this character1', JSON.stringify(r));
     await b.evaluate(`Sheet._closeCustomItemsManager()`);
 
+    const draw = await b.evaluate(`(() => {
+      const host = document.createElement('div'); document.body.appendChild(host);
+      const out = {};
+      [...Sheet.ITEM_ICONS, ...Sheet.ATTACK_ICONS].forEach(k => { const s = document.createElement('span'); s.className = 'item-icon'; s.dataset.icon = k; host.appendChild(s); out[k] = getComputedStyle(s).getPropertyValue('--atk-icon'); });
+      host.remove();
+      const vals = Object.values(out);
+      return { n: vals.length, missing: Object.keys(out).filter(k => !out[k].includes('svg')), dupes: vals.length - new Set(vals).size };
+    })()`);
+    check('every icon in the lists has a drawing of its own', draw.n > 60 && draw.missing.length === 0 && draw.dupes === 0, JSON.stringify(draw));
+
     // The builder: an icon picked for a new weapon.
     await b.evaluate(`Sheet.openCustomItemModal()`); await sleep(200);
     let ci = await b.evaluate(`({ icon: document.getElementById('custom-item-form').icon.value, btn: document.getElementById('ci-icon-btn').dataset.icon || '', shown: getComputedStyle(document.getElementById('ci-icon-btn')).display })`);
     check('a new item starts with no icon (the gem), and the button shows', ci.icon === '' && ci.btn === '' && ci.shown !== 'none', JSON.stringify(ci));
     await b.evaluate(`document.getElementById('ci-icon-btn').click()`); await sleep(100);
-    const pk = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); return p && { inModal: !!p.closest('#custom-item-modal'), n: p.querySelectorAll('.atk-icon-opt').length, colors: !!p.querySelector('.atk-color-opt'), first: p.querySelectorAll('.atk-icon-opt')[1].dataset.icon, z: getComputedStyle(p).zIndex }; })()`);
-    check('the picker opens inside the builder, item icons first, no colours', pk && pk.inModal && pk.first === 'ring' && !pk.colors && pk.n === 1 + 12 + 49, JSON.stringify(pk));
+    const pk = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); return p && { inModal: !!p.closest('#custom-item-modal'), n: p.querySelectorAll('.atk-icon-opt').length, total: 1 + Sheet.ITEM_ICONS.length + Sheet.ATTACK_ICONS.length, colors: !!p.querySelector('.atk-color-opt'), first: p.querySelectorAll('.atk-icon-opt')[1].dataset.icon, z: getComputedStyle(p).zIndex }; })()`);
+    check('the picker opens inside the builder, item icons first, no colours', pk && pk.inModal && pk.first === 'ring' && !pk.colors && pk.n === pk.total, JSON.stringify(pk));
     const vis = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); const r = p.querySelector('[data-icon="hammer"]').getBoundingClientRect(); const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!el && !!el.closest('.atk-icon-picker'); })()`);
     check('the picker is on top of the builder, so its icons can be clicked', vis);
     await b.evaluate(`document.querySelector('.atk-icon-picker [data-icon="hammer"]').click()`); await sleep(50);
@@ -4828,8 +4838,14 @@ async function mainProfile() {
     check('the row draws the hammer', rowMask);
     // The player's own pick wins over the item's.
     await b.evaluate(`document.querySelectorAll('#attacks-body tr')[${n}].querySelector('.atk-icon-btn').click()`); await sleep(80);
-    const atkPicker = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); return { n: p.querySelectorAll('.atk-icon-opt').length, colors: !!p.querySelector('.atk-color-opt'), first: p.querySelectorAll('.atk-icon-opt')[1].dataset.icon }; })()`);
-    check('the attack picker still has colours, with the item icons added after its own', atkPicker.colors && atkPicker.first === 'sword' && atkPicker.n === 62, JSON.stringify(atkPicker));
+    const atkPicker = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); return { n: p.querySelectorAll('.atk-icon-opt').length, total: 1 + Sheet.ITEM_ICONS.length + Sheet.ATTACK_ICONS.length, colors: !!p.querySelector('.atk-color-opt'), first: p.querySelectorAll('.atk-icon-opt')[1].dataset.icon }; })()`);
+    check('the attack picker still has colours, with the item icons added after its own', atkPicker.colors && atkPicker.first === 'sword' && atkPicker.n === atkPicker.total, JSON.stringify(atkPicker));
+    // A short window: the picker stays inside it, and scrolls.
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 560, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    await b.evaluate(`document.querySelector('.atk-icon-picker .atk-pick-done').click(); document.querySelectorAll('#attacks-body tr')[${n}].querySelector('.atk-icon-btn').click()`); await sleep(100);
+    const fits = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'), r = p.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight, scrolls: p.scrollHeight > p.clientHeight }; })()`);
+    check('in a short window the picker stays inside it, and scrolls', fits.top >= 0 && fits.bottom <= fits.h && fits.scrolls, JSON.stringify(fits));
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(200);
     await b.evaluate(`document.querySelector('.atk-icon-picker [data-icon="axe"]').click(); document.querySelector('.atk-icon-picker .atk-pick-done').click()`); await sleep(80);
     a = await last();
     check('an icon picked in the attacks table is the row\'s own', a.icon === 'axe' && !a.fromItem, JSON.stringify(a));
