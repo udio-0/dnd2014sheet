@@ -23,11 +23,101 @@ window.FileSync = {
   isSupported()  { return this._supported; },
   hasFolder()    { return !!this._dirHandle; },
   isDirty(id)    { return id ? this._dirty.has(id) : this._dirty.size > 0; },
-  markDirty(id)  { if (id) this._dirty.add(id); this._updateSaveButton(); },
+  markDirty(id)  {
+    if (id) {
+      this._rev.set(id, (this._rev.get(id) || 0) + 1);
+      // With auto-save and no folder, the browser's copy is the saved one: nothing waits to be saved.
+      if (!(this.autosaveOn() && !this._dirHandle)) {
+        this._dirty.add(id);
+        if (this.autosaveOn()) this._scheduleAuto(id);
+      }
+    }
+    this._updateSaveButton();
+  },
   markClean(id)  { this._dirty.delete(id); this._updateSaveButton(); },
   markAllClean() { this._dirty.clear(); this._notesDirty = false; this._updateSaveButton(); },
-  markNotesDirty()  { this._notesDirty = true; this._updateSaveButton(); },
+  markNotesDirty()  {
+    this._notesRev++;
+    if (!(this.autosaveOn() && !this._dirHandle)) {
+      this._notesDirty = true;
+      if (this.autosaveOn()) this._scheduleAuto(this.NOTES_FILENAME);
+    }
+    this._updateSaveButton();
+  },
   markNotesClean()  { this._notesDirty = false; this._updateSaveButton(); },
+
+  // ---- AUTO-SAVE ----
+  // On unless it's switched off in the menu. With a folder, a change goes to its file a moment after
+  // it's made. Without one, the browser keeps every change as it always has, so nothing is left unsaved.
+  AUTOSAVE_KEY: 'dnd14_autosave',
+  AUTOSAVE_DELAY: 500,
+  _autoTimers: new Map(),  // a character's id, or the notes file's name → its wait before saving
+  _writing: new Map(),     // the same keys → the save under way
+  _rev: new Map(),         // character id → how many changes, so a save never clears a change made while it wrote
+  _notesRev: 0,
+  _autoError: false,       // the last save to the folder failed
+
+  autosaveOn() {
+    try { return localStorage.getItem(this.AUTOSAVE_KEY) !== '0'; } catch (e) { return true; }
+  },
+
+  setAutosave(on) {
+    try { localStorage.setItem(this.AUTOSAVE_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ }
+    if (on && !this._dirHandle) {
+      // The browser already holds every change.
+      this._dirty.clear();
+      this._notesDirty = false;
+    } else if (on) {
+      this._dirty.forEach(id => this._scheduleAuto(id));
+      if (this._notesDirty) this._scheduleAuto(this.NOTES_FILENAME);
+    } else {
+      this._autoTimers.forEach(t => clearTimeout(t));
+      this._autoTimers.clear();
+    }
+    this._updateSaveButton();
+  },
+
+  _scheduleAuto(key) {
+    clearTimeout(this._autoTimers.get(key));
+    this._autoTimers.set(key, setTimeout(() => { this._autoTimers.delete(key); this._autoSave(key); }, this.AUTOSAVE_DELAY));
+  },
+
+  // Saving on its own may not ask anything: only a folder the browser already lets the app write to.
+  async _canWriteQuietly() {
+    if (!this._dirHandle) return false;
+    try { return (await this._dirHandle.queryPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { return false; }
+  },
+
+  // One save at a time for each file; a change made during one is saved after it.
+  _autoSave(key) {
+    const run = async () => {
+      if (!this.autosaveOn()) return;
+      const notes = key === this.NOTES_FILENAME;
+      if (notes ? !this._notesDirty : !this._dirty.has(key)) return;
+      if (!(await this._canWriteQuietly())) { this._updateSaveButton(); return; }
+      const ok = notes ? await this.saveNotesToFile({ quiet: true }) : await this.saveCharacterToFile(key, { quiet: true });
+      this._autoError = !ok;
+    };
+    const next = (this._writing.get(key) || Promise.resolve()).then(run, run).finally(() => {
+      if (this._writing.get(key) === next) this._writing.delete(key);
+      this._updateSaveButton();
+    });
+    this._writing.set(key, next);
+    this._updateSaveButton();
+    return next;
+  },
+
+  // Saves what's waiting now, and resolves once every save under way is done.
+  async flushAutosave() {
+    for (const [key, t] of [...this._autoTimers]) {
+      clearTimeout(t);
+      this._autoTimers.delete(key);
+      this._autoSave(key);
+    }
+    await Promise.allSettled([...this._writing.values()]);
+  },
+
+  _autoBusy() { return this._autoTimers.size > 0 || this._writing.size > 0; },
 
   // ---- DIRECTORY PICKER ----
   async pickFolder() {
@@ -124,12 +214,16 @@ window.FileSync = {
   },
 
   // ---- SAVE CHARACTER TO FOLDER ----
-  async saveCharacterToFile(id) {
+  // quiet (auto-save): only to a folder already allowed, and never a download in its place.
+  async saveCharacterToFile(id, { quiet = false } = {}) {
+    const rev = this._rev.get(id) || 0;
     const data = CharStore.loadCharacter(id);
     if (!data || !Object.keys(data).length) return false;
+    // A change made while this one wrote still waits to be saved.
+    const cleanIfCurrent = () => { if ((this._rev.get(id) || 0) === rev) this.markClean(id); };
 
     // If we have a folder handle, write directly
-    if (this._dirHandle && await this.ensurePermission()) {
+    if (this._dirHandle && (quiet || await this.ensurePermission())) {
       const name = this._safeFileName(data.charName || 'character', id);
       try {
         const fileHandle = await this._dirHandle.getFileHandle(name, { create: true });
@@ -137,25 +231,29 @@ window.FileSync = {
         const exportData = { ...data, _exportName: data.charName || 'character' };
         await writable.write(JSON.stringify(exportData, null, 2));
         await writable.close();
-        this.markClean(id);
+        cleanIfCurrent();
+        this._autoError = false;
 
         // Clean up old filename if character was renamed
         if (data._fileName && data._fileName !== name) {
           try { await this._dirHandle.removeEntry(data._fileName); } catch (e) { /* ignore */ }
         }
-        // Store the filename for next save
+        // Store the filename for next save (on the open character only: another one's name
+        // would have its next save remove this file).
         data._fileName = name;
-        CharStore.activeData._fileName = name;
+        if (id === CharStore.activeId) CharStore.activeData._fileName = name;
 
         return true;
       } catch (e) {
         console.warn('File save error:', e);
+        if (quiet) return false;
       }
     }
+    if (quiet) return false;
 
     // Fallback: download as file
     this._downloadCharacter(id, data);
-    this.markClean(id);
+    cleanIfCurrent();
     return true;
   },
 
@@ -169,26 +267,31 @@ window.FileSync = {
   },
 
   // ---- SAVE NOTES TO FOLDER ----
-  async saveNotesToFile() {
-    if (!this._dirHandle || !(await this.ensurePermission())) {
+  // quiet (auto-save): only to a folder already allowed, and never a download. True when written.
+  async saveNotesToFile({ quiet = false } = {}) {
+    if (!this._dirHandle || !(quiet || await this.ensurePermission())) {
+      if (quiet) return false;
       // Fallback: download
       if (typeof NotesManager !== 'undefined') {
         NotesManager.exportNotes();
       }
       this._notesDirty = false;
-      return;
+      return false;
     }
+    const rev = this._notesRev;
     try {
       const store = typeof NotesManager !== 'undefined' ? NotesManager._loadStore() : null;
-      if (!store) return;
+      if (!store) return false;
       const fileHandle = await this._dirHandle.getFileHandle(this.NOTES_FILENAME, { create: true });
       const writable = await fileHandle.createWritable();
       await writable.write(JSON.stringify({ _format: 'dnd2024-notes-v1', ...store }, null, 2));
       await writable.close();
-      this._notesDirty = false;
+      if (this._notesRev === rev) this._notesDirty = false;
       this._updateSaveButton();
+      return true;
     } catch (e) {
       console.warn('Notes file save error:', e);
+      return false;
     }
   },
 
@@ -263,6 +366,7 @@ window.FileSync = {
 
   // ---- SAVE BUTTON STATE ----
   _updateSaveButton() {
+    this._updateAutosaveItem();
     const btn = document.getElementById('btn-save-char');
     if (!btn) return;
     // Only reflect the active character's state — other characters being dirty
@@ -270,8 +374,38 @@ window.FileSync = {
     const activeId = typeof CharStore !== 'undefined' ? CharStore.activeId : null;
     const charDirty = activeId ? this._dirty.has(activeId) : this._dirty.size > 0;
     const dirty = charDirty || this._notesDirty;
-    btn.classList.toggle('has-changes', dirty);
-    btn.title = dirty ? 'Unsaved changes — click to save' : 'Save to folder';
+    const auto = this.autosaveOn();
+    // Auto-save has it in hand: a save waits a moment, or is being written.
+    const busy = auto && dirty && this._autoBusy();
+    btn.classList.toggle('has-changes', dirty && !busy);
+    btn.classList.toggle('is-auto', auto);
+    btn.classList.toggle('is-autosaving', busy);
+    // Written only when it changes: this runs on every change made on the sheet.
+    const text = btn.querySelector('.save-btn-text');
+    const label = !auto ? 'Save' : busy ? 'Saving…' : dirty ? 'Save' : 'Saved';
+    if (text && !btn.classList.contains('saving') && text.textContent !== label) text.textContent = label;
+    const folder = this._dirHandle?.name ? `the folder ${this._dirHandle.name}` : 'your folder';
+    const title = !auto
+      ? (dirty ? 'Unsaved changes — click to save' : 'Save to folder')
+      : busy ? `Saving your changes to ${folder}…`
+      : dirty
+        ? (this._autoError ? `Auto-save couldn't write to ${folder}. Click to save.` : `Click to let the app save to ${folder}. Auto-save goes on by itself from there.`)
+        : this._dirHandle
+          ? `Auto-save is on: each change is saved to ${folder} as you make it. Click to save now.`
+          : 'Auto-save is on: each change is kept in this browser as you make it. Click to download a copy. (Open a folder on the home page to keep files there too.)';
+    if (btn.title !== title) btn.title = title;
+  },
+
+  // The menu's switch.
+  _updateAutosaveItem() {
+    const item = document.getElementById('btn-autosave');
+    if (!item) return;
+    const on = this.autosaveOn();
+    const title = on
+      ? (this._dirHandle ? 'Each change is saved to your folder as you make it. Click to turn auto-save off.' : 'Each change is kept in this browser as you make it, with no reminder to save. Click to turn auto-save off.')
+      : 'Changes wait for you to click Save. Click to save each change as you make it.';
+    if (item.getAttribute('aria-checked') !== String(on)) item.setAttribute('aria-checked', String(on));
+    if (item.title !== title) item.title = title;
   },
 
   // ---- LEAVING WITH CHANGES NOT SAVED ----
@@ -350,7 +484,13 @@ window.FileSync = {
       const reload = e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'r' || e.key === 'R'));
       if (!reload || !(this._dirty.size > 0 || this._notesDirty) || document.getElementById('leave-modal')) return;
       e.preventDefault();
-      if (await this.confirmLeave('reload')) { this._leaving = true; location.reload(); }
+      // Auto-save finishes what's waiting first, and asks only if that couldn't be saved.
+      if (this.autosaveOn()) await this.flushAutosave();
+      if (!(this._dirty.size > 0 || this._notesDirty) || await this.confirmLeave('reload')) { this._leaving = true; location.reload(); }
+    });
+    // Leaving the tab (another tab, the window minimised, or closing it) saves what's waiting now.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && this.autosaveOn()) this.flushAutosave();
     });
     window.addEventListener('beforeunload', (e) => {
       // Force-flush any pending notes save
@@ -359,6 +499,8 @@ window.FileSync = {
         NotesManager._saveTimer = null;
         NotesManager._saveActiveContent();
       }
+      // A save still waiting starts now; the warning below covers the moment it takes.
+      if (this.autosaveOn()) this.flushAutosave();
       // Warn if there are unsaved changes (characters or notes)
       if (!this._leaving && (this._dirty.size > 0 || this._notesDirty)) {
         e.preventDefault();

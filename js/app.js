@@ -702,9 +702,11 @@ document.addEventListener('change', e => {
       Sheet.teardown();
       await Sheet.init(params.id);
       // Guard: leaving a sheet with changes not saved to file asks first: save and leave, leave, or stay.
+      // With auto-save, what's waiting is saved first, and it asks only if that couldn't be done.
       Router._guard = () => {
-        if (typeof FileSync !== 'undefined' && FileSync.isDirty(params.id)) return FileSync.confirmLeave('leave');
-        return true;
+        if (typeof FileSync === 'undefined' || !FileSync.isDirty(params.id)) return true;
+        if (!FileSync.autosaveOn()) return FileSync.confirmLeave('leave');
+        return FileSync.flushAutosave().then(() => !FileSync.isDirty(params.id) || FileSync.confirmLeave('leave'));
       };
 
       // If data is ready, notify sheet
@@ -767,8 +769,14 @@ document.addEventListener('change', e => {
         console.warn('Save error:', e);
       }
       btn.classList.remove('saving');
-      btn.querySelector('.save-btn-text').textContent = 'Save';
+      FileSync._updateSaveButton();
     });
+    // Auto-save's switch, in the menu. The menu stays open, so the switch is seen to flip.
+    document.getElementById('btn-autosave')?.addEventListener('click', () => {
+      FileSync.setAutosave(!FileSync.autosaveOn());
+      if (typeof Home !== 'undefined') Home._updateSaveAllButton();
+    });
+    FileSync._updateSaveButton();
   }
 
   // ---- INIT ----

@@ -2879,6 +2879,11 @@ window.Sheet = {
           refreshRow();
         }
       }
+      // An item with an icon of its own gives it to the row (the player can still pick another);
+      // one without takes back the icon the last weapon gave.
+      const pickedItem = this.lv('inventory', []).find(i => (i.name || '').toLowerCase() === val);
+      if (pickedItem?.icon) { tr.dataset.icon = pickedItem.icon; tr.dataset.iconItem = '1'; }
+      else if (tr.dataset.iconItem) { delete tr.dataset.icon; delete tr.dataset.iconItem; }
       // Proficient with it or not, from what the character is proficient with (still a switch).
       const proficient = this._weaponProficiency(nameInput.value);
       if (proficient !== null) profCb.dataset.state = proficient ? '1' : '0';
@@ -2925,6 +2930,7 @@ window.Sheet = {
     }
     // The mark beside the name: picked from a set, or drawn from the damage type.
     if (data.icon) tr.dataset.icon = data.icon;
+    if (data.icon && data.iconFromItem) tr.dataset.iconItem = '1';
     if (data.iconColor) this._applyAttackColor(tr, data.iconColor);
     if (data.featToggles?.length) tr.dataset.feats = data.featToggles.join(',');
     const iconBtn = document.createElement('button');
@@ -3005,6 +3011,7 @@ window.Sheet = {
         _src:       tr.querySelector('.atk-src-btn')?.dataset.src || '',
         ...(tr.dataset.twoHanded === '1' && { twoHanded: true }),
         ...(tr.dataset.icon && { icon: tr.dataset.icon }),
+        ...(tr.dataset.icon && tr.dataset.iconItem && { iconFromItem: true }),
         ...(tr.dataset.color && { iconColor: tr.dataset.color }),
         ...(tr.dataset.feats && { featToggles: tr.dataset.feats.split(',').filter(Boolean) }),
         ...(tr.dataset.ridersOff && { riderOff: tr.dataset.ridersOff.split('|').filter(Boolean) }),
@@ -3495,29 +3502,53 @@ window.Sheet = {
     else { delete tr.dataset.color; tr.style.removeProperty('--atk-ic'); }
   },
 
-  // Pick an attack's mark and its colour. The picker stays open until Done, a click away, or Escape.
+  // Pick an attack's mark and its colour. An icon picked here is the row's own, so the item's icon
+  // no longer replaces it.
   _openAttackIconPicker(tr, anchor) {
+    this._openIconPicker(anchor, {
+      label: 'Choose a mark for this attack',
+      icons: [...this.ATTACK_ICONS, ...this.ITEM_ICONS],
+      autoTitle: 'Match the damage type',
+      colors: true,
+      current: () => ({ icon: tr.dataset.icon || '', color: tr.dataset.color || '' }),
+      onPick: ({ icon, color }) => {
+        if (icon !== undefined) {
+          if (icon) tr.dataset.icon = icon; else delete tr.dataset.icon;
+          delete tr.dataset.iconItem;
+        } else this._applyAttackColor(tr, color);
+        this.saveAttacks();
+      },
+    });
+  },
+
+  // Marks an item can have: on its Magic Items card, and on the attacks it's used for.
+  ITEM_ICONS: ['ring', 'amulet', 'cloak', 'armor', 'helm', 'hat', 'boots', 'belt', 'bag', 'key', 'scroll', 'coin'],
+
+  // The picker of icons (and, for an attack, colours). It stays open until Done, a click away, or Escape.
+  // current() gives { icon, color } as they are; onPick gets { icon } or { color }.
+  _openIconPicker(anchor, { label, icons, autoTitle, colors = false, current, onPick }) {
     document.querySelector('.atk-icon-picker')?.remove();
     const picker = document.createElement('div');
     picker.className = 'atk-icon-picker';
     picker.setAttribute('role', 'dialog');
-    picker.setAttribute('aria-label', 'Choose a mark for this attack');
+    picker.setAttribute('aria-label', label);
     const title = k => k.charAt(0).toUpperCase() + k.slice(1);
     picker.innerHTML = `
       <div class="atk-pick-title">Icon</div>
       <div class="atk-pick-grid" role="listbox" aria-label="Icon">
-        <button type="button" class="atk-icon-opt is-auto" data-icon="" role="option" title="Match the damage type">Auto</button>
-        ${this.ATTACK_ICONS.map(k => `<button type="button" class="atk-icon-opt" data-icon="${k}" role="option" title="${title(k)}" aria-label="${title(k)}"></button>`).join('')}
+        <button type="button" class="atk-icon-opt is-auto" data-icon="" role="option" title="${autoTitle}">Auto</button>
+        ${icons.map(k => `<button type="button" class="atk-icon-opt" data-icon="${k}" role="option" title="${title(k)}" aria-label="${title(k)}"></button>`).join('')}
       </div>
-      <div class="atk-pick-title">Colour</div>
+      ${colors ? `<div class="atk-pick-title">Colour</div>
       <div class="atk-pick-grid atk-pick-colors" role="listbox" aria-label="Colour">
         <button type="button" class="atk-color-opt is-auto" data-color="" role="option" title="The damage type's colour">Auto</button>
         ${this.ATTACK_COLORS.map(([name, hex]) => `<button type="button" class="atk-color-opt" data-color="${hex}" style="--sw:${hex}" role="option" title="${name}" aria-label="${name}"></button>`).join('')}
-      </div>
+      </div>` : ''}
       <div class="atk-pick-foot"><button type="button" class="atk-pick-done">Done</button></div>`;
-    document.body.appendChild(picker);
+    // Inside an open window (the item builder), so it isn't drawn under it.
+    (anchor.closest('dialog, .dmg-modal-backdrop') || document.body).appendChild(picker);
     const mark = () => {
-      const icon = tr.dataset.icon || '', color = tr.dataset.color || '';
+      const { icon = '', color = '' } = current();
       picker.querySelectorAll('.atk-icon-opt').forEach(o => { const on = o.dataset.icon === icon; o.classList.toggle('is-on', on); o.setAttribute('aria-selected', on); });
       picker.querySelectorAll('.atk-color-opt').forEach(o => { const on = o.dataset.color === color; o.classList.toggle('is-on', on); o.setAttribute('aria-selected', on); });
       // The icons preview in the colour chosen.
@@ -3529,20 +3560,51 @@ window.Sheet = {
     picker.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left))}px`;
     picker.style.top = `${r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
     const close = () => { picker.remove(); document.removeEventListener('click', outside, true); };
-    const outside = e => { if (!picker.contains(e.target) && e.target !== anchor) close(); };
+    const outside = e => { if (!picker.contains(e.target) && !anchor.contains(e.target)) close(); };
     setTimeout(() => document.addEventListener('click', outside, true));
-    picker.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); anchor.focus(); } });
+    picker.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); anchor.focus(); } });
     picker.addEventListener('click', e => {
       if (e.target.closest('.atk-pick-done')) { close(); anchor.focus(); return; }
       const icon = e.target.closest('.atk-icon-opt');
       const color = e.target.closest('.atk-color-opt');
-      if (icon) { if (icon.dataset.icon) tr.dataset.icon = icon.dataset.icon; else delete tr.dataset.icon; }
-      else if (color) this._applyAttackColor(tr, color.dataset.color);
+      if (icon) onPick({ icon: icon.dataset.icon });
+      else if (color) onPick({ color: color.dataset.color });
       else return;
       mark();
-      this.saveAttacks();
     });
     (picker.querySelector('.atk-icon-opt.is-on') || picker.querySelector('.atk-icon-opt')).focus();
+  },
+
+  // Attack rows with an item's name follow its icon, unless the player picked one of their own there.
+  _syncAttackIcons(itemName, icon) {
+    const name = String(itemName || '').trim().toLowerCase();
+    let changed = false;
+    this.qsa('#attacks-body tr').forEach(tr => {
+      if (tr.dataset.isSpell === '1' || (tr.querySelector('.atk-name')?.value || '').trim().toLowerCase() !== name) return;
+      if (tr.dataset.icon && !tr.dataset.iconItem) return;
+      if (icon) { tr.dataset.icon = icon; tr.dataset.iconItem = '1'; }
+      else { delete tr.dataset.icon; delete tr.dataset.iconItem; }
+      changed = true;
+    });
+    if (changed) this.saveAttacks();
+  },
+
+  // An item's own icon, picked on its Magic Items card. Auto goes back to its usual one: the custom
+  // item's icon if it has one, or the gem.
+  _setItemIcon(itemId, icon) {
+    const inv = this.lv('inventory', []);
+    const item = inv.find(i => i.itemId === itemId);
+    if (!item) return;
+    const def = item.defId ? (this.lv('customItems', []) || []).find(d => d.id === item.defId) : null;
+    if (icon) { item.icon = icon; item.iconOwn = true; }
+    else { delete item.iconOwn; if (def?.icon) item.icon = def.icon; else delete item.icon; }
+    this.sv('inventory', inv);
+    // The card changes in place, so the picker stays by it.
+    this.qsa('#magic-items-list .feat-card').forEach(c => {
+      if (c.dataset.itemId !== itemId) return;
+      if (item.icon) c.dataset.icon = item.icon; else delete c.dataset.icon;
+    });
+    this._syncAttackIcons(item.name, item.icon);
   },
 
   // ---- CLASS SELECTION ----
@@ -6548,6 +6610,17 @@ window.Sheet = {
     const close = () => this._closeCustomItemModal();
     this.$('custom-item-close')?.addEventListener('click', close);
     this.$('custom-item-cancel')?.addEventListener('click', close);
+    // The item's icon: the gem until one is picked. Copies on the sheet show it on their Magic Items
+    // card and on the attacks they're used for.
+    this.$('ci-icon-btn')?.addEventListener('click', e => {
+      this._openIconPicker(e.currentTarget, {
+        label: 'Choose an icon for the item',
+        icons: [...this.ITEM_ICONS, ...this.ATTACK_ICONS],
+        autoTitle: 'The usual gem',
+        current: () => ({ icon: form.icon?.value || '' }),
+        onPick: ({ icon }) => this._ciSetIcon(icon),
+      });
+    });
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
     // Escape closes it (an open dropdown takes the Escape first).
     modal.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
@@ -7501,6 +7574,7 @@ window.Sheet = {
     // A reset leaves hidden fields as they were: these are emptied by hand, so a new item starts clean.
     form.chargeRoll.value = '';
     form.versatileDamage.value = '';
+    this._ciSetIcon('');
     form.name.classList.remove('is-invalid');
     this.$('ci-skills-rows').innerHTML = '';
     if (this.$('ci-modbonus-rows')) this.$('ci-modbonus-rows').innerHTML = '';
@@ -7547,6 +7621,17 @@ window.Sheet = {
     setTimeout(() => form.name.focus(), 30);
   },
 
+  // The builder's icon: kept in a hidden field, shown on its button.
+  _ciSetIcon(icon) {
+    const form = this.$('custom-item-form'), btn = this.$('ci-icon-btn');
+    if (form?.icon) form.icon.value = icon || '';
+    if (!btn) return;
+    if (icon) btn.dataset.icon = icon; else delete btn.dataset.icon;
+    const label = icon ? `Icon: ${icon.charAt(0).toUpperCase() + icon.slice(1)}. Click to choose another.` : 'Choose an icon for the item (the gem until you do)';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  },
+
   _closeCustomItemModal() {
     const modal = this.$('custom-item-modal');
     if (!modal) return;
@@ -7560,6 +7645,7 @@ window.Sheet = {
     const form = this.$('custom-item-form');
     const e = item.effects || {};
     form.name.value = item.name || '';
+    this._ciSetIcon(item.icon || '');
     form.category.value = item.category || 'magic';
     form.rarity.value = item.rarity || 'none';
     form.weight.value = item.weight || '';
@@ -7751,6 +7837,7 @@ window.Sheet = {
 
     return {
       name,
+      ...(form.icon?.value && { icon: form.icon.value }),
       category: form.category.value,
       rarity: form.rarity.value,
       weight: form.category.value === 'tattoo' ? 0 : (parseFloat(form.weight.value) || 0),
@@ -7851,6 +7938,7 @@ window.Sheet = {
       ...(def.charges > 0 ? { charges: def.charges, chargeRefresh: def.chargeRefresh || 'dawn', chargeRoll: def.chargeRoll || '', chargeNote: def.chargeNote || '' } : {}),
       ...(def.id ? { defId: def.id } : {}),
       ...(base.linkedResourceName ? { linkedResourceName: base.linkedResourceName } : {}),
+      ...(base.iconOwn ? { icon: base.icon, iconOwn: true } : def.icon ? { icon: def.icon } : {}),
     };
   },
 
@@ -7930,7 +8018,9 @@ window.Sheet = {
       inv[idx] = this._customDefToInvItem(def, {
         itemId: it.itemId, attuned: it.attuned, active: it.active, qty: it.qty,
         linkedResourceName: linkedName || undefined,
+        ...(it.iconOwn && { icon: it.icon, iconOwn: true }),
       });
+      if (inv[idx].icon !== it.icon) this._syncAttackIcons(inv[idx].name, inv[idx].icon);
       changed = true;
     });
     if (changed) {
@@ -8018,7 +8108,7 @@ window.Sheet = {
     const have = new Map();
     (this.lv('inventory', []) || []).forEach(i => { if (i.defId) have.set(i.defId, (have.get(i.defId) || 0) + (parseInt(i.qty) || 1)); });
     const title = s => String(s).replace(/\b\w/g, c => c.toUpperCase());
-    lib.forEach(def => {
+    const addRow = def => {
       const tr = document.createElement('tr');
       tr.className = 'ci-mgr-row';
       tr.dataset.id = def.id;
@@ -8040,7 +8130,7 @@ window.Sheet = {
       tr.dataset.search = `${def.name} ${meta}`.toLowerCase();
       tr.innerHTML = `
         <td class="ci-mgr-col-check"><input type="checkbox" class="ci-mgr-check" aria-label="Select ${this._escA(def.name)}"></td>
-        <td class="ci-mgr-name"${rarity ? ` data-rarity="${rarity}"` : ''} title="${this._escA(def.name)}">${this._esc(def.name)}<small class="ci-mgr-sub">${this._esc(meta)}</small></td>
+        <td class="ci-mgr-name"${rarity ? ` data-rarity="${rarity}"` : ''} title="${this._escA(def.name)}">${def.icon ? `<span class="item-icon" data-icon="${this._escA(def.icon)}" aria-hidden="true"></span>` : ''}${this._esc(def.name)}<small class="ci-mgr-sub">${this._esc(meta)}</small></td>
         <td class="ci-mgr-meta" title="${this._escA(meta)}">${this._esc(meta)}</td>
         <td class="ci-mgr-col-onsheet">${count ? `<span class="ci-mgr-onsheet" title="This character has ${count}">${count}</span>` : '<span class="ci-mgr-none" aria-label="None">—</span>'}</td>
         <td class="ci-mgr-row-actions">
@@ -8051,7 +8141,21 @@ window.Sheet = {
       tr.querySelector('.ci-mgr-add').addEventListener('click', () => { this.addCustomLibraryItem(def.name); this._renderCustomItemsList(); this._toastMsg(`${def.name} added to your inventory.`); });
       tr.querySelector('.ci-mgr-edit').addEventListener('click', () => this.editCustomLibraryItem(def.id));
       list.appendChild(tr);
-    });
+    };
+    const onSheet = lib.filter(d => have.get(d.id));
+    const rest = lib.filter(d => !have.get(d.id));
+    const heading = (text, n) => {
+      const tr = document.createElement('tr');
+      tr.className = 'ci-mgr-group';
+      tr.innerHTML = `<td colspan="5">${text}<span class="ci-mgr-group-count">${n}</span></td>`;
+      list.appendChild(tr);
+    };
+    if (onSheet.length) {
+      heading('On this character', onSheet.length);
+      onSheet.forEach(addRow);
+      if (rest.length) heading('Not on this character', rest.length);
+    }
+    rest.forEach(addRow);
     this._ciMgrFilter();
     this._ciMgrUpdateSelection();
   },
@@ -8061,6 +8165,12 @@ window.Sheet = {
     const words = (this.$('ci-mgr-search')?.value || '').toLowerCase().split(/\s+/).filter(Boolean);
     const rows = [...(this.$('ci-manager-list')?.querySelectorAll('.ci-mgr-row') || [])];
     rows.forEach(r => { r.hidden = !words.every(w => r.dataset.search.includes(w)); });
+    // A heading goes when the search leaves nothing under it.
+    this.$('ci-manager-list')?.querySelectorAll('.ci-mgr-group').forEach(h => {
+      let r = h.nextElementSibling, any = false;
+      for (; r && !r.classList.contains('ci-mgr-group'); r = r.nextElementSibling) if (!r.hidden) { any = true; break; }
+      h.hidden = !any;
+    });
     const none = rows.length > 0 && rows.every(r => r.hidden);
     const msg = this.$('ci-manager-nomatch');
     if (msg) msg.hidden = !none;
@@ -10042,6 +10152,8 @@ window.Sheet = {
     magic.forEach(item => {
       const card = document.createElement('div');
       card.className = 'feat-card' + (item.attuned ? ' magic-attuned' : '');
+      card.dataset.itemId = item.itemId;
+      if (item.icon) card.dataset.icon = item.icon;
       const rarityKey = this._rarityKey(item.rarity);
       if (rarityKey) card.dataset.rarity = rarityKey;
 
@@ -10084,7 +10196,7 @@ window.Sheet = {
       card.innerHTML = `
         <div class="feat-card-header">
           <div class="feat-card-meta">
-            <span class="feat-card-name">${item.name}</span>
+            <span class="feat-card-name"><button type="button" class="mi-icon-btn" title="Choose this item's icon" aria-label="Choose an icon for ${this._escA(item.name)}"></button>${item.name}</span>
             ${rarity ? `<span class="feat-card-cat">${rarity}</span>` : ''}
           </div>
           <div class="feat-card-actions">
@@ -10133,6 +10245,16 @@ window.Sheet = {
         }
       }
 
+      card.querySelector('.mi-icon-btn').addEventListener('click', e => {
+        e.stopPropagation();
+        this._openIconPicker(e.currentTarget, {
+          label: `Choose an icon for ${item.name}`,
+          icons: [...this.ITEM_ICONS, ...this.ATTACK_ICONS],
+          autoTitle: item.defId ? "The custom item's own icon, or the gem" : 'The usual gem',
+          current: () => { const it = this.lv('inventory', []).find(i => i.itemId === item.itemId); return { icon: it?.iconOwn ? it.icon : '' }; },
+          onPick: ({ icon }) => this._setItemIcon(item.itemId, icon),
+        });
+      });
       card.querySelector('.feat-card-del').addEventListener('click', () => this.removeFromInventory(item.itemId));
       container.appendChild(card);
     });

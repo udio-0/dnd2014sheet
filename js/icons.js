@@ -26,6 +26,7 @@ window.Icons = {
     history: '<path d="M4 12a8 8 0 1 0 2.600-5.900L4 8"/><path d="M4 4v4h4M12 8v4l3 2"/>',
     palette: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    save: '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 1-2z"/><path d="M8 3v5h7V3M8 21v-6h8v6"/>',
     sparkles: '<path d="M11 3l1.800 5.200L18 10l-5.200 1.800L11 17l-1.800-5.200L4 10l5.200-1.800zM19 15l.8 2.200L22 18l-2.200.8L19 21l-.8-2.200L16 18l2.200-.8z"/>',
     star: '<path d="M12 3l2.700 5.600 6.300.9-4.500 4.400 1 6.100-5.500-2.900L6.500 20l1-6.100L3 9.500l6.300-.9z"/>',
     castle: '<path d="M4 21V6h3v3h3V6h4v3h3V6h3v15zM10 21v-5a2 2 0 0 1 4 0v5"/>',

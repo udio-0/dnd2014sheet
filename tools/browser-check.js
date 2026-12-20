@@ -1470,7 +1470,7 @@ async function mainProfile() {
 
     console.log('\n-- Attack marks');
     await b.evaluate(`document.querySelector('#attacks-body tr .atk-icon-btn').click()`); await sleep(50);
-    check('an attack mark opens a picker of icons, with Auto first', await b.evaluate(`(() => { const opts = [...document.querySelectorAll('.atk-icon-picker .atk-icon-opt')]; return opts.length === Sheet.ATTACK_ICONS.length + 1 && opts[0].classList.contains('is-auto') && opts[0].classList.contains('is-on'); })()`));
+    check('an attack mark opens a picker of icons, with Auto first', await b.evaluate(`(() => { const opts = [...document.querySelectorAll('.atk-icon-picker .atk-icon-opt')]; return opts.length === Sheet.ATTACK_ICONS.length + Sheet.ITEM_ICONS.length + 1 && opts[0].classList.contains('is-auto') && opts[0].classList.contains('is-on'); })()`));
     await b.evaluate(`document.querySelector('.atk-icon-opt[data-icon="axe"]').click()`); await sleep(50);
     check('picking one keeps it with the attack', await b.evaluate(`CharStore.lv('attacks')[0].icon === 'axe' && document.querySelector('#attacks-body tr').dataset.icon === 'axe' && getComputedStyle(document.querySelector('#attacks-body tr .atk-icon-btn'), '::before').maskImage.includes('svg') && document.querySelector('.atk-icon-opt[data-icon="axe"]').classList.contains('is-on')`));
     await b.evaluate(`document.querySelector('.atk-color-opt[data-color="#5aa0f0"]').click()`); await sleep(50);
@@ -3292,7 +3292,8 @@ async function mainProfile() {
     check('Adv works on a d8, rolls it twice and keeps one; a second die turns it off; it works on a d20 picked after', diceAdv === '1d8 Adv | true,adv,true,true | 2d8,true,false,true | 1d20 Dis,false', diceAdv);
 
     console.log('\n-- Leaving with changes not saved, the history and the report');
-    await b.evaluate(`FileSync.markDirty(CharStore.activeId)`);
+    // With auto-save on and no folder, a change is never left unsaved, so this turns it off.
+    await b.evaluate(`FileSync.setAutosave(false); FileSync.markDirty(CharStore.activeId)`);
     const leave = await b.evaluate(`(async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       const auto = FileSync.askToLeave; FileSync.askToLeave = auto.real;
@@ -3305,6 +3306,7 @@ async function mainProfile() {
       location.hash = '#home'; await wait(150);
       document.querySelector('#leave-modal [data-choice="discard"]').click(); await wait(400);
       FileSync.askToLeave = auto;
+      FileSync.setAutosave(true);
       return [shown, stayed, location.hash].join(' | ');
     })()`);
     check('leaving a sheet with changes asks in the app\'s window: Stay keeps you, Leave goes', leave === 'true,true,Stay/Leave without saving/Save and leave | true,true,true | #home', leave);
@@ -4623,6 +4625,262 @@ async function mainProfile() {
     await sleep(1500);
     const wizardClasses = await b.evaluate(`document.getElementById('wizard-view')?.textContent?.length || document.body.textContent.length`);
     check('character wizard opens', wizardClasses > 0);
+    console.log('\n-- Auto-save');
+    {
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3' });
+    const myId = await b.evaluate('CharStore.activeId');
+    const st = () => b.evaluate(`(() => { const btn = document.getElementById('btn-save-char'); return {
+      text: btn.querySelector('.save-btn-text').textContent, cls: btn.className, title: btn.title,
+      dirty: FileSync.isDirty(CharStore.activeId), on: FileSync.autosaveOn(),
+      item: document.getElementById('btn-autosave')?.getAttribute('aria-checked') }; })()`);
+    let s = await st();
+    check('auto-save is on by default, and the menu switch says so', s.on && s.item === 'true', JSON.stringify(s));
+    check('with no folder, the button says Saved', s.text === 'Saved' && /is-auto/.test(s.cls) && !/has-changes/.test(s.cls), JSON.stringify(s));
+    await b.evaluate(`CharStore.sv('charNotesX', 'a')`);
+    s = await st();
+    check('a change with no folder leaves nothing unsaved (the browser has it)', !s.dirty && s.text === 'Saved' && /browser/.test(s.title), JSON.stringify(s));
+
+    // Switched off: as before.
+    await b.evaluate(`document.getElementById('btn-more').click()`); await sleep(50);
+    await b.evaluate(`document.getElementById('btn-autosave').click()`); await sleep(50);
+    const menuOpen = await b.evaluate(`document.getElementById('more-menu').classList.contains('open')`);
+    s = await st();
+    check('the switch turns it off, and the menu stays open', !s.on && s.item === 'false' && menuOpen, JSON.stringify(s) + ' open=' + menuOpen);
+    await b.evaluate(`CharStore.sv('charNotesX', 'b')`);
+    s = await st();
+    check('switched off, a change waits for Save, as before', s.dirty && s.text === 'Save' && /has-changes/.test(s.cls), JSON.stringify(s));
+    await b.evaluate(`document.getElementById('btn-autosave').click()`); await sleep(50);
+    s = await st();
+    check('switched back on with no folder, nothing is left unsaved', s.on && !s.dirty && s.text === 'Saved', JSON.stringify(s));
+    await b.evaluate(`document.body.click()`);
+
+    // A stand-in folder: records each file written.
+    await b.evaluate(`(() => {
+      window.__files = {}; window.__writes = 0; window.__perm = 'granted'; window.__slow = 0; window.__fail = false; window.__downloads = 0;
+      window.__realDl = FileSync._downloadCharacter; window.__realExport = NotesManager.exportNotes;
+      FileSync._downloadCharacter = () => { window.__downloads++; };
+      NotesManager.exportNotes = () => { window.__downloads++; };
+      FileSync._dirHandle = {
+        name: 'Party', kind: 'directory',
+        queryPermission: async () => window.__perm,
+        requestPermission: async () => window.__perm,
+        getFileHandle: async (name, opts) => ({
+          createWritable: async () => {
+            if (window.__fail) throw new Error('disk full');
+            let buf = '';
+            return { write: async t => { buf += t; if (window.__slow) await new Promise(r => setTimeout(r, window.__slow)); }, close: async () => { window.__files[name] = buf; window.__writes++; } };
+          },
+          getFile: async () => ({ text: async () => window.__files[name] || '{}' }),
+        }),
+        removeEntry: async name => { delete window.__files[name]; },
+        values: async function* () {},
+      };
+    })()`);
+    const fileOf = () => b.evaluate(`(() => { const k = Object.keys(window.__files).find(n => !n.startsWith('_')); return k ? JSON.parse(window.__files[k]) : null; })()`);
+    await b.evaluate(`CharStore.sv('charNotesX', 'with folder')`);
+    s = await st();
+    check('with a folder, a change shows Saving… at once', s.dirty && s.text === 'Saving…' && /is-autosaving/.test(s.cls) && !/has-changes/.test(s.cls), JSON.stringify(s));
+    await sleep(900);
+    s = await st();
+    let file = await fileOf();
+    check('a moment later it is in the folder, and the button says Saved', !s.dirty && s.text === 'Saved' && file?.charNotesX === 'with folder' && /Party/.test(s.title), JSON.stringify(s) + ' ' + (file && file.charNotesX));
+
+    // Typing fast: one write for a burst of changes.
+    const w0 = await b.evaluate('window.__writes');
+    await b.evaluate(`(async () => { for (const t of ['h', 'he', 'hel', 'hell', 'hello']) { CharStore.sv('charNotesX', t); await new Promise(r => setTimeout(r, 60)); } })()`);
+    await sleep(900);
+    file = await fileOf();
+    const w1 = await b.evaluate('window.__writes');
+    check('a burst of changes is saved once, with the last of them', w1 - w0 === 1 && file?.charNotesX === 'hello', `writes ${w1 - w0}, ${file && file.charNotesX}`);
+
+    // A change made while a slow write is under way is saved after it.
+    await b.evaluate(`window.__slow = 400; CharStore.sv('charNotesX', 'first')`);
+    await sleep(650); // the write has started and is waiting
+    await b.evaluate(`CharStore.sv('charNotesX', 'second')`);
+    await sleep(250);
+    s = await st();
+    check('the first write ending does not mark the newer change saved', s.dirty, JSON.stringify(s));
+    await sleep(1400);
+    s = await st();
+    file = await fileOf();
+    check('the newer change follows it to the folder', !s.dirty && file?.charNotesX === 'second', JSON.stringify(s) + ' ' + (file && file.charNotesX));
+    await b.evaluate(`window.__slow = 0`);
+
+    // No permission yet: nothing is asked or downloaded on its own; the button asks for a click.
+    await b.evaluate(`window.__perm = 'prompt'; CharStore.sv('charNotesX', 'no permission')`);
+    await sleep(900);
+    s = await st();
+    file = await fileOf();
+    let dl = await b.evaluate('window.__downloads');
+    check('without permission it waits: nothing downloaded, the button asks for a click', s.dirty && s.text === 'Save' && /has-changes/.test(s.cls) && /Click to let the app save/.test(s.title) && dl === 0 && file?.charNotesX === 'second', JSON.stringify(s) + ' dl=' + dl);
+    await b.evaluate(`window.__perm = 'granted'; document.getElementById('btn-save-char').click()`);
+    await sleep(600);
+    s = await st();
+    file = await fileOf();
+    check('a click on Save writes it, and auto-save goes on from there', !s.dirty && s.text === 'Saved' && file?.charNotesX === 'no permission', JSON.stringify(s));
+
+    // A failed write: no download in its place, and the button says so.
+    await b.evaluate(`window.__fail = true; CharStore.sv('charNotesX', 'will fail')`);
+    await sleep(900);
+    s = await st();
+    dl = await b.evaluate('window.__downloads');
+    check('a write that fails downloads nothing, and the button says it could not write', s.dirty && dl === 0 && /couldn't write/.test(s.title), JSON.stringify(s) + ' dl=' + dl);
+    await b.evaluate(`window.__fail = false`);
+    await b.evaluate(`CharStore.sv('charNotesX', 'recovered')`);
+    await sleep(900);
+    s = await st();
+    check('the next change saves again once the folder works', !s.dirty && s.text === 'Saved' && !/couldn't/.test(s.title), JSON.stringify(s));
+
+    // Notes go to their own file.
+    await b.evaluate(`FileSync.markNotesDirty()`);
+    await sleep(900);
+    const notesSaved = await b.evaluate(`!!window.__files['_campaign_notes.json'] && !FileSync._notesDirty`);
+    check('campaign notes are auto-saved to their file too', notesSaved);
+
+    // Leaving the sheet just after a change: saved first, no question. (The suite's helpers answer the
+    // question by themselves, so the calls are counted.)
+    await b.evaluate(`window.__asked = 0; window.__askBefore = FileSync.askToLeave; { const real = FileSync.askToLeave; FileSync.askToLeave = Object.assign((...a) => { window.__asked++; return real.apply(FileSync, a); }, { auto: true }); }`);
+    await b.evaluate(`CharStore.sv('charNotesX', 'just before leaving')`);
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(1200);
+    const left = await b.evaluate(`({ asked: window.__asked, hash: location.hash })`);
+    file = await fileOf();
+    check('leaving right after a change saves it and asks nothing', left.asked === 0 && left.hash === '#home' && file?.charNotesX === 'just before leaving', JSON.stringify(left) + ' ' + (file && file.charNotesX));
+
+    // Switched off with a folder: leaving with a change still asks.
+        await b.evaluate(`location.hash = '#sheet/${myId}'`);
+    await b.waitFor(`CharStore.activeId === '${myId}' && !CharStore._loading`, 20000); await sleep(800);
+    await b.evaluate(`FileSync.setAutosave(false); CharStore.sv('charNotesX', 'off and leaving')`);
+    await b.evaluate(`location.hash = '#home'`);
+    await sleep(500);
+    const asked = await b.evaluate(`window.__asked`);
+    check('with auto-save off, leaving with a change still asks', asked === 1, 'asked ' + asked);
+    await sleep(500);
+    await b.evaluate(`FileSync.setAutosave(true); FileSync._dirHandle = null; FileSync._downloadCharacter = window.__realDl; NotesManager.exportNotes = window.__realExport; FileSync.askToLeave = window.__askBefore`);
+    }
+
+    console.log('\n-- Custom items: the ones on the sheet first, and item icons');
+    {
+    const lib = [
+      { id: 'ci_a', name: 'Alpha Charm', category: 'magic', rarity: 'uncommon', effects: {} },
+      { id: 'ci_b', name: 'Beta Ring', category: 'magic', rarity: 'rare', effects: {}, icon: 'ring' },
+      { id: 'ci_c', name: 'Gamma Cloak', category: 'magic', rarity: 'common', effects: {} },
+    ];
+    await openFixture(b, { charClass: 'Fighter', charLevel: '3', customItems: lib });
+    await b.evaluate(`Sheet.addCustomLibraryItem('Beta Ring')`); await sleep(200);
+    // An earlier check leaves a search in the box; this one starts with none.
+    await b.evaluate(`document.getElementById('ci-mgr-search').value = ''; Sheet.openCustomItemsManager()`); await sleep(200);
+    const rows = () => b.evaluate(`[...document.querySelectorAll('#ci-manager-list tr')].filter(r => !r.hidden).map(r => r.classList.contains('ci-mgr-group') ? '# ' + r.textContent.trim() : r.querySelector('.ci-mgr-name').firstChild.nodeType === 3 ? r.querySelector('.ci-mgr-name').firstChild.textContent : '[' + r.querySelector('.item-icon').dataset.icon + '] ' + r.querySelector('.ci-mgr-name').childNodes[1].textContent)`);
+    let r = await rows();
+    check('the items on the sheet come first, under their own heading', JSON.stringify(r) === JSON.stringify(['# On this character1', '[ring] Beta Ring', '# Not on this character2', 'Alpha Charm', 'Gamma Cloak']), JSON.stringify(r));
+    await b.evaluate(`document.getElementById('ci-mgr-search').value = 'gamma'; document.getElementById('ci-mgr-search').dispatchEvent(new Event('input'))`); await sleep(50);
+    r = await rows();
+    check('a search hides a heading with nothing left under it', JSON.stringify(r) === JSON.stringify(['# Not on this character2', 'Gamma Cloak']), JSON.stringify(r));
+    await b.evaluate(`document.getElementById('ci-mgr-search').value = ''; document.getElementById('ci-mgr-search').dispatchEvent(new Event('input'))`);
+    await b.evaluate(`document.querySelector('#ci-manager-list .ci-mgr-row .ci-mgr-check').click(); document.getElementById('ci-mgr-selectall').click()`); await sleep(50);
+    const sel = await b.evaluate(`Sheet._ciMgrSelectedIds().length`);
+    check('select-all still picks the three items, not the headings', sel === 3, String(sel));
+    await b.evaluate(`document.getElementById('ci-mgr-selectall').click()`);
+    // Adding from the list moves the item up.
+    await b.evaluate(`[...document.querySelectorAll('#ci-manager-list .ci-mgr-row')].find(t => t.dataset.id === 'ci_c').querySelector('.ci-mgr-add').click()`); await sleep(200);
+    r = await rows();
+    check('an item added from the list moves up with the others on the sheet', r[0] === '# On this character2' && r.slice(1, 3).sort().join() === 'Gamma Cloak,[ring] Beta Ring' && r[3] === '# Not on this character1', JSON.stringify(r));
+    await b.evaluate(`Sheet._closeCustomItemsManager()`);
+
+    // The builder: an icon picked for a new weapon.
+    await b.evaluate(`Sheet.openCustomItemModal()`); await sleep(200);
+    let ci = await b.evaluate(`({ icon: document.getElementById('custom-item-form').icon.value, btn: document.getElementById('ci-icon-btn').dataset.icon || '', shown: getComputedStyle(document.getElementById('ci-icon-btn')).display })`);
+    check('a new item starts with no icon (the gem), and the button shows', ci.icon === '' && ci.btn === '' && ci.shown !== 'none', JSON.stringify(ci));
+    await b.evaluate(`document.getElementById('ci-icon-btn').click()`); await sleep(100);
+    const pk = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); return p && { inModal: !!p.closest('#custom-item-modal'), n: p.querySelectorAll('.atk-icon-opt').length, colors: !!p.querySelector('.atk-color-opt'), first: p.querySelectorAll('.atk-icon-opt')[1].dataset.icon, z: getComputedStyle(p).zIndex }; })()`);
+    check('the picker opens inside the builder, item icons first, no colours', pk && pk.inModal && pk.first === 'ring' && !pk.colors && pk.n === 1 + 12 + 49, JSON.stringify(pk));
+    const vis = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); const r = p.querySelector('[data-icon="hammer"]').getBoundingClientRect(); const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!el && !!el.closest('.atk-icon-picker'); })()`);
+    check('the picker is on top of the builder, so its icons can be clicked', vis);
+    await b.evaluate(`document.querySelector('.atk-icon-picker [data-icon="hammer"]').click()`); await sleep(50);
+    ci = await b.evaluate(`({ icon: document.getElementById('custom-item-form').icon.value, btn: document.getElementById('ci-icon-btn').dataset.icon || '', mask: getComputedStyle(document.getElementById('ci-icon-btn')).getPropertyValue('--atk-icon').slice(0, 60) })`);
+    check('picking an icon keeps it in the form and shows it on the button', ci.icon === 'hammer' && ci.btn === 'hammer', JSON.stringify(ci));
+    // Escape closes the picker, not the builder.
+    await b.evaluate(`document.querySelector('.atk-icon-picker').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(50);
+    const esc = await b.evaluate(`({ picker: !!document.querySelector('.atk-icon-picker'), builder: !document.getElementById('custom-item-modal').hidden })`);
+    check('Escape closes the picker and leaves the builder open', !esc.picker && esc.builder, JSON.stringify(esc));
+    await b.evaluate(`(() => { const f = document.getElementById('custom-item-form'); f.name.value = 'Thunder Maul'; f.category.value = 'weapon'; f.category.dispatchEvent(new Event('change')); f.rarity.value = 'rare'; })()`);
+    await sleep(100);
+    await b.evaluate(`Sheet.saveCustomItem({ addToSheet: true })`); await sleep(300);
+    const inv = await b.evaluate(`CharStore.lv('inventory').filter(i => i.name === 'Thunder Maul').map(i => ({ icon: i.icon, own: !!i.iconOwn }))`);
+    const def = await b.evaluate(`CharStore.lv('customItems').find(d => d.name === 'Thunder Maul')?.icon`);
+    check('the library item and its copy on the sheet both have the icon', def === 'hammer' && inv.length === 1 && inv[0].icon === 'hammer' && !inv[0].own, JSON.stringify({ def, inv }));
+    const card = name => b.evaluate(`(() => { const c = [...document.querySelectorAll('#magic-items-list .feat-card')].find(c => c.querySelector('.feat-card-name').textContent.trim() === ${JSON.stringify(name)}); if (!c) return null; return { icon: c.dataset.icon || '', mark: getComputedStyle(c).getPropertyValue('--fx-card-mark').slice(0, 400), btn: getComputedStyle(c.querySelector('.mi-icon-btn')).display, before: getComputedStyle(c.querySelector('.feat-card-name'), '::before').display }; })()`);
+    let c = await card('Thunder Maul');
+    check('its Magic Items card shows the hammer in place of the gem', c && c.icon === 'hammer' && c.mark.includes('M12.6%202.6l8.8') && c.btn !== 'none' && c.before === 'none', JSON.stringify(c));
+    c = await card('Gamma Cloak');
+    check('an item with no icon keeps the gem', c && c.icon === '' && c.mark.includes('M6.5%203h11'), JSON.stringify(c));
+
+    // An attack with the weapon takes its icon, and the player can still pick another.
+    await b.evaluate(`Sheet.addAttackRow({})`); await sleep(100);
+    const pickWeapon = (idx, name) => b.evaluate(`(() => { const tr = document.querySelectorAll('#attacks-body tr')[${idx}]; const n = tr.querySelector('.atk-name'); n.value = ${JSON.stringify(name)}; n.dispatchEvent(new Event('change')); })()`);
+    const rowsNow = () => b.evaluate(`(CharStore.lv('attacks') || []).map(a => ({ name: a.name, icon: a.icon || '', fromItem: !!a.iconFromItem }))`);
+    const last = async () => (await rowsNow()).slice(-1)[0];
+    let n = (await b.evaluate(`document.querySelectorAll('#attacks-body tr').length`)) - 1;
+    await pickWeapon(n, 'Thunder Maul'); await sleep(100);
+    let a = await last();
+    check('picking the weapon in an attack row gives the row its icon', a.name === 'Thunder Maul' && a.icon === 'hammer' && a.fromItem, JSON.stringify(a));
+    const rowMask = await b.evaluate(`getComputedStyle(document.querySelectorAll('#attacks-body tr')[${n}]).getPropertyValue('--atk-icon').includes('M12.6%202.6l8.8')`);
+    check('the row draws the hammer', rowMask);
+    // The player's own pick wins over the item's.
+    await b.evaluate(`document.querySelectorAll('#attacks-body tr')[${n}].querySelector('.atk-icon-btn').click()`); await sleep(80);
+    const atkPicker = await b.evaluate(`(() => { const p = document.querySelector('.atk-icon-picker'); return { n: p.querySelectorAll('.atk-icon-opt').length, colors: !!p.querySelector('.atk-color-opt'), first: p.querySelectorAll('.atk-icon-opt')[1].dataset.icon }; })()`);
+    check('the attack picker still has colours, with the item icons added after its own', atkPicker.colors && atkPicker.first === 'sword' && atkPicker.n === 62, JSON.stringify(atkPicker));
+    await b.evaluate(`document.querySelector('.atk-icon-picker [data-icon="axe"]').click(); document.querySelector('.atk-icon-picker .atk-pick-done').click()`); await sleep(80);
+    a = await last();
+    check('an icon picked in the attacks table is the row\'s own', a.icon === 'axe' && !a.fromItem, JSON.stringify(a));
+    // A second row with the weapon, left to follow the item.
+    await b.evaluate(`Sheet.addAttackRow({})`); await sleep(80);
+    await pickWeapon(n + 1, 'Thunder Maul'); await sleep(100);
+    // The card's icon changes: the following row changes with it, the row with its own icon doesn't.
+    await b.evaluate(`[...document.querySelectorAll('#magic-items-list .feat-card')].find(c => c.querySelector('.feat-card-name').textContent.trim() === 'Thunder Maul').querySelector('.mi-icon-btn').click()`); await sleep(80);
+    await b.evaluate(`document.querySelector('.atk-icon-picker [data-icon="bolt"]').click()`); await sleep(100);
+    const pickerStill = await b.evaluate(`!!document.querySelector('.atk-icon-picker')`);
+    let rs = await rowsNow();
+    c = await card('Thunder Maul');
+    const invNow = await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Thunder Maul')`);
+    check('picking on the card gives the copy its own icon, and the card shows it', invNow.icon === 'bolt' && invNow.iconOwn && c.icon === 'bolt' && pickerStill, JSON.stringify({ icon: invNow.icon, own: invNow.iconOwn, card: c.icon, pickerStill }));
+    check('the row following the item changes, the one with its own icon stays', rs[n].icon === 'axe' && rs[n + 1].icon === 'bolt' && rs[n + 1].fromItem, JSON.stringify(rs.slice(n)));
+    await b.evaluate(`document.querySelector('.atk-icon-picker .atk-pick-done').click()`);
+    // Editing the library item: the copy keeps the icon it was given on the sheet.
+    await b.evaluate(`Sheet.editCustomLibraryItem(CharStore.lv('customItems').find(d => d.name === 'Thunder Maul').id)`); await sleep(200);
+    const loaded = await b.evaluate(`({ icon: document.getElementById('custom-item-form').icon.value, btn: document.getElementById('ci-icon-btn').dataset.icon || '' })`);
+    check('editing a library item loads its icon into the builder', loaded.icon === 'hammer' && loaded.btn === 'hammer', JSON.stringify(loaded));
+    await b.evaluate(`Sheet._ciSetIcon('flame'); Sheet.saveCustomItem()`); await sleep(300);
+    const after = await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Thunder Maul')`);
+    check('a copy with its own icon keeps it when the library item changes', after.icon === 'bolt' && after.iconOwn, JSON.stringify({ icon: after.icon, own: after.iconOwn }));
+    // Auto on the card goes back to the library item's icon.
+    await b.evaluate(`[...document.querySelectorAll('#magic-items-list .feat-card')].find(c => c.querySelector('.feat-card-name').textContent.trim() === 'Thunder Maul').querySelector('.mi-icon-btn').click()`); await sleep(80);
+    await b.evaluate(`document.querySelector('.atk-icon-picker .atk-icon-opt.is-auto').click(); document.querySelector('.atk-icon-picker .atk-pick-done').click()`); await sleep(100);
+    const auto = await b.evaluate(`CharStore.lv('inventory').find(i => i.name === 'Thunder Maul')`);
+    rs = await rowsNow();
+    check('Auto on the card goes back to the library item\'s icon, and the following row too', auto.icon === 'flame' && !auto.iconOwn && rs[n + 1].icon === 'flame', JSON.stringify({ icon: auto.icon, own: auto.iconOwn, row: rs[n + 1] }));
+    // A magic item from the rules data can have an icon too.
+    await b.evaluate(`(() => { const inv = CharStore.lv('inventory'); inv.push({ itemId: 'dbx', name: 'Cloak of Protection', category: 'magic', rarity: 'uncommon', qty: 1, reqAttune: true }); CharStore.sv('inventory', inv); Sheet.renderMagicItems(); })()`); await sleep(100);
+    await b.evaluate(`[...document.querySelectorAll('#magic-items-list .feat-card')].find(c => c.dataset.itemId === 'dbx').querySelector('.mi-icon-btn').click()`); await sleep(80);
+    await b.evaluate(`document.querySelector('.atk-icon-picker [data-icon="cloak"]').click(); document.querySelector('.atk-icon-picker .atk-pick-done').click()`); await sleep(100);
+    c = await card('Cloak of Protection');
+    check('a magic item from the rules data can be given an icon on its card', c && c.icon === 'cloak', JSON.stringify(c));
+    // Reload: icons stay.
+    const id = await b.evaluate('CharStore.activeId');
+    await b.evaluate(`location.hash = '#home'`); await sleep(300);
+    await b.evaluate(`location.hash = '#sheet/${id}'`);
+    await b.waitFor(`CharStore.activeId === '${id}' && !CharStore._loading`, 20000); await sleep(1200);
+    c = await card('Cloak of Protection');
+    const rowIcons = await b.evaluate(`[...document.querySelectorAll('#attacks-body tr')].map(tr => (tr.dataset.icon || '') + (tr.dataset.iconItem ? '*' : ''))`);
+    check('after reopening, the card and the rows keep their icons', c?.icon === 'cloak' && rowIcons.slice(-2).join() === 'axe,flame*', JSON.stringify({ c: c && c.icon, rowIcons }));
+    await b.evaluate(`window.scrollTo(0, 0); document.getElementById('magic-items-list').scrollIntoView({ block: 'center' })`); await sleep(300);
+    const clip = await b.evaluate(`(() => { const r = document.getElementById('magic-items-list').getBoundingClientRect(); return { x: Math.max(0, r.x - 10), y: Math.max(0, r.y - 10), width: r.width + 20, height: Math.min(r.height + 20, 400), scale: 1 }; })()`);
+    // Classic look: no icon buttons drawn.
+    await b.evaluate(`document.querySelector('.skin-btn[data-skin="classic"]').click()`); await sleep(200);
+    const classic = await b.evaluate(`({ mi: getComputedStyle(document.querySelector('.mi-icon-btn')).display, ci: getComputedStyle(document.getElementById('ci-icon-btn')).display })`);
+    check('the Classic look, which draws no icons, hides the icon buttons', classic.mi === 'none' && classic.ci === 'none', JSON.stringify(classic));
+    await b.evaluate(`document.querySelector('.skin-btn[data-skin="arcane"]').click()`); await sleep(100);
+    }
     check('no uncaught errors', b.errors.length === 0, b.errors.slice(0, 3).join(' | ').slice(0, 500));
   } finally {
     await b.close();

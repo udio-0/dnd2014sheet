@@ -172,6 +172,7 @@
             </div>
           </div>
         </div>
+            <button id="btn-autosave" class="more-item more-item-switch" type="button" role="switch" aria-checked="true"><span class="ui-icon" data-icon="save"></span><span>Auto-save</span><span class="more-switch" aria-hidden="true"></span></button>
             <button id="btn-report-bug" class="more-item" type="button"><span class="ui-icon" data-icon="bug"></span><span>Report a Bug</span></button>
           </div>
         </div>
@@ -1031,7 +1032,10 @@
           <!-- ===== BASICS ===== -->
           <div class="ci-tab-panel active" data-panel="basics" role="tabpanel">
             <div class="ci-grid">
-              <label class="ci-field ci-col-3"><span>Name <span class="bug-report-required">*</span></span><input type="text" name="name" required maxlength="80" placeholder="e.g. Ring of Protection"></label>
+              <div class="ci-field ci-col-3"><span><label for="ci-name">Name</label> <span class="bug-report-required">*</span></span>
+                <div class="ci-name-row"><button type="button" class="ci-icon-btn" id="ci-icon-btn" title="Choose an icon for the item (the gem until you do)" aria-label="Choose an icon for the item (the gem until you do)"></button><input type="text" id="ci-name" name="name" required maxlength="80" placeholder="e.g. Ring of Protection"></div>
+                <input type="hidden" name="icon" value="">
+              </div>
               <label class="ci-field"><span>Category</span>
                 <select name="category" data-combo-select>
                   <option value="magic">Wondrous item</option>
