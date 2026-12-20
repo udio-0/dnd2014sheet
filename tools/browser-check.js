@@ -7220,7 +7220,8 @@ async function hotbarProfile() {
     check('the off-hand attack is open after Haste\'s attack', !!off && !s.tiles[off].includes('is-blocked'), off + ' ' + (off ? s.tiles[off] : ''));
     await click('.hb-hastebtn');
     const empty = await b.evaluate(`document.getElementById('armorClass').value`);
-    check('with no AC entered, the field empties again once Haste ends', empty === '', JSON.stringify(empty));
+    // The sheet fills in an unarmored character's AC (10 + Dex), so ending Haste goes back to that, with nothing of Haste left.
+    check('with no AC entered, ending Haste goes back to the AC without it (10 + Dex)', empty === '13', JSON.stringify(empty));
     await click('.hb-info [data-hb-act="-1"]');
     const back = await b.evaluate(`document.getElementById('armorClass').value`);
     check('and Undo shows the hasted AC again (10 + Dex + 2)', back === '15', JSON.stringify(back));
